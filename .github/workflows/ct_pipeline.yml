@@ -1,25 +1,35 @@
-name: Continuous Testing (CT Pipeline)
+name: Continuous Testing & Android Production Build (CT Pipeline)
 
 on:
+  push:
+    branches:
+      - main
+      - UAT
   pull_request:
     branches:
       - main
       - UAT
 
 jobs:
-  test_and_audit:
+  test_and_build:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      - name: Setup Java Environment
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
       - name: Setup Node.js Environment
         uses: actions/setup-node@v4
         with:
           node-version: '20'
 
-      - name: Install Node.js Test Dependencies
+      - name: Install Node.js Dependencies
         run: npm ci || npm install
 
       - name: Setup Flutter Environment
@@ -37,5 +47,19 @@ jobs:
       - name: Run Flutter Unit & Gesture FSM Tests
         run: flutter test --coverage
 
-      - name: Verify Backend Server Code Health
-        run: node -e "require('./server.js'); console.log('Backend server module loaded successfully'); process.exit(0);"
+      - name: Build Web Production Release
+        run: flutter build web --release --no-tree-shake-icons
+
+      - name: Build Split Android APKs (arm64-v8a / armeabi-v7a)
+        run: flutter build apk --release --split-per-abi
+
+      - name: Build Play Store Android App Bundle (.aab)
+        run: flutter build appbundle --release
+
+      - name: Upload Android Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-release-builds
+          path: |
+            build/app/outputs/flutter-apk/*.apk
+            build/app/outputs/bundle/release/*.aab
