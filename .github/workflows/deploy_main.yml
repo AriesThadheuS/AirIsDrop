@@ -33,6 +33,7 @@ jobs:
         run: flutter build web --release --no-tree-shake-icons
 
       - name: Deploy to Firebase Hosting
+        if: "${{ secrets.FIREBASE_SERVICE_ACCOUNT_AIRISDROP_WEB_APP != '' }}"
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: '${{ secrets.GITHUB_TOKEN }}'

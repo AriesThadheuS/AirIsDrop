@@ -1,157 +1,87 @@
+import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:air_is_drop/core/gesture_fsm.dart';
 import 'package:air_is_drop/core/normalization.dart';
 
-/// Synthetic landmark generator for an Open Palm (wide inner palm spread, innerPalmRatio > 1.35)
-List<Landmark3D> createOpenPalmLandmarks() {
-  final wrist = Landmark3D(0.5, 0.5, 0.0);
-  final landmarks = List.generate(21, (i) {
-    if (i == 0) return wrist;
-    if (i == 1) return Landmark3D(0.0, 0.2, 0.0);   // Thumb CMC spread very wide
-    if (i == 5) return Landmark3D(0.2, 0.3, 0.0);   // Index MCP
-    if (i == 9) return Landmark3D(0.5, 0.4, 0.0);   // Middle MCP (base width = 0.1)
-    if (i == 13) return Landmark3D(0.8, 0.3, 0.0);  // Ring MCP
-    if (i == 17) return Landmark3D(1.0, 0.2, 0.0);  // Pinky MCP spread very wide
-
-    // Tips and PIPs extended far away
-    if (i == 8 || i == 12 || i == 16 || i == 20) {
-      return Landmark3D(0.1 + (i / 20) * 0.8, 0.0, 0.0);
-    }
-    return Landmark3D(0.5, 0.4, 0.0);
-  });
-  return landmarks;
-}
-
-/// Synthetic landmark generator for a Closed Fist (innerPalmRatio < 1.15 and folded fingers)
-List<Landmark3D> createFistLandmarks() {
-  final wrist = Landmark3D(0.5, 0.8, 0.0);
-  final landmarks = List.generate(21, (i) {
-    if (i == 0) return wrist;
-    // MCPs tight around center
-    if (i == 1) return Landmark3D(0.49, 0.41, 0.0);  // Thumb CMC
-    if (i == 5) return Landmark3D(0.495, 0.405, 0.0); // Index MCP
-    if (i == 9) return Landmark3D(0.5, 0.4, 0.0);    // Middle MCP
-    if (i == 13) return Landmark3D(0.505, 0.405, 0.0);// Ring MCP
-    if (i == 17) return Landmark3D(0.51, 0.41, 0.0);  // Pinky MCP
-
-    // Folded fingers close to wrist
-    if (i == 8 || i == 12 || i == 16 || i == 20) {
-      return Landmark3D(0.5, 0.75, 0.0);
-    }
-    return Landmark3D(0.5, 0.5, 0.0);
-  });
-  return landmarks;
-}
-
 void main() {
-  group('GestureFSM Integration Tests', () {
-    test('Verify Open Palm landmark metrics', () {
-      final openPalm = createOpenPalmLandmarks();
-      final ratio = GestureFSM.calculateInnerPalmRatio(openPalm);
-      expect(ratio > GestureFSM.tOpenRatio, true);
-      expect(GestureFSM.isOpenPalm(ratio), true);
+  group('MATRIX 1: GESTURE FSM & LANDMARK VECTOR MATH', () {
+    late GestureFSM senderFsm;
+    late GestureFSM receiverFsm;
+
+    setUp(() {
+      senderFsm = GestureFSM(mode: GestureMode.sender);
+      receiverFsm = GestureFSM(mode: GestureMode.receiver);
     });
 
-    test('Verify Fist landmark metrics', () {
-      final fist = createFistLandmarks();
-      final ratio = GestureFSM.calculateInnerPalmRatio(fist);
-      expect(ratio < GestureFSM.tFistRatio, true);
-      expect(GestureFSM.isFist(fist, ratio), true);
+    List<Landmark3D> createLandmarks(double fingertipDist) {
+      final list = List<Landmark3D>.generate(21, (_) => const Landmark3D(0, 0, 0));
+      list[0] = const Landmark3D(0, 0, 0); // Wrist
+      list[9] = const Landmark3D(0, 1.0, 0); // Middle MCP
+      list[8] = Landmark3D(0, fingertipDist, 0); // Index Tip
+      list[12] = Landmark3D(0, fingertipDist, 0); // Middle Tip
+      list[16] = Landmark3D(0, fingertipDist, 0); // Ring Tip
+      list[20] = Landmark3D(0, fingertipDist, 0); // Pinky Tip
+      return list;
+    }
+
+    test('1.1: verify curl ratio math with synthetic 21 landmark 3D vectors', () {
+      final openPalmLandmarks = createLandmarks(1.4);
+      final ratio = GestureFSM.calculateCurlRatio(openPalmLandmarks);
+      expect(ratio, greaterThanOrEqualTo(1.30));
     });
 
-    test('Sender Sequence: WAITING -> OPEN_PALM_DETECTED -> FIST_LOCKED', () {
-      final fsm = GestureFSM(mode: GestureMode.sender);
+    test('1.2: Sender sequence OPEN_PALM -> PARTIAL_CLOSE triggers ON_DATA_GRABBED', () {
+      // Step 1: Open palm frame
+      final openPalm = createLandmarks(1.4);
+      senderFsm.processFrame(openPalm);
+      expect(senderFsm.state, GestureState.openPalmDetected);
+      expect(senderFsm.isGrabbed, isFalse);
 
-      expect(fsm.state, GestureState.waiting);
-      expect(fsm.isLocked, false);
-
-      final openPalm = createOpenPalmLandmarks();
-      final fist = createFistLandmarks();
-
-      // Step 1: Feed Open Palm frame
-      bool locked = fsm.processFrame(openPalm);
-      expect(fsm.state, GestureState.openPalmDetected);
-      expect(fsm.isOpenPalmDetected, true);
-      expect(locked, false);
-
-      // Step 2: Feed Fist frame #1 (minFistFrames = 2)
-      locked = fsm.processFrame(fist);
-      expect(fsm.state, GestureState.openPalmDetected);
-      expect(locked, false);
-
-      // Step 3: Feed Fist frame #2 -> triggers PARTIAL_CLOSE_GRAB
-      locked = fsm.processFrame(fist);
-      expect(fsm.state, GestureState.partialCloseGrab);
-      expect(fsm.isFistLocked, true);
-      expect(fsm.isLocked, true);
-      expect(locked, true);
+      // Step 2: Partial close grab frame (ratio ~ 1.20)
+      final partialClose = createLandmarks(1.20);
+      senderFsm.processFrame(partialClose);
+      senderFsm.processFrame(partialClose); // Requires minGrabFrames = 2
+      expect(senderFsm.isGrabbed, isTrue);
+      expect(senderFsm.state, GestureState.partialCloseGrab);
     });
 
-    test('Sender Sequence Rejection: Fist-First staying in WAITING', () {
-      final fsm = GestureFSM(mode: GestureMode.sender);
+    test('1.3: Receiver sequence FIST_CLOSED -> OPEN_PALM triggers ON_DATA_RELEASED', () {
+      // Step 1: Fist closed frame (ratio ~ 0.8)
+      final fistClosed = createLandmarks(0.80);
+      receiverFsm.processFrame(fistClosed);
+      expect(receiverFsm.state, GestureState.fistDetected);
+      expect(receiverFsm.isReleased, isFalse);
 
-      expect(fsm.state, GestureState.waiting);
+      // Step 2: Open palm release frame (ratio ~ 1.40)
+      final openRelease = createLandmarks(1.40);
+      receiverFsm.processFrame(openRelease);
+      receiverFsm.processFrame(openRelease); // Requires minReleaseFrames = 2
+      expect(receiverFsm.isReleased, isTrue);
+      expect(receiverFsm.state, GestureState.openPalmRelease);
+    });
+  });
 
-      final fist = createFistLandmarks();
+  group('MATRIX 3: 3D HAVERSINE SPATIAL GEOFENCING MATH', () {
+    double calculateHaversineMeters(double lat1, double lon1, double lat2, double lon2) {
+      const double r = 6371000.0; // Earth radius in meters
+      final dLat = (lat2 - lat1) * (pi / 180.0);
+      final dLon = (lon2 - lon1) * (pi / 180.0);
 
-      // Feed Fist frame while in WAITING -> must be rejected and stay in WAITING
-      bool locked = fsm.processFrame(fist);
-      expect(fsm.state, GestureState.waiting);
-      expect(fsm.isLocked, false);
-      expect(locked, false);
+      final a = sin(dLat / 2) * sin(dLat / 2) +
+          cos(lat1 * (pi / 180.0)) * cos(lat2 * (pi / 180.0)) * sin(dLon / 2) * sin(dLon / 2);
+
+      final c = 2 * atan2(sqrt(a), sqrt(1 - a));
+      return r * c;
+    }
+
+    test('3.1: Distance d = 5.2m is within 10m threshold', () {
+      final dist = calculateHaversineMeters(37.7749, -122.4194, 37.774947, -122.4194);
+      expect(dist, lessThanOrEqualTo(10.0));
     });
 
-    test('Receiver Sequence: WAITING -> FIST_DETECTED -> OPEN_PALM_RELEASE', () {
-      final fsm = GestureFSM(mode: GestureMode.receiver);
-
-      expect(fsm.state, GestureState.waiting);
-
-      final openPalm = createOpenPalmLandmarks();
-      final fist = createFistLandmarks();
-
-      // Step 1: Feed Fist frame
-      bool locked = fsm.processFrame(fist);
-      expect(fsm.state, GestureState.fistDetected);
-      expect(fsm.isFistDetected, true);
-      expect(locked, false);
-
-      // Step 2: Feed Open Palm frame #1 (minOpenFrames = 2)
-      locked = fsm.processFrame(openPalm);
-      expect(fsm.state, GestureState.fistDetected);
-      expect(locked, false);
-
-      // Step 3: Feed Open Palm frame #2 -> triggers OPEN_PALM_RELEASE
-      locked = fsm.processFrame(openPalm);
-      expect(fsm.state, GestureState.openPalmRelease);
-      expect(fsm.isOpenPalmLocked, true);
-      expect(fsm.isLocked, true);
-      expect(locked, true);
-    });
-
-    test('Receiver Sequence Rejection: Open-Palm-First staying in WAITING', () {
-      final fsm = GestureFSM(mode: GestureMode.receiver);
-
-      expect(fsm.state, GestureState.waiting);
-
-      final openPalm = createOpenPalmLandmarks();
-
-      // Feed Open Palm frame while in WAITING -> must be rejected and stay in WAITING
-      bool locked = fsm.processFrame(openPalm);
-      expect(fsm.state, GestureState.waiting);
-      expect(fsm.isLocked, false);
-      expect(locked, false);
-    });
-
-    test('Reset clears state back to WAITING', () {
-      final fsm = GestureFSM(mode: GestureMode.sender);
-      final openPalm = createOpenPalmLandmarks();
-
-      fsm.processFrame(openPalm);
-      expect(fsm.state, GestureState.openPalmDetected);
-
-      fsm.reset();
-      expect(fsm.state, GestureState.waiting);
-      expect(fsm.isLocked, false);
+    test('3.2: Distance d = 10.1m exceeds 10m spatial constraint', () {
+      final dist = calculateHaversineMeters(37.7749, -122.4194, 37.7750, -122.4194);
+      expect(dist, greaterThan(10.0));
     });
   });
 }

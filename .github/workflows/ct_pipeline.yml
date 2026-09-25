@@ -1,0 +1,41 @@
+name: Continuous Testing (CT Pipeline)
+
+on:
+  pull_request:
+    branches:
+      - main
+      - UAT
+
+jobs:
+  test_and_audit:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js Environment
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Node.js Test Dependencies
+        run: npm ci || npm install
+
+      - name: Setup Flutter Environment
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Install Flutter Dependencies
+        run: flutter pub get
+
+      - name: Run Flutter Static Analysis
+        run: flutter analyze
+
+      - name: Run Flutter Unit & Gesture FSM Tests
+        run: flutter test --coverage
+
+      - name: Verify Backend Server Code Health
+        run: node -e "require('./server.js'); console.log('Backend server module loaded successfully'); process.exit(0);"
