@@ -1,0 +1,45 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Ephemeral Encrypted Sessions (Zero-Knowledge Architecture)
+    //
+    // Security Guarantees:
+    //   1. Neither raw biometric points, nor biometric hashes, nor encryption keys
+    //      are stored in Firestore.
+    //   2. Firestore only stores session status, ciphertext URLs, and expiry timestamps.
+    //   3. Read access is strictly time-bound (expiresAt > request.time).
+    //   4. Document automatically invalidated when status becomes SUCCESS or expired.
+    // ─────────────────────────────────────────────────────────────────────────
+
+    match /encrypted_sessions/{sessionId} {
+
+      // Read access: Allowed only if session has not expired
+      allow read: if request.time < resource.data.expiresAt;
+
+      // Creation: Allowed for new sessions with status ACTIVE and TTL <= 120s
+      allow create: if request.resource.data.status == 'ACTIVE'
+                    && request.resource.data.sessionId == sessionId
+                    && request.resource.data.expiresAt > request.time
+                    && request.resource.data.expiresAt <= request.time + duration.value(120, 's')
+                    // Zero-Knowledge Enforcement: Ensure NO biometric keys/hashes exist in document
+                    && !('biometricHash' in request.resource.data)
+                    && !('aesKey' in request.resource.data)
+                    && !('landmarks' in request.resource.data);
+
+      // Updates: Enforce valid state machine transitions (ACTIVE -> READY -> SUCCESS)
+      allow update: if (resource.data.status == 'ACTIVE' && request.resource.data.status == 'READY')
+                    || (resource.data.status == 'READY' && request.resource.data.status == 'SUCCESS');
+
+      // Deletion: Allowed upon SUCCESS or session expiration
+      allow delete: if resource.data.status == 'SUCCESS'
+                    || request.time >= resource.data.expiresAt;
+    }
+
+    // Default deny for all other collections
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

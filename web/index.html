@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <base href="$FLUTTER_BASE_HREF">
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="description" content="AirIsDrop - Zero-Knowledge Ephemeral Biometric P2P File Sharing">
+
+  <!-- iOS meta tags & icons -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="AirIsDrop">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" href="favicon.png" />
+
+  <title>AirIsDrop - Ephemeral Biometric Sharing</title>
+  <link rel="manifest" href="manifest.json">
+
+  <!-- JS Polyfill & Deprecation Suppressor for Intl.v8BreakIterator -->
+  <script>
+    (function () {
+      'use strict';
+
+      // 1. Polyfill Intl.v8BreakIterator using Intl.Segmenter (standard API)
+      if (typeof Intl !== 'undefined' && typeof Intl.v8BreakIterator === 'undefined') {
+        Intl.v8BreakIterator = function (locale, options) {
+          const granularity = (options && options.granularity) || 'grapheme';
+          let _text = '';
+          let _segments = [];
+          let _index = 0;
+
+          const segmenter = (typeof Intl.Segmenter !== 'undefined')
+            ? new Intl.Segmenter(locale, { granularity })
+            : null;
+
+          function _resegment(text) {
+            _text = text || '';
+            _segments = [];
+            _index = 0;
+            if (segmenter) {
+              try {
+                const iter = segmenter.segment(_text);
+                for (const seg of iter) {
+                  _segments.push({ index: seg.index, isWordLike: seg.isWordLike });
+                }
+              } catch (_) {
+                // Fallback: character-by-character
+                for (let i = 0; i < _text.length; i++) {
+                  _segments.push({ index: i, isWordLike: true });
+                }
+              }
+            } else {
+              for (let i = 0; i < _text.length; i++) {
+                _segments.push({ index: i, isWordLike: true });
+              }
+            }
+          }
+
+          return {
+            adoptText: function (text) {
+              _resegment(text);
+            },
+            first: function () {
+              _index = 0;
+              return _segments.length > 0 ? _segments[0].index : -1;
+            },
+            next: function () {
+              _index++;
+              return _index < _segments.length ? _segments[_index].index : -1;
+            },
+            current: function () {
+              return _index < _segments.length ? _segments[_index].index : -1;
+            },
+            // v8BreakIterator compatibility methods
+            breakType: function () { return 'grapheme'; },
+            preceding: function (offset) {
+              for (let i = _segments.length - 1; i >= 0; i--) {
+                if (_segments[i].index <= offset) return _segments[i].index;
+              }
+              return -1;
+            },
+            following: function (offset) {
+              for (let i = 0; i < _segments.length; i++) {
+                if (_segments[i].index > offset) return _segments[i].index;
+              }
+              return -1;
+            }
+          };
+        };
+      }
+
+      // 2. Suppress console warnings for v8BreakIterator deprecation
+      const _originalConsoleWarn = console.warn.bind(console);
+      console.warn = function (...args) {
+        const msg = args.join(' ');
+        if (msg.includes('v8BreakIterator') || msg.includes('Intl.v8BreakIterator')) {
+          return; // Silently suppress
+        }
+        _originalConsoleWarn.apply(console, args);
+      };
+
+      const _originalConsoleError = console.error.bind(console);
+      console.error = function (...args) {
+        const msg = args.join(' ');
+        if (msg.includes('v8BreakIterator') || msg.includes('Intl.v8BreakIterator')) {
+          return; // Silently suppress
+        }
+        _originalConsoleError.apply(console, args);
+      };
+
+      // 3. Intercept window errors and unhandled rejections containing v8BreakIterator notices
+      window.addEventListener('error', function (event) {
+        if (event.message &&
+          (event.message.includes('v8BreakIterator') ||
+            event.message.includes('Intl.v8BreakIterator') ||
+            event.message.includes('Intl.Segmenter'))) {
+          event.preventDefault();
+          event.stopPropagation();
+          return true;
+        }
+      }, true);
+
+      window.addEventListener('unhandledrejection', function (event) {
+        if (event.reason && String(event.reason).includes('v8BreakIterator')) {
+          event.preventDefault();
+        }
+      });
+
+      // 4. Clear Service Workers (ephemeral architecture)
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.getRegistrations().then(function (registrations) {
+          for (let registration of registrations) {
+            registration.unregister();
+          }
+        }).catch(() => { /* ignore */ });
+      }
+
+      // 5. Detect and expose preferred renderer for Flutter auto-fallback
+      window.__flutter_renderer_preference = 'auto'; // 'auto' | 'html' | 'canvaskit'
+      if (typeof navigator !== 'undefined' && navigator.userAgent) {
+        const ua = navigator.userAgent.toLowerCase();
+        // Force HTML renderer on problematic browsers/environments
+        if (ua.includes('headless') || ua.includes('bot') || ua.includes('crawler')) {
+          window.__flutter_renderer_preference = 'html';
+        }
+      }
+
+    })();
+  </script>
+
+    <!-- MediaPipe Hands & Camera Utils CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+</head>
+
+<body>
+  <!-- Flutter Loader with Auto-Fallback Renderer Configuration -->
+  <script>
+    // Configure Flutter loader for resilient renderer auto-fallback
+    window.flutterConfiguration = {
+      renderer: window.__flutter_renderer_preference || 'auto',
+      // CanvasKit fallback URL (loaded on demand)
+      canvaskitBaseUrl: 'canvaskit/',
+      // Service worker disabled for ephemeral architecture
+      serviceWorker: {
+        serviceWorkerVersion: null
+      }
+    };
+  </script>
+
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+
+</html>

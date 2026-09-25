@@ -1,0 +1,29 @@
+{
+    "project_info": {
+        "project_number": "253583993856",
+        "project_id": "airdrop-e819e",
+        "storage_bucket": "airdrop-e819e.firebasestorage.app"
+    },
+    "client": [
+        {
+            "client_info": {
+                "mobilesdk_app_id": "1:253583993856:android:f2730fe4582bda35817ce5",
+                "android_client_info": {
+                    "package_name": "com.company.AirIsDrop"
+                }
+            },
+            "oauth_client": [],
+            "api_key": [
+                {
+                    "current_key": "AIzaSyABUCGwMoZsonQL-_wW7_x0lLJvJj93_LQ"
+                }
+            ],
+            "services": {
+                "appinvite_service": {
+                    "other_platform_oauth_client": []
+                }
+            }
+        }
+    ],
+    "configuration_version": "1"
+}

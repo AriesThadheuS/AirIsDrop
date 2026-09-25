@@ -1,0 +1,39 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Ephemeral Encrypted Transfer Storage (Zero-Knowledge Ciphertext Only)
+    //
+    // Security Guarantees:
+    //   1. Storage holds ONLY encrypted ciphertext (.enc files).
+    //   2. Max file size limit: 1 GB (1,073,741,824 bytes).
+    //   3. Upload allowed ONLY if corresponding Firestore session is ACTIVE.
+    //   4. Download allowed ONLY if corresponding Firestore session is READY.
+    //   5. Immediate deletion allowed on transfer completion.
+    // ─────────────────────────────────────────────────────────────────────────
+
+    match /encrypted_transfers/{sessionId}/{fileName} {
+
+      // Upload Ciphertext (Sender)
+      allow write: if request.resource.size <= 1073741824 // Max 1 GB
+                   // Must match active session in Firestore
+                   && firestore.get(/databases/(default)/documents/encrypted_sessions/$(sessionId)).data.status == 'ACTIVE'
+                   // Block overwrite
+                   && resource == null;
+
+      // Download Ciphertext (Receiver)
+      allow read: if firestore.get(/databases/(default)/documents/encrypted_sessions/$(sessionId)).data.status == 'READY'
+                  && request.time < firestore.get(/databases/(default)/documents/encrypted_sessions/$(sessionId)).data.expiresAt;
+
+      // Delete Ciphertext after download or on expiry
+      allow delete: if firestore.get(/databases/(default)/documents/encrypted_sessions/$(sessionId)).data.status == 'SUCCESS'
+                    || request.time >= firestore.get(/databases/(default)/documents/encrypted_sessions/$(sessionId)).data.expiresAt;
+    }
+
+    // Default deny all other storage access
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,82 @@
+-- ─────────────────────────────────────────────────────────────────────────────
+-- AirIsDrop MySQL Schema v3 — Ephemeral Spatial Hand-Grab + Firebase Auth
+-- Database: airisdrop
+-- ─────────────────────────────────────────────────────────────────────────────
+
+CREATE DATABASE IF NOT EXISTS `airisdrop`
+  CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+USE `airisdrop`;
+
+SET GLOBAL event_scheduler = ON;
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Table: users
+-- Synced from Firebase Authentication on every login
+-- ─────────────────────────────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS `users` (
+    `uid`          VARCHAR(128)  NOT NULL,
+    `email`        VARCHAR(255)  NOT NULL,
+    `lat`          DOUBLE        DEFAULT NULL,
+    `lon`          DOUBLE        DEFAULT NULL,
+    `is_online`    TINYINT(1)    NOT NULL DEFAULT 0,
+    `last_login`   DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    `created_at`   TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`uid`),
+    UNIQUE KEY `uq_email` (`email`),
+    INDEX `idx_is_online` (`is_online`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Table: encrypted_sessions
+-- 60-second ephemeral sessions for spatial hand-grab transfers
+-- ─────────────────────────────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS `encrypted_sessions` (
+    `session_id`      VARCHAR(64)   NOT NULL,
+    `sender_uid`      VARCHAR(128)  NOT NULL,
+    `file_name`       VARCHAR(255)  NOT NULL DEFAULT '',
+    `file_size_bytes` BIGINT        NOT NULL DEFAULT 0,
+    `file_path`       VARCHAR(512)  NOT NULL DEFAULT '',
+    `subject`         VARCHAR(255)  NOT NULL DEFAULT 'Untitled Transfer',
+    `pin_hash`        VARCHAR(255)  NOT NULL,
+    `pin_edit_count`  INT           NOT NULL DEFAULT 0,
+    `sender_lat`      DOUBLE        DEFAULT NULL,
+    `sender_lon`      DOUBLE        DEFAULT NULL,
+    `status`          ENUM('PENDING','DOWNLOADED','EXPIRED') NOT NULL DEFAULT 'PENDING',
+    `created_at`      TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`session_id`),
+    INDEX `idx_sender_uid`  (`sender_uid`),
+    INDEX `idx_status`      (`status`),
+    INDEX `idx_created_at`  (`created_at`),
+    CONSTRAINT `fk_sessions_sender`
+        FOREIGN KEY (`sender_uid`) REFERENCES `users`(`uid`)
+        ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Scheduled Event: Purge Expired Sessions
+-- Runs every 10 seconds — deletes records older than 60 seconds
+-- ─────────────────────────────────────────────────────────────────────────────
+DROP EVENT IF EXISTS `ev_cleanup_expired_sessions`;
+
+DELIMITER $$
+CREATE EVENT `ev_cleanup_expired_sessions`
+  ON SCHEDULE EVERY 10 SECOND
+  STARTS CURRENT_TIMESTAMP
+  ON COMPLETION PRESERVE
+  ENABLE
+DO
+BEGIN
+    DELETE FROM `encrypted_sessions`
+    WHERE TIMESTAMPDIFF(SECOND, `created_at`, NOW()) > 60
+       OR `status` IN ('DOWNLOADED', 'EXPIRED');
+END$$
+DELIMITER ;
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Verification Queries (commented out — run manually to inspect)
+-- ─────────────────────────────────────────────────────────────────────────────
+-- SHOW EVENTS FROM `airisdrop`;
+-- SHOW TABLES;
+-- SELECT * FROM `users`;
+-- SELECT * FROM `encrypted_sessions`;
