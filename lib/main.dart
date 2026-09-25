@@ -12,24 +12,14 @@ import 'ui/screens/login_screen.dart';
 import 'ui/main_screen.dart';
 
 /// ─────────────────────────────────────────────────────────────────────────────
-/// Firebase Web Configuration
-/// Fill in your Firebase project config values below.
-/// ─────────────────────────────────────────────────────────────────────────────
-const FirebaseOptions _webFirebaseOptions = FirebaseOptions(
-  apiKey:            String.fromEnvironment('FIREBASE_API_KEY',           defaultValue: 'YOUR_API_KEY'),
-  authDomain:        String.fromEnvironment('FIREBASE_AUTH_DOMAIN',       defaultValue: 'YOUR_PROJECT.firebaseapp.com'),
-  projectId:         String.fromEnvironment('FIREBASE_PROJECT_ID',        defaultValue: 'airdrop-e819e'),
-  storageBucket:     String.fromEnvironment('FIREBASE_STORAGE_BUCKET',    defaultValue: 'airdrop-e819e.appspot.com'),
-  messagingSenderId: String.fromEnvironment('FIREBASE_MESSAGING_SENDER',  defaultValue: 'YOUR_SENDER_ID'),
-  appId:             String.fromEnvironment('FIREBASE_APP_ID',            defaultValue: 'YOUR_APP_ID'),
-);
+import 'firebase_options.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Firebase initialization
+  // Firebase initialization with valid platform options
   await Firebase.initializeApp(
-    options: kIsWeb ? _webFirebaseOptions : null,
+    options: DefaultFirebaseOptions.currentPlatform,
   );
 
   if (kIsWeb) {

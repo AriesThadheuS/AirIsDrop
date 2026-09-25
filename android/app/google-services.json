@@ -12,7 +12,20 @@
                     "package_name": "com.company.AirIsDrop"
                 }
             },
-            "oauth_client": [],
+            "oauth_client": [
+                {
+                    "client_id": "253583993856-e8dhuqru5jhrugm83rn8f4jt7cushbrd.apps.googleusercontent.com",
+                    "client_type": 1,
+                    "android_info": {
+                        "package_name": "com.company.AirIsDrop",
+                        "certificate_hash": "6b4c2368669de32364a260d3de483ca671e5f7cc"
+                    }
+                },
+                {
+                    "client_id": "253583993856-870ch72g7ajem8foqu3npg2u4cfckgj3.apps.googleusercontent.com",
+                    "client_type": 3
+                }
+            ],
             "api_key": [
                 {
                     "current_key": "AIzaSyABUCGwMoZsonQL-_wW7_x0lLJvJj93_LQ"
@@ -20,7 +33,12 @@
             ],
             "services": {
                 "appinvite_service": {
-                    "other_platform_oauth_client": []
+                    "other_platform_oauth_client": [
+                        {
+                            "client_id": "253583993856-870ch72g7ajem8foqu3npg2u4cfckgj3.apps.googleusercontent.com",
+                            "client_type": 3
+                        }
+                    ]
                 }
             }
         }

@@ -25,17 +25,21 @@ class AuthService {
   // ── Firebase Auth Operations ───────────────────────────────────────────────
 
   Future<UserCredential> signInWithEmail(String email, String password) async {
-    return await _auth.signInWithEmailAndPassword(
+    final cred = await _auth.signInWithEmailAndPassword(
       email: email.trim(),
       password: password,
     );
+    await _syncToBackend(lat: _currentLat, lon: _currentLon);
+    return cred;
   }
 
   Future<UserCredential> signUpWithEmail(String email, String password) async {
-    return await _auth.createUserWithEmailAndPassword(
+    final cred = await _auth.createUserWithEmailAndPassword(
       email: email.trim(),
       password: password,
     );
+    await _syncToBackend(lat: _currentLat, lon: _currentLon);
+    return cred;
   }
 
   Future<void> signOut() async {
