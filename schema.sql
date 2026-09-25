@@ -17,6 +17,7 @@ SET GLOBAL event_scheduler = ON;
 CREATE TABLE IF NOT EXISTS `users` (
     `uid`          VARCHAR(128)  NOT NULL,
     `email`        VARCHAR(255)  NOT NULL,
+    `role`         ENUM('user','admin','guest') NOT NULL DEFAULT 'user',
     `lat`          DOUBLE        DEFAULT NULL,
     `lon`          DOUBLE        DEFAULT NULL,
     `is_online`    TINYINT(1)    NOT NULL DEFAULT 0,
@@ -24,8 +25,13 @@ CREATE TABLE IF NOT EXISTS `users` (
     `created_at`   TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (`uid`),
     UNIQUE KEY `uq_email` (`email`),
-    INDEX `idx_is_online` (`is_online`)
+    INDEX `idx_is_online` (`is_online`),
+    INDEX `idx_role` (`role`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Migration: Add role column to existing tables (safe / idempotent)
+ALTER TABLE `users` ADD COLUMN IF NOT EXISTS `role`
+    ENUM('user','admin','guest') NOT NULL DEFAULT 'user' AFTER `email`;
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- Table: encrypted_sessions
