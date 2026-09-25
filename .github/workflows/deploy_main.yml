@@ -1,4 +1,4 @@
-name: Production Deployment (Main Branch)
+name: Deploy Main to Firebase Hosting
 
 on:
   push:
@@ -8,12 +8,16 @@ on:
 jobs:
   build_and_deploy:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout Source Code
-        uses: actions/checkout@v3
+      - uses: actions/checkout@v4
 
-      - name: Setup Flutter Environment
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
@@ -22,16 +26,16 @@ jobs:
       - name: Install Dependencies
         run: flutter pub get
 
-      - name: Run Static Code Analysis
+      - name: Run Static Analysis
         run: flutter analyze
 
-      - name: Build Web Production Bundle
+      - name: Build Web Bundle
         run: flutter build web --release --no-tree-shake-icons
 
-      - name: Deploy to Production Firebase Hosting
+      - name: Deploy to Firebase Hosting
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: '${{ secrets.GITHUB_TOKEN }}'
           firebaseServiceAccount: '${{ secrets.FIREBASE_SERVICE_ACCOUNT_AIRISDROP_WEB_APP }}'
           channelId: live
-          projectId: airisdrop-web-app
+          projectId: airisdrop

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../core/services/auth_service.dart';
+import '../core/diagnostics/system_verifier.dart';
 import 'screens/sender_screen.dart';
 import 'screens/receiver_screen.dart';
 
@@ -157,6 +158,8 @@ class _AirIsDropMainScreenState extends State<AirIsDropMainScreen> {
           ReceiverScreen(),
         ],
       ),
+
+      floatingActionButton: const SystemDiagnosticHudWidget(),
 
       bottomNavigationBar: isDesktop
           ? null

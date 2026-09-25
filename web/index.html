@@ -151,11 +151,11 @@
     })();
   </script>
 
-    <!-- MediaPipe Hands & Camera Utils CDN -->
-    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+    <!-- MediaPipe Hands & Camera Utils CDN with Fallback Handling -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous" onerror="console.error('[MediaPipe] Failed to load camera_utils.js CDN'); window.__mediapipe_camera_error = true;"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous" onerror="console.error('[MediaPipe] Failed to load control_utils.js CDN');"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous" onerror="console.error('[MediaPipe] Failed to load drawing_utils.js CDN');"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous" onerror="console.error('[MediaPipe] Failed to load hands.js CDN'); window.__mediapipe_hands_error = true;"></script>
 </head>
 
 <body>
