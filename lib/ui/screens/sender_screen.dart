@@ -14,6 +14,7 @@ import 'package:http/http.dart' as http;
 
 import '../../core/gesture_fsm.dart';
 import '../../core/services/auth_service.dart';
+import '../../core/services/ultrasonic_acoustic_service.dart';
 import '../mediapipe_controller.dart';
 import '../hand_landmark_painter.dart';
 import '../viewfinder_painter.dart';
@@ -272,7 +273,8 @@ class _SenderScreenState extends State<SenderScreen>
           _remainingSeconds = kGrabMaxSeconds;
         });
         _startGrabCountdownTimer();
-        _showSnack('DATA GRABBED! 60s Ephemeral Window Active', const Color(0xFF00FF66), textColor: Colors.black);
+        UltrasonicAcousticService().startTransmitter(sessionId: _sessionId!, pin: pin);
+        _showSnack('DATA GRABBED! 60s Ephemeral Window Active (Acoustic Speaker Active)', const Color(0xFF00FF66), textColor: Colors.black);
       } else {
         setState(() => _isStaging = false);
         final err = jsonDecode(res.body)['error'] ?? 'Staging failed';
@@ -311,6 +313,7 @@ class _SenderScreenState extends State<SenderScreen>
   void _resetSender() {
     _grabTimer?.cancel();
     _gestureFSM.reset();
+    UltrasonicAcousticService().stopTransmitter();
     setState(() {
       _phase = _SenderPhase.setupAndGrab;
       _remainingSeconds = kGrabMaxSeconds;
@@ -327,6 +330,7 @@ class _SenderScreenState extends State<SenderScreen>
     _anim.dispose();
     _grabTimer?.cancel();
     _hudTimer?.cancel();
+    UltrasonicAcousticService().stopAll();
     _cvPipeline.landmarksNotifier.removeListener(_onLandmarksUpdate);
     _cvPipeline.isHandDetectedNotifier.removeListener(_onHandDetectedUpdate);
     _cvPipeline.dispose();
