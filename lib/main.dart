@@ -6,7 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import 'core/services/camera_service_web.dart';
+import 'core/services/camera_service_web_stub.dart'
+    if (dart.library.html) 'core/services/camera_service_web.dart';
 import 'ui/screens/login_screen.dart';
 import 'ui/main_screen.dart';
 
