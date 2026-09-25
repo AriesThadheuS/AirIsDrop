@@ -33,7 +33,9 @@ jobs:
         run: flutter build web --release --no-tree-shake-icons
 
       - name: Deploy to Firebase Staging Channel
-        if: "${{ secrets.FIREBASE_SERVICE_ACCOUNT_AIRISDROP_WEB_APP != '' }}"
+        env:
+          FIREBASE_SECRET: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_AIRISDROP_WEB_APP }}
+        if: ${{ env.FIREBASE_SECRET != '' }}
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: '${{ secrets.GITHUB_TOKEN }}'
