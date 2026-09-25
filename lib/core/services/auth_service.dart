@@ -38,8 +38,28 @@ class AuthService {
       email: email.trim(),
       password: password,
     );
-    await _syncToBackend(lat: _currentLat, lon: _currentLon);
+    // Dual-DB sync: register user in MySQL immediately after Firebase Auth creation
+    await _syncRegistrationToMysql(cred.user!);
     return cred;
+  }
+
+  /// Verify user exists in BOTH Firebase Auth AND MySQL (dual-DB health check)
+  Future<Map<String, dynamic>?> verifyDualDbSync(String uid) async {
+    final user = _auth.currentUser;
+    if (user == null) return null;
+    try {
+      final idToken = await user.getIdToken();
+      final res = await http
+          .get(
+            Uri.parse('$_baseUrl/api/users/verify-sync/$uid'),
+            headers: {'Authorization': 'Bearer $idToken'},
+          )
+          .timeout(const Duration(seconds: 8));
+      return jsonDecode(res.body) as Map<String, dynamic>;
+    } catch (e) {
+      debugPrint('[AuthService] verifyDualDbSync error: $e');
+      return null;
+    }
   }
 
   Future<void> signOut() async {
@@ -80,6 +100,32 @@ class AuthService {
   }
 
   // ── Internal Helpers ───────────────────────────────────────────────────────
+
+  /// Called exclusively on sign-up — posts to /api/users/register for dual-DB upsert
+  Future<void> _syncRegistrationToMysql(User user) async {
+    try {
+      final idToken = await user.getIdToken();
+      final res = await http
+          .post(
+            Uri.parse('$_baseUrl/api/users/register'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'idToken': idToken,
+              'email': user.email ?? '',
+              'role': 'user',
+            }),
+          )
+          .timeout(const Duration(seconds: 10));
+
+      if (res.statusCode == 201) {
+        debugPrint('[AuthService] ✅ Dual-DB registration sync: ${user.email}');
+      } else {
+        debugPrint('[AuthService] ⚠️ CRITICAL: MySQL registration sync failed (${res.statusCode}): ${res.body}');
+      }
+    } catch (e) {
+      debugPrint('[AuthService] ⚠️ CRITICAL: Registration sync network error: $e');
+    }
+  }
 
   Future<void> _syncToBackend({double? lat, double? lon}) async {
     final user = _auth.currentUser;

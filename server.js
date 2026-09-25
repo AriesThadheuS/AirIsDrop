@@ -309,6 +309,112 @@ app.post('/api/verify-acoustic-session', async (req, res) => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
+// POST /api/users/register
+// Dual-DB registration sync: Verify Firebase token + upsert user in MySQL
+// Called by Flutter immediately after Firebase.createUserWithEmailAndPassword()
+// Body: { idToken, email, role? }
+// ─────────────────────────────────────────────────────────────────────────────
+app.post('/api/users/register', async (req, res) => {
+    const { idToken, email, role } = req.body;
+
+    if (!idToken) {
+        return res.status(400).json({ error: 'idToken is required' });
+    }
+
+    // ── Step 1: Verify Firebase ID token ──────────────────────────────────────
+    let decoded;
+    try {
+        decoded = await admin.auth().verifyIdToken(idToken);
+    } catch (err) {
+        console.error('[Register] Firebase token verification failed:', err.code);
+        return res.status(401).json({ error: 'Invalid or expired Firebase ID token', code: err.code });
+    }
+
+    const { uid } = decoded;
+    const userEmail = email?.trim() || decoded.email || `uid_${uid}@airisdrop.local`;
+    const userRole = role || 'user';
+
+    // ── Step 2: Upsert into MySQL users table ─────────────────────────────────
+    try {
+        await pool.execute(
+            `INSERT INTO users (uid, email, role, is_online, created_at, last_login)
+             VALUES (?, ?, ?, 1, NOW(), NOW())
+             ON DUPLICATE KEY UPDATE
+               email      = VALUES(email),
+               role       = VALUES(role),
+               is_online  = 1,
+               last_login = NOW()`,
+            [uid, userEmail, userRole]
+        );
+
+        console.log(`[Register] ✅ Dual-DB sync: Firebase uid=${uid} | MySQL email=${userEmail}`);
+
+        return res.status(201).json({
+            success: true,
+            uid,
+            email: userEmail,
+            role: userRole,
+            message: 'User registered in Firebase Auth + MySQL',
+            timestamp: new Date().toISOString(),
+        });
+    } catch (dbErr) {
+        // ── Critical: Firebase succeeded but MySQL failed — log sync error ────
+        console.error(`[Register] ⚠️  CRITICAL SYNC ERROR: Firebase uid=${uid} registered but MySQL insert failed:`, dbErr.message);
+        return res.status(500).json({
+            error: 'Dual-DB sync failed — user created in Firebase but NOT in MySQL',
+            uid,
+            syncError: dbErr.message,
+            action: 'RETRY_REQUIRED',
+        });
+    }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// GET /api/users/verify-sync/:uid
+// Dual-DB validation: checks user exists in BOTH Firebase Auth AND MySQL
+// Used for debugging / admin validation
+// ─────────────────────────────────────────────────────────────────────────────
+app.get('/api/users/verify-sync/:uid', verifyFirebaseToken, async (req, res) => {
+    const { uid } = req.params;
+
+    const result = { uid, firebaseExists: false, mysqlExists: false, inSync: false };
+
+    // Check Firebase
+    try {
+        const fbUser = await admin.auth().getUser(uid);
+        result.firebaseExists = true;
+        result.firebaseEmail = fbUser.email;
+        result.firebaseCreated = fbUser.metadata.creationTime;
+    } catch (_) {
+        result.firebaseExists = false;
+    }
+
+    // Check MySQL
+    try {
+        const [rows] = await pool.execute(
+            'SELECT uid, email, role, created_at FROM users WHERE uid = ?',
+            [uid]
+        );
+        if (rows.length > 0) {
+            result.mysqlExists = true;
+            result.mysqlEmail = rows[0].email;
+            result.mysqlRole = rows[0].role;
+            result.mysqlCreated = rows[0].created_at;
+        }
+    } catch (dbErr) {
+        result.mysqlError = dbErr.message;
+    }
+
+    result.inSync = result.firebaseExists && result.mysqlExists;
+
+    if (!result.inSync) {
+        console.error(`[VerifySync] ❌ OUT-OF-SYNC: uid=${uid} | Firebase=${result.firebaseExists} | MySQL=${result.mysqlExists}`);
+    }
+
+    return res.status(result.inSync ? 200 : 206).json(result);
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
 // POST /api/stage
 // Stage encrypted payload: validate Firebase token, store file, upsert session
 // Body (multipart): file, sessionId, subject, pin, fileName, fileSizeBytes, senderLat, senderLon
