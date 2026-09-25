@@ -13,6 +13,7 @@ import '../../core/file_downloader.dart';
 import '../../core/gesture_fsm.dart';
 import '../../core/services/auth_service.dart';
 import '../../core/services/local_sql_service.dart';
+import '../../core/services/ultrasonic_acoustic_service.dart';
 import '../mediapipe_controller.dart';
 import '../hand_landmark_painter.dart';
 import '../viewfinder_painter.dart';
@@ -66,6 +67,17 @@ class _ReceiverScreenState extends State<ReceiverScreen>
     _startHudAnimation();
     _initCVPipeline();
     _startProximityPolling();
+
+    UltrasonicAcousticService().startReceiver(
+      sessionId: 'nearby_session',
+      lat: _authSvc.currentLat,
+      lon: _authSvc.currentLon,
+      onVerified: (verified, msg) {
+        if (mounted && verified) {
+          _showSnack(msg ?? 'Acoustic verified!', const Color(0xFF00FF66), textColor: Colors.black);
+        }
+      },
+    );
   }
 
   void _startHudAnimation() {
@@ -292,6 +304,7 @@ class _ReceiverScreenState extends State<ReceiverScreen>
     _anim.dispose();
     _pollTimer?.cancel();
     _hudTimer?.cancel();
+    UltrasonicAcousticService().stopAll();
     _cvPipeline.landmarksNotifier.removeListener(_onLandmarksUpdate);
     _cvPipeline.isHandDetectedNotifier.removeListener(_onHandDetectedUpdate);
     _cvPipeline.dispose();
