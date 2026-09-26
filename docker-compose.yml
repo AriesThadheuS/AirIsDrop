@@ -1,68 +1,65 @@
 version: '3.8'
 
 services:
-  backend:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: airisdrop_backend
-    restart: always
-    ports:
-      - "5000:5000"
-    environment:
-      - NODE_ENV=production
-      - PORT=5000
-      - DB_HOST=mysql_db
-      - DB_USER=root
-      - DB_PASSWORD=airisdrop_prod_pass
-      - DB_NAME=airisdrop
-      - REDIS_HOST=redis
-    depends_on:
-      mysql_db:
-        condition: service_healthy
-      redis:
-        condition: service_started
-    healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:5000/api/health"]
-      interval: 15s
-      timeout: 5s
-      retries: 3
-    networks:
-      - airisdrop_net
-
-  mysql_db:
+  # ───────────────────────────────────────────────────────────────────────────
+  # MySQL Relational Database Container
+  # ───────────────────────────────────────────────────────────────────────────
+  mysql-db:
     image: mysql:8.0
-    container_name: airisdrop_mysql
+    container_name: airisdrop-mysql
     restart: always
-    command: --event-scheduler=ON --default-authentication-plugin=mysql_native_password
     environment:
-      - MYSQL_ROOT_PASSWORD=airisdrop_prod_pass
-      - MYSQL_DATABASE=airisdrop
+      MYSQL_ROOT_PASSWORD: RootPassword123!
+      MYSQL_DATABASE: airisdrop
+      MYSQL_USER: airisdrop_user
+      MYSQL_PASSWORD: AirIsDropSecurePassword123!
     ports:
       - "3306:3306"
     volumes:
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
       - mysql_data:/var/lib/mysql
-      - ./schema.sql:/docker-entrypoint-initdb.d/schema.sql
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-pairisdrop_prod_pass"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
       interval: 10s
       timeout: 5s
       retries: 5
-    networks:
-      - airisdrop_net
 
-  redis:
-    image: redis:7-alpine
-    container_name: airisdrop_redis
+  # ───────────────────────────────────────────────────────────────────────────
+  # AirIsDrop App Server (Express + Web Client)
+  # ───────────────────────────────────────────────────────────────────────────
+  app-server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: airisdrop-app
     restart: always
+    depends_on:
+      mysql-db:
+        condition: service_healthy
     ports:
-      - "6379:6379"
-    networks:
-      - airisdrop_net
+      - "5000:5000"
+    environment:
+      NODE_ENV: production
+      PORT: 5000
+      DB_HOST: mysql-db
+      DB_PORT: 3306
+      DB_USER: airisdrop_user
+      DB_PASSWORD: AirIsDropSecurePassword123!
+      DB_NAME: airisdrop
 
-networks:
-  airisdrop_net:
-    driver: bridge
+  # ───────────────────────────────────────────────────────────────────────────
+  # Playwright E2E Headless Test Runner Container
+  # ───────────────────────────────────────────────────────────────────────────
+  playwright-tests:
+    image: mcr.microsoft.com/playwright:v1.45.0-jammy
+    container_name: airisdrop-playwright-runner
+    depends_on:
+      app-server:
+        condition: service_healthy
+    volumes:
+      - .:/work
+    workdir: /work
+    command: npx playwright test tests/spatial_grab.spec.js
 
 volumes:
   mysql_data:

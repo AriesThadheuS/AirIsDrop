@@ -8,7 +8,9 @@
     "dev": "node --watch server.js",
     "schema": "mysql -u root -p airisdrop < schema.sql",
     "pm2:start": "pm2 start ecosystem.config.js",
-    "pm2:logs": "pm2 logs airisdrop-backend"
+    "pm2:logs": "pm2 logs airisdrop-backend",
+    "package:gmail": "node scripts/create_secure_zip.js",
+    "distribute:apk": "scripts\\firebase_distribute.bat"
   },
   "dependencies": {
     "cors": "^2.8.5",
@@ -22,5 +24,8 @@
   "engines": {
     "node": ">=18.0.0"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "devDependencies": {
+    "@playwright/test": "^1.63.0"
+  }
 }

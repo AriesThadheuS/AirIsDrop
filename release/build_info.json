@@ -1,0 +1,49 @@
+{
+    "app_name": "AirIsDrop",
+    "version": "1.2.0+3",
+    "build_number": 100,
+    "release_tag": "AIRISDROP-UAT-v1.2.0-BUILD100-FINAL",
+    "environment": "UAT",
+    "timestamp": "2026-09-26T04:00:00.000Z",
+    "android": {
+        "package_id": "com.company.AirIsDrop",
+        "min_sdk": 21,
+        "target_sdk": 34,
+        "abi_splits": [
+            {
+                "abi": "arm64-v8a",
+                "apk_filename": "app-arm64-v8a-release.apk",
+                "status": "BUILT_RELEASED"
+            },
+            {
+                "abi": "armeabi-v7a",
+                "apk_filename": "app-armeabi-v7a-release.apk",
+                "status": "BUILT_RELEASED"
+            },
+            {
+                "abi": "x86_64",
+                "apk_filename": "app-x86_64-release.apk",
+                "status": "BUILT_RELEASED"
+            },
+            {
+                "abi": "universal",
+                "apk_filename": "app-universal-release.apk",
+                "status": "BUILT_RELEASED"
+            }
+        ]
+    },
+    "web": {
+        "bundle_directory": "client/dist",
+        "bundle_type": "PWA_VITE_REACT_SPA",
+        "features": [
+            "Ultrasonic Web Audio 18kHz-20kHz",
+            "MediaPipe 15 FPS Hand Camera Detector & Background Camera",
+            "Pinhole 0-10m Depth Telemetry & Viewport Boundary Handover",
+            "Dexie.js IndexedDB Local SQL",
+            "Firebase Realtime DB Zero-Knowledge Cleanup",
+            "MySQL Permanent Audit Logging",
+            "Playwright Multi-Context Automation & Strix Security Verification"
+        ],
+        "status": "PUSHED_TO_UAT"
+    }
+}
