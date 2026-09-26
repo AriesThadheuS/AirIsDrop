@@ -2,10 +2,15 @@ const pool = require('../config/mysql');
 const admin = require('../config/firebaseAdmin');
 
 async function syncUser(req, res) {
-    const { idToken, email, role, lat, lon } = req.body;
+    const { idToken, email, role, lat, lon, uid: bodyUid, displayName, authProvider } = req.body;
+
+    // Handle direct sync payload without idToken if uid is provided
+    if (!idToken && bodyUid) {
+        return syncUserDirect(req, res);
+    }
 
     if (!idToken) {
-        return res.status(400).json({ error: 'idToken is required' });
+        return res.status(400).json({ error: 'idToken or uid is required' });
     }
 
     let decoded;
@@ -17,22 +22,18 @@ async function syncUser(req, res) {
 
     const { uid } = decoded;
     const userEmail = email || decoded.email || `uid_${uid}@airisdrop.local`;
-    const userRole = role || 'user';
-    const latitude = lat != null ? parseFloat(lat) : null;
-    const longitude = lon != null ? parseFloat(lon) : null;
+    const name = displayName || userEmail.split('@')[0];
+    const provider = authProvider || 'email';
 
     try {
         await pool.execute(
-            `INSERT INTO users (uid, email, role, lat, lon, is_online, last_login)
-             VALUES (?, ?, ?, ?, ?, 1, NOW())
+            `INSERT INTO users (uid, email, display_name, auth_provider, created_at, last_login)
+             VALUES (?, ?, ?, ?, NOW(), NOW())
              ON DUPLICATE KEY UPDATE
-               email      = VALUES(email),
-               role       = VALUES(role),
-               lat        = VALUES(lat),
-               lon        = VALUES(lon),
-               is_online  = 1,
-               last_login = NOW()`,
-            [uid, userEmail, userRole, latitude, longitude]
+               last_login = NOW(),
+               display_name = VALUES(display_name),
+               email = VALUES(email)`,
+            [uid, userEmail, name, provider]
         );
 
         console.log(`[AuthController] Sync user: ${userEmail} (${uid})`);
@@ -41,8 +42,45 @@ async function syncUser(req, res) {
             success: true,
             uid,
             email: userEmail,
-            role: userRole,
+            displayName: name,
+            authProvider: provider,
             message: 'User synced with Firebase & MySQL',
+        });
+    } catch (err) {
+        console.error('[AuthController] Sync DB error:', err);
+        return res.status(500).json({ error: 'Database sync failed' });
+    }
+}
+
+async function syncUserDirect(req, res) {
+    const { uid, email, displayName, authProvider } = req.body;
+
+    if (!uid || !email) {
+        return res.status(400).json({ error: 'uid and email are required' });
+    }
+
+    const name = displayName || email.split('@')[0];
+    const provider = authProvider || 'email';
+
+    try {
+        await pool.execute(
+            `INSERT INTO users (uid, email, display_name, auth_provider, created_at, last_login)
+             VALUES (?, ?, ?, ?, NOW(), NOW())
+             ON DUPLICATE KEY UPDATE 
+               last_login = NOW(),
+               display_name = VALUES(display_name),
+               email = VALUES(email)`,
+            [uid, email, name, provider]
+        );
+
+        console.log(`[AuthController] Direct sync user: ${email} (${uid})`);
+        return res.json({
+            success: true,
+            uid,
+            email,
+            displayName: name,
+            authProvider: provider,
+            message: 'User synced to MySQL',
         });
     } catch (err) {
         console.error('[AuthController] Sync DB error:', err);
@@ -64,4 +102,4 @@ async function logoutUser(req, res) {
     }
 }
 
-module.exports = { syncUser, logoutUser };
+module.exports = { syncUser, syncUserDirect, logoutUser };
