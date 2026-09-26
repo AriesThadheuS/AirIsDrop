@@ -1,14 +1,5 @@
 {
   "projects": {
-    "default": "airdrop-e819e"
-  },
-  "targets": {
-    "airdrop-e819e": {
-      "hosting": {
-        "airisdrop": [
-          "airisdrop"
-        ]
-      }
-    }
+    "default": "airisdrop"
   }
 }
