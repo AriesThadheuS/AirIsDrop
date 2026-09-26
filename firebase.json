@@ -1,36 +1,56 @@
 {
-    "hosting": [
-        {
-            "target": "airisdrop",
-            "public": "build/web",
-            "ignore": [
-                "firebase.json",
-                "**/.*",
-                "**/node_modules/**"
-            ],
-            "headers": [
-                {
-                    "source": "**",
-                    "headers": [
-                        {
-                            "key": "Cache-Control",
-                            "value": "no-cache, no-store, must-revalidate"
-                        }
-                    ]
-                }
-            ],
-            "rewrites": [
-                {
-                    "source": "**",
-                    "destination": "/index.html"
-                }
-            ]
-        }
-    ],
-    "firestore": {
-        "rules": "firestore.rules"
-    },
-    "storage": {
-        "rules": "storage.rules"
+    "hosting": {
+        "public": "build/web",
+        "ignore": [
+            "firebase.json",
+            "**/.*",
+            "**/node_modules/**"
+        ],
+        "rewrites": [
+            {
+                "source": "/download/app.apk",
+                "destination": "/download/AirIsDrop_arm64.apk"
+            },
+            {
+                "source": "/download/app-armeabi.apk",
+                "destination": "/download/AirIsDrop_armeabi-v7a.apk"
+            },
+            {
+                "source": "/download/app-x86_64.apk",
+                "destination": "/download/AirIsDrop_x86_64.apk"
+            },
+            {
+                "source": "**",
+                "destination": "/index.html"
+            }
+        ],
+        "headers": [
+            {
+                "source": "/download/**",
+                "headers": [
+                    {
+                        "key": "Content-Type",
+                        "value": "application/vnd.android.package-archive"
+                    },
+                    {
+                        "key": "Content-Disposition",
+                        "value": "attachment; filename=\"AirIsDrop.apk\""
+                    },
+                    {
+                        "key": "Cache-Control",
+                        "value": "public, max-age=3600"
+                    }
+                ]
+            },
+            {
+                "source": "**/*.@(js|css|wasm)",
+                "headers": [
+                    {
+                        "key": "Cache-Control",
+                        "value": "public, max-age=604800, immutable"
+                    }
+                ]
+            }
+        ]
     }
 }

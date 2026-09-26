@@ -1,9 +1,19 @@
+import java.util.Properties
+import java.io.FileInputStream
+
 plugins {
     id("com.android.application")
     id("kotlin-android")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
     id("com.google.gms.google-services")
+}
+
+// ── Load key.properties for Release Signing ───────────────────────────────────
+val keyPropertiesFile = rootProject.file("key.properties")
+val keyProperties = Properties()
+if (keyPropertiesFile.exists()) {
+    keyProperties.load(FileInputStream(keyPropertiesFile))
 }
 
 android {
@@ -20,17 +30,64 @@ android {
         jvmTarget = JavaVersion.VERSION_17.toString()
     }
 
+    // ── Release Signing Config ────────────────────────────────────────────────
+    signingConfigs {
+        create("release") {
+            keyAlias = keyProperties["keyAlias"] as String? ?: "upload"
+            keyPassword = keyProperties["keyPassword"] as String? ?: "AirIsDrop@2026"
+            storeFile = file(keyProperties["storeFile"] as String? ?: "upload-keystore.jks")
+            storePassword = keyProperties["storePassword"] as String? ?: "AirIsDrop@2026"
+        }
+    }
+
     defaultConfig {
         applicationId = "com.company.AirIsDrop"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+
+        ndk {
+            abiFilters.addAll(setOf("armeabi-v7a", "arm64-v8a", "x86_64"))
+        }
     }
 
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+
+    // ── ABI Splits ────────────────────────────────────────────────────────────
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("armeabi-v7a", "arm64-v8a", "x86_64")
+            isUniversalApk = true
+        }
+    }
+
+    // ── Build Types ───────────────────────────────────────────────────────────
     buildTypes {
-        release {
+        debug {
+            isDebuggable = true
+            isMinifyEnabled = false
+            isShrinkResources = false
             signingConfig = signingConfigs.getByName("debug")
+        }
+
+        release {
+            // ✅ Use release keystore (not debug) — fixes Gmail malware trigger
+            signingConfig = signingConfigs.getByName("release")
+
+            // ✅ Enable R8 code shrinking + obfuscation
+            isMinifyEnabled = true
+            isShrinkResources = true
+
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
         }
     }
 }

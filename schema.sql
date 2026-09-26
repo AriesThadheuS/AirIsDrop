@@ -80,9 +80,30 @@ END$$
 DELIMITER ;
 
 -- ─────────────────────────────────────────────────────────────────────────────
+-- Table: transfer_logs
+-- Permanent audit trail for completed / attempted spatial data transfers
+-- ─────────────────────────────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS `transfer_logs` (
+    `transfer_id`     VARCHAR(64)   NOT NULL,
+    `sender_email`    VARCHAR(255)  NOT NULL,
+    `receiver_email`  VARCHAR(255)  NOT NULL,
+    `file_size`       BIGINT        NOT NULL DEFAULT 0,
+    `transfer_status` ENUM('SUCCESS', 'FAILED', 'REJECTED_DISTANCE', 'EXPIRED', 'OTP_FAILED') NOT NULL,
+    `distance_meters` DOUBLE        NOT NULL DEFAULT 0,
+    `mode`            ENUM('SISO', 'SIMO') NOT NULL DEFAULT 'SISO',
+    `created_at`      TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`transfer_id`),
+    INDEX `idx_sender_email`   (`sender_email`),
+    INDEX `idx_receiver_email` (`receiver_email`),
+    INDEX `idx_transfer_status` (`transfer_status`),
+    INDEX `idx_created_at`     (`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ─────────────────────────────────────────────────────────────────────────────
 -- Verification Queries (commented out — run manually to inspect)
 -- ─────────────────────────────────────────────────────────────────────────────
 -- SHOW EVENTS FROM `airisdrop`;
 -- SHOW TABLES;
 -- SELECT * FROM `users`;
 -- SELECT * FROM `encrypted_sessions`;
+-- SELECT * FROM `transfer_logs`;
