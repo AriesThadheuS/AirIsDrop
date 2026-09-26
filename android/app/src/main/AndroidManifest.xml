@@ -15,6 +15,8 @@
         android:label="AirIsDrop"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:hardwareAccelerated="true"
         android:allowBackup="false"
         android:supportsRtl="true"
         android:fullBackupContent="false">
