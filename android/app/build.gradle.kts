@@ -30,7 +30,7 @@ android {
         jvmTarget = JavaVersion.VERSION_17.toString()
     }
 
-    // ── Release Signing Config with Keystore Fallback Safeguard ──────────────
+    // ── Release Signing Config ────────────────────────────────────────────────
     signingConfigs {
         create("release") {
             val ksFile = file(keyProperties["storeFile"] as String? ?: "upload-keystore.jks")
@@ -39,12 +39,6 @@ android {
                 keyPassword = keyProperties["keyPassword"] as String? ?: "AirIsDrop@2026"
                 storeFile = ksFile
                 storePassword = keyProperties["storePassword"] as String? ?: "AirIsDrop@2026"
-            } else {
-                // Fallback to debug signing if upload-keystore.jks is missing
-                keyAlias = "androiddebugkey"
-                keyPassword = "android"
-                storeFile = file("${System.getProperty("user.home")}/.android/debug.keystore")
-                storePassword = "android"
             }
         }
     }
@@ -86,8 +80,17 @@ android {
         }
 
         release {
-            // Use release signing config (which safely falls back to debug if keystore is missing)
-            signingConfig = signingConfigs.getByName("release")
+            val keystoreFile = file("upload-keystore.jks")
+            val debugKeystore = file("${System.getProperty("user.home")}/.android/debug.keystore")
+
+            if (keystoreFile.exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            } else if (debugKeystore.exists()) {
+                signingConfig = signingConfigs.getByName("debug")
+            } else {
+                // Disable release signing validation when no keystores exist on CI runner
+                signingConfig = null
+            }
 
             // Enable R8 code shrinking + obfuscation
             isMinifyEnabled = true
