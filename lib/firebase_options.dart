@@ -1,6 +1,6 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // lib/firebase_options.dart
-// Hardened for AirIsDrop Target Project: airisdrop
+// Hardened for AirIsDrop Production Target: airisdrop
 // ─────────────────────────────────────────────────────────────────────────────
 // ignore_for_file: type=lint
 import 'package:firebase_core/firebase_core.dart' show FirebaseOptions;
@@ -35,7 +35,7 @@ class DefaultFirebaseOptions {
     messagingSenderId: '253583993856',
     projectId: 'airisdrop',
     authDomain: 'airisdrop.web.app',
-    storageBucket: 'airisdrop.firebasestorage.app',
+    storageBucket: 'airisdrop.appspot.com',
     measurementId: 'G-0R8YJR2ZKV',
   );
 
@@ -45,7 +45,7 @@ class DefaultFirebaseOptions {
     appId: '1:253583993856:android:f2730fe4582bda35817ce5',
     messagingSenderId: '253583993856',
     projectId: 'airisdrop',
-    storageBucket: 'airisdrop.firebasestorage.app',
+    storageBucket: 'airisdrop.appspot.com',
   );
 
   // ─── iOS ────────────────────────────────────────────────────────────────────
@@ -54,7 +54,7 @@ class DefaultFirebaseOptions {
     appId: '1:253583993856:ios:YOUR_IOS_APP_HASH',
     messagingSenderId: '253583993856',
     projectId: 'airisdrop',
-    storageBucket: 'airisdrop.firebasestorage.app',
+    storageBucket: 'airisdrop.appspot.com',
     iosBundleId: 'com.company.AirIsDrop',
   );
 
@@ -64,7 +64,7 @@ class DefaultFirebaseOptions {
     appId: '1:253583993856:ios:YOUR_IOS_APP_HASH',
     messagingSenderId: '253583993856',
     projectId: 'airisdrop',
-    storageBucket: 'airisdrop.firebasestorage.app',
+    storageBucket: 'airisdrop.appspot.com',
     iosBundleId: 'com.company.AirIsDrop',
   );
 }
