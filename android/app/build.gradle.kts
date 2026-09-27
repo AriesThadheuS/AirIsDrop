@@ -60,10 +60,10 @@ android {
         abortOnError = false
     }
 
-    // ── ABI Splits ────────────────────────────────────────────────────────────
+    // ── Unified Release Configuration (Universal APK) ─────────────────────────
     splits {
         abi {
-            isEnable = true
+            isEnable = false
             reset()
             include("armeabi-v7a", "arm64-v8a", "x86_64")
             isUniversalApk = true
@@ -92,9 +92,9 @@ android {
                 signingConfig = null
             }
 
-            // Enable R8 code shrinking + obfuscation
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // Universal APK stability: Disable resource shrinking & minification to prevent logo/asset loss
+            isMinifyEnabled = false
+            isShrinkResources = false
 
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

@@ -26,9 +26,9 @@ class _SignupScreenState extends State<SignupScreen> {
   bool _obscureCnf  = true;
   String? _errorMsg;
 
-  static const _accent  = Color(0xFF00FF66);
-  static const _surface = Color(0xFF121722);
-  static const _bg      = Color(0xFF0B0E14);
+  static const _accent    = Color(0xFF00FF87); // Glowing Cyan/Neon Accent
+  static const _cardBg    = Color(0xFF161B22); // Rounded Dark Fill
+  static const _bg        = Color(0xFF0D1117); // Dark Spatial Theme
 
   @override
   void dispose() {
@@ -45,7 +45,7 @@ class _SignupScreenState extends State<SignupScreen> {
     try {
       await _authSvc.signUpWithEmail(_emailCtrl.text, _passwordCtrl.text);
       await _authSvc.syncWithLocation();
-      if (mounted) Navigator.pop(context); // Return to login, auth state listener handles nav
+      if (mounted) Navigator.pop(context);
     } on FirebaseAuthException catch (e) {
       setState(() => _errorMsg = _friendlyError(e.code));
     } catch (e) {
@@ -69,19 +69,22 @@ class _SignupScreenState extends State<SignupScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isDesktop = MediaQuery.of(context).size.width >= 800;
+    final size = MediaQuery.of(context).size;
+    final isWide = size.width >= 600;
 
     return Scaffold(
       backgroundColor: _bg,
-      body: Center(
-        child: SingleChildScrollView(
-          padding: EdgeInsets.symmetric(
-            horizontal: isDesktop ? 0 : 24,
-            vertical: 40,
-          ),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: isDesktop ? 420 : double.infinity),
-            child: _buildCard(),
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.symmetric(
+              horizontal: isWide ? 0 : 20,
+              vertical: 24,
+            ),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: isWide ? 420 : size.width),
+              child: _buildCard(),
+            ),
           ),
         ),
       ),
@@ -90,16 +93,16 @@ class _SignupScreenState extends State<SignupScreen> {
 
   Widget _buildCard() {
     return Container(
-      padding: const EdgeInsets.all(32),
+      padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 32),
       decoration: BoxDecoration(
-        color: _surface,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: _accent.withValues(alpha: 0.35)),
+        color: _cardBg,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: _accent.withValues(alpha: 0.4), width: 1.5),
         boxShadow: [
           BoxShadow(
-            color: _accent.withValues(alpha: 0.08),
-            blurRadius: 40,
-            spreadRadius: 4,
+            color: _accent.withValues(alpha: 0.12),
+            blurRadius: 32,
+            spreadRadius: 2,
           ),
         ],
       ),
@@ -107,21 +110,30 @@ class _SignupScreenState extends State<SignupScreen> {
         key: _formKey,
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Container(
-              width: 64,
-              height: 64,
-              decoration: BoxDecoration(
-                color: _accent.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: _accent.withValues(alpha: 0.5)),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: Image.asset(
+                'assets/images/logo.png',
+                height: 64,
+                fit: BoxFit.contain,
+                errorBuilder: (context, error, stackTrace) => Container(
+                  width: 64,
+                  height: 64,
+                  decoration: BoxDecoration(
+                    color: _accent.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: _accent.withValues(alpha: 0.5)),
+                  ),
+                  child: const Icon(Icons.person_add_rounded, color: _accent, size: 34),
+                ),
               ),
-              child: const Icon(Icons.person_add_rounded, color: _accent, size: 34),
             ),
             const SizedBox(height: 16),
-            Text('Create Account', style: GoogleFonts.orbitron(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 4),
-            Text('Join AirIsDrop Spatial Transfer Network', style: GoogleFonts.inter(color: Colors.white38, fontSize: 11)),
+            Text('Create Account', style: GoogleFonts.orbitron(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 6),
+            Text('Join AirIsDrop Spatial Transfer Network', style: GoogleFonts.inter(color: Colors.white54, fontSize: 12), textAlign: TextAlign.center),
             const SizedBox(height: 28),
 
             _buildTextField(
@@ -136,7 +148,8 @@ class _SignupScreenState extends State<SignupScreen> {
                 return null;
               },
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
+
             _buildTextField(
               controller: _passwordCtrl,
               label: 'Password',
@@ -153,7 +166,8 @@ class _SignupScreenState extends State<SignupScreen> {
                 return null;
               },
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
+
             _buildTextField(
               controller: _confirmCtrl,
               label: 'Confirm Password',
@@ -192,30 +206,32 @@ class _SignupScreenState extends State<SignupScreen> {
 
             SizedBox(
               width: double.infinity,
-              height: 50,
+              height: 52,
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: _accent,
                   foregroundColor: Colors.black,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                  elevation: 4,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  elevation: 6,
+                  shadowColor: _accent.withValues(alpha: 0.4),
                 ),
                 onPressed: _isLoading ? null : _onSignup,
                 child: _isLoading
                     ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.black))
-                    : Text('CREATE ACCOUNT', style: GoogleFonts.orbitron(fontWeight: FontWeight.bold, fontSize: 13)),
+                    : Text('CREATE ACCOUNT', style: GoogleFonts.orbitron(fontWeight: FontWeight.bold, fontSize: 14, letterSpacing: 1.2)),
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 20),
+
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text('Already have an account? ', style: GoogleFonts.inter(color: Colors.white38, fontSize: 12)),
+                Text('Already have an account? ', style: GoogleFonts.inter(color: Colors.white54, fontSize: 13)),
                 GestureDetector(
                   onTap: () => Navigator.pop(context),
                   child: Text(
                     'Login',
-                    style: GoogleFonts.inter(color: _accent, fontSize: 12, fontWeight: FontWeight.bold, decoration: TextDecoration.underline, decorationColor: _accent),
+                    style: GoogleFonts.inter(color: _accent, fontSize: 13, fontWeight: FontWeight.bold, decoration: TextDecoration.underline, decorationColor: _accent),
                   ),
                 ),
               ],
@@ -240,21 +256,33 @@ class _SignupScreenState extends State<SignupScreen> {
       controller: controller,
       keyboardType: keyboardType,
       obscureText: obscureText,
-      style: GoogleFonts.inter(color: Colors.white, fontSize: 13),
+      style: GoogleFonts.inter(color: Colors.white, fontSize: 14),
       validator: validator,
       decoration: InputDecoration(
         labelText: label,
         hintText: hint,
-        labelStyle: GoogleFonts.inter(color: _accent, fontSize: 12),
+        labelStyle: GoogleFonts.inter(color: _accent, fontSize: 13),
         hintStyle: const TextStyle(color: Colors.white24),
         prefixIcon: Icon(icon, color: _accent, size: 20),
         suffixIcon: suffixIcon,
         filled: true,
-        fillColor: const Color(0xFF1A2130),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: _accent, width: 1.5)),
-        errorBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Colors.redAccent, width: 1)),
-        focusedErrorBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Colors.redAccent, width: 1.5)),
+        fillColor: const Color(0xFF0D1117),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: _accent, width: 1.5),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: Colors.redAccent, width: 1),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: Colors.redAccent, width: 1.5),
+        ),
       ),
     );
   }
