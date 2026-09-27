@@ -2,7 +2,7 @@ const pool = require('../config/mysql');
 const admin = require('../config/firebaseAdmin');
 
 async function syncUser(req, res) {
-    const { idToken, email, role, lat, lon, uid: bodyUid, displayName, authProvider } = req.body;
+    const { idToken, email, role, lat, lon, uid: bodyUid, displayName, display_name, authProvider } = req.body;
 
     // Handle direct sync payload without idToken if uid is provided
     if (!idToken && bodyUid) {
@@ -22,7 +22,7 @@ async function syncUser(req, res) {
 
     const { uid } = decoded;
     const userEmail = email || decoded.email || `uid_${uid}@airisdrop.local`;
-    const name = displayName || userEmail.split('@')[0];
+    const name = displayName || display_name || userEmail.split('@')[0];
     const provider = authProvider || 'email';
 
     try {
@@ -53,13 +53,13 @@ async function syncUser(req, res) {
 }
 
 async function syncUserDirect(req, res) {
-    const { uid, email, displayName, authProvider } = req.body;
+    const { uid, email, displayName, display_name, authProvider } = req.body;
 
     if (!uid || !email) {
         return res.status(400).json({ error: 'uid and email are required' });
     }
 
-    const name = displayName || email.split('@')[0];
+    const name = displayName || display_name || email.split('@')[0];
     const provider = authProvider || 'email';
 
     try {

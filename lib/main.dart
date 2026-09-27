@@ -15,83 +15,72 @@ import 'ui/screens/login_screen.dart';
 import 'ui/main_screen.dart';
 import 'firebase_options.dart';
 
-void main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+Future<void> main() async {
+  runZonedGuarded<Future<void>>(() async {
+    WidgetsFlutterBinding.ensureInitialized();
 
-  // 1. Custom Error Boundary to prevent Grey Screen on Web and Mobile
-  ErrorWidget.builder = (FlutterErrorDetails details) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      home: Scaffold(
-        backgroundColor: const Color(0xFF0D1117),
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24.0),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(Icons.error_outline, color: Colors.redAccent, size: 48),
-                const SizedBox(height: 16),
-                Text(
-                  'Initialization Error: ${details.exception}',
-                  style: const TextStyle(color: Colors.white, fontSize: 14),
-                  textAlign: TextAlign.center,
-                ),
-              ],
+    // Custom Error Boundary to prevent Grey Screen on Web and Mobile
+    ErrorWidget.builder = (FlutterErrorDetails details) {
+      return MaterialApp(
+        debugShowCheckedModeBanner: false,
+        home: Scaffold(
+          backgroundColor: const Color(0xFF0D1117),
+          body: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24.0),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.error_outline, color: Colors.redAccent, size: 48),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Initialization Error: ${details.exception}',
+                    style: const TextStyle(color: Colors.white, fontSize: 14),
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
-      ),
-    );
-  };
+      );
+    };
 
-  FlutterError.onError = (FlutterErrorDetails details) {
-    FlutterError.presentError(details);
-    debugPrint('[Release Error] ${details.exceptionAsString()}');
-  };
+    FlutterError.onError = (FlutterErrorDetails details) {
+      FlutterError.presentError(details);
+      debugPrint('Flutter Engine Error: ${details.exception}');
+    };
 
-  PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
-    debugPrint('[PlatformDispatcher Error] $error');
-    return true; // Prevents process crash
-  };
+    PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
+      debugPrint('Uncaught Platform Error: $error\n$stack');
+      return true; // Prevents process crash
+    };
 
-  // 2. Safe Firebase Initialization
-  try {
-    await Firebase.initializeApp(
-      options: DefaultFirebaseOptions.currentPlatform,
-    ).timeout(
-      const Duration(seconds: 8),
-      onTimeout: () {
-        debugPrint('[main] Firebase init timeout — using fallback');
-        return Firebase.app();
-      },
-    );
-  } catch (e) {
-    debugPrint('Firebase Init Exception: $e');
-  }
-
-  // 3. Safe Storage Vault Initialization
-  try {
-    await LocalVaultService().initializeVault();
-  } catch (e) {
-    debugPrint('Vault Init Exception: $e');
-  }
-
-  // 4. Register Platform Services
-  try {
-    if (kIsWeb) {
-      debugPrint('[main] 🌐 Registering Web Camera Service');
-      CameraServiceWeb.registerWith();
-    } else {
-      debugPrint('[main] 📱 Initializing Android Native Services');
-      VisionService();
-      UltrasonicService();
+    try {
+      await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
+    } catch (e, stack) {
+      debugPrint('Firebase init bypass: $e\n$stack');
     }
-  } catch (e) {
-    debugPrint('Service Registration Warning: $e');
-  }
 
-  runZonedGuarded<Future<void>>(() async {
+    try {
+      await LocalVaultService().initializeVault();
+    } catch (e) {
+      debugPrint('Vault Init Exception: $e');
+    }
+
+    try {
+      if (kIsWeb) {
+        CameraServiceWeb.registerWith();
+      } else {
+        VisionService();
+        UltrasonicService();
+      }
+    } catch (e) {
+      debugPrint('Service Registration Warning: $e');
+    }
+
     await SystemChrome.setPreferredOrientations([
       DeviceOrientation.portraitUp,
       DeviceOrientation.portraitDown,
@@ -102,13 +91,13 @@ void main() async {
     SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
       statusBarIconBrightness: Brightness.light,
-      systemNavigationBarColor: Color(0xFF0B0E14),
+      systemNavigationBarColor: Color(0xFF0D1117),
       systemNavigationBarIconBrightness: Brightness.light,
     ));
 
     runApp(const AirIsDropApp());
-  }, (Object error, StackTrace stack) {
-    debugPrint('[ZONE] Uncaught async exception: $error');
+  }, (error, stack) {
+    debugPrint('Uncaught Async Error: $error\n$stack');
   });
 }
 
@@ -122,11 +111,11 @@ class AirIsDropApp extends StatelessWidget {
       title: 'AirIsDrop — Ephemeral Spatial Transfer',
       debugShowCheckedModeBanner: false,
       theme: ThemeData.dark().copyWith(
-        scaffoldBackgroundColor: const Color(0xFF0B0E14),
+        scaffoldBackgroundColor: const Color(0xFF0D1117),
         colorScheme: const ColorScheme.dark(
-          primary: Color(0xFF00F0FF),
+          primary: Color(0xFF00FF87),
           secondary: Color(0xFF7000FF),
-          surface: Color(0xFF121722),
+          surface: Color(0xFF161B22),
           error: Color(0xFFFF4444),
         ),
         textTheme: GoogleFonts.interTextTheme(ThemeData.dark().textTheme),
@@ -145,7 +134,6 @@ class AuthWrapper extends StatelessWidget {
     return StreamBuilder<User?>(
       stream: FirebaseAuth.instance.authStateChanges(),
       builder: (context, snapshot) {
-        // 1. Loading State
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Scaffold(
             backgroundColor: Color(0xFF0D1117),
@@ -155,7 +143,6 @@ class AuthWrapper extends StatelessWidget {
           );
         }
 
-        // 2. Error State
         if (snapshot.hasError) {
           return Scaffold(
             backgroundColor: const Color(0xFF0D1117),
@@ -168,12 +155,10 @@ class AuthWrapper extends StatelessWidget {
           );
         }
 
-        // 3. User Authenticated
         if (snapshot.hasData && snapshot.data != null) {
           return const AirIsDropMainScreen();
         }
 
-        // 4. Unauthenticated -> Show Login
         return const LoginScreen();
       },
     );
