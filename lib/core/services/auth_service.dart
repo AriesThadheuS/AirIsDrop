@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 /// ─────────────────────────────────────────────────────────────────────────────
-/// AuthService — Firebase Auth + Dual Database (MySQL/Django) User Sync
+/// AuthService — Firebase Auth + Dual Database (MySQL / Django) User Sync
 /// ─────────────────────────────────────────────────────────────────────────────
 class AuthService {
   static final AuthService _instance = AuthService._internal();
@@ -32,7 +32,8 @@ class AuthService {
     return {
       'uid': user.uid,
       'email': email,
-      'displayName': user.displayName ?? (email.contains('@') ? email.split('@')[0] : 'User'),
+      'displayName': user.displayName ??
+          (email.contains('@') ? email.split('@')[0] : 'User'),
     };
   }
 
@@ -43,32 +44,75 @@ class AuthService {
   double? get currentLat => _currentLat;
   double? get currentLon => _currentLon;
 
-  // ── Firebase Auth Operations ───────────────────────────────────────────────
+  // ── Firebase Auth Operations ─────────────────────────────────────────────────
 
   Future<UserCredential> signInWithEmail(String email, String password) async {
-    final cred = await _auth.signInWithEmailAndPassword(
-      email: email.trim(),
-      password: password,
-    );
-    if (cred.user != null) {
-      unawaited(syncUserToMysql(cred.user!, authProvider: 'email'));
+    try {
+      final cred = await _auth.signInWithEmailAndPassword(
+        email: email.trim(),
+        password: password,
+      );
+      if (cred.user != null) {
+        unawaited(syncUserToMysql(cred.user!, authProvider: 'email'));
+      }
+      return cred;
+    } on FirebaseAuthException catch (e) {
+      throw _translateAuthError(e);
+    } catch (e) {
+      throw 'An unexpected error occurred. Please try again.';
     }
-    return cred;
   }
 
   Future<UserCredential> signUpWithEmail(String email, String password) async {
-    final cred = await _auth.createUserWithEmailAndPassword(
-      email: email.trim(),
-      password: password,
-    );
-    if (cred.user != null) {
-      unawaited(syncUserToMysql(cred.user!, authProvider: 'email'));
+    try {
+      final cred = await _auth.createUserWithEmailAndPassword(
+        email: email.trim(),
+        password: password,
+      );
+      if (cred.user != null) {
+        unawaited(syncUserToMysql(cred.user!, authProvider: 'email'));
+      }
+      return cred;
+    } on FirebaseAuthException catch (e) {
+      throw _translateAuthError(e);
+    } catch (e) {
+      throw 'An unexpected error occurred. Please try again.';
     }
-    return cred;
   }
 
-  /// Triggers an authenticated HTTP POST to Express / Django backend (/api/auth/sync-user)
-  /// Includes a 5-second timeout and fallback logic so UI is non-blocking.
+  /// Translates Firebase error codes into user-friendly messages
+  String _translateAuthError(FirebaseAuthException e) {
+    debugPrint('[AuthService] FirebaseAuthException code: ${e.code}');
+    switch (e.code) {
+      case 'api-key-not-valid':
+      case 'invalid-api-key':
+        return 'System Configuration Error: Invalid Firebase API Key. Please update firebase_options.dart.';
+      case 'email-already-in-use':
+        return 'This email address is already registered.';
+      case 'weak-password':
+        return 'Password should be at least 6 characters.';
+      case 'user-not-found':
+        return 'No account found for this email.';
+      case 'wrong-password':
+      case 'invalid-credential':
+        return 'Incorrect password. Please try again.';
+      case 'invalid-email':
+        return 'Invalid email address format.';
+      case 'user-disabled':
+        return 'This account has been disabled.';
+      case 'too-many-requests':
+        return 'Too many attempts. Please wait and retry.';
+      case 'operation-not-allowed':
+        return 'Email/password accounts are not enabled.';
+      case 'network-request-failed':
+        return 'Network error. Check your connection.';
+      default:
+        return e.message ?? 'Authentication failed. (${e.code})';
+    }
+  }
+
+  /// Triggers HTTP POST to Express / Django backend (/api/auth/sync-user)
+  /// 5-second timeout — never blocks the UI thread.
   Future<void> syncUserToMysql(User user, {String authProvider = 'email'}) async {
     final email = user.email ?? '';
     final displayName = user.displayName ??
@@ -101,12 +145,10 @@ class AuthService {
     }
   }
 
-  /// Fetch Geolocation coordinates / current location status
   Future<({double? lat, double? lon})> syncWithLocation() async {
     return (lat: _currentLat, lon: _currentLon);
   }
 
-  /// Verify user exists in BOTH Firebase Auth AND Backend DB
   Future<Map<String, dynamic>?> verifyDualDbSync(String uid) async {
     final user = _auth.currentUser;
     if (user == null) return null;
@@ -133,8 +175,6 @@ class AuthService {
     }
     await _auth.signOut();
   }
-
-  // ── Location & Backend Sync ────────────────────────────────────────────────
 
   Future<void> updateLocation(double lat, double lon) async {
     _currentLat = lat;

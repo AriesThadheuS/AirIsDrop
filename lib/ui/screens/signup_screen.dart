@@ -46,8 +46,10 @@ class _SignupScreenState extends State<SignupScreen> {
       await _authSvc.signUpWithEmail(_emailCtrl.text, _passwordCtrl.text);
       await _authSvc.syncWithLocation();
       if (mounted) Navigator.pop(context);
+    } on String catch (msg) {
+      setState(() => _errorMsg = msg);
     } on FirebaseAuthException catch (e) {
-      setState(() => _errorMsg = _friendlyError(e.code));
+      setState(() => _errorMsg = e.message ?? 'Registration error (${e.code})');
     } catch (e) {
       setState(() => _errorMsg = 'Sign up failed. Please try again.');
       debugPrint('[SignupScreen] Error: $e');
@@ -56,16 +58,6 @@ class _SignupScreenState extends State<SignupScreen> {
     }
   }
 
-  String _friendlyError(String code) {
-    switch (code) {
-      case 'email-already-in-use':   return 'An account already exists for this email.';
-      case 'invalid-email':          return 'Invalid email address format.';
-      case 'weak-password':          return 'Password must be at least 6 characters.';
-      case 'operation-not-allowed':  return 'Email/password accounts are not enabled.';
-      case 'network-request-failed': return 'Network error. Check your connection.';
-      default:                       return 'Registration error ($code)';
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
