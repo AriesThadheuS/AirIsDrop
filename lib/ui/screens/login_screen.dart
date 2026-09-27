@@ -43,8 +43,10 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       await _authSvc.signInWithEmail(_emailCtrl.text, _passwordCtrl.text);
       await _authSvc.syncWithLocation();
+    } on String catch (msg) {
+      setState(() => _errorMsg = msg);
     } on FirebaseAuthException catch (e) {
-      setState(() => _errorMsg = _friendlyAuthError(e.code));
+      setState(() => _errorMsg = e.message ?? 'Authentication error (${e.code})');
     } catch (e) {
       setState(() => _errorMsg = 'Login failed. Please try again.');
       debugPrint('[LoginScreen] Error: $e');
@@ -53,17 +55,7 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  String _friendlyAuthError(String code) {
-    switch (code) {
-      case 'user-not-found':        return 'No account found for this email.';
-      case 'wrong-password':        return 'Incorrect password. Please try again.';
-      case 'invalid-email':         return 'Invalid email address format.';
-      case 'user-disabled':         return 'This account has been disabled.';
-      case 'too-many-requests':     return 'Too many attempts. Please wait and retry.';
-      case 'network-request-failed':return 'Network error. Check your connection.';
-      default:                      return 'Authentication error ($code)';
-    }
-  }
+
 
   @override
   Widget build(BuildContext context) {
