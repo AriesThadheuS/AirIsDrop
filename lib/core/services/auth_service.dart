@@ -5,18 +5,38 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 /// ─────────────────────────────────────────────────────────────────────────────
-/// AuthService — Firebase Auth + Dual Database (MySQL) User Sync
+/// AuthService — Firebase Auth + Dual Database (MySQL/Django) User Sync
 /// ─────────────────────────────────────────────────────────────────────────────
 class AuthService {
   static final AuthService _instance = AuthService._internal();
   factory AuthService() => _instance;
   AuthService._internal();
 
-  static const String _baseUrl = kIsWeb ? '' : 'http://localhost:5000';
+  static String get _baseUrl {
+    if (kIsWeb) return '';
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      return 'http://10.0.2.2:5000';
+    }
+    return 'http://localhost:5000';
+  }
 
   final FirebaseAuth _auth = FirebaseAuth.instance;
   User? get currentUser => _auth.currentUser;
+  bool get isLoggedIn => currentUser != null;
   Stream<User?> get authStateChanges => _auth.authStateChanges();
+
+  Map<String, dynamic>? get senderData {
+    final user = currentUser;
+    if (user == null) return null;
+    final email = user.email ?? '';
+    return {
+      'uid': user.uid,
+      'email': email,
+      'displayName': user.displayName ?? (email.contains('@') ? email.split('@')[0] : 'User'),
+    };
+  }
+
+  Map<String, dynamic>? get receiverData => senderData;
 
   double? _currentLat;
   double? _currentLon;
@@ -47,7 +67,7 @@ class AuthService {
     return cred;
   }
 
-  /// Triggers an authenticated HTTP POST to Express backend (/api/auth/sync-user)
+  /// Triggers an authenticated HTTP POST to Express / Django backend (/api/auth/sync-user)
   /// Includes a 5-second timeout and fallback logic so UI is non-blocking.
   Future<void> syncUserToMysql(User user, {String authProvider = 'email'}) async {
     final email = user.email ?? '';
@@ -58,6 +78,7 @@ class AuthService {
       'uid': user.uid,
       'email': email,
       'displayName': displayName,
+      'display_name': displayName,
       'authProvider': authProvider,
     };
 
@@ -71,12 +92,12 @@ class AuthService {
           .timeout(const Duration(seconds: 5));
 
       if (res.statusCode == 200) {
-        debugPrint('[AuthService] ✅ MySQL user synced: $email (${user.uid})');
+        debugPrint('[AuthService] ✅ User synced to DB: $email (${user.uid})');
       } else {
-        debugPrint('[AuthService] ⚠️ MySQL sync response (${res.statusCode}): ${res.body}');
+        debugPrint('[AuthService] ⚠️ Sync response (${res.statusCode}): ${res.body}');
       }
     } catch (e) {
-      debugPrint('[AuthService] ⚠️ Non-blocking MySQL user sync warning: $e');
+      debugPrint('[AuthService] ⚠️ Non-blocking DB user sync warning: $e');
     }
   }
 
@@ -85,7 +106,7 @@ class AuthService {
     return (lat: _currentLat, lon: _currentLon);
   }
 
-  /// Verify user exists in BOTH Firebase Auth AND MySQL
+  /// Verify user exists in BOTH Firebase Auth AND Backend DB
   Future<Map<String, dynamic>?> verifyDualDbSync(String uid) async {
     final user = _auth.currentUser;
     if (user == null) return null;
