@@ -49,26 +49,26 @@
     'use strict';
 
     // ── Engine state ─────────────────────────────────────────────────────────
-    let _video          = null;
-    let _canvas         = null;
-    let _ctx            = null;
-    let _camera         = null;
-    let _hands          = null;
-    let _modelBusy      = false;
-    let _isRunning      = false;
-    let _activeStream   = null;
-    let _tabGuardBound  = false;
+    let _video = null;
+    let _canvas = null;
+    let _ctx = null;
+    let _camera = null;
+    let _hands = null;
+    let _modelBusy = false;
+    let _isRunning = false;
+    let _activeStream = null;
+    let _tabGuardBound = false;
 
     // ── EWMA smoother ─────────────────────────────────────────────────────────
-    const ALPHA   = 0.25;
+    const ALPHA = 0.25;
     let _sx = 0.5, _sy = 0.5;
     let _px = 0.5, _py = 0.5;
     let _prevTs = 0;
 
     // ── Pinch hysteresis FSM ──────────────────────────────────────────────────
-    const PINCH_GRAB  = 0.040;
-    const PINCH_OPEN  = 0.060;
-    let _isGrabbing   = false;
+    const PINCH_GRAB = 0.040;
+    const PINCH_OPEN = 0.060;
+    let _isGrabbing = false;
 
     // ── QR-scanner open-hand state ────────────────────────────────────────────
     // Tracks whether the CURRENT frame is an open hand.
@@ -76,33 +76,46 @@
     let _lastOpenHandTs = 0;   // debounce: re-dispatch at most every 200ms
 
     // ── GPay ROI ──────────────────────────────────────────────────────────────
-    let _centroid   = { x: 0.5, y: 0.5 };
-    let _zoomScale  = 1.0;
-    let _lowLight   = false;
+    let _centroid = { x: 0.5, y: 0.5 };
+    let _zoomScale = 1.0;
+    let _lowLight = false;
 
     const EDGE = 0.08;
 
-    // ─────────────────────────────────────────────────────────────────────────
-    // UTILITIES
-    // ─────────────────────────────────────────────────────────────────────────
+    // ── Log throttler ────────────────────────────────────────────────────────
+    const _logThrottleMap = {};
+    function _throttledWarn(key, msg, intervalMs = 5000) {
+        const now = Date.now();
+        if (!_logThrottleMap[key] || now - _logThrottleMap[key] >= intervalMs) {
+            _logThrottleMap[key] = now;
+            console.warn(msg);
+        }
+    }
+    function _throttledError(key, msg, intervalMs = 5000) {
+        const now = Date.now();
+        if (!_logThrottleMap[key] || now - _logThrottleMap[key] >= intervalMs) {
+            _logThrottleMap[key] = now;
+            console.error(msg);
+        }
+    }
 
     function _dist3D(a, b) {
         const dx = a.x - b.x, dy = a.y - b.y,
-              dz = (a.z || 0) - (b.z || 0);
+            dz = (a.z || 0) - (b.z || 0);
         return Math.sqrt(dx * dx + dy * dy + dz * dz);
     }
 
     function _detectEdge(x, y) {
-        if (x < EDGE)           return { isNearEdge: true, edgeSide: 'left'   };
-        if (x > 1.0 - EDGE)     return { isNearEdge: true, edgeSide: 'right'  };
-        if (y < EDGE)           return { isNearEdge: true, edgeSide: 'top'    };
-        if (y > 1.0 - EDGE)     return { isNearEdge: true, edgeSide: 'bottom' };
+        if (x < EDGE) return { isNearEdge: true, edgeSide: 'left' };
+        if (x > 1.0 - EDGE) return { isNearEdge: true, edgeSide: 'right' };
+        if (y < EDGE) return { isNearEdge: true, edgeSide: 'top' };
+        if (y > 1.0 - EDGE) return { isNearEdge: true, edgeSide: 'bottom' };
         return { isNearEdge: false, edgeSide: 'none' };
     }
 
     function _pinchFSM(d) {
         if (!_isGrabbing && d < PINCH_GRAB) _isGrabbing = true;
-        if  (_isGrabbing && d > PINCH_OPEN) _isGrabbing = false;
+        if (_isGrabbing && d > PINCH_OPEN) _isGrabbing = false;
         return _isGrabbing;
     }
 
@@ -133,7 +146,7 @@
         }
 
         const wrist = lm[0];
-        const p9    = lm[9]; // Middle_MCP
+        const p9 = lm[9]; // Middle_MCP
 
         // 1. Scale Normalization Engine: Palm Reference Distance D_palm (Wrist P0 -> Middle MCP P9)
         const dxP = p9.x - wrist.x;
@@ -153,24 +166,24 @@
         }
 
         // 2. Finger Extension Ratios relative to dPalm
-        const rThumb  = _dist3D(wrist, lm[4])  / dPalm;
-        const rIndex  = _dist3D(wrist, lm[8])  / dPalm;
+        const rThumb = _dist3D(wrist, lm[4]) / dPalm;
+        const rIndex = _dist3D(wrist, lm[8]) / dPalm;
         const rMiddle = _dist3D(wrist, lm[12]) / dPalm;
-        const rRing   = _dist3D(wrist, lm[16]) / dPalm;
-        const rPinky  = _dist3D(wrist, lm[20]) / dPalm;
+        const rRing = _dist3D(wrist, lm[16]) / dPalm;
+        const rPinky = _dist3D(wrist, lm[20]) / dPalm;
 
         // Inter-knuckle ratios relative to dPalm
-        const ikIndexMiddle = _dist3D(lm[5],  lm[9])  / dPalm;
-        const ikMiddleRing  = _dist3D(lm[9],  lm[13]) / dPalm;
-        const ikRingPinky   = _dist3D(lm[13], lm[17]) / dPalm;
+        const ikIndexMiddle = _dist3D(lm[5], lm[9]) / dPalm;
+        const ikMiddleRing = _dist3D(lm[9], lm[13]) / dPalm;
+        const ikRingPinky = _dist3D(lm[13], lm[17]) / dPalm;
 
         // 3. Biometric Ratio Threshold Check (Anatomical Open Hand Criteria)
         const isOpenHand = (
-            rThumb  > 0.85 &&
-            rIndex  > 1.20 &&
+            rThumb > 0.85 &&
+            rIndex > 1.20 &&
             rMiddle > 1.30 &&
-            rRing   > 1.20 &&
-            rPinky  > 1.00
+            rRing > 1.20 &&
+            rPinky > 1.00
         );
 
         if (!isOpenHand) {
@@ -244,7 +257,7 @@
      */
     function _useAndThrowPurge(dataStr) {
         if (typeof window.gc === 'function') {
-            try { window.gc(); } catch (_) {}
+            try { window.gc(); } catch (_) { }
         }
     }
 
@@ -260,11 +273,11 @@
 
         if (!_canvas) {
             _canvas = document.createElement('canvas');
-            _canvas.width  = vW;
+            _canvas.width = vW;
             _canvas.height = vH;
             _ctx = _canvas.getContext('2d', { willReadFrequently: true });
         } else if (_canvas.width !== vW || _canvas.height !== vH) {
-            _canvas.width  = vW;
+            _canvas.width = vW;
             _canvas.height = vH;
         }
 
@@ -320,7 +333,7 @@
             // Dereference the backing ImageData by drawing a blank image
             _ctx.fillStyle = 'rgba(0,0,0,0)';
             _ctx.fillRect(0, 0, _canvas.width, _canvas.height);
-        } catch (_) {}
+        } catch (_) { }
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -330,18 +343,18 @@
         _modelBusy = false;
 
         const now = performance.now();
-        const dt  = _prevTs > 0 ? (now - _prevTs) / 1000.0 : 0.016;
-        _prevTs   = now;
+        const dt = _prevTs > 0 ? (now - _prevTs) / 1000.0 : 0.016;
+        _prevTs = now;
 
         const hasHand = results.multiHandLandmarks &&
-                        results.multiHandLandmarks.length > 0;
+            results.multiHandLandmarks.length > 0;
 
         if (hasHand) {
             _zeroLandmarksCount = 0;
             const lm = results.multiHandLandmarks[0];
 
             // ── Centroid + zoom reset ──────────────────────────────────────
-            _centroid  = { x: lm[9].x, y: lm[9].y };
+            _centroid = { x: lm[9].x, y: lm[9].y };
             _zoomScale = 1.0;
 
             // ── Chirality ─────────────────────────────────────────────────
@@ -367,20 +380,20 @@
             const vy = dt > 0 ? (_sy - _py) / dt : 0;
             _px = _sx; _py = _sy;
 
-            const isGrabbing  = _pinchFSM(pinchDist);
-            const edgeInfo    = _detectEdge(_sx, _sy);
+            const isGrabbing = _pinchFSM(pinchDist);
+            const edgeInfo = _detectEdge(_sx, _sy);
 
             // ── Scale-Invariant Biometric Feature Extraction ───────────────
             const bioMetrics = _extractBiometricFeatures(lm, chirality);
-            const isOpenHand    = bioMetrics.isOpenHand;
+            const isOpenHand = bioMetrics.isOpenHand;
             const biometricHash = bioMetrics.biometricHash;
-            const confidence    = bioMetrics.confidence;
+            const confidence = bioMetrics.confidence;
 
             // Trigger global JS callback if registered
             if (isOpenHand && typeof window.onBiometricExtracted === 'function') {
                 try {
                     window.onBiometricExtracted(biometricHash, chirality, confidence);
-                } catch (_) {}
+                } catch (_) { }
             }
 
             // Visual overlay (draw connectors if utility functions are loaded)
@@ -394,26 +407,26 @@
                     window.drawLandmarks(
                         _ctx, lm,
                         { color: '#3B82F6', lineWidth: 1, radius: 3 });
-                } catch (_) {}
+                } catch (_) { }
             }
 
             window.dispatchEvent(new CustomEvent('spatial_hand_move', {
                 detail: {
-                    x:              _sx,
-                    y:              _sy,
-                    isGrabbing:     isGrabbing,
-                    isOpenHand:     isOpenHand,
-                    isTracking:     true,
-                    distance:       pinchDist,
+                    x: _sx,
+                    y: _sy,
+                    isGrabbing: isGrabbing,
+                    isOpenHand: isOpenHand,
+                    isTracking: true,
+                    distance: pinchDist,
                     vx,
                     vy,
-                    isNearEdge:     edgeInfo.isNearEdge,
-                    edgeSide:       edgeInfo.edgeSide,
+                    isNearEdge: edgeInfo.isNearEdge,
+                    edgeSide: edgeInfo.edgeSide,
                     lowLightActive: _lowLight,
                     chirality,
                     biometricHash,
-                    confidence:     confidence,
-                    featureVector:  bioMetrics.featureVector,
+                    confidence: confidence,
+                    featureVector: bioMetrics.featureVector,
                 }
             }));
 
@@ -442,7 +455,7 @@
     // ─────────────────────────────────────────────────────────────────────────
     function _initModel() {
         if (typeof Hands === 'undefined') {
-            console.warn('[AirIsDrop Spatial] MediaPipe Hands not ready — retrying in 500ms');
+            _throttledWarn('mediapipe_not_ready', '[AirIsDrop Spatial] MediaPipe Hands not ready — retrying in 500ms', 5000);
             setTimeout(_initModel, 500);
             return;
         }
@@ -454,18 +467,20 @@
                     `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}`
             });
             _hands.setOptions({
-                maxNumHands:            2,
-                modelComplexity:        1,
+                maxNumHands: 2,
+                modelComplexity: 1,
                 minDetectionConfidence: 0.45,
-                minTrackingConfidence:  0.45,
+                minTrackingConfidence: 0.45,
             });
             _hands.onResults(_onResults);
             console.log('[AirIsDrop Spatial] ✅ MediaPipe model ready (v4.0 QR-Scanner & Mobile Dynamic Thresholds)');
         } catch (err) {
-            console.error('[AirIsDrop Spatial] Model init error:', err);
+            _throttledError('model_init_err', '[AirIsDrop Spatial] Model init error: ' + err, 5000);
             _hands = null;
         }
     }
+
+
 
     // ─────────────────────────────────────────────────────────────────────────
     // CAMERA FRAME LOOP
@@ -475,7 +490,7 @@
     async function _onFrame() {
         if (!_hands || _modelBusy || !_isRunning) return;
         if (!_video || _video.readyState < 4 || _video.videoWidth === 0 || _video.paused) {
-            try { await _video.play(); } catch (_) {}
+            try { await _video.play(); } catch (_) { }
             return;
         }
 
@@ -504,9 +519,9 @@
 
         document.addEventListener('visibilitychange', () => {
             if (document.hidden) _pauseCamera();
-            else                 _resumeCamera();
+            else _resumeCamera();
         });
-        window.addEventListener('blur',  _pauseCamera);
+        window.addEventListener('blur', _pauseCamera);
         window.addEventListener('focus', () => { if (!document.hidden) _resumeCamera(); });
     }
 
@@ -538,11 +553,11 @@
         if (!_video) {
             _video = document.createElement('video');
             Object.assign(_video, {
-                id:       'spatial-video-stream',
+                id: 'spatial-video-stream',
                 autoplay: true,
-                muted:    true,
-                width:    640,
-                height:   480,
+                muted: true,
+                width: 640,
+                height: 480,
             });
             _video.setAttribute('playsinline', '');
             // Stealth display: 1px × 1px, opacity 0.01, below all content
@@ -557,8 +572,8 @@
         if (window.Camera && !_camera) {
             _camera = new Camera(_video, {
                 onFrame: _onFrame,
-                width:   isMobile ? 1280 : 640,
-                height:  isMobile ? 720 : 480,
+                width: isMobile ? 1280 : 640,
+                height: isMobile ? 720 : 480,
                 facingMode: isMobile ? 'user' : undefined,
             });
 
@@ -601,7 +616,7 @@
         _modelBusy = false;
 
         if (_camera) {
-            try { _camera.stop(); } catch (_) {}
+            try { _camera.stop(); } catch (_) { }
             _camera = null;
         }
 
@@ -609,7 +624,7 @@
         [_activeStream, _video && _video.srcObject]
             .filter(Boolean)
             .forEach(stream => {
-                try { stream.getTracks().forEach(t => t.stop()); } catch (_) {}
+                try { stream.getTracks().forEach(t => t.stop()); } catch (_) { }
             });
         _activeStream = null;
 
@@ -622,7 +637,7 @@
         // Zero-trace: clear canvas and null the context
         _clearFrameBuffer();
         _canvas = null;
-        _ctx    = null;
+        _ctx = null;
 
         window.dispatchEvent(new CustomEvent('spatial_hand_move', {
             detail: {
