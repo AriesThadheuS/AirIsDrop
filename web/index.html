@@ -89,7 +89,7 @@
       const _originalConsoleError = console.error.bind(console);
       console.error = function (...args) {
         const msg = args.join(' ');
-        if (msg.includes('v8BreakIterator') || msg.includes('Intl.v8BreakIterator')) return;
+        if (msg.includes('v8BreakIterator') || msg.includes('Intl.v8BreakIterator') || msg.includes('Datadog Browser SDK')) return;
         _originalConsoleError.apply(console, args);
       };
 
