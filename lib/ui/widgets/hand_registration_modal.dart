@@ -457,7 +457,16 @@ class _HandRegistrationModalWizardState
                     fit: StackFit.expand,
                     children: [
                       // Embedded Web Camera Feed
-                      const WebNativeCameraView(isFrontCamera: true),
+                      WebNativeCameraView(
+                        isFrontCamera: true,
+                        onStreamReady: () {
+                          if (mounted && _currentLandmarks == null) {
+                            setState(() {
+                              _statusText = 'Align Open Hand inside target box 🖐';
+                            });
+                          }
+                        },
+                      ),
 
                       // MediaPipe Skeleton & Dynamic Target Alignment Overlay
                       CustomPaint(
