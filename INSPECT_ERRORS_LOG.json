@@ -1,10 +1,13 @@
 {
-  "timestamp": "2026-10-09T11:08:09.971Z",
+  "timestamp": "2026-10-09T11:19:45.816Z",
   "consoleErrors": [
     "Datadog Browser SDK: Site should be a valid Datadog site. More details: https://docs.datadoghq.com/getting_started/site/."
   ],
   "consoleWarnings": [],
-  "pageErrors": [],
+  "pageErrors": [
+    "Error: BindingError: Expected null or instance of Typeface, got an instance of Typeface\n\nDart stack trace:\nBindingError: Expected null or instance of Typeface, got an instance of Typeface",
+    "Error: BindingError: Expected null or instance of Typeface, got an instance of Typeface\n\nDart stack trace:\nBindingError: Expected null or instance of Typeface, got an instance of Typeface"
+  ],
   "failedRequests": [],
   "networkErrors": [],
   "corsErrors": [],

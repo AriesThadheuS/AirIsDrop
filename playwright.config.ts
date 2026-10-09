@@ -9,13 +9,13 @@ import { defineConfig, devices } from '@playwright/test';
 export default defineConfig({
   testDir: './tests',
   testMatch: '**/*.spec.ts',
-  timeout: 120000,
-  expect: { timeout: 15000 },
+  timeout: 30000,
+  expect: { timeout: 10000 },
   fullyParallel: false, // Sequential execution for context management
   retries: 0, // No retries; audit each failure
-  
+
   reporter: [
-    ['html', { open: 'never', outputFolder: 'test-results/html' }],
+    ['html', { open: 'never', outputFolder: 'playwright-report-audit' }],
     ['json', { outputFile: 'test-results/results.json' }],
     ['list'],
     ['junit', { outputFile: 'test-results/junit.xml' }],
@@ -26,14 +26,14 @@ export default defineConfig({
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
-    navigationTimeout: 30000,
-    actionTimeout: 15000,
+    navigationTimeout: 15000,
+    actionTimeout: 10000,
   },
 
   webServer: [
     // Express API Server
     {
-      command: 'npm run server:dev',
+      command: 'node server/server.js',
       port: 5000,
       reuseExistingServer: true,
       timeout: 120000,

@@ -49,17 +49,20 @@ test.describe('Live Production Deep Inspection & Diagnostic Suite', () => {
     test('Inspect live production application for errors', async ({ page }) => {
         console.log('[Inspector] 🚀 Launching deep inspection on', LIVE_URL);
 
-        // 1. Setup Interceptors
+        let errorCount = 0;
+        let warningCount = 0;
         page.on('console', (msg) => {
             const type = msg.type();
             const text = msg.text();
-            if (type === 'error') {
+            if (type === 'error' && errorCount < 20) {
                 capturedLog.consoleErrors.push(text);
                 if (text.includes('CORS') || text.includes('Access-Control-Allow-Origin')) {
                     capturedLog.corsErrors.push(text);
                 }
-            } else if (type === 'warning') {
+                errorCount++;
+            } else if (type === 'warning' && warningCount < 20) {
                 capturedLog.consoleWarnings.push(text);
+                warningCount++;
             }
         });
 
