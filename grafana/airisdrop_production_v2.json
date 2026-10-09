@@ -1,0 +1,938 @@
+{
+    "__inputs": [
+        {
+            "name": "DS_PROMETHEUS",
+            "label": "Prometheus",
+            "description": "AirIsDrop Prometheus datasource",
+            "type": "datasource",
+            "pluginId": "prometheus",
+            "pluginName": "Prometheus"
+        }
+    ],
+    "__requires": [
+        {
+            "type": "grafana",
+            "id": "grafana",
+            "name": "Grafana",
+            "version": "10.0.0"
+        },
+        {
+            "type": "datasource",
+            "id": "prometheus",
+            "name": "Prometheus",
+            "version": "1.0.0"
+        },
+        {
+            "type": "panel",
+            "id": "timeseries",
+            "name": "Time series",
+            "version": ""
+        },
+        {
+            "type": "panel",
+            "id": "gauge",
+            "name": "Gauge",
+            "version": ""
+        },
+        {
+            "type": "panel",
+            "id": "stat",
+            "name": "Stat",
+            "version": ""
+        },
+        {
+            "type": "panel",
+            "id": "table",
+            "name": "Table",
+            "version": ""
+        }
+    ],
+    "annotations": {
+        "list": []
+    },
+    "description": "AirIsDrop v2.0 Production Dashboard — Memory, WebSockets, DB Pool, API Health, BLE",
+    "editable": true,
+    "fiscalYearStartMonth": 0,
+    "graphTooltip": 1,
+    "id": null,
+    "links": [],
+    "panels": [
+        {
+            "collapsed": false,
+            "gridPos": {
+                "h": 1,
+                "w": 24,
+                "x": 0,
+                "y": 0
+            },
+            "id": 100,
+            "title": "🚦 System Overview",
+            "type": "row"
+        },
+        {
+            "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "mode": "thresholds"
+                    },
+                    "thresholds": {
+                        "mode": "absolute",
+                        "steps": [
+                            {
+                                "color": "green",
+                                "value": null
+                            },
+                            {
+                                "color": "yellow",
+                                "value": 3000000000
+                            },
+                            {
+                                "color": "orange",
+                                "value": 3500000000
+                            },
+                            {
+                                "color": "red",
+                                "value": 4500000000
+                            }
+                        ]
+                    },
+                    "unit": "bytes",
+                    "mappings": []
+                }
+            },
+            "gridPos": {
+                "h": 8,
+                "w": 6,
+                "x": 0,
+                "y": 1
+            },
+            "id": 50,
+            "options": {
+                "reduceOptions": {
+                    "calcs": [
+                        "lastNotNull"
+                    ],
+                    "fields": "",
+                    "values": false
+                },
+                "orientation": "auto",
+                "showThresholdLabels": true,
+                "showThresholdMarkers": true,
+                "text": {}
+            },
+            "title": "🧠 Node.js RSS Heap Memory",
+            "description": "Real-time RSS memory. Red threshold = 4.5 GB PM2 auto-restart point.",
+            "targets": [
+                {
+                    "datasource": {
+                        "type": "prometheus",
+                        "uid": "${DS_PROMETHEUS}"
+                    },
+                    "expr": "airisdrop_process_heap_rss_bytes",
+                    "legendFormat": "RSS Heap"
+                }
+            ],
+            "type": "gauge"
+        },
+        {
+            "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "mode": "palette-classic"
+                    },
+                    "custom": {
+                        "lineWidth": 2,
+                        "fillOpacity": 15
+                    },
+                    "unit": "bytes"
+                },
+                "overrides": [
+                    {
+                        "matcher": {
+                            "id": "byName",
+                            "options": "RSS Heap"
+                        },
+                        "properties": [
+                            {
+                                "id": "color",
+                                "value": {
+                                    "fixedColor": "#F2495C",
+                                    "mode": "fixed"
+                                }
+                            },
+                            {
+                                "id": "custom.lineWidth",
+                                "value": 3
+                            }
+                        ]
+                    },
+                    {
+                        "matcher": {
+                            "id": "byName",
+                            "options": "V8 Heap Used"
+                        },
+                        "properties": [
+                            {
+                                "id": "color",
+                                "value": {
+                                    "fixedColor": "#5794F2",
+                                    "mode": "fixed"
+                                }
+                            }
+                        ]
+                    },
+                    {
+                        "matcher": {
+                            "id": "byName",
+                            "options": "V8 Heap Total"
+                        },
+                        "properties": [
+                            {
+                                "id": "color",
+                                "value": {
+                                    "fixedColor": "#B877D9",
+                                    "mode": "fixed"
+                                }
+                            }
+                        ]
+                    }
+                ]
+            },
+            "gridPos": {
+                "h": 8,
+                "w": 18,
+                "x": 6,
+                "y": 1
+            },
+            "id": 51,
+            "options": {
+                "tooltip": {
+                    "mode": "multi"
+                },
+                "legend": {
+                    "displayMode": "list",
+                    "placement": "bottom"
+                }
+            },
+            "title": "🧠 Memory Timeline — RSS vs V8 Heap",
+            "description": "Red dashed line at 4.5 GB = PM2 restart threshold.",
+            "targets": [
+                {
+                    "expr": "airisdrop_process_heap_rss_bytes",
+                    "legendFormat": "RSS Heap"
+                },
+                {
+                    "expr": "airisdrop_v8_heap_used_bytes",
+                    "legendFormat": "V8 Heap Used"
+                },
+                {
+                    "expr": "airisdrop_v8_heap_total_bytes",
+                    "legendFormat": "V8 Heap Total"
+                },
+                {
+                    "expr": "airisdrop_v8_external_bytes",
+                    "legendFormat": "External (Buffer)"
+                }
+            ],
+            "type": "timeseries"
+        },
+        {
+            "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "mode": "thresholds"
+                    },
+                    "thresholds": {
+                        "mode": "absolute",
+                        "steps": [
+                            {
+                                "color": "green",
+                                "value": null
+                            },
+                            {
+                                "color": "orange",
+                                "value": 1
+                            }
+                        ]
+                    },
+                    "unit": "short",
+                    "noValue": "0"
+                }
+            },
+            "gridPos": {
+                "h": 4,
+                "w": 4,
+                "x": 0,
+                "y": 9
+            },
+            "id": 52,
+            "options": {
+                "reduceOptions": {
+                    "calcs": [
+                        "sum"
+                    ],
+                    "fields": "",
+                    "values": false
+                },
+                "orientation": "auto",
+                "colorMode": "background",
+                "graphMode": "none",
+                "justifyMode": "center",
+                "text": {}
+            },
+            "title": "💥 Memory Threshold Breaches",
+            "description": "Total PM2 auto-restarts due to 4.5 GB RSS threshold.",
+            "targets": [
+                {
+                    "expr": "increase(airisdrop_process_memory_threshold_breaches_total[24h])",
+                    "legendFormat": "Breaches (24h)"
+                }
+            ],
+            "type": "stat"
+        },
+        {
+            "collapsed": false,
+            "gridPos": {
+                "h": 1,
+                "w": 24,
+                "x": 0,
+                "y": 17
+            },
+            "id": 101,
+            "title": "🔌 WebSocket Connections",
+            "type": "row"
+        },
+        {
+            "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "mode": "palette-classic"
+                    },
+                    "custom": {
+                        "lineWidth": 2,
+                        "fillOpacity": 10
+                    },
+                    "unit": "short",
+                    "thresholds": {
+                        "mode": "absolute",
+                        "steps": [
+                            {
+                                "color": "green",
+                                "value": null
+                            },
+                            {
+                                "color": "yellow",
+                                "value": 9500
+                            },
+                            {
+                                "color": "red",
+                                "value": 10000
+                            }
+                        ]
+                    }
+                }
+            },
+            "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 0,
+                "y": 18
+            },
+            "id": 10,
+            "options": {
+                "tooltip": {
+                    "mode": "multi"
+                },
+                "legend": {
+                    "displayMode": "list",
+                    "placement": "bottom"
+                },
+                "thresholdsStyle": {
+                    "mode": "dashed+area"
+                }
+            },
+            "title": "🔌 Active WebSocket / SSE Connections",
+            "targets": [
+                {
+                    "expr": "sum(airisdrop_active_websocket_connections) by (type)",
+                    "legendFormat": "{{ type }}"
+                },
+                {
+                    "expr": "sum(airisdrop_active_websocket_connections)",
+                    "legendFormat": "Total"
+                }
+            ],
+            "type": "timeseries"
+        },
+        {
+            "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "mode": "thresholds"
+                    },
+                    "thresholds": {
+                        "mode": "absolute",
+                        "steps": [
+                            {
+                                "color": "green",
+                                "value": null
+                            },
+                            {
+                                "color": "yellow",
+                                "value": 9500
+                            },
+                            {
+                                "color": "red",
+                                "value": 10000
+                            }
+                        ]
+                    },
+                    "unit": "short",
+                    "max": 10000,
+                    "min": 0
+                }
+            },
+            "gridPos": {
+                "h": 8,
+                "w": 6,
+                "x": 12,
+                "y": 18
+            },
+            "id": 11,
+            "options": {
+                "reduceOptions": {
+                    "calcs": [
+                        "lastNotNull"
+                    ]
+                },
+                "orientation": "auto",
+                "showThresholdLabels": true,
+                "showThresholdMarkers": true
+            },
+            "title": "🎯 WebSocket VU Gauge (SLA: 10,000)",
+            "targets": [
+                {
+                    "expr": "sum(airisdrop_active_websocket_connections)",
+                    "legendFormat": "Active VUs"
+                }
+            ],
+            "type": "gauge"
+        },
+        {
+            "collapsed": false,
+            "gridPos": {
+                "h": 1,
+                "w": 24,
+                "x": 0,
+                "y": 26
+            },
+            "id": 102,
+            "title": "🗄️ MySQL Connection Pool",
+            "type": "row"
+        },
+        {
+            "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "mode": "palette-classic"
+                    },
+                    "custom": {
+                        "lineWidth": 2,
+                        "fillOpacity": 10
+                    },
+                    "unit": "short",
+                    "thresholds": {
+                        "mode": "absolute",
+                        "steps": [
+                            {
+                                "color": "green",
+                                "value": null
+                            },
+                            {
+                                "color": "yellow",
+                                "value": 12
+                            },
+                            {
+                                "color": "red",
+                                "value": 15
+                            }
+                        ]
+                    }
+                },
+                "overrides": [
+                    {
+                        "matcher": {
+                            "id": "byName",
+                            "options": "Wait Queue"
+                        },
+                        "properties": [
+                            {
+                                "id": "color",
+                                "value": {
+                                    "fixedColor": "#FF9830",
+                                    "mode": "fixed"
+                                }
+                            }
+                        ]
+                    }
+                ]
+            },
+            "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 0,
+                "y": 27
+            },
+            "id": 30,
+            "title": "🗄️ MySQL Pool — Active / Queue / Watermark",
+            "targets": [
+                {
+                    "expr": "airisdrop_mysql_connection_pool_active",
+                    "legendFormat": "Active"
+                },
+                {
+                    "expr": "airisdrop_mysql_pool_wait_queue_size",
+                    "legendFormat": "Wait Queue"
+                },
+                {
+                    "expr": "airisdrop_mysql_pool_watermark_high",
+                    "legendFormat": "Watermark (Peak)"
+                }
+            ],
+            "type": "timeseries"
+        },
+        {
+            "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "mode": "thresholds"
+                    },
+                    "thresholds": {
+                        "mode": "absolute",
+                        "steps": [
+                            {
+                                "color": "green",
+                                "value": null
+                            },
+                            {
+                                "color": "yellow",
+                                "value": 12
+                            },
+                            {
+                                "color": "red",
+                                "value": 15
+                            }
+                        ]
+                    },
+                    "unit": "short",
+                    "max": 15,
+                    "min": 0
+                }
+            },
+            "gridPos": {
+                "h": 8,
+                "w": 6,
+                "x": 12,
+                "y": 27
+            },
+            "id": 31,
+            "options": {
+                "reduceOptions": {
+                    "calcs": [
+                        "lastNotNull"
+                    ]
+                },
+                "orientation": "auto",
+                "showThresholdLabels": true,
+                "showThresholdMarkers": true
+            },
+            "title": "🗄️ DB Pool Gauge (Max: 15)",
+            "targets": [
+                {
+                    "expr": "airisdrop_mysql_connection_pool_active",
+                    "legendFormat": "Active Connections"
+                }
+            ],
+            "type": "gauge"
+        },
+        {
+            "collapsed": false,
+            "gridPos": {
+                "h": 1,
+                "w": 24,
+                "x": 0,
+                "y": 35
+            },
+            "id": 103,
+            "title": "📡 API Health & Latency",
+            "type": "row"
+        },
+        {
+            "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "mode": "palette-classic"
+                    },
+                    "custom": {
+                        "lineWidth": 2
+                    },
+                    "unit": "s"
+                }
+            },
+            "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 0,
+                "y": 36
+            },
+            "id": 40,
+            "title": "⏱️ API Request Latency — P50 / P90 / P99",
+            "targets": [
+                {
+                    "expr": "histogram_quantile(0.50, sum(rate(airisdrop_http_request_duration_seconds_bucket[5m])) by (le))",
+                    "legendFormat": "P50"
+                },
+                {
+                    "expr": "histogram_quantile(0.90, sum(rate(airisdrop_http_request_duration_seconds_bucket[5m])) by (le))",
+                    "legendFormat": "P90"
+                },
+                {
+                    "expr": "histogram_quantile(0.99, sum(rate(airisdrop_http_request_duration_seconds_bucket[5m])) by (le))",
+                    "legendFormat": "P99"
+                }
+            ],
+            "type": "timeseries"
+        },
+        {
+            "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "mode": "palette-classic"
+                    },
+                    "custom": {
+                        "lineWidth": 2
+                    },
+                    "unit": "percentunit"
+                },
+                "overrides": [
+                    {
+                        "matcher": {
+                            "id": "byName",
+                            "options": "Error Rate"
+                        },
+                        "properties": [
+                            {
+                                "id": "color",
+                                "value": {
+                                    "fixedColor": "#F2495C",
+                                    "mode": "fixed"
+                                }
+                            }
+                        ]
+                    }
+                ]
+            },
+            "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 12,
+                "y": 36
+            },
+            "id": 41,
+            "title": "🚨 API 5xx Error Rate",
+            "targets": [
+                {
+                    "expr": "sum(rate(airisdrop_http_request_duration_seconds_count{status_code=~\"5..\"}[5m])) / clamp_min(sum(rate(airisdrop_http_request_duration_seconds_count[5m])), 0.001)",
+                    "legendFormat": "Error Rate"
+                }
+            ],
+            "type": "timeseries"
+        },
+        {
+            "collapsed": false,
+            "gridPos": {
+                "h": 1,
+                "w": 24,
+                "x": 0,
+                "y": 44
+            },
+            "id": 104,
+            "title": "📶 Sprint 4 — BLE / Wi-Fi Direct Offline Transfer",
+            "type": "row"
+        },
+        {
+            "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "mode": "palette-classic"
+                    },
+                    "custom": {
+                        "lineWidth": 2,
+                        "fillOpacity": 10
+                    },
+                    "unit": "short"
+                }
+            },
+            "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 0,
+                "y": 45
+            },
+            "id": 60,
+            "title": "📶 BLE Peer Discovery Events",
+            "targets": [
+                {
+                    "expr": "sum(rate(airisdrop_ble_peer_discovery_total[5m])) by (protocol, outcome)",
+                    "legendFormat": "{{ protocol }} — {{ outcome }}"
+                }
+            ],
+            "type": "timeseries"
+        },
+        {
+            "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "mode": "palette-classic"
+                    },
+                    "custom": {
+                        "lineWidth": 2,
+                        "fillOpacity": 10
+                    },
+                    "unit": "short"
+                }
+            },
+            "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 12,
+                "y": 45
+            },
+            "id": 61,
+            "title": "📁 Offline Transfer Success / Failure Rate",
+            "targets": [
+                {
+                    "expr": "sum(rate(airisdrop_offline_transfer_total[5m])) by (protocol, status)",
+                    "legendFormat": "{{ protocol }} — {{ status }}"
+                }
+            ],
+            "type": "timeseries"
+        },
+        {
+            "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "mode": "palette-classic"
+                    },
+                    "custom": {
+                        "lineWidth": 2
+                    },
+                    "unit": "ms"
+                }
+            },
+            "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 0,
+                "y": 53
+            },
+            "id": 62,
+            "title": "⏱️ Offline Transfer Latency — P50 / P95 / P99",
+            "targets": [
+                {
+                    "expr": "histogram_quantile(0.50, sum(rate(airisdrop_offline_transfer_duration_ms_bucket[10m])) by (le, protocol))",
+                    "legendFormat": "P50 — {{ protocol }}"
+                },
+                {
+                    "expr": "histogram_quantile(0.95, sum(rate(airisdrop_offline_transfer_duration_ms_bucket[10m])) by (le, protocol))",
+                    "legendFormat": "P95 — {{ protocol }}"
+                },
+                {
+                    "expr": "histogram_quantile(0.99, sum(rate(airisdrop_offline_transfer_duration_ms_bucket[10m])) by (le, protocol))",
+                    "legendFormat": "P99 — {{ protocol }}"
+                }
+            ],
+            "type": "timeseries"
+        },
+        {
+            "collapsed": false,
+            "gridPos": {
+                "h": 1,
+                "w": 24,
+                "x": 0,
+                "y": 61
+            },
+            "id": 105,
+            "title": "🔐 Zero-Trace Compliance",
+            "type": "row"
+        },
+        {
+            "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "mode": "thresholds"
+                    },
+                    "thresholds": {
+                        "mode": "absolute",
+                        "steps": [
+                            {
+                                "color": "green",
+                                "value": null
+                            },
+                            {
+                                "color": "red",
+                                "value": 1
+                            }
+                        ]
+                    },
+                    "unit": "short",
+                    "noValue": "✅ 0"
+                }
+            },
+            "gridPos": {
+                "h": 6,
+                "w": 6,
+                "x": 0,
+                "y": 62
+            },
+            "id": 22,
+            "options": {
+                "reduceOptions": {
+                    "calcs": [
+                        "sum"
+                    ]
+                },
+                "colorMode": "background",
+                "graphMode": "none",
+                "justifyMode": "center",
+                "text": {}
+            },
+            "title": "⚠️ Orphaned Sessions (5m)",
+            "targets": [
+                {
+                    "expr": "increase(airisdrop_zero_trace_purges_total{status=\"orphaned\"}[5m])",
+                    "legendFormat": "Orphaned"
+                }
+            ],
+            "type": "stat"
+        },
+        {
+            "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "color": {
+                        "mode": "palette-classic"
+                    },
+                    "custom": {
+                        "lineWidth": 2
+                    },
+                    "unit": "s"
+                }
+            },
+            "gridPos": {
+                "h": 6,
+                "w": 18,
+                "x": 6,
+                "y": 62
+            },
+            "id": 23,
+            "title": "⏱️ /api/session/cleanup P99 Latency (SLA: 3s)",
+            "targets": [
+                {
+                    "expr": "histogram_quantile(0.99, sum(rate(airisdrop_http_request_duration_seconds_bucket{route=\"/api/session/cleanup\"}[5m])) by (le))",
+                    "legendFormat": "P99 Cleanup Latency"
+                }
+            ],
+            "type": "timeseries"
+        }
+    ],
+    "refresh": "15s",
+    "schemaVersion": 38,
+    "tags": [
+        "airisdrop",
+        "production",
+        "v2",
+        "sre"
+    ],
+    "templating": {
+        "list": [
+            {
+                "current": {},
+                "hide": 0,
+                "includeAll": false,
+                "label": "Datasource",
+                "multi": false,
+                "name": "DS_PROMETHEUS",
+                "options": [],
+                "query": "prometheus",
+                "refresh": 1,
+                "regex": "",
+                "type": "datasource"
+            }
+        ]
+    },
+    "time": {
+        "from": "now-1h",
+        "to": "now"
+    },
+    "timepicker": {},
+    "timezone": "browser",
+    "title": "AirIsDrop v2.0 — Production Observability",
+    "uid": "airisdrop-prod-v2",
+    "version": 2
+}

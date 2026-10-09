@@ -1,0 +1,672 @@
+##############################################################################
+# AirIsDrop — Full-Stack QA & Audit Pipeline  (7-Pillar)
+# Playwright E2E · k6 Load · OWASP ZAP · Flutter Build
+##############################################################################
+#
+# Triggers:
+#   • push / PR to main, develop, uat
+#   • nightly schedule at 02:00 UTC  (full stress)
+#   • workflow_dispatch with scenario selector
+#
+# Jobs (dependency chain):
+#   1. flutter-web-build       → build/web/ artifact
+#   2. schema-validation       → MySQL smoke
+#   3. playwright-chromium     → 7-pillar primary gate
+#   4. playwright-multibrowser → cross-browser matrix (parallel)
+#   5. k6-load-baseline        → 100 VU / 30 s CI gate
+#   6. k6-load-fullstress      → 10 k → 20 k VU  (nightly / manual)
+#   7. security-owasp-zap      → OWASP ZAP baseline scan
+#   8. report-consolidation    → badge + summary comment
+##############################################################################
+
+name: AirIsDrop Full-Stack QA & Audit Pipeline
+
+on:
+  push:
+    branches: [main, develop, uat]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '0 2 * * *'          # nightly full-stress at 02:00 UTC
+  workflow_dispatch:
+    inputs:
+      k6_scenario:
+        description: 'k6 scenario  (baseline | stress | soak | spike | recovery)'
+        required: false
+        default: 'baseline'
+      run_full_stress:
+        description: 'Run 10k → 20k VU stress? (true / false)'
+        required: false
+        default: 'false'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# ── Shared environment ───────────────────────────────────────────────────────
+env:
+  NODE_VERSION:    '22'
+  FLUTTER_VERSION: '3.22.x'
+  API_URL:         'http://localhost:5000'
+  APP_URL:         'http://localhost:8080'
+  # Test-only DB credentials (non-production)
+  DB_HOST:         '127.0.0.1'
+  DB_PORT:         '3306'
+  DB_USER:         'airisdrop_user'
+  DB_PASSWORD:     'AirIsDropSecurePassword123!'
+  DB_NAME:         'airisdrop'
+  # Test-only acoustic secret
+  ACOUSTIC_SECRET: 'ci-test-acoustic-secret-2026'
+  CORS_ORIGIN:     'http://localhost:8080,http://localhost:5000'
+  NODE_ENV:        'test'
+
+# ── Reusable MySQL service definition ────────────────────────────────────────
+# (referenced inline per-job; GitHub Actions doesn't support YAML anchors)
+
+##############################################################################
+# JOB 1 — Flutter Web Release Build
+##############################################################################
+jobs:
+  flutter-web-build:
+    name: '🦋 Flutter Web — Release Build'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter ${{ env.FLUTTER_VERSION }}
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: flutter pub get
+        run: flutter pub get
+
+      - name: flutter analyze
+        run: flutter analyze --no-pub
+
+      - name: flutter test --coverage
+        run: flutter test --coverage --no-pub
+
+      - name: flutter build web --release
+        run: |
+          flutter build web --release \
+            --dart-define=FLUTTER_WEB_CANVASKIT_URL=https://www.gstatic.com/flutter-canvaskit/ \
+            --no-tree-shake-icons
+
+      - name: Upload build/web artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutter-web-build
+          path: build/web/
+          retention-days: 7
+
+##############################################################################
+# JOB 2 — MySQL Schema Validation
+##############################################################################
+  schema-validation:
+    name: '🗄️  MySQL Schema Validation'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: RootPassword123!
+          MYSQL_DATABASE:      airisdrop
+          MYSQL_USER:          airisdrop_user
+          MYSQL_PASSWORD:      AirIsDropSecurePassword123!
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Import schema
+        run: |
+          mysql -h 127.0.0.1 -u airisdrop_user \
+                -pAirIsDropSecurePassword123! airisdrop \
+                < database/schema.sql
+
+      - name: Verify all three core tables exist
+        run: |
+          mysql -h 127.0.0.1 -u airisdrop_user \
+                -pAirIsDropSecurePassword123! airisdrop <<'SQL'
+            SELECT 'users'               AS tbl, COUNT(*) AS exists_flag
+              FROM information_schema.TABLES
+             WHERE TABLE_SCHEMA='airisdrop' AND TABLE_NAME='users'
+            UNION ALL
+            SELECT 'encrypted_sessions', COUNT(*)
+              FROM information_schema.TABLES
+             WHERE TABLE_SCHEMA='airisdrop' AND TABLE_NAME='encrypted_sessions'
+            UNION ALL
+            SELECT 'transfer_logs',      COUNT(*)
+              FROM information_schema.TABLES
+             WHERE TABLE_SCHEMA='airisdrop' AND TABLE_NAME='transfer_logs';
+          SQL
+
+      - name: DESCRIBE table schemas
+        run: |
+          mysql -h 127.0.0.1 -u airisdrop_user \
+                -pAirIsDropSecurePassword123! airisdrop -e "
+            DESCRIBE users;
+            DESCRIBE encrypted_sessions;
+            DESCRIBE transfer_logs;
+          "
+
+      - name: Verify MySQL event scheduler
+        run: |
+          mysql -h 127.0.0.1 -u airisdrop_user \
+                -pAirIsDropSecurePassword123! airisdrop \
+                -e "SHOW EVENTS FROM airisdrop;" \
+            || echo "⚠️  Event scheduler may be disabled in CI — non-blocking"
+
+##############################################################################
+# JOB 3 — Playwright E2E: Chromium  (primary 7-pillar gate)
+##############################################################################
+  playwright-chromium:
+    name: '🎭 Playwright — Chromium 7-Pillar Audit'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    needs: [flutter-web-build, schema-validation]
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: RootPassword123!
+          MYSQL_DATABASE:      airisdrop
+          MYSQL_USER:          airisdrop_user
+          MYSQL_PASSWORD:      AirIsDropSecurePassword123!
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: npm ci
+        run: npm ci
+
+      - name: Install TypeScript dev deps
+        run: |
+          npm install --no-save \
+            typescript@5.4.5 \
+            @types/node@22.0.0
+
+      - name: Install Playwright + Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Download Flutter web artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: flutter-web-build
+          path: build/web/
+
+      - name: Import MySQL schema
+        run: |
+          mysql -h 127.0.0.1 -u airisdrop_user \
+                -pAirIsDropSecurePassword123! airisdrop \
+                < database/schema.sql
+
+      - name: Start Express API server (background)
+        run: |
+          node server.js > logs/server_ci.log 2>&1 &
+          echo "SERVER_PID=$!" >> "$GITHUB_ENV"
+          # Wait for health endpoint to respond
+          for i in $(seq 1 15); do
+            curl -sf http://localhost:5000/health && break || sleep 2
+          done
+
+      - name: Serve Flutter SPA (background)
+        run: |
+          npx serve build/web -p 8080 --no-clipboard > /dev/null 2>&1 &
+          echo "SERVE_PID=$!" >> "$GITHUB_ENV"
+          for i in $(seq 1 10); do
+            curl -sf http://localhost:8080 && break || sleep 2
+          done
+
+      - name: Run Playwright 7-Pillar Audit (Chromium)
+        run: |
+          npx playwright test e2e/full_system_audit.spec.ts \
+            --project=chromium \
+            --reporter=html,list,json
+        env:
+          APP_URL: ${{ env.APP_URL }}
+          API_URL: ${{ env.API_URL }}
+
+      - name: Upload Playwright HTML report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-chromium
+          path: playwright-report/
+          retention-days: 14
+
+      - name: Upload Playwright JSON results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results-chromium-json
+          path: test-results/results.json
+          retention-days: 14
+
+      - name: Upload server log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: server-log-chromium
+          path: logs/server_ci.log
+          retention-days: 3
+
+##############################################################################
+# JOB 4 — Playwright: Cross-Browser Matrix (Firefox · WebKit · Mobile)
+##############################################################################
+  playwright-multibrowser:
+    name: '🌐 Playwright — ${{ matrix.project }}'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [playwright-chromium]
+    # Skip mobile-only tests on PRs to keep feedback fast
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-qa')
+
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [firefox, webkit, pixel-7, iphone-14-pro]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: npm ci
+        run: npm ci
+
+      - name: Install TypeScript dev deps
+        run: npm install --no-save typescript@5.4.5 @types/node@22.0.0
+
+      - name: Install Playwright + ${{ matrix.project }}
+        run: npx playwright install --with-deps ${{ matrix.project }}
+
+      - name: Download Flutter web artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: flutter-web-build
+          path: build/web/
+
+      - name: Start servers
+        run: |
+          node server.js > /dev/null 2>&1 &
+          npx serve build/web -p 8080 --no-clipboard > /dev/null 2>&1 &
+          sleep 5
+          curl --retry 5 --retry-delay 2 --retry-connrefused http://localhost:5000/health
+
+      - name: Run Playwright — Pillar 1 cross-browser (${{ matrix.project }})
+        run: |
+          npx playwright test e2e/full_system_audit.spec.ts \
+            --project=${{ matrix.project }} \
+            --grep "PILLAR 1"
+        env:
+          APP_URL: ${{ env.APP_URL }}
+          API_URL: ${{ env.API_URL }}
+
+      - name: Upload ${{ matrix.project }} report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-${{ matrix.project }}
+          path: playwright-report/
+          retention-days: 7
+
+##############################################################################
+# JOB 5 — k6 Baseline Load Test (100 VU / 30 s — CI smoke gate)
+##############################################################################
+  k6-load-baseline:
+    name: '⚡ k6 Baseline — 100 VU / 30 s'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [playwright-chromium]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: npm ci
+        run: npm ci
+
+      - name: Download Flutter web artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: flutter-web-build
+          path: build/web/
+
+      - name: Start servers
+        run: |
+          node server.js > logs/server_k6.log 2>&1 &
+          npx serve build/web -p 8080 --no-clipboard > /dev/null 2>&1 &
+          for i in $(seq 1 15); do
+            curl -sf http://localhost:5000/health && break || sleep 2
+          done
+
+      - name: Install k6
+        run: |
+          sudo gpg --no-default-keyring \
+            --keyring /usr/share/keyrings/k6-archive-keyring.gpg \
+            --keyserver hkp://keyserver.ubuntu.com:80 \
+            --recv-keys C5AD17C747E3415A3642D57D77C6C491D6AC1D69
+          echo "deb [signed-by=/usr/share/keyrings/k6-archive-keyring.gpg] \
+            https://dl.k6.io/deb stable main" \
+            | sudo tee /etc/apt/sources.list.d/k6.list
+          sudo apt-get update -qq
+          sudo apt-get install -y k6
+
+      - name: Run k6 baseline (100 VU / 30 s)
+        run: |
+          k6 run k6/load_test.js \
+            --vus 100 \
+            --duration 30s \
+            --env API_URL=${{ env.API_URL }} \
+            --env APP_URL=${{ env.APP_URL }} \
+            --env SCENARIO=baseline \
+            --env ENV=ci \
+            --out json=k6/results_baseline.json \
+            --summary-export=k6/summary_baseline.json
+
+      - name: Upload k6 baseline results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: k6-results-baseline
+          path: |
+            k6/results_baseline.json
+            k6/summary_baseline.json
+            k6/load_test_summary.json
+          retention-days: 14
+
+##############################################################################
+# JOB 6 — k6 Full Stress 10k → 20k VU  (nightly / manual only)
+##############################################################################
+  k6-load-fullstress:
+    name: '🔥 k6 Full Stress — 10k → 20k VU'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    needs: [k6-load-baseline]
+    if: |
+      github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' &&
+       github.event.inputs.run_full_stress == 'true')
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: npm ci
+        run: npm ci
+
+      - name: Download Flutter web artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: flutter-web-build
+          path: build/web/
+
+      - name: Start servers
+        run: |
+          node server.js > logs/server_stress.log 2>&1 &
+          npx serve build/web -p 8080 --no-clipboard > /dev/null 2>&1 &
+          for i in $(seq 1 15); do
+            curl -sf http://localhost:5000/health && break || sleep 2
+          done
+
+      - name: Install k6
+        run: |
+          sudo gpg --no-default-keyring \
+            --keyring /usr/share/keyrings/k6-archive-keyring.gpg \
+            --keyserver hkp://keyserver.ubuntu.com:80 \
+            --recv-keys C5AD17C747E3415A3642D57D77C6C491D6AC1D69
+          echo "deb [signed-by=/usr/share/keyrings/k6-archive-keyring.gpg] \
+            https://dl.k6.io/deb stable main" \
+            | sudo tee /etc/apt/sources.list.d/k6.list
+          sudo apt-get update -qq && sudo apt-get install -y k6
+
+      - name: Run k6 stress scenario (10k → 20k VU)
+        run: |
+          k6 run k6/load_test.js \
+            --env API_URL=${{ env.API_URL }} \
+            --env APP_URL=${{ env.APP_URL }} \
+            --env SCENARIO=${{ github.event.inputs.k6_scenario || 'stress' }} \
+            --env ENV=stress \
+            --out json=k6/results_stress.json \
+            --summary-export=k6/summary_stress.json
+        continue-on-error: true   # stress SLA breach = warning, not block
+
+      - name: Run k6 recovery scenario (self-healing verification)
+        run: |
+          k6 run k6/load_test.js \
+            --env API_URL=${{ env.API_URL }} \
+            --env SCENARIO=recovery \
+            --env ENV=stress \
+            --out json=k6/results_recovery.json \
+            --summary-export=k6/summary_recovery.json
+        continue-on-error: true
+
+      - name: Run k6 spike scenario (thundering herd)
+        run: |
+          k6 run k6/load_test.js \
+            --env API_URL=${{ env.API_URL }} \
+            --env SCENARIO=spike \
+            --env ENV=stress \
+            --out json=k6/results_spike.json \
+            --summary-export=k6/summary_spike.json
+        continue-on-error: true
+
+      - name: Upload all stress results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: k6-results-fullstress
+          path: |
+            k6/results_stress.json
+            k6/summary_stress.json
+            k6/results_recovery.json
+            k6/summary_recovery.json
+            k6/results_spike.json
+            k6/summary_spike.json
+            k6/load_test_summary.json
+            logs/server_stress.log
+          retention-days: 30
+
+##############################################################################
+# JOB 7 — OWASP ZAP Baseline Security Scan
+##############################################################################
+  security-owasp-zap:
+    name: '🔐 OWASP ZAP — Baseline Security Scan'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: [playwright-chromium]
+    # Don't block PRs on ZAP findings — advisory only
+    continue-on-error: true
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: npm ci
+        run: npm ci
+
+      - name: Download Flutter web artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: flutter-web-build
+          path: build/web/
+
+      - name: Start servers for ZAP scan
+        run: |
+          node server.js > /dev/null 2>&1 &
+          npx serve build/web -p 8080 --no-clipboard > /dev/null 2>&1 &
+          for i in $(seq 1 15); do
+            curl -sf http://localhost:5000/health && break || sleep 2
+          done
+
+      - name: OWASP ZAP scan — API (port 5000)
+        uses: zaproxy/action-baseline@v0.12.0
+        with:
+          target:          'http://localhost:5000'
+          rules_file_name: '.zap/rules.tsv'
+          cmd_options:     '-I -j -l WARN'
+          artifact_name:   'zap-report-api'
+          fail_action:     false
+
+      - name: OWASP ZAP scan — Flutter SPA (port 8080)
+        uses: zaproxy/action-baseline@v0.12.0
+        with:
+          target:        'http://localhost:8080'
+          cmd_options:   '-I -j -l WARN'
+          artifact_name: 'zap-report-spa'
+          fail_action:   false
+
+      - name: Upload ZAP reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zap-security-reports
+          path: |
+            report_html.html
+            report_json.json
+            report_md.md
+          retention-days: 30
+
+##############################################################################
+# JOB 8 — Report Consolidation & PR Summary Comment
+##############################################################################
+  report-consolidation:
+    name: '📊 Consolidate Reports & Post Summary'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs:
+      - playwright-chromium
+      - k6-load-baseline
+      - security-owasp-zap
+    if: always()   # always run to post a summary even if tests failed
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download Playwright JSON results
+        uses: actions/download-artifact@v4
+        with:
+          name: playwright-results-chromium-json
+          path: reports/playwright/
+        continue-on-error: true
+
+      - name: Download k6 baseline summary
+        uses: actions/download-artifact@v4
+        with:
+          name: k6-results-baseline
+          path: reports/k6/
+        continue-on-error: true
+
+      - name: Generate QA summary
+        id: qa-summary
+        shell: bash
+        run: |
+          PASS_ICON="✅"
+          FAIL_ICON="❌"
+
+          PW_STATUS="${{ needs.playwright-chromium.result }}"
+          K6_STATUS="${{ needs.k6-load-baseline.result }}"
+          ZAP_STATUS="${{ needs.security-owasp-zap.result }}"
+
+          PW_ICON=$( [[ "$PW_STATUS" == "success" ]] && echo "$PASS_ICON" || echo "$FAIL_ICON" )
+          K6_ICON=$( [[ "$K6_STATUS" == "success" ]] && echo "$PASS_ICON" || echo "$FAIL_ICON" )
+          ZAP_ICON=$( [[ "$ZAP_STATUS" == "success" ]] && echo "$PASS_ICON" || echo "$FAIL_ICON" )
+
+          SUMMARY="## AirIsDrop QA Pipeline Results\n\n"
+          SUMMARY+="| Pillar | Status |\n|--------|--------|\n"
+          SUMMARY+="| 🎭 Playwright 7-Pillar (Chromium) | ${PW_ICON} ${PW_STATUS} |\n"
+          SUMMARY+="| ⚡ k6 Baseline Load (100 VU/30s)  | ${K6_ICON} ${K6_STATUS} |\n"
+          SUMMARY+="| 🔐 OWASP ZAP Security Scan        | ${ZAP_ICON} ${ZAP_STATUS} |\n"
+
+          # k6 latency from summary if available
+          if [ -f reports/k6/summary_baseline.json ]; then
+            P95=$(jq -r '.metrics.http_req_duration."p(95)" // "N/A"' \
+                  reports/k6/summary_baseline.json 2>/dev/null || echo "N/A")
+            SUMMARY+="\n**k6 p95 latency:** ${P95} ms (SLA: <2000 ms)\n"
+          fi
+
+          # Playwright test count
+          if [ -f reports/playwright/results.json ]; then
+            TOTAL=$(jq '.stats.expected // 0' \
+                    reports/playwright/results.json 2>/dev/null || echo "?")
+            PASSED=$(jq '.stats.unexpected // 0' \
+                     reports/playwright/results.json 2>/dev/null || echo "?")
+            SUMMARY+="\n**Playwright:** ${TOTAL} tests run\n"
+          fi
+
+          SUMMARY+="\n> Commit: \`${{ github.sha }}\` | Branch: \`${{ github.ref_name }}\`"
+
+          echo -e "$SUMMARY" > qa_summary.md
+          echo "summary_file=qa_summary.md" >> "$GITHUB_OUTPUT"
+
+      - name: Post PR comment with QA summary
+        if: github.event_name == 'pull_request'
+        uses: marocchino/sticky-pull-request-comment@v2
+        with:
+          header:  airisdrop-qa-summary
+          path:    qa_summary.md
+
+      - name: Write to GitHub Step Summary
+        run: cat qa_summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload consolidated QA summary
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-consolidated-summary
+          path: qa_summary.md
+          retention-days: 30

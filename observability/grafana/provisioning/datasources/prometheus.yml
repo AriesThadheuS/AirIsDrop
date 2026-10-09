@@ -1,0 +1,24 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Grafana Datasource Provisioning — Prometheus
+# Auto-wired on Grafana startup. No manual UI configuration needed.
+# ─────────────────────────────────────────────────────────────────────────────
+
+apiVersion: 1
+
+datasources:
+  - name:      Prometheus
+    type:      prometheus
+    uid:       DS_PROMETHEUS
+    url:       http://prometheus:9090
+    access:    proxy
+    isDefault: true
+    editable:  false
+
+    jsonData:
+      httpMethod:          POST
+      timeInterval:        "15s"
+      exemplarTraceIdDestinations:
+        - name:           trace_id
+          datasourceUid:  DS_TEMPO    # wire to Tempo if OTel traces are stored there
+          urlDisplayLabel: "View Trace"
+    secureJsonData: {}

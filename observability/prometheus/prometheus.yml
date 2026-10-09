@@ -1,0 +1,40 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    environment: "production"
+    project: "airisdrop"
+
+rule_files:
+  - /etc/prometheus/alert_rules.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+scrape_configs:
+
+  # ── AirIsDrop FastAPI Microservice (/metrics endpoint) ───────────────────
+  - job_name: "airisdrop_fastapi"
+    static_configs:
+      - targets: ["host.docker.internal:8000"]
+    metrics_path: /metrics
+    scrape_interval: 5s    # High-frequency — WS latency is sub-second
+
+  # ── Host System Metrics (Node Exporter) ───────────────────────────────────
+  - job_name: "node_exporter"
+    static_configs:
+      - targets: ["node_exporter:9100"]
+    scrape_interval: 15s
+
+  # ── Docker Container Metrics (cAdvisor) ───────────────────────────────────
+  - job_name: "cadvisor"
+    static_configs:
+      - targets: ["cadvisor:8080"]
+    scrape_interval: 15s
+
+  # ── Prometheus Self-Monitoring ─────────────────────────────────────────────
+  - job_name: "prometheus"
+    static_configs:
+      - targets: ["localhost:9090"]

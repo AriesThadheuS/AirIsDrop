@@ -1,0 +1,19 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Grafana Dashboard Provisioning — AirIsDrop Production
+# Automatically loads grafana/airisdrop_production.json on Grafana startup.
+# Changes made in the UI are NOT persisted back to disk (allowUiUpdates: false
+# in production; set to true in dev for interactive dashboard editing).
+# ─────────────────────────────────────────────────────────────────────────────
+
+apiVersion: 1
+
+providers:
+  - name:            AirIsDrop Production
+    orgId:           1
+    type:            file
+    disableDeletion: true
+    updateIntervalSeconds: 30
+    allowUiUpdates:  false   # set to true in dev for dashboard iteration
+    options:
+      path:          /var/lib/grafana/dashboards
+      foldersFromFilesStructure: false

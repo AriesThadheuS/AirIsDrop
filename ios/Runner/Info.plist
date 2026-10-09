@@ -38,5 +38,32 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+
+	<!-- ── Sprint 4: Bluetooth Low Energy (BLE) ──────────────────────────── -->
+	<!-- Required by flutter_reactive_ble for iOS 13+ BLE scanner & GATT       -->
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>AirIsDrop uses Bluetooth to discover and connect to nearby devices for offline file transfers when internet is unavailable.</string>
+
+	<!-- Legacy key — still required for iOS 12 and below -->
+	<key>NSBluetoothPeripheralUsageDescription</key>
+	<string>AirIsDrop needs Bluetooth to connect to nearby AirIsDrop devices for encrypted peer-to-peer file sharing.</string>
+
+	<!-- ── Sprint 4: Wi-Fi Direct / Bonjour (nearby_connections / MPC) ───── -->
+	<!-- NSLocalNetworkUsageDescription: required when app browses/advertises   -->
+	<!-- over the local network (MultipeerConnectivity on iOS).                 -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>AirIsDrop uses your local network to discover nearby devices for Wi-Fi Direct offline transfers.</string>
+
+	<!-- Bonjour service types advertised via MPC / NearbyConnections           -->
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_airisdrop._tcp</string>
+		<string>_airisdrop._udp</string>
+	</array>
+
+	<!-- ── Microphone — Ultrasonic FSK handshake ──────────────────────────── -->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>AirIsDrop uses the microphone to verify proximity between sender and receiver via an inaudible ultrasonic handshake.</string>
+
 </dict>
 </plist>

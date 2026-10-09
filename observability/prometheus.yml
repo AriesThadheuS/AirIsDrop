@@ -1,0 +1,104 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# AirIsDrop — Prometheus Scrape Configuration
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# Scrape targets:
+#   airisdrop-api-node  — Node.js Express server (/metrics, Bearer token auth)
+#   airisdrop-api-py    — Python Django views layer (/metrics-py, Bearer token)
+#   prometheus          — Prometheus self-monitoring
+#   alertmanager        — Alertmanager self-monitoring
+#
+# Scrape interval: 15s global (critical metrics evaluated every 15s)
+# Retention: configured in docker-compose.grafana.yml (30d / 10GB)
+# ─────────────────────────────────────────────────────────────────────────────
+
+global:
+  scrape_interval:     15s   # default scrape frequency
+  evaluation_interval: 15s   # how often rules are evaluated
+  scrape_timeout:      10s
+
+  # Labels attached to all time series scraped from this Prometheus instance.
+  external_labels:
+    cluster:     airisdrop-production
+    environment: production
+    region:      us-central1
+
+# ── Alerting: send firing alerts to Alertmanager ─────────────────────────────
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets:
+            - alertmanager:9093
+      timeout: 10s
+
+# ── Rule files: load alerting + recording rules ──────────────────────────────
+rule_files:
+  - "/etc/prometheus/rules/*.yml"
+
+# ── Scrape configurations ─────────────────────────────────────────────────────
+scrape_configs:
+
+  # ── AirIsDrop Node.js API — primary metrics endpoint ──────────────────────
+  - job_name: "airisdrop-api-node"
+    scrape_interval: 15s
+    metrics_path: /metrics
+    scheme: http
+
+    # Bearer token auth (METRICS_TOKEN env var — same value as server/.env)
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/secrets/metrics_token.txt
+
+    static_configs:
+      - targets:
+          - "host.docker.internal:5000"   # Node.js API on host machine
+        labels:
+          service:   airisdrop-api
+          runtime:   nodejs
+          component: express
+
+    # Drop high-cardinality default Node.js metrics that aren't useful for SLA
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: "go_.*"
+        action: drop
+      - source_labels: [__name__]
+        regex: "airisdrop_nodejs_gc_duration_seconds_bucket"
+        target_label: __name__
+        replacement: "airisdrop_nodejs_gc_duration_seconds_bucket"
+
+  # ── AirIsDrop Python Django layer — secondary metrics ─────────────────────
+  - job_name: "airisdrop-api-python"
+    scrape_interval: 30s    # less frequent — Python layer handles less traffic
+    metrics_path: /metrics-py
+    scheme: http
+
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/secrets/metrics_token.txt
+
+    static_configs:
+      - targets:
+          - "host.docker.internal:8000"   # Django dev server or gunicorn
+        labels:
+          service:   airisdrop-api
+          runtime:   python
+          component: django
+
+  # ── Prometheus self-monitoring ────────────────────────────────────────────
+  - job_name: "prometheus"
+    scrape_interval: 30s
+    static_configs:
+      - targets:
+          - "prometheus:9090"
+        labels:
+          service: prometheus
+
+  # ── Alertmanager self-monitoring ──────────────────────────────────────────
+  - job_name: "alertmanager"
+    scrape_interval: 30s
+    static_configs:
+      - targets:
+          - "alertmanager:9093"
+        labels:
+          service: alertmanager

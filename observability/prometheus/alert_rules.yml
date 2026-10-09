@@ -1,0 +1,125 @@
+groups:
+  - name: airisdrop_slo_alerts
+    interval: 30s
+    rules:
+
+      # ── ALERT 1: Biometric Inference Latency SLO Breach (> 50ms P95) ─────
+      - alert: BiometricInferenceLatencyHigh
+        expr: |
+          histogram_quantile(0.95,
+            sum(rate(airisdrop_biometric_inference_duration_ms_bucket[2m]))
+            by (stage, le)
+          ) > 50
+        for: 1m
+        labels:
+          severity: warning
+          team: sre
+        annotations:
+          summary: "⚠️ Biometric inference P95 latency > 50ms"
+          description: |
+            Stage {{ $labels.stage }} P95 latency is {{ $value | printf "%.1f" }}ms.
+            SLO threshold: 50ms. Action: Check GPU load or CLAHE parameters.
+
+      # ── ALERT 2: Biometric Inference Latency CRITICAL (> 150ms P99) ──────
+      - alert: BiometricInferenceLatencyCritical
+        expr: |
+          histogram_quantile(0.99,
+            sum(rate(airisdrop_biometric_inference_duration_ms_bucket[2m]))
+            by (stage, le)
+          ) > 150
+        for: 30s
+        labels:
+          severity: critical
+          team: sre
+        annotations:
+          summary: "🔴 CRITICAL: Biometric inference P99 latency > 150ms"
+          description: |
+            Stage {{ $labels.stage }} P99 is {{ $value | printf "%.1f" }}ms.
+            Immediate action required: Restart MediaPipe worker or scale horizontally.
+
+      # ── ALERT 3: WebSocket Drop Rate > 1% ─────────────────────────────────
+      - alert: WebSocketDropRateHigh
+        expr: |
+          (
+            sum(rate(airisdrop_ws_disconnects_total{reason!="normal"}[5m]))
+            /
+            sum(rate(airisdrop_ws_disconnects_total[5m]))
+          ) > 0.01
+        for: 2m
+        labels:
+          severity: warning
+          team: sre
+        annotations:
+          summary: "⚠️ WebSocket abnormal drop rate exceeded 1%"
+          description: |
+            Drop rate: {{ $value | printf "%.2f" | humanizePercentage }}.
+            Reasons: {{ $labels.reason }}. Check network stability and Redis queue depth.
+
+      # ── ALERT 4: 3-Factor Handshake Failure Rate > 5% ────────────────────
+      - alert: HandshakeFailureRateHigh
+        expr: |
+          (
+            sum(rate(airisdrop_3factor_handshake_total{result="failure"}[5m]))
+            /
+            sum(rate(airisdrop_3factor_handshake_total[5m]))
+          ) > 0.05
+        for: 2m
+        labels:
+          severity: warning
+          team: sre
+        annotations:
+          summary: "⚠️ 3-Factor Handshake failure rate > 5%"
+          description: |
+            Failure rate: {{ $value | humanizePercentage }}.
+            Failure factor: {{ $labels.failure_factor }}. Check sensor calibration.
+
+      # ── ALERT 5: Active WS Connections Spike > 90k (pre-saturation) ──────
+      - alert: WebSocketConnectionSpike
+        expr: sum(airisdrop_ws_active_connections_total) > 90000
+        for: 1m
+        labels:
+          severity: critical
+          team: sre
+        annotations:
+          summary: "🔴 WebSocket connections approaching saturation (> 90k)"
+          description: |
+            Active connections: {{ $value }}. Scale FastAPI workers immediately.
+
+      # ── ALERT 6: Host CPU Saturation > 85% ───────────────────────────────
+      - alert: HostCPUSaturation
+        expr: |
+          100 - (avg by (instance) (
+            rate(node_cpu_seconds_total{mode="idle"}[5m])
+          ) * 100) > 85
+        for: 3m
+        labels:
+          severity: warning
+          team: sre
+        annotations:
+          summary: "⚠️ Host CPU usage > 85% on {{ $labels.instance }}"
+          description: "CPU: {{ $value | printf \"%.1f\" }}%. Scale inference workers."
+
+      # ── ALERT 7: Host RAM Saturation > 90% ───────────────────────────────
+      - alert: HostRAMSaturation
+        expr: |
+          (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100 > 90
+        for: 2m
+        labels:
+          severity: critical
+          team: sre
+        annotations:
+          summary: "🔴 Host RAM usage > 90%"
+          description: |
+            RAM used: {{ $value | printf "%.1f" }}%.
+            Risk of OOM kill on MediaPipe inference containers.
+
+      # ── ALERT 8: FastAPI /metrics endpoint down (scrape fail) ────────────
+      - alert: FastAPIMetricsDown
+        expr: up{job="airisdrop_fastapi"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          team: sre
+        annotations:
+          summary: "🔴 FastAPI microservice /metrics unreachable"
+          description: "Prometheus cannot scrape {{ $labels.instance }}. Service may be down."

@@ -1,0 +1,228 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# AirIsDrop — Prometheus Alerting Rules
+# Source of truth: observability/alerts.yaml (prometheus_rules section)
+# This file is the deployable Prometheus rule file format.
+# Loaded by prometheus.yml via rule_files: ["/etc/prometheus/rules/*.yml"]
+# ─────────────────────────────────────────────────────────────────────────────
+
+groups:
+
+  # ── Zero-Trace Compliance ───────────────────────────────────────────────────
+  - name: airisdrop.zero_trace
+    interval: 30s
+    rules:
+
+      - alert: ZeroTraceOrphanedSessionDetected
+        expr: increase(airisdrop_zero_trace_purges_total{status="orphaned"}[5m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+          team: airisdrop-sre
+          compliance: zero_trace
+        annotations:
+          summary: "CRITICAL: Zero-trace orphaned session detected"
+          description: >
+            {{ $value }} orphaned session(s) in the last 5 minutes.
+            Encrypted payload bytes may persist beyond the 60s TTL.
+          runbook_url: "https://github.com/your-org/airisdrop/wiki/runbooks/zero-trace-orphan"
+          dashboard_url: "http://grafana:3000/d/airisdrop-prod-v1?viewPanel=22"
+
+      - alert: ZeroTraceCleanupEndpoint5xx
+        expr: >
+          sum(rate(airisdrop_http_request_duration_seconds_count{
+            route="/api/session/cleanup",
+            status_code=~"5.."
+          }[5m])) > 0
+        for: 0m
+        labels:
+          severity: critical
+          team: airisdrop-sre
+          endpoint: /api/session/cleanup
+        annotations:
+          summary: "CRITICAL: /api/session/cleanup returning 5xx errors"
+          description: >
+            Zero-trace cleanup endpoint returning {{ $value | humanize }} errors/s.
+            Ephemeral payloads may not be deleted after download.
+          runbook_url: "https://github.com/your-org/airisdrop/wiki/runbooks/cleanup-5xx"
+
+      - alert: ZeroTraceCleanupSlaBreach
+        expr: >
+          histogram_quantile(0.99,
+            sum(rate(airisdrop_http_request_duration_seconds_bucket{
+              route="/api/session/cleanup"
+            }[5m])) by (le)
+          ) > 3.0
+        for: 2m
+        labels:
+          severity: critical
+          team: airisdrop-sre
+          sla: zero_trace_3s
+        annotations:
+          summary: "CRITICAL: Zero-trace cleanup SLA breach — P99 > 3s"
+          description: >
+            /api/session/cleanup P99 = {{ $value | humanizeDuration }}.
+            Exceeds 3-second SLA. Payloads may persist after download.
+
+      - alert: ZeroTraceDbError
+        expr: increase(airisdrop_zero_trace_purges_total{status="db_error"}[5m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+          team: airisdrop-sre
+        annotations:
+          summary: "CRITICAL: Zero-trace cleanup DB error"
+          description: >
+            {{ $value }} cleanup DB error(s) in the last 5 minutes.
+            MySQL DELETE on encrypted_sessions is failing.
+
+  # ── Ultrasonic Handshake Health ─────────────────────────────────────────────
+  - name: airisdrop.ultrasonic
+    interval: 60s
+    rules:
+
+      - alert: UltrasonicMatchFailureRateHigh
+        expr: >
+          (
+            sum(rate(airisdrop_ultrasonic_handshake_attempts_total{status="failed"}[10m]))
+            /
+            clamp_min(sum(rate(airisdrop_ultrasonic_handshake_attempts_total[10m])), 0.001)
+          ) * 100 > 5
+        for: 10m
+        labels:
+          severity: warning
+          team: airisdrop-sre
+        annotations:
+          summary: "WARNING: Ultrasonic match failure rate > 5% (10m window)"
+          description: >
+            FSK handshake failure rate is {{ $value | humanize }}% over 10 minutes.
+            Threshold: 5%. Check microphone permissions, Web Audio, MediaPipe.
+          runbook_url: "https://github.com/your-org/airisdrop/wiki/runbooks/ultrasonic-failure"
+          dashboard_url: "http://grafana:3000/d/airisdrop-prod-v1?viewPanel=11"
+
+      - alert: UltrasonicHandshakeVolumeDrop
+        expr: sum(rate(airisdrop_ultrasonic_handshake_attempts_total[5m])) == 0
+        for: 5m
+        labels:
+          severity: warning
+          team: airisdrop-sre
+        annotations:
+          summary: "WARNING: No ultrasonic handshake attempts for 5 minutes"
+          description: >
+            Zero ultrasonic handshake attempts in the last 5 minutes.
+            Acoustic pipeline may be silently broken.
+
+  # ── WebSocket Capacity (SLA: 10,000 VUs) ───────────────────────────────────
+  - name: airisdrop.capacity
+    interval: 30s
+    rules:
+
+      - alert: WebSocketConnectionsNearSLA
+        expr: sum(airisdrop_active_websocket_connections) > 9500
+        for: 2m
+        labels:
+          severity: warning
+          team: airisdrop-sre
+          sla: 10k_vus
+        annotations:
+          summary: "WARNING: WebSocket connections approaching 10k SLA ({{ $value }})"
+          description: >
+            Active connections {{ $value }} exceed 95% of 10,000 VU SLA.
+            Scale horizontally immediately.
+
+      - alert: WebSocketConnectionsSLABreach
+        expr: sum(airisdrop_active_websocket_connections) > 10000
+        for: 1m
+        labels:
+          severity: critical
+          team: airisdrop-sre
+          sla: 10k_vus
+        annotations:
+          summary: "CRITICAL: WebSocket connections exceed 10,000 VU SLA ({{ $value }})"
+          description: >
+            Active connections {{ $value }} exceed the 10,000 VU SLA ceiling.
+            New connections are being rejected.
+
+  # ── API Health ──────────────────────────────────────────────────────────────
+  - name: airisdrop.api_health
+    interval: 60s
+    rules:
+
+      - alert: ApiErrorRateHigh
+        expr: >
+          sum(rate(airisdrop_http_request_duration_seconds_count{status_code=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(airisdrop_http_request_duration_seconds_count[5m])), 0.001)
+          * 100 > 1
+        for: 3m
+        labels:
+          severity: critical
+          team: airisdrop-sre
+        annotations:
+          summary: "CRITICAL: API 5xx error rate > 1% for 3 minutes"
+          description: "HTTP 5xx error rate is {{ $value | humanize }}%."
+
+      - alert: ApiP99LatencyHigh
+        expr: >
+          histogram_quantile(0.99,
+            sum(rate(airisdrop_http_request_duration_seconds_bucket[5m])) by (le)
+          ) > 2.0
+        for: 5m
+        labels:
+          severity: warning
+          team: airisdrop-sre
+        annotations:
+          summary: "WARNING: API P99 latency > 2s"
+          description: "Overall API P99 latency is {{ $value | humanizeDuration }}."
+
+      - alert: RateLimitHitSpike
+        expr: sum(rate(airisdrop_rate_limit_hits_total[1m])) > 50
+        for: 2m
+        labels:
+          severity: warning
+          team: airisdrop-sre
+        annotations:
+          summary: "WARNING: Rate limit hit spike > 50 req/s"
+          description: "{{ $value | humanize }} req/s are being rate-limited."
+
+  # ── MySQL Pool ──────────────────────────────────────────────────────────────
+  - name: airisdrop.mysql
+    interval: 30s
+    rules:
+
+      - alert: MysqlPoolSaturation
+        expr: airisdrop_mysql_connection_pool_active > 12
+        for: 3m
+        labels:
+          severity: warning
+          team: airisdrop-sre
+        annotations:
+          summary: "WARNING: MySQL pool saturation — {{ $value }}/15 active"
+          description: >
+            MySQL connection pool has {{ $value }} active connections (max: 15).
+            Queries will start queuing.
+
+  # ── Recording Rules (pre-computed for dashboard performance) ───────────────
+  - name: airisdrop.recording
+    interval: 15s
+    rules:
+
+      # Pre-compute ultrasonic success rate to avoid division at query time
+      - record: airisdrop:ultrasonic_success_rate_10m
+        expr: >
+          rate(airisdrop_ultrasonic_handshake_attempts_total{status="success"}[10m])
+          /
+          clamp_min(rate(airisdrop_ultrasonic_handshake_attempts_total[10m]), 0.001)
+
+      # Pre-compute zero-trace compliance rate
+      - record: airisdrop:zero_trace_compliance_rate_5m
+        expr: >
+          increase(airisdrop_zero_trace_purges_total{status="purged"}[5m])
+          /
+          clamp_min(increase(airisdrop_zero_trace_purges_total[5m]), 1)
+
+      # Pre-compute overall 5xx error rate
+      - record: airisdrop:api_error_rate_5m
+        expr: >
+          sum(rate(airisdrop_http_request_duration_seconds_count{status_code=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(airisdrop_http_request_duration_seconds_count[5m])), 0.001)
