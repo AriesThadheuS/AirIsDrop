@@ -6,7 +6,7 @@ import 'package:http/http.dart' as http;
 import '../config/env_config.dart';
 import '../services/local_sql_service.dart';
 
-const String kApiBaseUrl = 'http://localhost:5000';
+String get kApiBaseUrl => EnvConfig.apiBaseUrl;
 
 /// ─────────────────────────────────────────────────────────────────────────────
 /// SystemDiagnosticResult — Diagnostic verification report model

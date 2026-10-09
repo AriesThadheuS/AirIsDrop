@@ -89,9 +89,7 @@ class BiometricInteropService {
   BiometricInteropService._internal();
 
   // ── Constants ─────────────────────────────────────────────────────────────
-  static const String kApiBaseUrl = kIsWeb 
-      ? 'http://localhost:5000'  // CRITICAL: Never use relative '' on Web — Firebase rewrites break it!
-      : 'http://localhost:5000';
+  static String get kApiBaseUrl => EnvConfig.apiBaseUrl;
   static const double kSimilarityThreshold = 0.92;
 
   // ── Firebase ───────────────────────────────────────────────────────────────

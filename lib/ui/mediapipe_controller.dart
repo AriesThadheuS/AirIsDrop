@@ -156,8 +156,9 @@ class MediaPipeController {
       _frameCount = 0;
       _lastFpsTime = now;
       currentFpsNotifier.value = _currentFps;
-      final landmarkCount = landmarksNotifier.value?.length ?? 0;
-      debugPrint('[CVPipeline] FPS: ${_currentFps.toStringAsFixed(1)} | Detection Latency: ${_avgLatencyMs.toStringAsFixed(1)}ms | Landmarks: $landmarkCount');
+      if (kDebugMode) {
+        debugPrint('[CVPipeline] FPS: ${_currentFps.toStringAsFixed(1)} | Detection Latency: ${_avgLatencyMs.toStringAsFixed(1)}ms | Landmarks: $landmarkCount');
+      }
     }
   }
 

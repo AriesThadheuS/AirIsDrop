@@ -308,7 +308,7 @@ class CameraServiceWeb extends CameraServicePlatform {
         _currentFps = _frameCount * 1000 / elapsed;
 
         final droppedFrames = 30 - _frameCount;
-        if (droppedFrames > 0) {
+        if (kDebugMode && droppedFrames > 5) {
           debugPrint(
               '[CVPipeline] Frame drop detected: $_frameCount/30 FPS (dropped: $droppedFrames)');
         }

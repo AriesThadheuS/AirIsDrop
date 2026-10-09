@@ -37,11 +37,16 @@ class EnvConfig {
         if (origin.isNotEmpty && origin != 'null') {
           urls.add(origin);
         }
+        if (origin.contains('localhost') || origin.contains('127.0.0.1')) {
+          urls.add('http://localhost:5000');
+          urls.add('http://127.0.0.1:5000');
+        }
       } catch (_) {}
+    } else {
+      urls.add('http://localhost:5000');
+      urls.add('http://127.0.0.1:5000');
+      urls.add('https://airisdrop.web.app');
     }
-    urls.add('http://localhost:5000');
-    urls.add('http://127.0.0.1:5000');
-    urls.add('https://airisdrop.web.app');
     return urls.toSet().toList();
   }
 }
