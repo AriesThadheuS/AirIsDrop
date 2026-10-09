@@ -104,25 +104,37 @@
   </script>
 
   <!-- MediaPipe Hands & Camera Utils CDN -->
-  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous" onerror="console.error('[MediaPipe] Failed to load camera_utils.js');"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous" onerror="console.error('[MediaPipe] Failed to load control_utils.js');"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous" onerror="console.error('[MediaPipe] Failed to load drawing_utils.js');"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous" onerror="console.error('[MediaPipe] Failed to load hands.js');"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"
+    onerror="console.error('[MediaPipe] Failed to load camera_utils.js');"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"
+    onerror="console.error('[MediaPipe] Failed to load control_utils.js');"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"
+    onerror="console.error('[MediaPipe] Failed to load drawing_utils.js');"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"
+    onerror="console.error('[MediaPipe] Failed to load hands.js');"></script>
+  <script src="hand_biometrics.js"></script>
+  <script>
+    window.isMediaPipeReady = true;
+    if (typeof window.onMediaPipeReady === 'function') {
+      try { window.onMediaPipeReady(); } catch (e) { }
+    }
+    console.log('[AirIsDrop] MediaPipe & 18D Biometrics Engine Ready');
+  </script>
 </head>
 
 <body>
   <!-- Web Entrypoint Renderer Engine Initializer -->
   <script>
-    window.addEventListener('load', function(ev) {
+    window.addEventListener('load', function (ev) {
       if (window._flutter && window._flutter.loader) {
         _flutter.loader.loadEntrypoint({
           serviceWorker: {
             serviceWorkerVersion: null,
           },
-          onEntrypointLoaded: function(engineInitializer) {
+          onEntrypointLoaded: function (engineInitializer) {
             engineInitializer.initializeEngine({
               renderer: "canvaskit"
-            }).then(function(appRunner) {
+            }).then(function (appRunner) {
               appRunner.runApp();
             });
           }

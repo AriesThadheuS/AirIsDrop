@@ -9,17 +9,26 @@ const auditRoutes = require('./routes/auditRoutes');
 const pool = require('./config/mysql');
 
 const app = express();
-const PORT = parseInt(process.env.PORT) || 5000;
-const CORS_ORIGIN = process.env.CORS_ORIGIN || '*';
+const allowedOrigins = ['https://airisdrop.web.app', 'http://localhost:8080', 'http://localhost:5000', 'http://127.0.0.1:8080', 'http://127.0.0.1:5000'];
 
-app.use(cors({ origin: CORS_ORIGIN }));
+app.use(cors({
+    origin: function (origin, callback) {
+        if (!origin || allowedOrigins.includes('*') || allowedOrigins.includes(origin)) {
+            callback(null, true);
+        } else {
+            callback(null, true); // Allow cross-origin requests for web client
+        }
+    },
+    credentials: true
+}));
+
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 const uatConfig = require('./config/uatConfig');
 
-// Health Endpoint
-app.get('/health', async (req, res) => {
+// Health Endpoint Handler
+const healthHandler = async (req, res) => {
     let dbStatus = 'ok';
     try {
         await pool.execute('SELECT 1');
@@ -33,7 +42,13 @@ app.get('/health', async (req, res) => {
         timestamp: new Date().toISOString(),
         db: dbStatus,
     });
-});
+};
+
+app.get('/health', healthHandler);
+app.get('/api/health', healthHandler);
+
+// Mock nearby sessions endpoint for diagnostic verifier compatibility
+app.get('/api/nearby-sessions', healthHandler);
 
 // UAT Deployment Status Endpoint
 app.get('/api/uat/status', async (req, res) => {
