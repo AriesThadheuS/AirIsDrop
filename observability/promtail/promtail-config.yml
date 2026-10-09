@@ -1,0 +1,57 @@
+server:
+  http_listen_port: 9080
+  log_level: warn
+
+clients:
+  - url: http://loki:3100/loki/api/v1/push
+
+positions:
+  filename: /tmp/positions.yaml
+
+scrape_configs:
+
+  # ── FastAPI / Uvicorn stdout logs ──────────────────────────────────────────
+  - job_name: airisdrop_fastapi
+    static_configs:
+      - targets: [ localhost ]
+        labels:
+          job:  airisdrop_fastapi
+          env:  production
+          __path__: /var/log/airisdrop/server.log
+    pipeline_stages:
+      # Parse uvicorn access log format
+      - regex:
+          expression: '(?P<method>\w+) (?P<path>[^\s]+) HTTP/\d\.\d" (?P<status>\d{3})'
+      - labels:
+          method:
+          path:
+          status:
+      # DROP noisy /metrics and /healthz lines to save Loki storage
+      - drop:
+          expression: ".*(GET /metrics|GET /healthz|GET /favicon).*"
+      # Promote log-level label
+      - regex:
+          expression: '(?P<level>INFO|WARNING|ERROR|CRITICAL)'
+      - labels:
+          level:
+
+  # ── Docker container logs (all AirIsDrop services via cAdvisor labels) ──────
+  - job_name: docker_containers
+    docker_sd_configs:
+      - host: unix:///var/run/docker.sock
+        refresh_interval: 30s
+        filters:
+          - name: label
+            values: [ "com.docker.compose.project=airisdrop" ]
+    relabel_configs:
+      - source_labels: [ "__meta_docker_container_name" ]
+        target_label: container
+      - source_labels: [ "__meta_docker_container_log_stream" ]
+        target_label: stream
+    pipeline_stages:
+      # Drop DEBUG log lines — too verbose for production Loki
+      - drop:
+          expression: ".*(DEBUG|debug).*"
+      - multiline:
+          firstline: '^\d{4}-\d{2}-\d{2}'
+          max_wait_time: 3s

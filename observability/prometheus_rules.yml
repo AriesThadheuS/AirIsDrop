@@ -1,0 +1,257 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# AirIsDrop — Prometheus Alerting Rules v2.0 (Post-Launch Hardened)
+#
+# Provision path (in docker-compose.grafana.yml):
+#   volumes:
+#     - ./observability/prometheus_rules.yml:/etc/prometheus/rules/airisdrop.yml
+#
+# New in v2.0:
+#   • MemoryRSSExceeded4_5GB  — fires within 30s of RSS crossing 4.5 GB
+#   • MysqlPoolWatermarkHigh  — historical pool peak > 12 connections
+#   • MysqlWaitQueueBacklog   — pending DB requests > 5
+#   • BLEDiscoveryFailureSpike — Sprint 4 BLE errors > 10/min
+# ─────────────────────────────────────────────────────────────────────────────
+
+groups:
+
+  # ── GROUP: Memory / Heap RSS ──────────────────────────────────────────────
+  - name: airisdrop.memory
+    interval: 15s
+    rules:
+
+      - alert: MemoryRSSExceeded4_5GB
+        # Fires when Node.js process RSS exceeds the PM2 restart threshold.
+        # PM2 will restart at this level — this alert fires BEFORE restart to
+        # give operators a 5-minute warning window to investigate the leak.
+        expr: airisdrop_process_heap_rss_bytes > 4500000000
+        for: 0m   # immediate — RSS at threshold means PM2 will restart soon
+        labels:
+          severity: critical
+          team: airisdrop-sre
+          component: nodejs-memory
+        annotations:
+          summary: "CRITICAL: Node.js RSS memory exceeded 4.5 GB threshold"
+          description: >
+            Process RSS is {{ $value | humanize1024 }}B, exceeding the 4.5 GB
+            PM2 auto-restart threshold. PM2 will restart within seconds.
+            Investigate heap dumps at ./logs/ for memory leak root cause.
+          runbook_url: "https://github.com/your-org/airisdrop/wiki/runbooks/memory-leak"
+          dashboard_url: "http://grafana:3000/d/airisdrop-prod-v2?viewPanel=50"
+
+      - alert: MemoryRSSWarning3_5GB
+        # Early warning at 3.5 GB (78% of threshold) — gives 10-15 minutes
+        # of leak detection time before PM2 auto-restart fires.
+        expr: airisdrop_process_heap_rss_bytes > 3500000000
+        for: 5m
+        labels:
+          severity: warning
+          team: airisdrop-sre
+          component: nodejs-memory
+        annotations:
+          summary: "WARNING: Node.js RSS approaching 4.5 GB restart threshold ({{ $value | humanize1024 }}B)"
+          description: >
+            RSS memory at {{ $value | humanize1024 }}B (78% of 4.5 GB threshold).
+            If trend continues, PM2 will restart in ~10 minutes.
+            Check for V8 heap allocation spikes in Grafana panel #50.
+
+      - alert: MemoryThresholdBreachSpike
+        # Incremented counter — multiple PM2 restarts in one hour indicates
+        # a persistent memory leak rather than a one-off spike.
+        expr: increase(airisdrop_process_memory_threshold_breaches_total[1h]) > 3
+        for: 0m
+        labels:
+          severity: critical
+          team: airisdrop-sre
+          component: nodejs-memory
+        annotations:
+          summary: "CRITICAL: Node.js restarted {{ $value }}x due to memory threshold in 1 hour"
+          description: >
+            PM2 auto-restarted {{ $value }} times in the last hour due to RSS
+            exceeding 4.5 GB. This indicates a persistent memory leak.
+            Escalate to engineering lead immediately.
+
+      - alert: V8HeapUsedHigh
+        # V8 used heap >2.5 GB indicates aggressive object retention.
+        expr: airisdrop_v8_heap_used_bytes > 2500000000
+        for: 10m
+        labels:
+          severity: warning
+          team: airisdrop-sre
+          component: nodejs-memory
+        annotations:
+          summary: "WARNING: V8 used heap >2.5 GB for 10 minutes"
+          description: >
+            V8 used heap {{ $value | humanize1024 }}B — possible object
+            retention or closure leak. Consider triggering gc() if
+            --expose-gc flag is set.
+
+  # ── GROUP: MySQL Connection Pool ─────────────────────────────────────────
+  - name: airisdrop.mysql
+    interval: 15s
+    rules:
+
+      - alert: MysqlPoolSaturation
+        expr: airisdrop_mysql_connection_pool_active > 12
+        for: 3m
+        labels:
+          severity: warning
+          team: airisdrop-sre
+        annotations:
+          summary: "WARNING: MySQL pool saturation — {{ $value }}/15 connections active"
+          description: >
+            MySQL connection pool has {{ $value }} active connections (pool max: 15).
+            Approaching saturation — queries will start queuing.
+
+      - alert: MysqlWaitQueueBacklog
+        # Queries waiting for a pool slot means DB is overloaded.
+        expr: airisdrop_mysql_pool_wait_queue_size > 5
+        for: 2m
+        labels:
+          severity: warning
+          team: airisdrop-sre
+        annotations:
+          summary: "WARNING: MySQL pool wait queue backlog ({{ $value }} queued)"
+          description: >
+            {{ $value }} database queries are waiting for a free MySQL pool
+            connection. Increase pool size or scale DB replicas.
+
+      - alert: MysqlPoolWatermarkHigh
+        # Historical peak > 12 indicates the pool regularly approaches saturation.
+        # Not time-sensitive — fires so engineers tune pool_max upward.
+        expr: airisdrop_mysql_pool_watermark_high > 12
+        for: 0m
+        labels:
+          severity: info
+          team: airisdrop-sre
+        annotations:
+          summary: "INFO: MySQL pool historical watermark {{ $value }}/15 — consider scaling"
+          description: >
+            The MySQL pool has historically peaked at {{ $value }}/15 connections.
+            Consider increasing pool max (DB_POOL_MAX env var) or read replica.
+
+  # ── GROUP: Zero-Trace Compliance ─────────────────────────────────────────
+  - name: airisdrop.zero_trace
+    interval: 30s
+    rules:
+
+      - alert: ZeroTraceOrphanedSessionDetected
+        expr: increase(airisdrop_zero_trace_purges_total{status="orphaned"}[5m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+          team: airisdrop-sre
+          compliance: zero_trace
+        annotations:
+          summary: "CRITICAL: Zero-trace orphaned session detected"
+          description: >
+            {{ $value }} orphaned session(s) in last 5 minutes.
+            Encrypted payload bytes may persist beyond the 60-second TTL.
+          runbook_url: "https://github.com/your-org/airisdrop/wiki/runbooks/zero-trace-orphan"
+
+      - alert: ZeroTraceCleanupSLABreach
+        expr: >
+          histogram_quantile(0.99,
+            sum(rate(airisdrop_http_request_duration_seconds_bucket{
+              route="/api/session/cleanup"
+            }[5m])) by (le)
+          ) > 3.0
+        for: 2m
+        labels:
+          severity: critical
+          team: airisdrop-sre
+          sla: zero_trace_3s
+        annotations:
+          summary: "CRITICAL: Zero-trace cleanup SLA breach — P99 > 3s"
+
+  # ── GROUP: WebSocket Capacity ─────────────────────────────────────────────
+  - name: airisdrop.capacity
+    interval: 30s
+    rules:
+
+      - alert: WebSocketConnectionsNearSLA
+        expr: sum(airisdrop_active_websocket_connections) > 9500
+        for: 2m
+        labels:
+          severity: warning
+          team: airisdrop-sre
+          sla: 10k_vus
+        annotations:
+          summary: "WARNING: WebSocket connections approaching 10k SLA ({{ $value }})"
+
+      - alert: WebSocketConnectionsSLABreach
+        expr: sum(airisdrop_active_websocket_connections) > 10000
+        for: 1m
+        labels:
+          severity: critical
+          team: airisdrop-sre
+          sla: 10k_vus
+        annotations:
+          summary: "CRITICAL: WebSocket connections exceed 10,000 VU SLA"
+
+  # ── GROUP: API Health ─────────────────────────────────────────────────────
+  - name: airisdrop.api_health
+    interval: 60s
+    rules:
+
+      - alert: ApiErrorRateHigh
+        expr: >
+          sum(rate(airisdrop_http_request_duration_seconds_count{status_code=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(airisdrop_http_request_duration_seconds_count[5m])), 0.001)
+          * 100 > 1
+        for: 3m
+        labels:
+          severity: critical
+          team: airisdrop-sre
+        annotations:
+          summary: "CRITICAL: API 5xx error rate > 1% for 3 minutes"
+
+      - alert: ApiP99LatencyHigh
+        expr: >
+          histogram_quantile(0.99,
+            sum(rate(airisdrop_http_request_duration_seconds_bucket[5m])) by (le)
+          ) > 2.0
+        for: 5m
+        labels:
+          severity: warning
+          team: airisdrop-sre
+        annotations:
+          summary: "WARNING: API P99 latency > 2s"
+
+  # ── GROUP: Sprint 4 — BLE / Wi-Fi Direct Offline Discovery ───────────────
+  - name: airisdrop.offline_transfer
+    interval: 60s
+    rules:
+
+      - alert: BLEDiscoveryFailureSpike
+        # High BLE timeout/RSSI failure rate indicates hardware or environment issue.
+        expr: >
+          sum(rate(airisdrop_ble_peer_discovery_total{outcome=~"timeout|rssi_too_weak"}[5m]))
+          /
+          clamp_min(sum(rate(airisdrop_ble_peer_discovery_total[5m])), 0.001)
+          * 100 > 20
+        for: 5m
+        labels:
+          severity: warning
+          team: airisdrop-mobile
+          component: ble
+        annotations:
+          summary: "WARNING: BLE peer discovery failure rate > 20%"
+          description: >
+            {{ $value | humanize }}% of BLE discovery events are failing.
+            Check BLE hardware permissions, RSSI environment, or Flutter
+            flutter_reactive_ble plugin compatibility.
+
+      - alert: OfflineTransferFailureHigh
+        expr: >
+          sum(rate(airisdrop_offline_transfer_total{status="failed"}[10m]))
+          /
+          clamp_min(sum(rate(airisdrop_offline_transfer_total[10m])), 0.001)
+          * 100 > 10
+        for: 5m
+        labels:
+          severity: warning
+          team: airisdrop-mobile
+          component: offline
+        annotations:
+          summary: "WARNING: Offline (BLE/Wi-Fi Direct) transfer failure rate > 10%"

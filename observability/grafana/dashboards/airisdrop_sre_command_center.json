@@ -1,0 +1,396 @@
+{
+    "uid": "airisdrop-sre-command-center",
+    "title": "AirIsDrop SRE Command Center",
+    "tags": [
+        "airisdrop",
+        "sre",
+        "production"
+    ],
+    "timezone": "browser",
+    "refresh": "10s",
+    "schemaVersion": 40,
+    "time": {
+        "from": "now-1h",
+        "to": "now"
+    },
+    "panels": [
+        {
+            "id": 1,
+            "title": "🔴 Active WebSocket Connections (Live)",
+            "type": "stat",
+            "gridPos": {
+                "h": 4,
+                "w": 6,
+                "x": 0,
+                "y": 0
+            },
+            "options": {
+                "reduceOptions": {
+                    "calcs": [
+                        "lastNotNull"
+                    ]
+                },
+                "colorMode": "background",
+                "graphMode": "area",
+                "orientation": "auto"
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "unit": "short",
+                    "thresholds": {
+                        "mode": "absolute",
+                        "steps": [
+                            {
+                                "color": "green",
+                                "value": 0
+                            },
+                            {
+                                "color": "yellow",
+                                "value": 50000
+                            },
+                            {
+                                "color": "red",
+                                "value": 90000
+                            }
+                        ]
+                    }
+                }
+            },
+            "targets": [
+                {
+                    "datasource": "Prometheus",
+                    "expr": "sum(airisdrop_ws_active_connections_total)",
+                    "legendFormat": "Active WS Sessions"
+                }
+            ]
+        },
+        {
+            "id": 2,
+            "title": "⚡ Biometric Inference Latency P95 vs P99 (ms)",
+            "type": "timeseries",
+            "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 6,
+                "y": 0
+            },
+            "options": {
+                "legend": {
+                    "displayMode": "table",
+                    "placement": "bottom",
+                    "calcs": [
+                        "lastNotNull",
+                        "max"
+                    ]
+                },
+                "tooltip": {
+                    "mode": "multi"
+                }
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "unit": "ms",
+                    "custom": {
+                        "lineWidth": 2
+                    },
+                    "thresholds": {
+                        "mode": "absolute",
+                        "steps": [
+                            {
+                                "color": "green",
+                                "value": 0
+                            },
+                            {
+                                "color": "yellow",
+                                "value": 50
+                            },
+                            {
+                                "color": "red",
+                                "value": 150
+                            }
+                        ]
+                    }
+                }
+            },
+            "targets": [
+                {
+                    "datasource": "Prometheus",
+                    "expr": "histogram_quantile(0.95, sum(rate(airisdrop_biometric_inference_duration_ms_bucket[2m])) by (stage, le))",
+                    "legendFormat": "P95 — {{ stage }}"
+                },
+                {
+                    "datasource": "Prometheus",
+                    "expr": "histogram_quantile(0.99, sum(rate(airisdrop_biometric_inference_duration_ms_bucket[2m])) by (stage, le))",
+                    "legendFormat": "P99 — {{ stage }}"
+                }
+            ],
+            "alert": {
+                "name": "Inference Latency P95 > 50ms",
+                "conditions": [
+                    {
+                        "evaluator": {
+                            "params": [
+                                50
+                            ],
+                            "type": "gt"
+                        },
+                        "operator": {
+                            "type": "and"
+                        },
+                        "query": {
+                            "params": [
+                                "A",
+                                "2m",
+                                "now"
+                            ]
+                        },
+                        "reducer": {
+                            "params": [],
+                            "type": "avg"
+                        },
+                        "type": "query"
+                    }
+                ],
+                "executionErrorState": "alerting",
+                "noDataState": "no_data",
+                "frequency": "30s",
+                "for": "1m"
+            }
+        },
+        {
+            "id": 3,
+            "title": "📡 Total Frames Processed per Second",
+            "type": "timeseries",
+            "gridPos": {
+                "h": 4,
+                "w": 6,
+                "x": 0,
+                "y": 4
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "unit": "reqps",
+                    "custom": {
+                        "lineWidth": 2
+                    }
+                }
+            },
+            "targets": [
+                {
+                    "datasource": "Prometheus",
+                    "expr": "sum(rate(airisdrop_frames_processed_total{status='ok'}[1m]))",
+                    "legendFormat": "✅ Frames OK/s"
+                },
+                {
+                    "datasource": "Prometheus",
+                    "expr": "sum(rate(airisdrop_frames_processed_total{status='dropped'}[1m]))",
+                    "legendFormat": "❌ Frames Dropped/s"
+                }
+            ]
+        },
+        {
+            "id": 4,
+            "title": "🚨 WebSocket Drop Rate %",
+            "type": "gauge",
+            "gridPos": {
+                "h": 4,
+                "w": 6,
+                "x": 0,
+                "y": 8
+            },
+            "options": {
+                "reduceOptions": {
+                    "calcs": [
+                        "lastNotNull"
+                    ]
+                }
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "unit": "percentunit",
+                    "min": 0,
+                    "max": 0.1,
+                    "thresholds": {
+                        "mode": "absolute",
+                        "steps": [
+                            {
+                                "color": "green",
+                                "value": 0
+                            },
+                            {
+                                "color": "yellow",
+                                "value": 0.005
+                            },
+                            {
+                                "color": "red",
+                                "value": 0.01
+                            }
+                        ]
+                    }
+                }
+            },
+            "targets": [
+                {
+                    "datasource": "Prometheus",
+                    "expr": "sum(rate(airisdrop_ws_disconnects_total{reason!='normal'}[5m])) / sum(rate(airisdrop_ws_disconnects_total[5m]))",
+                    "legendFormat": "Abnormal Drop Rate"
+                }
+            ],
+            "alert": {
+                "name": "WebSocket Drop Rate > 1%",
+                "conditions": [
+                    {
+                        "evaluator": {
+                            "params": [
+                                0.01
+                            ],
+                            "type": "gt"
+                        },
+                        "operator": {
+                            "type": "and"
+                        },
+                        "query": {
+                            "params": [
+                                "A",
+                                "5m",
+                                "now"
+                            ]
+                        },
+                        "reducer": {
+                            "params": [],
+                            "type": "avg"
+                        },
+                        "type": "query"
+                    }
+                ],
+                "for": "2m",
+                "frequency": "30s"
+            }
+        },
+        {
+            "id": 5,
+            "title": "🤝 3-Factor Handshake SUCCESS vs FAILURE Rate",
+            "type": "timeseries",
+            "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 6,
+                "y": 8
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "unit": "reqps"
+                }
+            },
+            "targets": [
+                {
+                    "datasource": "Prometheus",
+                    "expr": "sum(rate(airisdrop_3factor_handshake_total{result='success'}[2m]))",
+                    "legendFormat": "✅ Handshake Success/s"
+                },
+                {
+                    "datasource": "Prometheus",
+                    "expr": "sum by (failure_factor) (rate(airisdrop_3factor_handshake_total{result='failure'}[2m]))",
+                    "legendFormat": "❌ Failure — {{ failure_factor }}"
+                }
+            ]
+        },
+        {
+            "id": 6,
+            "title": "🖥️ System Resource Saturation (CPU / RAM / Network)",
+            "type": "timeseries",
+            "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 0,
+                "y": 16
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "unit": "percent",
+                    "thresholds": {
+                        "mode": "absolute",
+                        "steps": [
+                            {
+                                "color": "green",
+                                "value": 0
+                            },
+                            {
+                                "color": "yellow",
+                                "value": 70
+                            },
+                            {
+                                "color": "red",
+                                "value": 85
+                            }
+                        ]
+                    }
+                }
+            },
+            "targets": [
+                {
+                    "datasource": "Prometheus",
+                    "expr": "100 - (avg by (instance) (rate(node_cpu_seconds_total{mode='idle'}[5m])) * 100)",
+                    "legendFormat": "CPU Usage % — {{ instance }}"
+                },
+                {
+                    "datasource": "Prometheus",
+                    "expr": "(1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100",
+                    "legendFormat": "RAM Usage %"
+                },
+                {
+                    "datasource": "Prometheus",
+                    "expr": "rate(node_network_transmit_bytes_total{device!='lo'}[2m]) / 1024 / 1024",
+                    "legendFormat": "Network TX MB/s"
+                }
+            ]
+        },
+        {
+            "id": 7,
+            "title": "🐳 Docker Container CPU (Top Processes)",
+            "type": "barchart",
+            "gridPos": {
+                "h": 8,
+                "w": 12,
+                "x": 12,
+                "y": 16
+            },
+            "fieldConfig": {
+                "defaults": {
+                    "unit": "percent"
+                }
+            },
+            "targets": [
+                {
+                    "datasource": "Prometheus",
+                    "expr": "topk(6, rate(container_cpu_usage_seconds_total{image!=''}[2m]) * 100)",
+                    "legendFormat": "{{ name }}"
+                }
+            ]
+        },
+        {
+            "id": 8,
+            "title": "📋 Recent Application Logs (Loki — ERROR/WARNING only)",
+            "type": "logs",
+            "gridPos": {
+                "h": 8,
+                "w": 24,
+                "x": 0,
+                "y": 24
+            },
+            "options": {
+                "dedupStrategy": "numbers",
+                "showLabels": true,
+                "wrapLogMessage": true,
+                "sortOrder": "Descending"
+            },
+            "targets": [
+                {
+                    "datasource": "Loki",
+                    "expr": "{job=\"airisdrop_fastapi\"} |= \"\" | level =~ \"ERROR|WARNING\"",
+                    "legendFormat": ""
+                }
+            ]
+        }
+    ]
+}

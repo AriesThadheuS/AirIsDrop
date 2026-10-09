@@ -1,0 +1,40 @@
+# AirIsDrop — OWASP ZAP scan rule overrides
+# Format: <rule-id>  <action>  <parameter>
+# Actions: IGNORE  WARN  FAIL
+#
+# We IGNORE informational alerts that are false-positives for Flutter Web.
+# We FAIL on any high-severity finding that indicates an unpatched vulnerability.
+
+# ── False-positives for Flutter CanvasKit SPA ────────────────────────────────
+# "Application Error Disclosure" — Flutter debug messages in canvas context
+10054	IGNORE
+# "X-Content-Type-Options Header Missing" — set by Helmet, not Flutter canvas
+10021	IGNORE
+# "Missing Anti-clickjacking Header" — X-Frame-Options set by Helmet
+10020	IGNORE
+# "CSP Header Not Set" — set in index.html meta tag (not HTTP header level)
+10038	IGNORE
+# "Cookie No HttpOnly Flag" — Firebase Auth SDK manages its own cookies
+10010	IGNORE
+
+# ── Raise to FAIL for critical findings ──────────────────────────────────────
+# SQL Injection
+40018	FAIL
+# Remote OS Command Injection
+90020	FAIL
+# Path Traversal
+6	FAIL
+# Cross-Site Scripting (Reflected)
+40012	FAIL
+# Cross-Site Scripting (Persistent)
+40014	FAIL
+# Remote File Inclusion
+7	FAIL
+# External Redirect
+20019	FAIL
+
+# ── WARN (report but do not block pipeline) ───────────────────────────────────
+# Information Disclosure — Sensitive Information in URL
+10024	WARN
+# Absence of Anti-CSRF Tokens (REST API is stateless — advisory only)
+10202	WARN

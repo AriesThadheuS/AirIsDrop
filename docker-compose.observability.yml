@@ -1,0 +1,155 @@
+version: "3.9"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# AirIsDrop — Production Observability Stack
+# Services: Prometheus · Grafana · Loki · Promtail · Node Exporter · cAdvisor
+# SRE Architecture: Zero-Blind-Spot Monitoring Layer
+# ─────────────────────────────────────────────────────────────────────────────
+
+networks:
+  airisdrop_obs:
+    name: airisdrop_observability
+    driver: bridge
+
+volumes:
+  prometheus_data:
+  grafana_data:
+  loki_data:
+
+services:
+
+  # ───────────────────────────────────────────────────────────────────────────
+  # 1. PROMETHEUS — Metrics Scraping & Time-Series Storage
+  # ───────────────────────────────────────────────────────────────────────────
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    container_name: airisdrop_prometheus
+    restart: unless-stopped
+    networks: [ airisdrop_obs ]
+    ports:
+      - "9090:9090"
+    volumes:
+      - prometheus_data:/prometheus
+      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/prometheus/alert_rules.yml:/etc/prometheus/alert_rules.yml:ro
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=30d"         # 30-day metric retention
+      - "--storage.tsdb.retention.size=20GB"
+      - "--web.enable-lifecycle"                     # Allow hot config reload via POST /-/reload
+      - "--web.enable-admin-api"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--tries=1", "-O-", "http://localhost:9090/-/healthy"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  # ───────────────────────────────────────────────────────────────────────────
+  # 2. GRAFANA — Dashboards, Alerting & Data-Source Auto-Provisioning
+  # ───────────────────────────────────────────────────────────────────────────
+  grafana:
+    image: grafana/grafana:11.0.0
+    container_name: airisdrop_grafana
+    restart: unless-stopped
+    networks: [ airisdrop_obs ]
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: "${GRAFANA_ADMIN_USER:-airisdrop_sre}"
+      GF_SECURITY_ADMIN_PASSWORD: "${GRAFANA_ADMIN_PASSWORD:-SreSecurePass9981!}"
+      GF_FEATURE_TOGGLES_ENABLE: "alertingSimplifiedRouting"
+      GF_UNIFIED_ALERTING_ENABLED: "true"
+      GF_SMTP_ENABLED: "${GF_SMTP_ENABLED:-false}"
+      GF_SMTP_HOST: "${GF_SMTP_HOST:-smtp.gmail.com:587}"
+      GF_SMTP_USER: "${GF_SMTP_USER:-alerts@airisdrop.com}"
+      GF_SMTP_PASSWORD: "${GF_SMTP_PASSWORD:-}"
+      GF_SMTP_FROM_ADDRESS: "alerts@airisdrop.com"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      # Auto-provision data sources (Prometheus + Loki wired up on first boot)
+      - ./observability/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      # Auto-provision the SRE Command Center dashboard
+      - ./observability/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+      - loki
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:3000/api/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  # ───────────────────────────────────────────────────────────────────────────
+  # 3. LOKI — Log Aggregation (uvicorn + MySQL access logs)
+  # ───────────────────────────────────────────────────────────────────────────
+  loki:
+    image: grafana/loki:2.9.8
+    container_name: airisdrop_loki
+    restart: unless-stopped
+    networks: [ airisdrop_obs ]
+    ports:
+      - "3100:3100"
+    volumes:
+      - loki_data:/loki
+      - ./observability/loki/loki-config.yml:/etc/loki/local-config.yaml:ro
+    command: -config.file=/etc/loki/local-config.yaml
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --tries=1 -O- http://localhost:3100/ready | grep -q ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  # ───────────────────────────────────────────────────────────────────────────
+  # 4. PROMTAIL — Log Shipper (uvicorn stdout → Loki)
+  # ───────────────────────────────────────────────────────────────────────────
+  promtail:
+    image: grafana/promtail:2.9.8
+    container_name: airisdrop_promtail
+    restart: unless-stopped
+    networks: [ airisdrop_obs ]
+    volumes:
+      - /var/log:/var/log:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - ./observability/promtail/promtail-config.yml:/etc/promtail/config.yml:ro
+    command: -config.file=/etc/promtail/config.yml
+    depends_on:
+      - loki
+
+  # ───────────────────────────────────────────────────────────────────────────
+  # 5. NODE EXPORTER — Host CPU, RAM, Disk, Network
+  # ───────────────────────────────────────────────────────────────────────────
+  node_exporter:
+    image: prom/node-exporter:v1.8.1
+    container_name: airisdrop_node_exporter
+    restart: unless-stopped
+    networks: [ airisdrop_obs ]
+    ports:
+      - "9100:9100"
+    command:
+      - "--path.rootfs=/host"
+      - "--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)"
+    volumes:
+      - /:/host:ro,rslave
+    pid: host
+
+  # ───────────────────────────────────────────────────────────────────────────
+  # 6. CADVISOR — Docker Container CPU, RAM, Network per-container
+  # ───────────────────────────────────────────────────────────────────────────
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.49.1
+    container_name: airisdrop_cadvisor
+    restart: unless-stopped
+    networks: [ airisdrop_obs ]
+    ports:
+      - "8080:8080"
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+    privileged: true
+    devices:
+      - /dev/kmsg:/dev/kmsg

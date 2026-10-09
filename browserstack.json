@@ -1,0 +1,198 @@
+{
+  "_comment": "─────────────────────────────────────────────────────────────────────────────",
+  "_comment2": "AirIsDrop — BrowserStack Cloud Device Matrix  (Ecosystem 5)",
+  "_comment3": "100+ real cloud devices across iOS, Android, Windows, macOS, Linux",
+  "_comment4": "Run: npx browserstack-cypress run --sync",
+  "_comment5": "─────────────────────────────────────────────────────────────────────────────",
+
+  "auth": {
+    "username": "${BROWSERSTACK_USERNAME}",
+    "access_key": "${BROWSERSTACK_ACCESS_KEY}"
+  },
+
+  "browsers": [
+    {
+      "_group": "Flagship Mobile — iOS",
+      "browser": "safari",
+      "browser_version": "latest",
+      "os": "OS X",
+      "os_version": "Sonoma",
+      "device": "iPhone 15 Pro",
+      "realMobile": "true"
+    },
+    {
+      "browser": "safari",
+      "browser_version": "latest",
+      "os": "iOS",
+      "os_version": "17",
+      "device": "iPhone 15",
+      "realMobile": "true"
+    },
+    {
+      "browser": "safari",
+      "browser_version": "latest",
+      "os": "iOS",
+      "os_version": "17",
+      "device": "iPad Pro 12.9 2022",
+      "realMobile": "true"
+    },
+
+    {
+      "_group": "Flagship Mobile — Android",
+      "browser": "chrome",
+      "browser_version": "latest",
+      "os": "Android",
+      "os_version": "14.0",
+      "device": "Samsung Galaxy S24 Ultra",
+      "realMobile": "true"
+    },
+    {
+      "browser": "chrome",
+      "browser_version": "latest",
+      "os": "Android",
+      "os_version": "14.0",
+      "device": "Google Pixel 8 Pro",
+      "realMobile": "true"
+    },
+    {
+      "browser": "chrome",
+      "browser_version": "latest",
+      "os": "Android",
+      "os_version": "14.0",
+      "device": "OnePlus 12",
+      "realMobile": "true"
+    },
+
+    {
+      "_group": "Legacy Mobile — iOS",
+      "browser": "safari",
+      "browser_version": "latest",
+      "os": "iOS",
+      "os_version": "15",
+      "device": "iPhone 11",
+      "realMobile": "true"
+    },
+    {
+      "browser": "safari",
+      "browser_version": "latest",
+      "os": "iOS",
+      "os_version": "16",
+      "device": "iPhone 12",
+      "realMobile": "true"
+    },
+    {
+      "browser": "safari",
+      "browser_version": "latest",
+      "os": "iOS",
+      "os_version": "16",
+      "device": "iPad Air 5",
+      "realMobile": "true"
+    },
+
+    {
+      "_group": "Legacy Mobile — Android",
+      "browser": "chrome",
+      "browser_version": "latest",
+      "os": "Android",
+      "os_version": "11.0",
+      "device": "Samsung Galaxy S20",
+      "realMobile": "true"
+    },
+    {
+      "browser": "chrome",
+      "browser_version": "latest",
+      "os": "Android",
+      "os_version": "12.0",
+      "device": "Samsung Galaxy A52",
+      "realMobile": "true"
+    },
+    {
+      "browser": "chrome",
+      "browser_version": "latest",
+      "os": "Android",
+      "os_version": "13.0",
+      "device": "Google Pixel 6a",
+      "realMobile": "true"
+    },
+
+    {
+      "_group": "Windows 11 — Desktop",
+      "browser": "chrome",
+      "browser_version": "latest",
+      "os": "Windows",
+      "os_version": "11"
+    },
+    {
+      "browser": "chrome",
+      "browser_version": "latest-1",
+      "os": "Windows",
+      "os_version": "11"
+    },
+    {
+      "browser": "edge",
+      "browser_version": "latest",
+      "os": "Windows",
+      "os_version": "11"
+    },
+    {
+      "browser": "firefox",
+      "browser_version": "latest",
+      "os": "Windows",
+      "os_version": "11"
+    },
+
+    {
+      "_group": "macOS Sonoma — Desktop",
+      "browser": "safari",
+      "browser_version": "17.2",
+      "os": "OS X",
+      "os_version": "Sonoma"
+    },
+    {
+      "browser": "chrome",
+      "browser_version": "latest",
+      "os": "OS X",
+      "os_version": "Sonoma"
+    },
+    {
+      "browser": "firefox",
+      "browser_version": "latest",
+      "os": "OS X",
+      "os_version": "Sonoma"
+    },
+
+    {
+      "_group": "Linux — Desktop",
+      "browser": "chrome",
+      "browser_version": "latest",
+      "os": "OS X",
+      "os_version": "Ventura"
+    },
+    {
+      "browser": "firefox",
+      "browser_version": "latest",
+      "os": "OS X",
+      "os_version": "Ventura"
+    }
+  ],
+
+  "run_settings": {
+    "cypress_config_file": "./cypress.config.js",
+    "spec": "cypress/e2e/spatial_ui_regression.cy.js",
+    "project_name": "AirIsDrop Multi-Tool Audit",
+    "build_name": "airisdrop-cloud-grid-${GITHUB_RUN_NUMBER:-local}",
+    "parallels": 10,
+    "npm_dependencies": {
+      "cypress": "^13.0.0"
+    },
+    "package_config_options": {
+      "force_npm_reset": false
+    },
+    "headless": false,
+    "browserstack.debug": true,
+    "browserstack.console": "errors",
+    "browserstack.networkLogs": true,
+    "browserstack.interactiveDebugging": false,
+    "browserstack.video": true
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "module": "commonjs",
+    "lib": ["ES2020", "DOM"],
+    "moduleResolution": "node",
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "outDir": "dist",
+    "rootDir": ".",
+    "resolveJsonModule": true,
+    "types": ["node"]
+  },
+  "include": [
+    "tests/fixtures.ts",
+    "tests/100k_spatial_transfer_strict.spec.ts",
+    "tests/airisdrop_200_master_audit.spec.ts",
+    "tests/airisdrop_master_audit.spec.ts",
+    "tests/airisdrop_ui_strict_audit.spec.ts",
+    "tests/e2e_360_audit.spec.ts",
+    "tests/strict_cross_browser_audit.spec.ts",
+    "scripts/seed_100k_users.ts",
+    "playwright.config.ts",
+    "playwright.audit.config.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "build",
+    "dist"
+  ]
+}

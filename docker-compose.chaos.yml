@@ -1,0 +1,69 @@
+version: "3.9"
+
+# ─────────────────────────────────────────────────────────────────────────────
+# AirIsDrop Chaos Engineering — Scenario 4: Network Partition via Toxiproxy
+# Injects:
+#   → 400ms latency  (FastAPI → Redis channel)
+#   → 5%  packet loss (FastAPI → Redis channel)
+# Expected Outcome:
+#   → Prometheus P95 latency alert fires > 50ms within 1 minute
+#   → Slack notification received before user-visible UX degradation
+# ─────────────────────────────────────────────────────────────────────────────
+
+networks:
+  airisdrop_chaos:
+    name: airisdrop_chaos_net
+    driver: bridge
+
+services:
+
+  # ── 1. Toxiproxy — Network Fault Injection Proxy ───────────────────────────
+  toxiproxy:
+    image: ghcr.io/shopify/toxiproxy:2.7.0
+    container_name: airisdrop_toxiproxy
+    networks: [ airisdrop_chaos ]
+    ports:
+      - "8474:8474"   # Toxiproxy REST API (create/delete toxics)
+      - "6380:6380"   # Proxied Redis port (FastAPI connects here)
+    command: [ "-host", "0.0.0.0", "-config", "/etc/toxiproxy.json" ]
+    volumes:
+      - ./chaos/toxiproxy.json:/etc/toxiproxy.json:ro
+
+  # ── 2. Redis (real service — Toxiproxy sits in front of it) ───────────────
+  redis_chaos:
+    image: redis:alpine
+    container_name: airisdrop_redis_chaos
+    networks:
+      airisdrop_chaos:
+        aliases: [ redis ]
+    ports:
+      - "6379:6379"   # Direct access for ops / rollback flush
+    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
+
+  # ── 3. Toxiproxy CLI — Applies Network Toxics Immediately on Boot ─────────
+  toxiproxy_configurator:
+    image: curlimages/curl:8.6.0
+    container_name: airisdrop_toxy_configurator
+    networks: [ airisdrop_chaos ]
+    depends_on:
+      - toxiproxy
+    restart: "no"
+    entrypoint: sh -c '
+      sleep 3 &&
+      echo "[Toxiproxy] Creating Redis proxy..." &&
+      curl -s -X POST http://toxiproxy:8474/proxies \
+        -H "Content-Type: application/json" \
+        -d "{\"name\":\"redis_chaos\",\"listen\":\"0.0.0.0:6380\",\"upstream\":\"redis:6379\",\"enabled\":true}" &&
+
+      echo "[Toxiproxy] Injecting 400ms latency toxic (upstream direction)..." &&
+      curl -s -X POST http://toxiproxy:8474/proxies/redis_chaos/toxics \
+        -H "Content-Type: application/json" \
+        -d "{\"name\":\"latency_upstream\",\"type\":\"latency\",\"stream\":\"upstream\",\"toxicity\":1.0,\"attributes\":{\"latency\":400,\"jitter\":50}}" &&
+
+      echo "[Toxiproxy] Injecting 5% packet loss toxic..." &&
+      curl -s -X POST http://toxiproxy:8474/proxies/redis_chaos/toxics \
+        -H "Content-Type: application/json" \
+        -d "{\"name\":\"packet_loss\",\"type\":\"slice\",\"stream\":\"upstream\",\"toxicity\":0.05,\"attributes\":{\"average_size\":10,\"size_variation\":0,\"delay\":0}}" &&
+
+      echo "[Toxiproxy] ✅ Network partition ACTIVE: 400ms latency + 5% loss on FastAPI→Redis"
+    '

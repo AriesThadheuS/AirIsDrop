@@ -1,0 +1,40 @@
+{
+  "generated_at": "2026-10-06T16:40:00.427Z",
+  "dry_run": false,
+  "generator_version": "2.0.0",
+  "stats": {
+    "userCount": 100000,
+    "textCount": 1000,
+    "fileCount": 100,
+    "sessionCount": 1000,
+    "elapsedSeconds": 3.12
+  },
+  "output_files": {
+    "users": "test-data/users_100k.json",
+    "texts": "test-data/text_payloads_1k.json",
+    "files": "test-data/file_stubs_100.json",
+    "sessions": "test-data/session_seeds_1k.json"
+  },
+  "payload_categories": [
+    "alphanumeric",
+    "special_chars",
+    "unicode",
+    "base64",
+    "large_10kb",
+    "sql_injection",
+    "xss_attempt",
+    "json_blob",
+    "empty",
+    "single_char"
+  ],
+  "file_types": [
+    "jpeg",
+    "png",
+    "pdf"
+  ],
+  "chiralities": [
+    "LEFT",
+    "RIGHT"
+  ],
+  "freq_range_hz": "18500–20000"
+}

@@ -1,0 +1,559 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# AirIsDrop — Observability Alerting Rules
+# Sentry Alert Conditions + PagerDuty Escalation Policy
+#
+# This file documents the complete alert matrix for the AirIsDrop production
+# system. Alerts are implemented in three places:
+#
+#   1. Prometheus Alertmanager rules  (prometheus_rules section)
+#      → Fires on metric thresholds, routes to PagerDuty via Alertmanager.
+#
+#   2. Sentry Alert Conditions        (sentry_alerts section)
+#      → Fires on exception rate/frequency, routes to PagerDuty + Slack.
+#
+#   3. Grafana Unified Alerting        (grafana_alerts section)
+#      → Panel-level threshold alerts, routes to PagerDuty + email.
+#
+# PagerDuty Routing:
+#   critical → P1 escalation → on-call engineer immediately
+#   warning  → P3 escalation → Slack #airisdrop-alerts channel
+# ─────────────────────────────────────────────────────────────────────────────
+
+# ═════════════════════════════════════════════════════════════════════════════
+# SECTION 1: PROMETHEUS ALERTMANAGER RULES
+# Provision this file as a Prometheus rule file:
+#   prometheus.yml → rule_files: ["observability/alerts.yaml"]
+# ═════════════════════════════════════════════════════════════════════════════
+
+prometheus_rules:
+  groups:
+
+    # ── GROUP: Zero-Trace Compliance ─────────────────────────────────────────
+    - name: airisdrop.zero_trace
+      interval: 30s
+      rules:
+
+        - alert: ZeroTraceOrphanedSessionDetected
+          # Fires if ANY orphaned session purge is recorded over a 5-minute window.
+          # An orphaned session means encrypted payload bytes may persist on disk
+          # beyond the 60-second TTL — a zero-knowledge compliance violation.
+          expr: increase(airisdrop_zero_trace_purges_total{status="orphaned"}[5m]) > 0
+          for: 0m    # immediate — no tolerance window
+          labels:
+            severity: critical
+            team: airisdrop-sre
+            compliance: zero_trace
+          annotations:
+            summary: "CRITICAL: Zero-trace orphaned session detected"
+            description: >
+              {{ $value }} orphaned session(s) detected in the last 5 minutes.
+              Encrypted payload bytes may persist on disk beyond the 60-second TTL.
+              Immediate investigation required.
+            runbook_url: "https://github.com/your-org/airisdrop/wiki/runbooks/zero-trace-orphan"
+            dashboard_url: "http://grafana:3000/d/airisdrop-prod-v1?viewPanel=22"
+
+        - alert: ZeroTraceCleanupEndpoint5xx
+          # Fires if /api/session/cleanup returns 5xx errors.
+          # This endpoint is called automatically after every file download.
+          # A 5xx here means the zero-trace guarantee is broken.
+          expr: >
+            sum(rate(airisdrop_http_request_duration_seconds_count{
+              route="/api/session/cleanup",
+              status_code=~"5.."
+            }[5m])) > 0
+          for: 0m
+          labels:
+            severity: critical
+            team: airisdrop-sre
+            endpoint: /api/session/cleanup
+          annotations:
+            summary: "CRITICAL: /api/session/cleanup returning 5xx errors"
+            description: >
+              The zero-trace cleanup endpoint is returning server errors at
+              {{ $value | humanize }} req/s. Ephemeral payloads may not be deleted.
+            runbook_url: "https://github.com/your-org/airisdrop/wiki/runbooks/cleanup-5xx"
+
+        - alert: ZeroTraceCleanupSlaBreach
+          # Fires if cleanup P99 latency exceeds 3 seconds (SLA requirement).
+          # The cleanup must complete within 3 seconds of file download completion.
+          expr: >
+            histogram_quantile(0.99,
+              sum(rate(airisdrop_http_request_duration_seconds_bucket{
+                route="/api/session/cleanup"
+              }[5m])) by (le)
+            ) > 3.0
+          for: 2m
+          labels:
+            severity: critical
+            team: airisdrop-sre
+            sla: zero_trace_3s
+          annotations:
+            summary: "CRITICAL: Zero-trace cleanup SLA breach — P99 > 3s"
+            description: >
+              /api/session/cleanup P99 latency is {{ $value | humanizeDuration }},
+              exceeding the 3-second SLA. This may leave payloads on disk after
+              download completion.
+
+        - alert: ZeroTraceDbError
+          expr: increase(airisdrop_zero_trace_purges_total{status="db_error"}[5m]) > 0
+          for: 0m
+          labels:
+            severity: critical
+            team: airisdrop-sre
+          annotations:
+            summary: "CRITICAL: Zero-trace cleanup DB error"
+            description: >
+              {{ $value }} cleanup DB error(s) in the last 5 minutes.
+              MySQL DELETE on encrypted_sessions is failing — session rows
+              may persist after file download.
+
+    # ── GROUP: Ultrasonic Handshake Health ───────────────────────────────────
+    - name: airisdrop.ultrasonic
+      interval: 60s
+      rules:
+
+        - alert: UltrasonicMatchFailureRateHigh
+          # Fires if the ultrasonic FSK handshake failure rate exceeds 5%
+          # over a 10-minute sliding window.
+          expr: >
+            (
+              sum(rate(airisdrop_ultrasonic_handshake_attempts_total{status="failed"}[10m]))
+              /
+              clamp_min(sum(rate(airisdrop_ultrasonic_handshake_attempts_total[10m])), 0.001)
+            ) * 100 > 5
+          for: 10m
+          labels:
+            severity: warning
+            team: airisdrop-sre
+          annotations:
+            summary: "WARNING: Ultrasonic match failure rate > 5%"
+            description: >
+              Ultrasonic FSK handshake failure rate is {{ $value | humanize }}%
+              over the last 10 minutes (threshold: 5%).
+              Possible causes: microphone permission denied, background noise,
+              browser AudioContext policy blocking, or MediaPipe/Web Audio regression.
+            runbook_url: "https://github.com/your-org/airisdrop/wiki/runbooks/ultrasonic-failure"
+            dashboard_url: "http://grafana:3000/d/airisdrop-prod-v1?viewPanel=11"
+
+        - alert: UltrasonicHandshakeVolumeDrop
+          # No handshake attempts for 5 minutes during business hours
+          # may indicate the acoustic pipeline is silently broken.
+          expr: >
+            sum(rate(airisdrop_ultrasonic_handshake_attempts_total[5m])) == 0
+          for: 5m
+          labels:
+            severity: warning
+            team: airisdrop-sre
+          annotations:
+            summary: "WARNING: No ultrasonic handshake attempts for 5 minutes"
+            description: >
+              Zero ultrasonic handshake attempts recorded in the last 5 minutes.
+              The acoustic verification pipeline may be silently broken or
+              no users are currently initiating transfers.
+
+    # ── GROUP: WebSocket Capacity (SLA: 10,000 VUs) ──────────────────────────
+    - name: airisdrop.capacity
+      interval: 30s
+      rules:
+
+        - alert: WebSocketConnectionsNearSLA
+          expr: sum(airisdrop_active_websocket_connections) > 9500
+          for: 2m
+          labels:
+            severity: warning
+            team: airisdrop-sre
+            sla: 10k_vus
+          annotations:
+            summary: "WARNING: WebSocket connections approaching 10k SLA ({{ $value }})"
+            description: >
+              Active WebSocket connections ({{ $value }}) have exceeded 95% of
+              the 10,000 VU SLA capacity for more than 2 minutes.
+              Scale horizontally immediately.
+
+        - alert: WebSocketConnectionsSLABreach
+          expr: sum(airisdrop_active_websocket_connections) > 10000
+          for: 1m
+          labels:
+            severity: critical
+            team: airisdrop-sre
+            sla: 10k_vus
+          annotations:
+            summary: "CRITICAL: WebSocket connections exceed 10,000 VU SLA"
+            description: >
+              Active connections {{ $value }} exceed the 10,000 VU SLA ceiling.
+              New connections are being rejected. Scale out immediately.
+
+    # ── GROUP: API Health ─────────────────────────────────────────────────────
+    - name: airisdrop.api_health
+      interval: 60s
+      rules:
+
+        - alert: ApiErrorRateHigh
+          expr: >
+            sum(rate(airisdrop_http_request_duration_seconds_count{status_code=~"5.."}[5m]))
+            /
+            clamp_min(sum(rate(airisdrop_http_request_duration_seconds_count[5m])), 0.001)
+            * 100 > 1
+          for: 3m
+          labels:
+            severity: critical
+            team: airisdrop-sre
+          annotations:
+            summary: "CRITICAL: API 5xx error rate > 1% for 3 minutes"
+            description: >
+              HTTP 5xx error rate is {{ $value | humanize }}% over the last 5 minutes.
+
+        - alert: ApiP99LatencyHigh
+          expr: >
+            histogram_quantile(0.99,
+              sum(rate(airisdrop_http_request_duration_seconds_bucket[5m])) by (le)
+            ) > 2.0
+          for: 5m
+          labels:
+            severity: warning
+            team: airisdrop-sre
+          annotations:
+            summary: "WARNING: API P99 latency > 2s"
+            description: >
+              Overall API P99 latency is {{ $value | humanizeDuration }}.
+              Investigate slow queries or event-loop saturation.
+
+        - alert: RateLimitHitSpike
+          expr: sum(rate(airisdrop_rate_limit_hits_total[1m])) > 50
+          for: 2m
+          labels:
+            severity: warning
+            team: airisdrop-sre
+          annotations:
+            summary: "WARNING: Rate limit hit spike > 50 req/s"
+            description: >
+              {{ $value | humanize }} req/s are being rate-limited.
+              May indicate a bot attack, misconfigured client, or load surge.
+
+    # ── GROUP: MySQL Pool ─────────────────────────────────────────────────────
+    - name: airisdrop.mysql
+      interval: 30s
+      rules:
+
+        - alert: MysqlPoolSaturation
+          expr: airisdrop_mysql_connection_pool_active > 12
+          for: 3m
+          labels:
+            severity: warning
+            team: airisdrop-sre
+          annotations:
+            summary: "WARNING: MySQL pool saturation — {{ $value }}/15 connections active"
+            description: >
+              MySQL connection pool has {{ $value }} active connections (pool max: 15).
+              Approaching saturation — queries will start queuing.
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+# SECTION 2: SENTRY ALERT CONDITIONS
+# Configure these in the Sentry UI at:
+#   Project Settings → Alerts → Alert Rules → Create Alert Rule
+#
+# Or provision via Sentry CLI / Terraform sentry provider:
+#   resource "sentry_rule" "zero_trace_cleanup_error"
+# ═════════════════════════════════════════════════════════════════════════════
+
+sentry_alerts:
+
+  - name: "CRITICAL — Zero-Trace Cleanup 500 Error"
+    project: airisdrop-api
+    environment: production
+    action_match: any
+    conditions:
+      - id: sentry.rules.conditions.event_frequency.EventFrequencyCondition
+        value: 1
+        comparisonType: count
+        interval: 1m
+    filters:
+      - id: sentry.rules.filters.tagged_event.TaggedEventFilter
+        key: transaction
+        match: contains
+        value: "/api/session/cleanup"
+      - id: sentry.rules.filters.level.LevelFilter
+        match: gte
+        level: error
+    actions:
+      - id: sentry.mail.actions.NotifyEmailAction
+        targetType: IssueOwners
+      - id: sentry.integrations.pagerduty.notify_service.PagerDutyNotifyServiceAction
+        account: airisdrop-org
+        service: airisdrop-p1-critical
+        severity: critical
+    frequency: 5        # minutes — re-fire if still occurring after 5m
+    rate_limit_window: 1
+    rate_limit_count: 1
+
+  - name: "CRITICAL — Zero-Trace Cleanup SLA Timeout (>3s)"
+    project: airisdrop-api
+    environment: production
+    action_match: any
+    conditions:
+      - id: sentry.rules.conditions.event_frequency.EventFrequencyCondition
+        value: 1
+        comparisonType: count
+        interval: 1m
+    filters:
+      - id: sentry.rules.filters.tagged_event.TaggedEventFilter
+        key: transaction
+        match: contains
+        value: "/api/session/cleanup"
+      - id: sentry.rules.filters.tagged_event.TaggedEventFilter
+        key: transaction.duration
+        match: gte
+        value: "3000"   # 3000ms = 3 seconds
+    actions:
+      - id: sentry.integrations.pagerduty.notify_service.PagerDutyNotifyServiceAction
+        account: airisdrop-org
+        service: airisdrop-p1-critical
+        severity: critical
+      - id: sentry.integrations.slack.notify_action.SlackNotifyServiceAction
+        workspace: airisdrop
+        channel: "#airisdrop-alerts"
+        tags: "zero_trace,sla"
+    frequency: 5
+
+  - name: "WARNING — Ultrasonic Match Failure Rate > 5% (10m window)"
+    project: airisdrop-api
+    environment: production
+    action_match: any
+    conditions:
+      # Sentry issue alert: fires when the issue "UltrasonicMatchFailure" occurs
+      # more than (5% of total handshake volume) times in a 10-minute window.
+      # Because Sentry doesn't natively compute ratios, we use an absolute
+      # count threshold correlated with expected baseline traffic.
+      # For production baseline of ~100 handshakes/10m → threshold = 5 failures.
+      - id: sentry.rules.conditions.event_frequency.EventFrequencyCondition
+        value: 5
+        comparisonType: count
+        interval: 10m
+    filters:
+      - id: sentry.rules.filters.tagged_event.TaggedEventFilter
+        key: airisdrop.operation
+        match: equals
+        value: "acoustic_verify"
+      - id: sentry.rules.filters.tagged_event.TaggedEventFilter
+        key: verified
+        match: equals
+        value: "false"
+    actions:
+      - id: sentry.integrations.slack.notify_action.SlackNotifyServiceAction
+        workspace: airisdrop
+        channel: "#airisdrop-alerts"
+        tags: "ultrasonic,handshake"
+      - id: sentry.integrations.pagerduty.notify_service.PagerDutyNotifyServiceAction
+        account: airisdrop-org
+        service: airisdrop-p3-warning
+        severity: warning
+    frequency: 10
+
+  - name: "CRITICAL — CanvasKit WebGL Context Lost"
+    project: airisdrop-web
+    environment: production
+    action_match: any
+    conditions:
+      - id: sentry.rules.conditions.event_frequency.EventFrequencyCondition
+        value: 1
+        comparisonType: count
+        interval: 5m
+    filters:
+      - id: sentry.rules.filters.tagged_event.TaggedEventFilter
+        key: canvaskit.webgl_context_lost
+        match: equals
+        value: "true"
+    actions:
+      - id: sentry.integrations.pagerduty.notify_service.PagerDutyNotifyServiceAction
+        account: airisdrop-org
+        service: airisdrop-p1-critical
+        severity: critical
+      - id: sentry.integrations.slack.notify_action.SlackNotifyServiceAction
+        workspace: airisdrop
+        channel: "#airisdrop-alerts"
+    frequency: 5
+
+  - name: "WARNING — High JS Interop Error Rate"
+    project: airisdrop-web
+    environment: production
+    action_match: any
+    conditions:
+      - id: sentry.rules.conditions.event_frequency.EventFrequencyCondition
+        value: 10
+        comparisonType: count
+        interval: 5m
+    filters:
+      - id: sentry.rules.filters.tagged_event.TaggedEventFilter
+        key: error.origin
+        match: contains
+        value: "js_interop"
+    actions:
+      - id: sentry.integrations.slack.notify_action.SlackNotifyServiceAction
+        workspace: airisdrop
+        channel: "#airisdrop-alerts"
+    frequency: 15
+
+  - name: "CRITICAL — API DB Connection Error Spike"
+    project: airisdrop-api
+    environment: production
+    action_match: any
+    conditions:
+      - id: sentry.rules.conditions.event_frequency.EventFrequencyCondition
+        value: 5
+        comparisonType: count
+        interval: 2m
+    filters:
+      - id: sentry.rules.filters.tagged_event.TaggedEventFilter
+        key: error.type
+        match: contains
+        value: "ECONNREFUSED"
+    actions:
+      - id: sentry.integrations.pagerduty.notify_service.PagerDutyNotifyServiceAction
+        account: airisdrop-org
+        service: airisdrop-p1-critical
+        severity: critical
+    frequency: 5
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+# SECTION 3: PAGERDUTY ESCALATION POLICY
+# Reference configuration — apply in PagerDuty UI or via Terraform.
+# ═════════════════════════════════════════════════════════════════════════════
+
+pagerduty:
+  services:
+
+    airisdrop-p1-critical:
+      name: "AirIsDrop — P1 Critical Incidents"
+      description: >
+        Zero-trace compliance violations, cleanup SLA breaches,
+        WebGL context loss, API 5xx spikes.
+      escalation_policy: airisdrop-p1-escalation
+      alert_grouping: intelligent
+      auto_resolve_timeout: 14400   # 4 hours
+      acknowledgement_timeout: 600  # 10 minutes
+      incident_urgency_rule:
+        type: constant
+        urgency: high
+
+    airisdrop-p3-warning:
+      name: "AirIsDrop — P3 Warnings"
+      description: >
+        Ultrasonic failure rate threshold, rate limit spikes,
+        capacity warnings, latency degradation.
+      escalation_policy: airisdrop-p3-escalation
+      alert_grouping: time
+      alert_grouping_timeout: 300   # 5 minutes
+      auto_resolve_timeout: 86400   # 24 hours
+      incident_urgency_rule:
+        type: constant
+        urgency: low
+
+  escalation_policies:
+
+    airisdrop-p1-escalation:
+      name: "AirIsDrop P1 — Immediate Response"
+      num_loops: 3
+      rules:
+        - escalation_delay_in_minutes: 0
+          targets:
+            - type: schedule
+              id: "ONCALL_SCHEDULE_ID"   # replace with actual PagerDuty schedule ID
+        - escalation_delay_in_minutes: 10
+          targets:
+            - type: user
+              id: "ENGINEERING_LEAD_ID"  # replace with actual PagerDuty user ID
+        - escalation_delay_in_minutes: 20
+          targets:
+            - type: user
+              id: "CTO_USER_ID"
+
+    airisdrop-p3-escalation:
+      name: "AirIsDrop P3 — Business Hours Response"
+      num_loops: 1
+      rules:
+        - escalation_delay_in_minutes: 0
+          targets:
+            - type: schedule
+              id: "ONCALL_SCHEDULE_ID"
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+# SECTION 4: PROMETHEUS ALERTMANAGER ROUTING
+# alertmanager.yml receiver configuration reference.
+# ═════════════════════════════════════════════════════════════════════════════
+
+alertmanager_config:
+  global:
+    resolve_timeout: 5m
+    pagerduty_url: 'https://events.pagerduty.com/v2/enqueue'
+
+  route:
+    receiver: 'slack-default'
+    group_by: ['alertname', 'team']
+    group_wait: 30s
+    group_interval: 5m
+    repeat_interval: 4h
+    routes:
+      - match:
+          severity: critical
+        receiver: pagerduty-critical
+        continue: true   # also send to Slack
+      - match:
+          severity: critical
+        receiver: slack-critical
+      - match:
+          severity: warning
+        receiver: slack-warning
+      - match:
+          compliance: zero_trace
+        receiver: pagerduty-critical
+        group_wait: 0s   # immediate — no batching for compliance alerts
+
+  receivers:
+    - name: 'slack-default'
+      slack_configs:
+        - api_url: '${SLACK_WEBHOOK_URL}'
+          channel: '#airisdrop-alerts'
+          title: '{{ template "slack.airisdrop.title" . }}'
+          text: '{{ template "slack.airisdrop.text" . }}'
+          send_resolved: true
+
+    - name: 'slack-critical'
+      slack_configs:
+        - api_url: '${SLACK_WEBHOOK_URL}'
+          channel: '#airisdrop-critical'
+          color: '{{ if eq .Status "firing" }}danger{{ else }}good{{ end }}'
+          title: '🚨 CRITICAL: {{ .GroupLabels.alertname }}'
+          text: '{{ range .Alerts }}{{ .Annotations.description }}{{ end }}'
+          send_resolved: true
+
+    - name: 'slack-warning'
+      slack_configs:
+        - api_url: '${SLACK_WEBHOOK_URL}'
+          channel: '#airisdrop-alerts'
+          color: 'warning'
+          title: '⚠️ WARNING: {{ .GroupLabels.alertname }}'
+          text: '{{ range .Alerts }}{{ .Annotations.description }}{{ end }}'
+          send_resolved: true
+
+    - name: 'pagerduty-critical'
+      pagerduty_configs:
+        - routing_key: '${PAGERDUTY_INTEGRATION_KEY_CRITICAL}'
+          severity: critical
+          description: '{{ .GroupLabels.alertname }}: {{ range .Alerts }}{{ .Annotations.summary }}{{ end }}'
+          details:
+            firing: '{{ .Alerts.Firing | len }}'
+            resolved: '{{ .Alerts.Resolved | len }}'
+            dashboard: '{{ (index .Alerts 0).Annotations.dashboard_url }}'
+            runbook: '{{ (index .Alerts 0).Annotations.runbook_url }}'
+
+  inhibit_rules:
+    # Suppress warning-level alerts if a critical alert with the same
+    # alertname and team label is already firing.
+    - source_match:
+        severity: critical
+      target_match:
+        severity: warning
+      equal: ['team', 'alertname']

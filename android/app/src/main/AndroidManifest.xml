@@ -1,15 +1,48 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Mandatory Runtime and Network Permissions -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- ── Core Runtime & Network ──────────────────────────────────────────── -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
 
-    <!-- Hardware Features set to optional for Emulator / Diverse Phone Compatibility -->
-    <uses-feature android:name="android.hardware.microphone" android:required="false" />
-    <uses-feature android:name="android.hardware.camera" android:required="false" />
-    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+    <!-- ── Bluetooth Low Energy (Sprint 4) ────────────────────────────────── -->
+    <!-- Legacy BT permissions (Android ≤ 11 / API ≤ 30) -->
+    <uses-permission android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN"
+        android:maxSdkVersion="30" />
+
+    <!-- Modern BT runtime permissions (Android 12+ / API 31+) -->
+    <!-- BLUETOOTH_SCAN: neverForLocation avoids requiring location permission
+         on Android 12+ when only scanning for BLE devices by service UUID -->
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation"
+        tools:targetApi="s" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
+
+    <!-- Fine location — still required for BLE scan on Android ≤ 11 -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
+    <!-- ── Wi-Fi Direct / Nearby Connections (Sprint 4) ──────────────────── -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <!-- Android 13+ Nearby Wi-Fi Devices permission (replaces location for P2P) -->
+    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES"
+        tools:targetApi="tiramisu" />
+
+    <!-- ── Hardware Feature Declarations (all optional for emulator compat) ─ -->
+    <uses-feature android:name="android.hardware.microphone"        android:required="false" />
+    <uses-feature android:name="android.hardware.camera"            android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus"  android:required="false" />
+    <uses-feature android:name="android.hardware.bluetooth"         android:required="false" />
+    <uses-feature android:name="android.hardware.bluetooth_le"      android:required="false" />
+    <uses-feature android:name="android.hardware.wifi"              android:required="false" />
 
     <application
         android:label="AirIsDrop"
@@ -39,6 +72,21 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+
+        <!-- ── Wi-Fi Direct P2P Broadcast Receiver ──────────────────────── -->
+        <!-- Receives system Wi-Fi P2P state-change events for Wi-Fi Direct  -->
+        <!-- peer discovery. Required by WifiP2pManager (nearby_connections). -->
+        <receiver
+            android:name=".WifiDirectBroadcastReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.net.wifi.p2p.STATE_CHANGED" />
+                <action android:name="android.net.wifi.p2p.PEERS_CHANGED" />
+                <action android:name="android.net.wifi.p2p.CONNECTION_STATE_CHANGE" />
+                <action android:name="android.net.wifi.p2p.THIS_DEVICE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
@@ -50,4 +98,5 @@
             <data android:mimeType="text/plain"/>
         </intent>
     </queries>
+
 </manifest>
