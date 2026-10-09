@@ -9,6 +9,7 @@ const auditRoutes = require('./routes/auditRoutes');
 const pool = require('./config/mysql');
 
 const app = express();
+const PORT = parseInt(process.env.PORT) || 5000;
 const allowedOrigins = ['https://airisdrop.web.app', 'http://localhost:8080', 'http://localhost:5000', 'http://127.0.0.1:8080', 'http://127.0.0.1:5000'];
 
 app.use(cors({
