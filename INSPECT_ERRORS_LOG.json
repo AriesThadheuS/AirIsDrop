@@ -1,0 +1,19 @@
+{
+  "timestamp": "2026-10-09T11:08:09.971Z",
+  "consoleErrors": [
+    "Datadog Browser SDK: Site should be a valid Datadog site. More details: https://docs.datadoghq.com/getting_started/site/."
+  ],
+  "consoleWarnings": [],
+  "pageErrors": [],
+  "failedRequests": [],
+  "networkErrors": [],
+  "corsErrors": [],
+  "swStatus": {
+    "count": 0,
+    "active": false
+  },
+  "domMetrics": {
+    "videoElements": [],
+    "canvasElements": []
+  }
+}
