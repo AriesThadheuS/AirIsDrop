@@ -26,8 +26,7 @@ class MySQLEphemeralService {
   factory MySQLEphemeralService() => _instance;
   MySQLEphemeralService._internal();
 
-  // Backend base URL - configure via environment or build flavor
-  static const String _baseUrl = 'http://localhost:5000/api';
+  static String get _baseUrl => '${EnvConfig.apiBaseUrl}/api';
   
   final StreamController<Map<String, dynamic>> _eventsController = StreamController.broadcast();
   Stream<Map<String, dynamic>> get events => _eventsController.stream;
