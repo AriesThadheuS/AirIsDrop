@@ -1,9 +1,9 @@
-// ignore_for_file: avoid_web_libraries_in_flutter, deprecated_member_use, uri_does_not_exist, undefined_method, invalid_runtime_check_with_js_interop_types, unnecessary_cast, dead_code
+// ignore_for_file: avoid_web_libraries_in_flutter, deprecated_member_use, undefined_method, invalid_runtime_check_with_js_interop_types, unnecessary_cast, dead_code
 
-import 'dart:html' as html;
-import 'dart:js_util' as js_util;
+import 'package:web/web.dart' as web;
 import 'package:flutter/foundation.dart';
-import '../core/normalization.dart';
+import 'normalization.dart';
+import 'js_interop_bridge.dart';
 
 /// Safe JS Interop Utilities for MediaPipe Web SDK (Web implementation)
 ///
@@ -13,8 +13,8 @@ import '../core/normalization.dart';
 /// Binds MediaPipe JS callback to Dart via window.onMediaPipeResults
 /// Call this once during app initialization to wire JS → Dart bridge
 void bindMediaPipeToDart(Function(List<Landmark3D>) onLandmarksParsed) {
-  js_util.setProperty(html.window, 'onMediaPipeResults', 
-      js_util.allowInterop((dynamic jsResults) {
+  JsUtilCompat.setProperty(jsWindow, 'onMediaPipeResults', 
+      JsUtilCompat.allowInterop((dynamic jsResults) {
     final landmarks = safeLandmarksFromJS(jsResults);
     onLandmarksParsed(landmarks);
   }));
@@ -28,14 +28,14 @@ List<Landmark3D> safeLandmarksFromJS(dynamic jsResults) {
   try {
     // Extract multiHandLandmarks property safely from MediaPipe results object
     dynamic rawHands = jsResults;
-    if (js_util.hasProperty(jsResults, 'multiHandLandmarks')) {
-      rawHands = js_util.getProperty(jsResults, 'multiHandLandmarks');
+    if (JsUtilCompat.hasProperty(jsResults, 'multiHandLandmarks')) {
+      rawHands = JsUtilCompat.getProperty(jsResults, 'multiHandLandmarks');
     }
     if (rawHands == null) return <Landmark3D>[];
     
     // Try Dart dartify first
     try {
-      final dartified = js_util.dartify(rawHands);
+      final dartified = JsUtilCompat.dartify(rawHands);
       if (dartified is List && dartified.isNotEmpty) {
         final firstHand = dartified.first;
         if (firstHand is List && firstHand.isNotEmpty) {
@@ -47,9 +47,9 @@ List<Landmark3D> safeLandmarksFromJS(dynamic jsResults) {
                 (pt['z'] as num?)?.toDouble() ?? 0.0,
               );
             }
-            final x = (js_util.getProperty(pt, 'x') as num?)?.toDouble() ?? 0.0;
-            final y = (js_util.getProperty(pt, 'y') as num?)?.toDouble() ?? 0.0;
-            final z = (js_util.getProperty(pt, 'z') as num?)?.toDouble() ?? 0.0;
+            final x = (JsUtilCompat.getProperty(pt, 'x') as num?)?.toDouble() ?? 0.0;
+            final y = (JsUtilCompat.getProperty(pt, 'y') as num?)?.toDouble() ?? 0.0;
+            final z = (JsUtilCompat.getProperty(pt, 'z') as num?)?.toDouble() ?? 0.0;
             return Landmark3D(x, y, z);
           }).toList();
         }
@@ -57,18 +57,18 @@ List<Landmark3D> safeLandmarksFromJS(dynamic jsResults) {
     } catch (_) {}
 
     // Fallback: Direct JS Object property access
-    final length = (js_util.getProperty(rawHands, 'length') as num?)?.toInt() ?? 0;
+    final length = (JsUtilCompat.getProperty(rawHands, 'length') as num?)?.toInt() ?? 0;
     if (length > 0) {
-      final firstHand = js_util.getProperty(rawHands, 0);
+      final firstHand = JsUtilCompat.getProperty(rawHands, 0);
       if (firstHand != null) {
-        final handLength = (js_util.getProperty(firstHand, 'length') as num?)?.toInt() ?? 0;
+        final handLength = (JsUtilCompat.getProperty(firstHand, 'length') as num?)?.toInt() ?? 0;
         if (handLength >= 21) {
           final List<Landmark3D> list = [];
           for (int i = 0; i < 21; i++) {
-            final pt = js_util.getProperty(firstHand, i);
-            final x = (js_util.getProperty(pt, 'x') as num?)?.toDouble() ?? 0.0;
-            final y = (js_util.getProperty(pt, 'y') as num?)?.toDouble() ?? 0.0;
-            final z = (js_util.getProperty(pt, 'z') as num?)?.toDouble() ?? 0.0;
+            final pt = JsUtilCompat.getProperty(firstHand, i);
+            final x = (JsUtilCompat.getProperty(pt, 'x') as num?)?.toDouble() ?? 0.0;
+            final y = (JsUtilCompat.getProperty(pt, 'y') as num?)?.toDouble() ?? 0.0;
+            final z = (JsUtilCompat.getProperty(pt, 'z') as num?)?.toDouble() ?? 0.0;
             list.add(Landmark3D(x, y, z));
           }
           return list;
@@ -93,7 +93,7 @@ Map<String, dynamic> safeMapFromJS(dynamic jsObject) {
   
   // If JS object, convert using dartify
   try {
-    final dartified = js_util.dartify(jsObject);
+    final dartified = JsUtilCompat.dartify(jsObject);
     if (dartified is Map) {
       return Map<String, dynamic>.from(dartified as Map<dynamic, dynamic>);
     }
@@ -185,7 +185,7 @@ typedef MediaPipeLandmarkCallback = void Function(List<Landmark3D> landmarks);
 
 /// Creates a safe callback that converts JS landmarks to Dart Landmark3D list
 Function getSafeMediaPipeCallback(MediaPipeLandmarkCallback dartCallback) {
-  return js_util.allowInterop((dynamic jsLandmarks) {
+  return JsUtilCompat.allowInterop((dynamic jsLandmarks) {
     final landmarks = safeLandmarksFromJS(jsLandmarks);
     dartCallback(landmarks);
   });
@@ -202,9 +202,9 @@ Map<String, dynamic> extractDocData(dynamic docSnapshot) {
     }
     
     // Try JS interop path for web
-    final data = js_util.getProperty(docSnapshot, 'data');
+    final data = JsUtilCompat.getProperty(docSnapshot, 'data');
     if (data is Function) {
-      final result = js_util.callMethod(docSnapshot, 'data', []);
+      final result = JsUtilCompat.callMethod(docSnapshot, 'data', []);
       return safeMapFromJS(result);
     }
     
