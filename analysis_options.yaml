@@ -18,6 +18,11 @@ analyzer:
     - lib/core/js_interop_safe_web.dart
     - lib/core/file_downloader_web.dart
     - lib/core/services/indexed_db_web.dart
+    - build/**
+    - android/**
+    - ios/**
+    - web/**
+    - windows/**
 
 linter:
   rules:
