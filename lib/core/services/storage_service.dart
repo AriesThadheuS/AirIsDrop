@@ -2,10 +2,10 @@
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:html' as html;
-import 'dart:js_util' as js_util;
-import 'dart:typed_data';
+import 'package:web/web.dart' as web;
+import 'package:flutter/foundation.dart';
 import 'package:crypto/crypto.dart';
+import '../js_interop_bridge.dart';
 import 'package:flutter/foundation.dart';
 
 // ═════════════════════════════════════════════════════════════════════════════

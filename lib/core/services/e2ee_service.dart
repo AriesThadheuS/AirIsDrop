@@ -1,8 +1,10 @@
 // ignore_for_file: avoid_web_libraries_in_flutter, deprecated_member_use, uri_does_not_exist
 
-import 'dart:html' as html;
-import 'dart:js_util' as js_util;
+import 'dart:js_interop';
+import 'package:web/web.dart' as web;
 import 'package:flutter/foundation.dart';
+import 'dart:typed_data';
+import '../js_interop_bridge.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // E2EEService — Dart bridge to web/crypto_e2ee.js
@@ -44,9 +46,58 @@ class E2EEService {
   bool get webCryptoAvailable {
     if (!kIsWeb) return false;
     try {
-      return js_util.callMethod<bool>(html.window, 'e2ee_isReady', []) == true;
+      return _callJsMethod<bool>('e2ee_isReady', []) == true;
     } catch (_) {
       return false;
+    }
+  }
+
+  // ── JS Interop Helper ──────────────────────────────────────────────────────
+  /// Call a JS function on window object and convert result to Dart type T
+  static T? _callJsMethod<T>(String methodName, List<dynamic> args) {
+    try {
+      final jsWindow = web.window;
+      final method = _getProperty(jsWindow, methodName);
+      if (method == null) return null;
+      return _callFunction(method, args) as T?;
+    } catch (e) {
+      debugPrint('[E2EE] JS call error for $methodName: $e');
+      return null;
+    }
+  }
+
+  /// Get a property from a JS object
+  static dynamic _getProperty(dynamic obj, String key) {
+    try {
+      if (obj == null) return null;
+      // Access via indexing for JS objects
+      return (obj as JSObject)[key];
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Call a JS function with arguments
+  static dynamic _callFunction(dynamic func, List<dynamic> args) {
+    try {
+      if (func is! JSFunction) return null;
+      return (func as JSFunction).callAsFunction(...args);
+    } catch (e) {
+      debugPrint('[E2EE] JS function call error: $e');
+      rethrow;
+    }
+  }
+
+  /// Promisified async JS call (for Promise returns)
+  static Future<T> _promiseToFuture<T>(dynamic promise) async {
+    try {
+      if (promise is Future) return await promise as T;
+      if (promise is! JSObject) throw StateError('Not a Promise');
+      // Convert JS Promise to Dart Future
+      return await (promise as JSPromise<T>).toDart;
+    } catch (e) {
+      debugPrint('[E2EE] Promise conversion error: $e');
+      rethrow;
     }
   }
 
@@ -56,12 +107,20 @@ class E2EEService {
   Future<String?> generateKeyPair() async {
     if (!kIsWeb) return null;
     try {
-      final result = await js_util.promiseToFuture<dynamic>(
-        js_util.callMethod(html.window, 'e2ee_generateKeyPair', []),
-      );
-      _localPrivHandle   = _safeInt(result, 'privateKeyHandle');
-      _localPubHandle    = _safeInt(result, 'publicKeyHandle');
-      _localPublicKeyB64 = _safeStr(result, 'publicKeyB64');
+      final jsWindow = web.window;
+      final method = _getProperty(jsWindow, 'e2ee_generateKeyPair');
+      if (method == null) {
+        debugPrint('[E2EE] generateKeyPair not found in window');
+        return null;
+      }
+      
+      final promise = _callFunction(method, []);
+      final result = await _promiseToFuture<JSAny>(promise);
+      
+      _localPrivHandle   = _getIntProperty(result, 'privateKeyHandle');
+      _localPubHandle    = _getIntProperty(result, 'publicKeyHandle');
+      _localPublicKeyB64 = _getStringProperty(result, 'publicKeyB64');
+      
       debugPrint('[E2EE] Key pair generated. pub=${_localPublicKeyB64?.substring(0, 12)}…');
       return _localPublicKeyB64;
     } catch (e) {
@@ -80,13 +139,17 @@ class E2EEService {
       return false;
     }
     try {
-      final handle = await js_util.promiseToFuture<dynamic>(
-        js_util.callMethod(html.window, 'e2ee_deriveAESKey', [
-          _localPrivHandle,
-          remotePubKeyB64,
-        ]),
-      );
+      final jsWindow = web.window;
+      final method = _getProperty(jsWindow, 'e2ee_deriveAESKey');
+      if (method == null) {
+        debugPrint('[E2EE] deriveAESKey not found in window');
+        return false;
+      }
+      
+      final promise = _callFunction(method, [_localPrivHandle, remotePubKeyB64]);
+      final handle = await _promiseToFuture<JSNumber>(promise);
       _aesHandle = (handle as num).toInt();
+      
       debugPrint('[E2EE] AES key derived (handle=$_aesHandle)');
       return true;
     } catch (e) {
@@ -101,22 +164,20 @@ class E2EEService {
   Future<Uint8List> encryptBytes(Uint8List plaintext) async {
     if (!kIsWeb || _aesHandle == null) return plaintext;
     try {
-      // Pass Dart Uint8List to JS as a plain JS Uint8Array
-      final jsInput = js_util.jsify(plaintext) as Object;
-
-      final jsResult = await js_util.promiseToFuture<dynamic>(
-        js_util.callMethod(html.window, 'e2ee_encrypt', [
-          _aesHandle,
-          jsInput,
-        ]),
-      );
-
+      final jsWindow = web.window;
+      final method = _getProperty(jsWindow, 'e2ee_encrypt');
+      if (method == null) return plaintext;
+      
+      final jsInput = plaintext.toJS;
+      final promise = _callFunction(method, [_aesHandle, jsInput]);
+      final jsResult = await _promiseToFuture<JSUint8Array>(promise);
+      
       final encrypted = _jsUint8ArrayToDart(jsResult);
       debugPrint('[E2EE] Encrypted ${plaintext.length}B → ${encrypted.length}B');
       return encrypted;
     } catch (e) {
       debugPrint('[E2EE] encryptBytes error: $e');
-      rethrow; // let caller decide whether to abort the upload
+      rethrow;
     }
   }
 
@@ -134,15 +195,14 @@ class E2EEService {
     }
 
     try {
-      final jsInput = js_util.jsify(ciphertext) as Object;
-
-      final jsResult = await js_util.promiseToFuture<dynamic>(
-        js_util.callMethod(html.window, 'e2ee_decrypt', [
-          _aesHandle,
-          jsInput,
-        ]),
-      );
-
+      final jsWindow = web.window;
+      final method = _getProperty(jsWindow, 'e2ee_decrypt');
+      if (method == null) return ciphertext;
+      
+      final jsInput = ciphertext.toJS;
+      final promise = _callFunction(method, [_aesHandle, jsInput]);
+      final jsResult = await _promiseToFuture<JSUint8Array>(promise);
+      
       final decrypted = _jsUint8ArrayToDart(jsResult);
       debugPrint('[E2EE] Decrypted ${ciphertext.length}B → ${decrypted.length}B');
       return decrypted;
@@ -159,7 +219,11 @@ class E2EEService {
     for (final handle in [_localPrivHandle, _localPubHandle, _aesHandle]) {
       if (handle != null) {
         try {
-          js_util.callMethod(html.window, 'e2ee_revokeKey', [handle]);
+          final jsWindow = web.window;
+          final method = _getProperty(jsWindow, 'e2ee_revokeKey');
+          if (method != null) {
+            _callFunction(method, [handle]);
+          }
         } catch (_) {}
       }
     }
@@ -179,43 +243,51 @@ class E2EEService {
            data[2] == 0x45 && data[3] == 0x32;
   }
 
-  /// Convert a JS Uint8Array (returned as dynamic) to Dart Uint8List.
-  /// Handles both dartified List<dynamic> and raw JS TypedArray.
+  /// Convert a JS Uint8Array to Dart Uint8List
   static Uint8List _jsUint8ArrayToDart(dynamic jsObj) {
-    // js_util.dartify converts JS Uint8Array → Dart List<dynamic>
     try {
-      final dartified = js_util.dartify(jsObj);
-      if (dartified is List) {
-        return Uint8List.fromList(dartified.map((e) => (e as num).toInt()).toList());
+      if (jsObj is JSUint8Array) {
+        final list = jsObj.toDart;
+        return Uint8List.fromList(list);
       }
     } catch (_) {}
 
-    // Fallback: access .length and index manually
+    // Fallback: access via JSObject properties
     try {
-      final len  = (js_util.getProperty<num>(jsObj, 'length')).toInt();
-      final out  = Uint8List(len);
-      for (int i = 0; i < len; i++) {
-        out[i] = (js_util.getProperty<num>(jsObj, i)).toInt();
+      if (jsObj is JSObject) {
+        final lenProp = jsObj['length'];
+        final len = (lenProp as num).toInt();
+        final out = Uint8List(len);
+        for (int i = 0; i < len; i++) {
+          final val = jsObj[i.toString()];
+          out[i] = (val as num).toInt();
+        }
+        return out;
       }
-      return out;
     } catch (e) {
       throw StateError('[E2EE] Cannot convert JS Uint8Array to Dart: $e');
     }
+
+    throw StateError('[E2EE] Unknown JS object type');
   }
 
-  static int? _safeInt(dynamic obj, String key) {
+  /// Get an integer property from a JS object
+  static int? _getIntProperty(dynamic obj, String key) {
     try {
-      final v = js_util.getProperty<dynamic>(obj, key);
-      return v == null ? null : (v as num).toInt();
+      if (obj is! JSObject) return null;
+      final val = obj[key];
+      return val == null ? null : (val as num).toInt();
     } catch (_) {
       return null;
     }
   }
 
-  static String? _safeStr(dynamic obj, String key) {
+  /// Get a string property from a JS object
+  static String? _getStringProperty(dynamic obj, String key) {
     try {
-      final v = js_util.getProperty<dynamic>(obj, key);
-      return v?.toString();
+      if (obj is! JSObject) return null;
+      final val = obj[key];
+      return val?.toString();
     } catch (_) {
       return null;
     }

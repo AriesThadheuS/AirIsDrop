@@ -22,7 +22,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';        // already in pubspec.yaml (v3.0.7)
 import 'package:flutter/foundation.dart';
@@ -51,12 +50,7 @@ const String kWifiSessionPrefix = 'WIFI-LIVE-';
 // HELPERS
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// Generates a cryptographically random session ID.
-String _generateSessionId(String prefix) {
-  final rng    = Random.secure();
-  final suffix = List.generate(12, (_) => rng.nextInt(36).toRadixString(36)).join().toUpperCase();
-  return '$prefix${DateTime.now().millisecondsSinceEpoch}-$suffix';
-}
+
 
 /// Computes SHA-256 checksum of [data] as a hex string.
 String _sha256Hex(Uint8List data) {
@@ -192,7 +186,7 @@ class BleTransferChannel implements OfflineTransferChannel {
     //     value: utf8.encode(checksumPayload));
 
     await Future.delayed(const Duration(milliseconds: 50));
-    debugPrint('[BLE] Checksum sent: $checksum');
+    debugPrint('[BLE] Checksum sent: ${checksumPayload.substring(0, checksumPayload.length.clamp(0, 60))}');
 
     yield OfflineTransferProgress(
       sessionId:        sessionId,
@@ -415,6 +409,7 @@ class WifiDirectTransferChannel implements OfflineTransferChannel {
 
     // PLATFORM_CHANNEL: await Nearby().sendBytesPayload(_endpointId, utf8.encode(checksumMsg));
     await Future.delayed(const Duration(milliseconds: 50));
+    debugPrint('[WifiDirect] Checksum msg: ${checksumMsg.substring(0, checksumMsg.length.clamp(0, 60))}');
 
     yield OfflineTransferProgress(
       sessionId:        sessionId,

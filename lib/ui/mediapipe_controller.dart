@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import '../core/normalization.dart';
 import '../core/services/scanner_service.dart';
 import '../core/services/camera_service.dart';
+import '../core/services/hand_gesture_detector.dart';
+import '../core/vision/hand_gesture_engine.dart';
 import '../core/js_interop_safe.dart';
 import 'mediapipe_controller_mobile.dart'
     if (dart.library.html) 'mediapipe_controller_web.dart';
@@ -27,9 +29,11 @@ class MediaPipeController {
   final ValueNotifier<bool> isDetectingNotifier = ValueNotifier(false);
   final ValueNotifier<double> currentFpsNotifier = ValueNotifier(0.0);
   final ValueNotifier<double> avgLatencyMsNotifier = ValueNotifier(0.0);
+  final ValueNotifier<HandGestureDetection?> gestureNotifier = ValueNotifier(null);
 
   final CameraService _cameraService = CameraService();
   final ScannerService _scannerService = ScannerService();
+  final HandGestureEngine _gestureEngine = HandGestureEngine();
 
   bool _isInitialized = false;
   bool _isRunning = false;
@@ -57,6 +61,7 @@ class MediaPipeController {
   CameraService get cameraService => _cameraService;
   bool get isMediaPipeBusy => _mediaPipeBusy;
   bool get isMediaPipeReady => _useRealMediaPipe && _handsDetector != null;
+  HandGestureDetection? get currentGesture => gestureNotifier.value;
 
   void setMediaPipeBusy(bool busy) => _mediaPipeBusy = busy;
   void setHandsDetector(dynamic detector, {required bool useRealMediaPipe}) {
@@ -157,6 +162,7 @@ class MediaPipeController {
       _lastFpsTime = now;
       currentFpsNotifier.value = _currentFps;
       if (kDebugMode) {
+        final landmarkCount = landmarksNotifier.value?.length ?? 0;
         debugPrint('[CVPipeline] FPS: ${_currentFps.toStringAsFixed(1)} | Detection Latency: ${_avgLatencyMs.toStringAsFixed(1)}ms | Landmarks: $landmarkCount');
       }
     }
@@ -177,9 +183,18 @@ class MediaPipeController {
       landmarksNotifier.value = landmarks;
       isHandDetectedNotifier.value = true;
       _scannerService.processLandmarkFrame(landmarks);
+
+      // ── Post-process: Run gesture engine on landmarks ─────────────────────
+      try {
+        final detection = _gestureEngine.detect(landmarks);
+        gestureNotifier.value = detection;
+      } catch (e) {
+        debugPrint('[MediaPipeController] Gesture detection error: $e');
+      }
     } else {
       isHandDetectedNotifier.value = false;
       landmarksNotifier.value = null;
+      gestureNotifier.value = null;
     }
 
     final latency = (DateTime.now().millisecondsSinceEpoch - inferenceStart).toDouble();
@@ -263,6 +278,8 @@ class MediaPipeController {
     isDetectingNotifier.value = false;
     currentFpsNotifier.value = 0.0;
     avgLatencyMsNotifier.value = 0.0;
+    gestureNotifier.value = null;
+    _gestureEngine.reset();
     _handsDetector = null;
     _jsLibraryLoaded = false;
     _useRealMediaPipe = false;

@@ -1,0 +1,183 @@
+{
+  "consoleErrors": [
+    "Access to script at 'https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js' from origin 'https://airisdrop.web.app' has been blocked by CORS policy: Request header field cache-control is not allowed by Access-Control-Allow-Headers in preflight response.",
+    "Failed to load resource: net::ERR_FAILED",
+    "[MediaPipe] Failed to load camera_utils.js",
+    "Access to script at 'https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js' from origin 'https://airisdrop.web.app' has been blocked by CORS policy: Request header field cache-control is not allowed by Access-Control-Allow-Headers in preflight response.",
+    "Failed to load resource: net::ERR_FAILED",
+    "[MediaPipe] Failed to load control_utils.js",
+    "Access to script at 'https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js' from origin 'https://airisdrop.web.app' has been blocked by CORS policy: Request header field cache-control is not allowed by Access-Control-Allow-Headers in preflight response.",
+    "Failed to load resource: net::ERR_FAILED",
+    "[MediaPipe] Failed to load drawing_utils.js",
+    "Access to script at 'https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js' from origin 'https://airisdrop.web.app' has been blocked by CORS policy: Request header field cache-control is not allowed by Access-Control-Allow-Headers in preflight response.",
+    "Failed to load resource: net::ERR_FAILED",
+    "[MediaPipe] Failed to load hands.js",
+    "Datadog Browser SDK: Site should be a valid Datadog site. More details: https://docs.datadoghq.com/getting_started/site/.",
+    "Access to script at 'https://www.gstatic.com/flutter-canvaskit/e4b8dca3f1b4ede4c30371002441c88c12187ed6/chromium/canvaskit.js' from origin 'https://airisdrop.web.app' has been blocked by CORS policy: Request header field cache-control is not allowed by Access-Control-Allow-Headers in preflight response.",
+    "Failed to load resource: net::ERR_FAILED",
+    "Access to fetch at 'https://www.gstatic.com/flutter-canvaskit/e4b8dca3f1b4ede4c30371002441c88c12187ed6/chromium/canvaskit.wasm' from origin 'https://airisdrop.web.app' has been blocked by CORS policy: Request header field cache-control is not allowed by Access-Control-Allow-Headers in preflight response.",
+    "Failed to load resource: net::ERR_FAILED",
+    "Access to script at 'https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js' from origin 'https://airisdrop.web.app' has been blocked by CORS policy: Request header field cache-control is not allowed by Access-Control-Allow-Headers in preflight response.",
+    "Failed to load resource: net::ERR_FAILED",
+    "[MediaPipe] Failed to load camera_utils.js"
+  ],
+  "pageErrors": [
+    "TypeError: Failed to fetch dynamically imported module: https://www.gstatic.com/flutter-canvaskit/e4b8dca3f1b4ede4c30371002441c88c12187ed6/chromium/canvaskit.js",
+    "TypeError: Failed to fetch",
+    "TypeError: Failed to fetch",
+    "TypeError: Failed to fetch dynamically imported module: https://www.gstatic.com/flutter-canvaskit/e4b8dca3f1b4ede4c30371002441c88c12187ed6/chromium/canvaskit.js",
+    "TypeError: Failed to fetch",
+    "Error: TypeError: Failed to fetch dynamically imported module: https://www.gstatic.com/flutter-canvaskit/e4b8dca3f1b4ede4c30371002441c88c12187ed6/chromium/canvaskit.js\n\nDart stack trace:\n",
+    "Error: TypeError: Failed to fetch dynamically imported module: https://www.gstatic.com/flutter-canvaskit/e4b8dca3f1b4ede4c30371002441c88c12187ed6/chromium/canvaskit.js\n\nDart stack trace:\n",
+    "TypeError: Failed to fetch dynamically imported module: https://www.gstatic.com/flutter-canvaskit/e4b8dca3f1b4ede4c30371002441c88c12187ed6/chromium/canvaskit.js",
+    "TypeError: Failed to fetch",
+    "TypeError: Failed to fetch dynamically imported module: https://www.gstatic.com/flutter-canvaskit/e4b8dca3f1b4ede4c30371002441c88c12187ed6/chromium/canvaskit.js",
+    "TypeError: Failed to fetch",
+    "Error: TypeError: Failed to fetch dynamically imported module: https://www.gstatic.com/flutter-canvaskit/e4b8dca3f1b4ede4c30371002441c88c12187ed6/chromium/canvaskit.js\n\nDart stack trace:\n",
+    "Error: TypeError: Failed to fetch dynamically imported module: https://www.gstatic.com/flutter-canvaskit/e4b8dca3f1b4ede4c30371002441c88c12187ed6/chromium/canvaskit.js\n\nDart stack trace:\n",
+    "TypeError: Failed to fetch dynamically imported module: https://www.gstatic.com/flutter-canvaskit/e4b8dca3f1b4ede4c30371002441c88c12187ed6/chromium/canvaskit.js",
+    "TypeError: Failed to fetch",
+    "TypeError: Failed to fetch dynamically imported module: https://www.gstatic.com/flutter-canvaskit/e4b8dca3f1b4ede4c30371002441c88c12187ed6/chromium/canvaskit.js",
+    "TypeError: Failed to fetch",
+    "Error: TypeError: Failed to fetch dynamically imported module: https://www.gstatic.com/flutter-canvaskit/e4b8dca3f1b4ede4c30371002441c88c12187ed6/chromium/canvaskit.js\n\nDart stack trace:\n",
+    "Error: TypeError: Failed to fetch dynamically imported module: https://www.gstatic.com/flutter-canvaskit/e4b8dca3f1b4ede4c30371002441c88c12187ed6/chromium/canvaskit.js\n\nDart stack trace:\n"
+  ],
+  "failedRequests": [
+    "GET https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js -> net::ERR_FAILED",
+    "GET https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js -> net::ERR_FAILED",
+    "GET https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js -> net::ERR_FAILED",
+    "GET https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js -> net::ERR_FAILED",
+    "GET https://www.gstatic.com/flutter-canvaskit/e4b8dca3f1b4ede4c30371002441c88c12187ed6/chromium/canvaskit.js -> net::ERR_FAILED",
+    "GET https://www.gstatic.com/flutter-canvaskit/e4b8dca3f1b4ede4c30371002441c88c12187ed6/chromium/canvaskit.wasm -> net::ERR_FAILED",
+    "GET https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js -> net::ERR_FAILED",
+    "GET https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js -> net::ERR_FAILED",
+    "GET https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js -> net::ERR_FAILED",
+    "GET https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js -> net::ERR_FAILED",
+    "GET https://www.gstatic.com/flutter-canvaskit/e4b8dca3f1b4ede4c30371002441c88c12187ed6/chromium/canvaskit.js -> net::ERR_FAILED",
+    "GET https://www.gstatic.com/flutter-canvaskit/e4b8dca3f1b4ede4c30371002441c88c12187ed6/chromium/canvaskit.wasm -> net::ERR_FAILED",
+    "GET https://www.gstatic.com/flutter-canvaskit/e4b8dca3f1b4ede4c30371002441c88c12187ed6/chromium/canvaskit.wasm -> net::ERR_FAILED",
+    "GET https://fonts.gstatic.com/s/roboto/v32/KFOmCnqEu92Fr1Me4GZLCzYlKw.woff2 -> net::ERR_FAILED",
+    "GET https://fonts.gstatic.com/s/roboto/v32/KFOmCnqEu92Fr1Me4GZLCzYlKw.woff2 -> net::ERR_FAILED",
+    "GET https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js -> net::ERR_FAILED",
+    "GET https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js -> net::ERR_FAILED",
+    "GET https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js -> net::ERR_FAILED",
+    "GET https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js -> net::ERR_FAILED",
+    "GET https://www.gstatic.com/flutter-canvaskit/e4b8dca3f1b4ede4c30371002441c88c12187ed6/chromium/canvaskit.js -> net::ERR_FAILED",
+    "GET https://www.gstatic.com/flutter-canvaskit/e4b8dca3f1b4ede4c30371002441c88c12187ed6/chromium/canvaskit.wasm -> net::ERR_FAILED",
+    "GET https://www.gstatic.com/flutter-canvaskit/e4b8dca3f1b4ede4c30371002441c88c12187ed6/chromium/canvaskit.wasm -> net::ERR_FAILED",
+    "GET https://fonts.gstatic.com/s/roboto/v32/KFOmCnqEu92Fr1Me4GZLCzYlKw.woff2 -> net::ERR_FAILED",
+    "GET https://fonts.gstatic.com/s/roboto/v32/KFOmCnqEu92Fr1Me4GZLCzYlKw.woff2 -> net::ERR_FAILED",
+    "GET https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js -> net::ERR_FAILED",
+    "GET https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js -> net::ERR_FAILED",
+    "GET https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js -> net::ERR_FAILED",
+    "GET https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js -> net::ERR_FAILED",
+    "GET https://www.gstatic.com/flutter-canvaskit/e4b8dca3f1b4ede4c30371002441c88c12187ed6/chromium/canvaskit.js -> net::ERR_FAILED",
+    "GET https://www.gstatic.com/flutter-canvaskit/e4b8dca3f1b4ede4c30371002441c88c12187ed6/chromium/canvaskit.wasm -> net::ERR_FAILED",
+    "GET https://www.gstatic.com/flutter-canvaskit/e4b8dca3f1b4ede4c30371002441c88c12187ed6/chromium/canvaskit.wasm -> net::ERR_FAILED",
+    "GET https://fonts.gstatic.com/s/roboto/v32/KFOmCnqEu92Fr1Me4GZLCzYlKw.woff2 -> net::ERR_FAILED",
+    "GET https://fonts.gstatic.com/s/roboto/v32/KFOmCnqEu92Fr1Me4GZLCzYlKw.woff2 -> net::ERR_FAILED",
+    "GET https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js -> net::ERR_FAILED",
+    "GET https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js -> net::ERR_FAILED",
+    "GET https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js -> net::ERR_FAILED",
+    "GET https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js -> net::ERR_FAILED"
+  ],
+  "corsErrors": [
+    "Access to script at 'https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js' from origin 'https://airisdrop.web.app' has been blocked by CORS policy: Request header field cache-control is not allowed by Access-Control-Allow-Headers in preflight response.",
+    "Access to script at 'https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js' from origin 'https://airisdrop.web.app' has been blocked by CORS policy: Request header field cache-control is not allowed by Access-Control-Allow-Headers in preflight response.",
+    "Access to script at 'https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js' from origin 'https://airisdrop.web.app' has been blocked by CORS policy: Request header field cache-control is not allowed by Access-Control-Allow-Headers in preflight response.",
+    "Access to script at 'https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js' from origin 'https://airisdrop.web.app' has been blocked by CORS policy: Request header field cache-control is not allowed by Access-Control-Allow-Headers in preflight response.",
+    "Access to script at 'https://www.gstatic.com/flutter-canvaskit/e4b8dca3f1b4ede4c30371002441c88c12187ed6/chromium/canvaskit.js' from origin 'https://airisdrop.web.app' has been blocked by CORS policy: Request header field cache-control is not allowed by Access-Control-Allow-Headers in preflight response.",
+    "Access to fetch at 'https://www.gstatic.com/flutter-canvaskit/e4b8dca3f1b4ede4c30371002441c88c12187ed6/chromium/canvaskit.wasm' from origin 'https://airisdrop.web.app' has been blocked by CORS policy: Request header field cache-control is not allowed by Access-Control-Allow-Headers in preflight response.",
+    "Access to script at 'https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js' from origin 'https://airisdrop.web.app' has been blocked by CORS policy: Request header field cache-control is not allowed by Access-Control-Allow-Headers in preflight response."
+  ],
+  "networkCalls": [
+    {
+      "url": "https://airisdrop.web.app/api/health",
+      "status": 404,
+      "method": "GET",
+      "headers": {
+        "strict-transport-security": "max-age=31556926; includeSubDomains; preload",
+        "content-security-policy": "default-src 'self' https: data: blob:; script-src 'self' 'unsafe-eval' 'unsafe-inline' https://www.gstatic.com https://cdn.jsdelivr.net https://www.datadoghq-browser-agent.com; connect-src 'self' https://*.googleapis.com wss://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firestore.googleapis.com wss://*.firestore.googleapis.com https://www.gstatic.com https://fonts.gstatic.com https://cdn.jsdelivr.net https://*.datadoghq.com https://browser-intake-datadoghq.com https://*.browser-intake-datadoghq.com wss: https: blob: data:; font-src 'self' https://fonts.gstatic.com data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' blob: data: https:; worker-src 'self' blob:; media-src 'self' blob: data:;",
+        "cache-control": "max-age=3600",
+        "x-timer": "S1791545504.846444,VS0,VE1",
+        "accept-ranges": "bytes",
+        "access-control-allow-origin": "*",
+        "x-cache": "HIT",
+        "content-length": "21376",
+        "alt-svc": "h3=\":443\";ma=86400,h3-29=\":443\";ma=86400,h3-27=\":443\";ma=86400",
+        "date": "Fri, 09 Oct 2026 11:31:43 GMT",
+        "content-type": "text/html; charset=utf-8",
+        "x-served-by": "cache-bom-vanm7210097-BOM",
+        "x-cache-hits": "0",
+        "vary": "x-fh-requested-host, accept-encoding"
+      }
+    }
+  ],
+  "serviceWorkerStatus": {
+    "registered": false,
+    "active": false,
+    "unregistered": false
+  },
+  "buildDiagnostics": {
+    "indexHtmlHash": "",
+    "scriptTags": [
+      "crypto_e2ee.js?v=20261005_v4",
+      "https://www.datadoghq-browser-agent.com/us1/v5/datadog-rum.js",
+      "datadog_rum.js?v=20261005_v4",
+      "https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js",
+      "https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js",
+      "https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js",
+      "https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js",
+      "spatial.js?v=20261005_v4",
+      "hand_biometrics.js?v=20261005_v4",
+      "ultrasonic_emitter.js?v=20261005_v4",
+      "ultrasonic_listener.js?v=20261005_v4",
+      "https://airisdrop.web.app/main.dart.js",
+      "flutter_bootstrap.js?v=20261005_v4"
+    ]
+  },
+  "routeResults": [
+    {
+      "name": "Cache Diagnostics & SW Unregister",
+      "route": "/",
+      "pass": true,
+      "screenshotPath": "D:\\AirIsDrop\\tests\\screenshots\\01_live_deployment_cache_audit.png",
+      "notes": "Service Workers: 0 detected, 0 unregistered. Scripts: 13"
+    },
+    {
+      "name": "System Diagnostic HUD Modal",
+      "route": "Modal:HUD",
+      "pass": true,
+      "screenshotPath": "D:\\AirIsDrop\\tests\\screenshots\\02_system_diagnostic_hud_modal.png",
+      "notes": "HUD Modal triggered: false"
+    },
+    {
+      "name": "Hand Registration Wizard Modal",
+      "route": "Modal:HandWizard",
+      "pass": true,
+      "screenshotPath": "D:\\AirIsDrop\\tests\\screenshots\\02_hand_registration_wizard_modal.png",
+      "notes": "Wizard Modal triggered: false"
+    },
+    {
+      "name": "Dropzone & Action Buttons",
+      "route": "/#dropzone",
+      "pass": true,
+      "screenshotPath": "D:\\AirIsDrop\\tests\\screenshots\\03_grab_send_action_triggered.png",
+      "notes": "Executed 5MB payload staging and primary send button click trigger"
+    },
+    {
+      "name": "Camera Feed & MediaPipe Overlay",
+      "route": "Modal:CameraViewport",
+      "pass": true,
+      "screenshotPath": "D:\\AirIsDrop\\tests\\screenshots\\04_camera_viewport_mediapipe_inspection.png",
+      "notes": "Videos: 0, Canvases: 0. Details: []"
+    },
+    {
+      "name": "Backend API Health Interceptor",
+      "route": "/api/health",
+      "pass": false,
+      "screenshotPath": "D:\\AirIsDrop\\tests\\screenshots\\05_final_network_console_audit.png",
+      "notes": "Live /api/health returned HTTP 404: \n<!doctype html>\n<html>\n  <head>\n    <title>Page Not Found</title>\n    <link href='https://fonts.goo"
+    }
+  ]
+}

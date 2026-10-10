@@ -229,7 +229,7 @@ class HandStateMachine {
 
   void _bindUltrasonicEvents() {
     // ultrasonicPeerDiscovered: { peerId, metadata, signal, timestamp }
-    _peerDiscoveredListener = (web.Event event) {
+    _peerDiscoveredListener = (web.Event event) void {
       if (event is! web.CustomEvent) return;
       final detail = event.detail;
       final peerId = _safeStr(detail, 'peerId');
@@ -240,7 +240,7 @@ class HandStateMachine {
     };
 
     // ultrasonicDistanceUpdate: { peerId, distance, rtt, signal, status, timestamp }
-    _distanceUpdateListener = (web.Event event) {
+    _distanceUpdateListener = (web.Event event) void {
       if (event is! web.CustomEvent) return;
       final detail = event.detail;
       final peerId = _safeStr(detail, 'peerId');
@@ -272,7 +272,7 @@ class HandStateMachine {
     };
 
     // ultrasonicGrabRevoked: { peerId, reason, lastDistance, timestamp }
-    _grabRevokedListener = (web.Event event) {
+    _grabRevokedListener = (web.Event event) void {
       if (event is! web.CustomEvent) return;
       final detail = event.detail;
       final peerId = _safeStr(detail, 'peerId');
@@ -289,7 +289,7 @@ class HandStateMachine {
     };
 
     // ultrasonicAckReceived: { peerId, rtt, distance, signal, status, timestamp }
-    _ackReceivedListener = (web.Event event) {
+    _ackReceivedListener = (web.Event event) void {
       if (event is! web.CustomEvent) return;
       final detail = event.detail;
       final peerId = _safeStr(detail, 'peerId');

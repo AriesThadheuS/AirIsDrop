@@ -105,25 +105,25 @@ class AppRouter {
       case AppRoutes.sender:
         return _protectedRoute(
           settings: settings,
-          builder: (context) => const AirIsDropMainScreen(initialIndex: 0),
+          builder: (context) => const AirIsDropMainScreen(),
         );
 
       case AppRoutes.receiver:
         return _protectedRoute(
           settings: settings,
-          builder: (context) => const AirIsDropMainScreen(initialIndex: 1),
+          builder: (context) => const AirIsDropMainScreen(),
         );
 
       case AppRoutes.profile:
         return _protectedRoute(
           settings: settings,
-          builder: (context) => const AirIsDropMainScreen(initialIndex: 2),
+          builder: (context) => const AirIsDropMainScreen(),
         );
 
       case AppRoutes.proCheckout:
         return _protectedRoute(
           settings: settings,
-          builder: (context) => const AirIsDropMainScreen(initialIndex: 2),
+          builder: (context) => const AirIsDropMainScreen(),
         );
 
       default:

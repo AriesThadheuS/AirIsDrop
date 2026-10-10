@@ -1,6 +1,7 @@
 // ignore_for_file: avoid_web_libraries_in_flutter
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'dart:typed_data';
 
 // Import storage service (note: would be package import in real project)
@@ -344,7 +345,7 @@ void main() {
       const states = ['idle', 'openHand', 'closedFist', 'dragVector'];
       
       // If no cycles, we can order them
-      bool isDAG = states.length > 0;
+      bool isDAG = states.isNotEmpty;
       expect(isDAG, true);
     });
   });

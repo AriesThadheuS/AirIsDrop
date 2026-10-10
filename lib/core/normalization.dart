@@ -21,6 +21,33 @@ class Landmark3D {
 
   double get norm => sqrt(x * x + y * y + z * z);
 
+  /// Convert to normalized JSON for cloud transmission
+  Map<String, double> toJson() => {'x': x, 'y': y, 'z': z};
+
+  /// Create from JSON
+  factory Landmark3D.fromJson(Map<String, dynamic> json) {
+    return Landmark3D(
+      (json['x'] as num).toDouble(),
+      (json['y'] as num).toDouble(),
+      (json['z'] as num).toDouble(),
+    );
+  }
+
+  /// Euclidean distance to another landmark (3D)
+  double distanceTo(Landmark3D other) {
+    final dx = x - other.x;
+    final dy = y - other.y;
+    final dz = z - other.z;
+    return sqrt(dx * dx + dy * dy + dz * dz);
+  }
+
+  /// 2D distance (ignoring z-axis) for on-screen calculations
+  double distance2DTo(Landmark3D other) {
+    final dx = x - other.x;
+    final dy = y - other.y;
+    return sqrt(dx * dx + dy * dy);
+  }
+
   @override
   String toString() => '(${x.toStringAsFixed(3)}, ${y.toStringAsFixed(3)}, ${z.toStringAsFixed(3)})';
 }

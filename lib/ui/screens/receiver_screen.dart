@@ -14,6 +14,8 @@ import '../../core/gesture_fsm.dart';
 import '../../core/services/auth_service.dart';
 import '../../core/services/local_sql_service.dart';
 import '../../core/services/ultrasonic_acoustic_service.dart';
+import '../../core/services/receiver_orchestrator.dart';
+import '../../core/services/session_signaling_service.dart';
 import '../mediapipe_controller.dart';
 import '../hand_landmark_painter.dart';
 import '../viewfinder_painter.dart';
@@ -38,6 +40,8 @@ class _ReceiverScreenState extends State<ReceiverScreen>
   final GestureFSM _gestureFSM = GestureFSM(mode: GestureMode.receiver);
   final LocalSQLService _localSql = LocalSQLService();
   final AuthService _authSvc = AuthService();
+  late final ReceiverOrchestrator _receiverOrchestrator = ReceiverOrchestrator();
+  late final SessionSignalingService _signalingService = SessionSignalingService();
 
   late AnimationController _anim;
   final TextEditingController _pinCtrl = TextEditingController();
@@ -53,6 +57,12 @@ class _ReceiverScreenState extends State<ReceiverScreen>
   Timer? _hudTimer;
 
   static const double _kDesktopBreak = 800.0;
+  
+  // ── Orchestrator Progress Tracking ──────────────────────────────
+  ReceiverTransferProgress? _currentReceiveProgress;
+  bool _isOrchestrating = false;
+  bool _showAlert = false;
+  String? _alertMessage;
 
   @override
   void initState() {
@@ -78,6 +88,15 @@ class _ReceiverScreenState extends State<ReceiverScreen>
         }
       },
     );
+    
+    // ── Initialize Orchestrator & WebSocket Signaling ──────────────
+    _receiverOrchestrator.init();
+    _receiverOrchestrator.progressNotifier.addListener(_onOrchestratorProgressUpdate);
+    
+    // Connect to WebSocket for real-time sender notifications
+    final userId = _authSvc.currentUserId ?? 'anonymous';
+    _signalingService.connectWebSocket(userId);
+    _signalingService.sessionUpdateNotifier.addListener(_onSessionUpdate);
   }
 
   void _startHudAnimation() {
@@ -85,6 +104,34 @@ class _ReceiverScreenState extends State<ReceiverScreen>
       if (!mounted) { t.cancel(); return; }
       setState(() => _hudAnimation = (_hudAnimation + 0.016) % 2.0);
     });
+  }
+
+  /// Orchestrator Progress Callback
+  void _onOrchestratorProgressUpdate() {
+    if (!mounted) return;
+    setState(() {
+      _currentReceiveProgress = _receiverOrchestrator.progressNotifier.value;
+    });
+    debugPrint('[ReceiverScreen] 📊 Orchestrator: ${_currentReceiveProgress?.statusMessage}');
+  }
+
+  /// WebSocket Session Update Handler (Real-time Notifications)
+  void _onSessionUpdate() {
+    final session = _signalingService.sessionUpdateNotifier.value;
+    if (session != null && mounted) {
+      setState(() {
+        _showAlert = true;
+        _alertMessage = 'New transfer available: ${session.fileName} (${(session.fileSize / 1024 / 1024).toStringAsFixed(2)} MB)';
+      });
+      _showSnack('🔔 Sender notification: ${session.fileName} ready for download!', const Color(0xFF06B6D4));
+      
+      // Auto-show PIN dialog after 2 seconds
+      Future.delayed(const Duration(seconds: 2), () {
+        if (mounted && _showAlert) {
+          _showPinDialog(session.sessionId);
+        }
+      });
+    }
   }
 
   Future<void> _initCVPipeline() async {
@@ -165,7 +212,19 @@ class _ReceiverScreenState extends State<ReceiverScreen>
       _gestureFSM.reset();
       return;
     }
-    _showPinDialog(_nearbySessions.first['sessionId']);
+    
+    // ── TRIGGER BIOMETRIC VERIFICATION VIA ORCHESTRATOR ──────────
+    final sessionId = _nearbySessions.first['sessionId'] as String;
+    final landmarks = _cvPipeline.landmarksNotifier.value;
+    
+    if (landmarks == null || landmarks.isEmpty) {
+      _showSnack('Hand landmarks not detected. Try again.', Colors.orange);
+      _gestureFSM.reset();
+      return;
+    }
+    
+    _showSnack('🔐 Verifying hand biometric...', const Color(0xFF06B6D4));
+    _showPinDialog(sessionId);
   }
 
   void _showPinDialog(String sessionId) {
@@ -177,11 +236,11 @@ class _ReceiverScreenState extends State<ReceiverScreen>
         backgroundColor: const Color(0xFF121722),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
-          side: const BorderSide(color: Color(0xFF7000FF), width: 1.5),
+          side: const BorderSide(color: Color(0xFF06B6D4), width: 1.5),
         ),
         title: Row(
           children: [
-            const Icon(Icons.lock_open_rounded, color: Color(0xFF7000FF)),
+            const Icon(Icons.lock_open_rounded, color: Color(0xFF06B6D4)),
             const SizedBox(width: 8),
             Text('ENTER 6-DIGIT PIN', style: GoogleFonts.orbitron(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold)),
           ],
@@ -198,7 +257,7 @@ class _ReceiverScreenState extends State<ReceiverScreen>
               maxLength: 6,
               autofocus: true,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              style: GoogleFonts.firaCode(color: const Color(0xFF7000FF), fontSize: 24, fontWeight: FontWeight.bold, letterSpacing: 6),
+              style: GoogleFonts.firaCode(color: const Color(0xFF06B6D4), fontSize: 24, fontWeight: FontWeight.bold, letterSpacing: 6),
               textAlign: TextAlign.center,
               decoration: InputDecoration(
                 counterText: '',
@@ -218,7 +277,7 @@ class _ReceiverScreenState extends State<ReceiverScreen>
             child: const Text('CANCEL', style: TextStyle(color: Colors.white38)),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF7000FF), foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF06B6D4), foregroundColor: Colors.white),
             onPressed: () {
               final pin = _pinCtrl.text.trim();
               if (pin.length == 6) {
@@ -251,49 +310,52 @@ class _ReceiverScreenState extends State<ReceiverScreen>
   }
 
   Future<void> _downloadPayload(String sessionId, String pin) async {
-    setState(() => _isDownloading = true);
+    setState(() {
+      _isDownloading = true;
+      _isOrchestrating = true;
+    });
 
     try {
-      final uri = Uri.parse('$kApiBaseUrl/api/download-with-pin');
-      final res = await http.post(
-        uri,
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({'sessionId': sessionId, 'pin': pin}),
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) {
+        _showSnack('Authentication required', Colors.red);
+        return;
+      }
+
+      final landmarks = _cvPipeline.landmarksNotifier.value;
+      if (landmarks == null || landmarks.isEmpty) {
+        _showSnack('Hand landmarks not detected for biometric verification', Colors.red);
+        return;
+      }
+
+      // ── INVOKE RECEIVER ORCHESTRATOR PIPELINE ──────────────────
+      // Orchestrator handles: verify biometric → key derivation → FTP download → decrypt → save
+      _showSnack('Starting E2EE receiver pipeline (verify → download → decrypt)...', const Color(0xFF06B6D4));
+      
+      final orchestratorSuccess = await _receiverOrchestrator.executeReceive(
+        sessionId: sessionId,
+        receiverId: user.uid,
+        handGestureVector: landmarks.map((l) => (l as dynamic)['x'] as double).toList(),
+        savePath: '/downloads',
       );
-
-      if (res.statusCode == 200) {
-        final disposition = res.headers['content-disposition'] ?? '';
-        String fileName = 'download.bin';
-        if (disposition.contains('filename=')) {
-          fileName = Uri.decodeFull(disposition.split('filename=').last.replaceAll('"', ''));
-        }
-
-        final subjectHeader = res.headers['x-subject'];
-        final subject = subjectHeader != null ? Uri.decodeFull(subjectHeader) : 'Spatial Transfer';
-
-        // Decrypt payload client-side using entered PIN
-        final decryptedBytes = _decryptPayloadClientSide(res.bodyBytes, pin);
-
-        // 1. Chunked IndexedDB storage (5 MB ArrayBuffer chunks for zero-heap OOM protection)
-        await _localSql.saveChunked(
-          subject: subject,
-          fileName: fileName,
-          blobData: decryptedBytes,
-        );
-
-        // 2. Trigger browser/device native file save
-        await downloadFile(decryptedBytes, fileName);
-
-        _showSnack('DOWNLOAD COMPLETE! Decrypted & saved to local IndexedDB', const Color(0xFF00FF66), textColor: Colors.black);
+      
+      if (orchestratorSuccess) {
+        _showSnack('✅ RECEIVER PIPELINE COMPLETE! File decrypted and saved.', const Color(0xFF00FF66), textColor: Colors.black);
+        setState(() => _showAlert = false);
         _fetchNearbySessions();
       } else {
-        final err = jsonDecode(res.body)['error'] ?? 'Download failed';
-        _showSnack('Error: $err', Colors.red);
+        final errorReason = _currentReceiveProgress?.errorReason ?? 'Unknown error';
+        _showSnack('❌ Receive failed: $errorReason', Colors.red);
       }
     } catch (e) {
-      _showSnack('Download error: $e', Colors.red);
+      _showSnack('Pipeline error: $e', Colors.red);
     } finally {
-      if (mounted) setState(() => _isDownloading = false);
+      if (mounted) {
+        setState(() {
+          _isDownloading = false;
+          _isOrchestrating = false;
+        });
+      }
       _gestureFSM.reset();
     }
   }
@@ -309,6 +371,13 @@ class _ReceiverScreenState extends State<ReceiverScreen>
     _cvPipeline.isHandDetectedNotifier.removeListener(_onHandDetectedUpdate);
     _cvPipeline.dispose();
     _pinCtrl.dispose();
+    
+    // ── Cleanup Orchestrator & WebSocket ────────────────────────
+    _receiverOrchestrator.progressNotifier.removeListener(_onOrchestratorProgressUpdate);
+    _receiverOrchestrator.dispose();
+    _signalingService.sessionUpdateNotifier.removeListener(_onSessionUpdate);
+    _signalingService.disconnectWebSocket();
+    
     super.dispose();
   }
 
@@ -329,7 +398,7 @@ class _ReceiverScreenState extends State<ReceiverScreen>
     return Row(
       children: [
         Expanded(flex: 6, child: _buildCameraPane(isDesktop: true, size: size)),
-        Container(width: 1, color: const Color(0xFF7000FF).withValues(alpha: 0.2)),
+        Container(width: 1, color: const Color(0xFF06B6D4).withValues(alpha: 0.2)),
         Expanded(flex: 4, child: _buildControlPane(isDesktop: true)),
       ],
     );
@@ -347,7 +416,7 @@ class _ReceiverScreenState extends State<ReceiverScreen>
   }
 
   Widget _buildCameraPane({required bool isDesktop, required Size size}) {
-    final accentColor = const Color(0xFF7000FF);
+    final accentColor = const Color(0xFF06B6D4);
     final bool handDetected = _cvPipeline.isHandDetectedNotifier.value;
     final landmarks = _cvPipeline.landmarksNotifier.value;
 
@@ -423,12 +492,45 @@ class _ReceiverScreenState extends State<ReceiverScreen>
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
+          // ── WebSocket Alert Banner ──────────────────────────────
+          if (_showAlert)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              margin: const EdgeInsets.only(bottom: 16),
+              decoration: BoxDecoration(
+                color: const Color(0xFF1A2838),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFF06B6D4), width: 2),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.notifications_active_rounded, color: Color(0xFF06B6D4), size: 24),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('TRANSFER INCOMING', style: GoogleFonts.orbitron(color: const Color(0xFF06B6D4), fontSize: 11, fontWeight: FontWeight.bold)),
+                        const SizedBox(height: 4),
+                        Text(_alertMessage ?? 'New session available', style: GoogleFonts.inter(color: Colors.white, fontSize: 10)),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded, color: Colors.white38, size: 18),
+                    onPressed: () => setState(() => _showAlert = false),
+                  ),
+                ],
+              ),
+            ),
+          
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text('NEARBY SESSIONS (0–10m)', style: GoogleFonts.orbitron(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold, letterSpacing: 1.2)),
               IconButton(
-                icon: const Icon(Icons.refresh_rounded, color: Color(0xFF7000FF), size: 20),
+                icon: const Icon(Icons.refresh_rounded, color: Color(0xFF06B6D4), size: 20),
                 onPressed: _fetchNearbySessions,
               ),
             ],
@@ -449,7 +551,7 @@ class _ReceiverScreenState extends State<ReceiverScreen>
               ),
               child: Column(
                 children: [
-                  const Icon(Icons.radar_rounded, color: Color(0xFF7000FF), size: 36),
+                  const Icon(Icons.radar_rounded, color: Color(0xFF06B6D4), size: 36),
                   const SizedBox(height: 10),
                   Text('NO NEARBY SENDERS', style: GoogleFonts.orbitron(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold)),
                   const SizedBox(height: 4),
@@ -470,32 +572,61 @@ class _ReceiverScreenState extends State<ReceiverScreen>
                   decoration: BoxDecoration(
                     color: const Color(0xFF121722),
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: const Color(0xFF7000FF).withValues(alpha: 0.4)),
+                    border: Border.all(color: const Color(0xFF06B6D4).withValues(alpha: 0.4)),
                   ),
-                  child: Row(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(Icons.file_present_rounded, color: Color(0xFF7000FF), size: 28),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                      Row(
+                        children: [
+                          const Icon(Icons.file_present_rounded, color: Color(0xFF06B6D4), size: 28),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(s['fileName'] ?? 'Payload', style: GoogleFonts.orbitron(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+                                const SizedBox(height: 2),
+                                Text('${s['distanceMetres']}m away • ${s['remainingSeconds']}s remaining', style: GoogleFonts.inter(color: const Color(0xFF00FF66), fontSize: 10)),
+                              ],
+                            ),
+                          ),
+                          ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF06B6D4),
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            ),
+                            onPressed: _isDownloading ? null : () => _showPinDialog(s['sessionId']),
+                            child: Text('RELEASE', style: GoogleFonts.orbitron(fontSize: 10, fontWeight: FontWeight.bold)),
+                          ),
+                        ],
+                      ),
+                      
+                      // ── Download Progress Indicator (when orchestrating) ────────
+                      if (_isOrchestrating && _currentReceiveProgress != null)
+                        Column(
                           children: [
-                            Text(s['fileName'] ?? 'Payload', style: GoogleFonts.orbitron(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
-                            const SizedBox(height: 2),
-                            Text('${s['distanceMetres']}m away • ${s['remainingSeconds']}s remaining', style: GoogleFonts.inter(color: const Color(0xFF00FF66), fontSize: 10)),
+                            const SizedBox(height: 12),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(4),
+                              child: LinearProgressIndicator(
+                                value: (_currentReceiveProgress!.progressPercent) / 100.0,
+                                minHeight: 6,
+                                backgroundColor: Colors.white10,
+                                valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF06B6D4)),
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              _currentReceiveProgress!.statusMessage,
+                              style: GoogleFonts.inter(color: Colors.white54, fontSize: 9),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ],
                         ),
-                      ),
-                      ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF7000FF),
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        ),
-                        onPressed: _isDownloading ? null : () => _showPinDialog(s['sessionId']),
-                        child: Text('RELEASE', style: GoogleFonts.orbitron(fontSize: 10, fontWeight: FontWeight.bold)),
-                      ),
                     ],
                   ),
                 );
@@ -511,8 +642,8 @@ class _ReceiverScreenState extends State<ReceiverScreen>
             child: ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
                 backgroundColor: _gestureFSM.isReleased ? const Color(0xFF00FF66) : const Color(0xFF1A2130),
-                foregroundColor: _gestureFSM.isReleased ? Colors.black : const Color(0xFF7000FF),
-                side: const BorderSide(color: Color(0xFF7000FF)),
+                foregroundColor: _gestureFSM.isReleased ? Colors.black : const Color(0xFF06B6D4),
+                side: const BorderSide(color: Color(0xFF06B6D4)),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
               ),
               onPressed: _isDownloading
@@ -525,11 +656,11 @@ class _ReceiverScreenState extends State<ReceiverScreen>
                       }
                     },
               icon: _isDownloading
-                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF7000FF)))
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF06B6D4)))
                   : Icon(_gestureFSM.isReleased ? Icons.check_circle_rounded : Icons.back_hand_rounded, size: 20),
               label: Text(
                 _isDownloading
-                    ? 'DOWNLOADING & PURGING...'
+                    ? 'DOWNLOADING & DECRYPTING...'
                     : (_gestureFSM.isReleased ? 'RELEASE TRIGGERED! ENTER PIN' : 'FIST CLOSED → OPEN PALM TO RELEASE'),
                 style: GoogleFonts.orbitron(fontWeight: FontWeight.bold, fontSize: 10),
               ),
@@ -546,7 +677,7 @@ class _ReceiverScreenState extends State<ReceiverScreen>
     switch (state) {
       case GestureState.waiting:
         text = 'STEP 1: CLOSE FIST NEAR CAMERA';
-        color = const Color(0xFF7000FF);
+        color = const Color(0xFF06B6D4);
         break;
       case GestureState.fistDetected:
         text = 'STEP 2: ✓ FIST CLOSED → OPEN PALM TO RELEASE';
@@ -558,7 +689,7 @@ class _ReceiverScreenState extends State<ReceiverScreen>
         break;
       default:
         text = 'RECEIVER SCANNER ACTIVE';
-        color = const Color(0xFF7000FF);
+        color = const Color(0xFF06B6D4);
     }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),

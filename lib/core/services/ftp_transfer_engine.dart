@@ -1,12 +1,9 @@
-// ignore_for_file: avoid_web_libraries_in_flutter
+// ignore_for_file: avoid_web_libraries_in_flutter, constant_identifier_names, non_constant_identifier_names, unnecessary_brace_in_string_interps, unused_local_variable, unused_element, prefer_final_fields
 
 import 'dart:async';
-import 'dart:convert';
-import 'dart:html' as html;
-import 'dart:js_util' as js_util;
-import 'dart:typed_data';
-import 'dart:math' as math;
+import 'package:web/web.dart' as web;
 import 'package:flutter/foundation.dart';
+import 'dart:math' as math;
 
 // ═════════════════════════════════════════════════════════════════════════════
 // SPRINT 2: REED-SOLOMON (255, 223) FORWARD ERROR CORRECTION (FEC)
@@ -30,11 +27,31 @@ import 'package:flutter/foundation.dart';
 /// - Parity symbols per block: 32
 /// - Maximum correctable erasures: 32
 /// - Error correction capacity: up to 16 random errors per block
-const int RS_FIELD_SIZE = 256;
-const int RS_BLOCK_SIZE = 255;
-const int RS_DATA_SIZE = 223;
-const int RS_PARITY_SIZE = 32;
-const int RS_MAX_ERASURES = 32;
+const int rsFieldSize = 256;
+const int rsBlockSize = 255;
+const int rsDataSize = 223;
+const int rsParitySize = 32;
+const int rsMaxErasures = 32;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// FTP Transfer Engine Constants
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// 5 MB chunk size for multipath bonding + FEC
+const int CHUNK_SIZE_BYTES = 5 * 1024 * 1024;
+
+/// Maximum buffer pool size: 32 × 5MB = 160 MB
+const int MAX_CHUNK_BUFFER_SIZE_BYTES = 32 * CHUNK_SIZE_BYTES;
+
+/// Per-chunk timeout: 30 seconds before retry
+const Duration MAX_CHUNK_TIMEOUT = Duration(seconds: 30);
+const Duration MIN_CHUNK_TIMEOUT = Duration(seconds: 5);
+
+/// Maximum outstanding chunks in flight
+const int MAX_CHUNK_QUEUE_DEPTH = 16;
+
+/// FEC recovery threshold: 95% of parity blocks received triggers decode attempt
+const double RECOVERY_SUCCESS_THRESHOLD = 0.95;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Galois Field (GF(2^8)) Arithmetic — Pre-computed Tables
@@ -52,15 +69,15 @@ class GaloisField {
   late final List<int> log;
 
   /// Primitive element (generator) of GF(2^8)
-  static const int PRIMITIVE = 0x11D;
+  static const int primitive = 0x11D;
 
   bool _initialized = false;
 
   void initialize() {
     if (_initialized) return;
 
-    exp = List<int>(256, growable: false);
-    log = List<int>(256, growable: false);
+    exp = List<int>.filled(256, 0, growable: false);
+    log = List<int>.filled(256, 0, growable: false);
 
     int value = 1;
     for (int i = 0; i < 255; i++) {
@@ -68,7 +85,7 @@ class GaloisField {
       log[value] = i;
       value <<= 1;
       if (value & 0x100 != 0) {
-        value ^= PRIMITIVE;
+        value ^= primitive;
       }
     }
     exp[255] = exp[0];
@@ -109,11 +126,11 @@ class ReedSolomonEncoder {
   void _precomputeGeneratorPolynomial() {
     generatorPoly = [1];
 
-    for (int i = 0; i < RS_PARITY_SIZE; i++) {
+    for (int i = 0; i < rsParitySize; i++) {
       final alpha = gf.exp[i];
       final temp = List<int>.from(generatorPoly);
 
-      generatorPoly = List<int>(temp.length + 1, growable: false);
+      generatorPoly = List<int>.filled(temp.length + 1, 0, growable: false);
       generatorPoly[0] = 1;
 
       for (int j = 1; j < generatorPoly.length; j++) {
@@ -125,19 +142,19 @@ class ReedSolomonEncoder {
   }
 
   Uint8List encode(Uint8List dataBlock) {
-    if (dataBlock.length != RS_DATA_SIZE) {
-      throw Exception('Data block must be exactly $RS_DATA_SIZE bytes');
+    if (dataBlock.length != rsDataSize) {
+      throw Exception('Data block must be exactly $rsDataSize bytes');
     }
 
-    final messageBlock = Uint8List(RS_BLOCK_SIZE);
-    messageBlock.setRange(0, RS_DATA_SIZE, dataBlock);
+    final messageBlock = Uint8List(rsBlockSize);
+    messageBlock.setRange(0, rsDataSize, dataBlock);
 
-    for (int i = 0; i < RS_DATA_SIZE; i++) {
+    for (int i = 0; i < rsDataSize; i++) {
       final feedbackCoeff = messageBlock[i];
 
       if (feedbackCoeff == 0) continue;
 
-      for (int j = 0; j < RS_PARITY_SIZE; j++) {
+      for (int j = 0; j < rsParitySize; j++) {
         messageBlock[i + j + 1] = gf.add(
           messageBlock[i + j + 1],
           gf.multiply(feedbackCoeff, generatorPoly[j + 1]),
@@ -145,10 +162,10 @@ class ReedSolomonEncoder {
       }
     }
 
-    final encodedBlock = Uint8List(RS_BLOCK_SIZE);
-    encodedBlock.setRange(0, RS_DATA_SIZE, dataBlock);
-    encodedBlock.setRange(RS_DATA_SIZE, RS_BLOCK_SIZE, 
-        messageBlock.sublist(RS_DATA_SIZE, RS_BLOCK_SIZE));
+    final encodedBlock = Uint8List(rsBlockSize);
+    encodedBlock.setRange(0, rsDataSize, dataBlock);
+    encodedBlock.setRange(rsDataSize, rsBlockSize, 
+        messageBlock.sublist(rsDataSize, rsBlockSize));
 
     return encodedBlock;
   }
@@ -167,24 +184,24 @@ class ReedSolomonDecoder {
   }
 
   Uint8List? decode(Uint8List receivedBlock, List<int> erasureLocations) {
-    if (receivedBlock.length != RS_BLOCK_SIZE) {
+    if (receivedBlock.length != rsBlockSize) {
       return null;
     }
 
-    if (erasureLocations.length > RS_MAX_ERASURES) {
+    if (erasureLocations.length > rsMaxErasures) {
       return null;
     }
 
     final syndromes = _calculateSyndromes(receivedBlock);
 
     if (syndromes.every((s) => s == 0)) {
-      return receivedBlock.sublist(0, RS_DATA_SIZE);
+      return receivedBlock.sublist(0, rsDataSize);
     }
 
     final errorLocator = _berlekampMassey(syndromes, erasureLocations);
     final errorLocations = _findErrorLocations(errorLocator);
 
-    if (errorLocations.length + erasureLocations.length > RS_PARITY_SIZE) {
+    if (errorLocations.length + erasureLocations.length > rsParitySize) {
       return null;
     }
 
@@ -202,13 +219,13 @@ class ReedSolomonDecoder {
       }
     }
 
-    return correctedBlock.sublist(0, RS_DATA_SIZE);
+    return correctedBlock.sublist(0, rsDataSize);
   }
 
   List<int> _calculateSyndromes(Uint8List receivedBlock) {
     final syndromes = <int>[];
 
-    for (int i = 1; i <= RS_PARITY_SIZE; i++) {
+    for (int i = 1; i <= rsParitySize; i++) {
       int syndrome = 0;
 
       for (int j = 0; j < receivedBlock.length; j++) {
@@ -223,8 +240,8 @@ class ReedSolomonDecoder {
 
   List<int> _berlekampMassey(List<int> syndromes, List<int> erasureLocations) {
     int errorLocatorDegree = erasureLocations.length;
-    final C = List<int>.filled(RS_PARITY_SIZE + 1, 0);
-    final B = List<int>.filled(RS_PARITY_SIZE + 1, 0);
+    final C = List<int>.filled(rsParitySize + 1, 0);
+    var B = List<int>.filled(rsParitySize + 1, 0);
 
     C[0] = 1;
     B[0] = 1;
@@ -246,7 +263,7 @@ class ReedSolomonDecoder {
           final temp = List<int>.from(C);
           final d_inv = gf.invert(d);
 
-          for (int i = 0; i <= RS_PARITY_SIZE - m; i++) {
+          for (int i = 0; i <= rsParitySize - m; i++) {
             C[i + m] = gf.add(C[i + m], gf.multiply(d_inv, gf.multiply(d, B[i])));
           }
 
@@ -256,7 +273,7 @@ class ReedSolomonDecoder {
         } else {
           final d_inv = gf.invert(d);
 
-          for (int i = 0; i <= RS_PARITY_SIZE - m; i++) {
+          for (int i = 0; i <= rsParitySize - m; i++) {
             C[i + m] = gf.add(C[i + m], gf.multiply(d_inv, gf.multiply(d, B[i])));
           }
 
@@ -449,17 +466,17 @@ class ChunkReorderBuffer {
 // FTP Configuration Constants
 // ─────────────────────────────────────────────────────────────────────────────
 
-const int MAX_CHUNK_BUFFER_SIZE_BYTES = 64 * 1024 * 1024; // 64MB
-const int CHUNK_SIZE_BYTES = 256 * 1024; // 256KB
-const int MAX_CHUNK_QUEUE_DEPTH = 32;
-const Duration MIN_CHUNK_TIMEOUT = Duration(seconds: 30);
-const Duration MAX_CHUNK_TIMEOUT = Duration(seconds: 120);
+const int maxChunkBufferSizeBytes = 64 * 1024 * 1024; // 64MB
+const int chunkSizeBytes = 256 * 1024; // 256KB
+const int maxChunkQueueDepth = 32;
+const Duration minChunkTimeout = Duration(seconds: 30);
+const Duration maxChunkTimeout = Duration(seconds: 120);
 
 // Multipath configuration constants
-const int FAILOVER_LATENCY_THRESHOLD_MS = 500;
-const double FAILOVER_PACKET_LOSS_THRESHOLD = 20.0; // percent
-const int FAILOVER_ERROR_THRESHOLD = 3; // consecutive errors before failover
-const int RECOVERY_SUCCESS_THRESHOLD = 10; // successes needed to trigger recovery
+const int failoverLatencyThresholdMs = 500;
+const double failoverPacketLossThreshold = 20.0; // percent
+const int failoverErrorThreshold = 3; // consecutive errors before failover
+const int recoverySuccessThreshold = 10; // successes needed to trigger recovery
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Chunk Transfer State
@@ -543,7 +560,7 @@ class BufferPool {
   void _signalGarbageCollection() {
     if (!kIsWeb) return;
     try {
-      html.window.performance.clearMarks();
+      web.window.performance.clearMarks('ftp-transfer');
     } catch (_) {}
   }
 
@@ -595,6 +612,9 @@ class FtpTransferEngine {
   int get chunkQueueDepth => _chunkQueue.length;
   int get totalChunksInFlight => 
       _chunks.values.where((c) => c.state == ChunkTransferState.inFlight).length;
+  
+  int get totalBytesTransferred => _totalBytesTransferred;  // Public accessor for orchestrator
+
 
   // ── Metrics ────────────────────────────────────────────────────────────────
   int _totalBytesTransferred = 0;
@@ -733,9 +753,9 @@ class FtpTransferEngine {
 
     // Apply FEC if enabled: encode to (255, 223) codeword with 32 parity symbols
     Uint8List transmitData = buffer;
-    if (_fecEnabled && chunk.length == RS_DATA_SIZE) {
+    if (_fecEnabled && chunk.length == rsDataSize) {
       try {
-        transmitData = _rsEncoder.encode(Uint8List.sublistView(buffer, 0, RS_DATA_SIZE));
+        transmitData = _rsEncoder.encode(Uint8List.sublistView(buffer, 0, rsDataSize));
       } catch (e) {
         debugPrint('[FtpTransferEngine] ⚠️ FEC encoding failed: $e');
         // Fall back to unencoded
@@ -841,7 +861,7 @@ class FtpTransferEngine {
 
     // Attempt FEC decoding if enabled
     Uint8List decodedData = receivedData;
-    if (_fecEnabled && receivedData.length == RS_BLOCK_SIZE) {
+    if (_fecEnabled && receivedData.length == rsBlockSize) {
       try {
         final erasureLocations = <int>[];
         final decoded = _rsDecoder.decode(receivedData, erasureLocations);

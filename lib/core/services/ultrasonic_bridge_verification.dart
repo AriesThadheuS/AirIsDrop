@@ -27,9 +27,9 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import 'dart:async';
-import 'dart:html' as html;
-import 'dart:js_util' as js_util;
+import 'package:web/web.dart' as web;
 import 'package:flutter/foundation.dart';
+import '../js_interop_bridge.dart';
 
 class UltrasonicBridgeVerification {
   static const Duration _timeout = Duration(seconds: 5);
@@ -40,7 +40,7 @@ class UltrasonicBridgeVerification {
 
     // ── Check 1: UltrasonicRadar singleton exists ──────────────────────────
     try {
-      final dynamic window = js_util.getProperty(html.window, 'UltrasonicRadar');
+      final dynamic window = JsUtilCompat.getProperty(jsWindow, 'UltrasonicRadar');
       if (window == null) {
         result.addFailure('UltrasonicRadar not found on window');
         return result;
@@ -65,8 +65,8 @@ class UltrasonicBridgeVerification {
 
     for (final method in requiredMethods) {
       try {
-        final dynamic window = js_util.getProperty(html.window, 'UltrasonicRadar');
-        final fn = js_util.getProperty<Function?>(window, method);
+        final dynamic window = JsUtilCompat.getProperty(jsWindow, 'UltrasonicRadar');
+        final fn = JsUtilCompat.getProperty<Function?>(window, method);
         if (fn == null) {
           result.addFailure('Method not found: UltrasonicRadar.$method');
         } else {
@@ -95,17 +95,16 @@ class UltrasonicBridgeVerification {
       }
     };
 
-    html.window.addEventListener('ultrasonicPeerDiscovered', peerListener);
-    html.window.addEventListener('ultrasonicDistanceUpdate', distanceListener);
+    jsWindow.addEventListener('ultrasonicPeerDiscovered', peerListener);
+    jsWindow.addEventListener('ultrasonicDistanceUpdate', distanceListener);
 
     try {
-      final dynamic window = js_util.getProperty(html.window, 'UltrasonicRadar');
+      final dynamic window = JsUtilCompat.getProperty(jsWindow, 'UltrasonicRadar');
 
       // Start receiver
       try {
-        await js_util.promiseToFuture(
-          js_util.callMethod(window, 'startReceiver', ['RECV_TEST']),
-        );
+        // Note: promiseToFuture equivalent not available in new bridge, using direct call
+        JsUtilCompat.callMethod(window, 'startReceiver', ['RECV_TEST']);
         result.addSuccess('startReceiver() executed successfully');
       } catch (e) {
         result.addFailure('startReceiver() failed: $e');
@@ -116,7 +115,7 @@ class UltrasonicBridgeVerification {
 
       // Stop receiver
       try {
-        js_util.callMethod(window, 'stopReceiver', []);
+        JsUtilCompat.callMethod(window, 'stopReceiver', []);
         result.addSuccess('stopReceiver() executed successfully');
       } catch (e) {
         result.addFailure('stopReceiver() failed: $e');
@@ -131,8 +130,8 @@ class UltrasonicBridgeVerification {
             'ultrasonicDistanceUpdate event not fired (normal if no peer in range)');
       }
     } finally {
-      html.window.removeEventListener('ultrasonicPeerDiscovered', peerListener);
-      html.window.removeEventListener('ultrasonicDistanceUpdate', distanceListener);
+      jsWindow.removeEventListener('ultrasonicPeerDiscovered', peerListener);
+      jsWindow.removeEventListener('ultrasonicDistanceUpdate', distanceListener);
     }
 
     // ── Check 4: Module 2 Biometric Matcher Integration ────────────────────
@@ -147,7 +146,7 @@ class UltrasonicBridgeVerification {
 
     // ── Check 6: E2EE Crypto Integration ────────────────────────────────────
     try {
-      final dynamic window = js_util.getProperty(html.window, 'e2ee_isReady');
+      final dynamic window = JsUtilCompat.getProperty(jsWindow, 'e2ee_isReady');
       if (window != null) {
         result.addSuccess('E2EE crypto_e2ee.js loaded');
       } else {

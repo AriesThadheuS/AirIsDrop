@@ -15,8 +15,8 @@ class CameraPermissionDeniedBanner extends StatefulWidget {
   const CameraPermissionDeniedBanner({
     required this.onRetry,
     required this.onDismiss,
-    Key? key,
-  }) : super(key: key);
+    super.key,
+  });
 
   @override
   State<CameraPermissionDeniedBanner> createState() =>
@@ -168,7 +168,7 @@ class _CameraPermissionDeniedBannerState
                 Expanded(
                   child: ElevatedButton.icon(
                     onPressed: widget.onRetry,
-                    icon: const Icon(Icons.retry),
+                    icon: const Icon(Icons.refresh),
                     label: const Text('Retry Camera'),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Colors.white,

@@ -94,6 +94,7 @@ class ReceiverHUDOverlay extends StatefulWidget {
   final VoidCallback? onRetry;
 
   const ReceiverHUDOverlay({
+    super.key,
     required this.status,
     this.distanceM,
     this.signalQuality = 0.0,
@@ -199,7 +200,7 @@ class _ReceiverHUDOverlayState extends State<ReceiverHUDOverlay>
         color: Colors.black87,
         borderRadius: BorderRadius.circular(8),
         border: Border.all(
-          color: _getStatusColor().withOpacity(0.7),
+          color: _getStatusColor().withValues(alpha: 0.7),
           width: 1,
         ),
       ),
@@ -310,7 +311,7 @@ class _ReceiverHUDOverlayState extends State<ReceiverHUDOverlay>
                         margin: EdgeInsets.symmetric(horizontal: i == 0 ? 0 : 2),
                         decoration: BoxDecoration(
                           color: isActive
-                              ? Colors.cyan.withOpacity(0.8)
+                              ? Colors.cyan.withValues(alpha: 0.8)
                               : Colors.grey[800],
                           borderRadius: BorderRadius.circular(1),
                         ),
@@ -380,10 +381,10 @@ class _ReceiverHUDOverlayState extends State<ReceiverHUDOverlay>
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: Colors.red[900]!.withOpacity(0.3),
+                color: Colors.red[900]!.withValues(alpha: 0.3),
                 borderRadius: BorderRadius.circular(4),
                 border: Border.all(
-                  color: Colors.red[700]!.withOpacity(0.5),
+                  color: Colors.red[700]!.withValues(alpha: 0.5),
                 ),
               ),
               child: Text(
@@ -443,10 +444,10 @@ class _ReceiverHUDOverlayState extends State<ReceiverHUDOverlay>
               child: Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: Colors.green[900]!.withOpacity(0.3),
+                  color: Colors.green[900]!.withValues(alpha: 0.3),
                   borderRadius: BorderRadius.circular(4),
                   border: Border.all(
-                    color: Colors.green[700]!.withOpacity(0.5),
+                    color: Colors.green[700]!.withValues(alpha: 0.5),
                   ),
                 ),
                 child: const Row(
@@ -510,7 +511,7 @@ class RadarPainter extends CustomPainter {
           center,
           waveRadius,
           Paint()
-            ..color = statusColor.withOpacity(waveOpacity * 0.4)
+            ..color = statusColor.withValues(alpha: waveOpacity * 0.4)
             ..style = PaintingStyle.stroke
             ..strokeWidth = 1.5,
         );
@@ -553,7 +554,7 @@ class RadarPainter extends CustomPainter {
             baseRadius * math.sin(animationValue * math.pi * 2 - math.pi / 2),
       ),
       Paint()
-        ..color = statusColor.withOpacity(0.7)
+        ..color = statusColor.withValues(alpha: 0.7)
         ..strokeWidth = 1.5,
     );
   }
