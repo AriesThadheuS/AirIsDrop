@@ -181,6 +181,34 @@ class AuthService {
     _currentLon = lon;
   }
 
+  Future<void> updateProfile({String? displayName}) async {
+    final user = _auth.currentUser;
+    if (user == null) throw Exception('No user logged in');
+    if (displayName != null && displayName.trim().isNotEmpty) {
+      await user.updateDisplayName(displayName.trim());
+      await user.reload();
+      unawaited(syncUserToMysql(_auth.currentUser ?? user));
+    }
+  }
+
+  Future<void> deleteAccount() async {
+    final user = _auth.currentUser;
+    if (user == null) throw Exception('No user logged in');
+    final uid = user.uid;
+    try {
+      final idToken = await user.getIdToken();
+      await http
+          .delete(
+            Uri.parse('$_baseUrl/api/auth/user/$uid'),
+            headers: {'Authorization': 'Bearer $idToken'},
+          )
+          .timeout(const Duration(seconds: 5));
+    } catch (e) {
+      debugPrint('[AuthService] DB delete user warning: $e');
+    }
+    await user.delete();
+  }
+
   Future<void> _syncLogout() async {
     final user = _auth.currentUser;
     if (user == null) return;

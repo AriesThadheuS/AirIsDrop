@@ -131,7 +131,7 @@ class FileStagingService {
       print('[FileStagingService] MD5 checksum: $md5');
 
       // Generate staging session ID
-      const uuid = Uuid();
+      final uuid = Uuid();
       final stagingSessionId = 'stg_${uuid.v4()}';
 
       // Prepare upload request

@@ -19,7 +19,6 @@
 library airisdrop_offline_transfer;
 
 import 'dart:async';
-import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────

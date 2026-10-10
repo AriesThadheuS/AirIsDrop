@@ -81,10 +81,52 @@ jobs:
           npx playwright test tests/spatial_grab.spec.js
 
   # ───────────────────────────────────────────────────────────────────────────
-  # Job 3: MySQL & Firebase Schema Validation (ariesthadeus0@gmail.com)
+  # Job 3: Flutter Web Release Build & Analysis
+  # ───────────────────────────────────────────────────────────────────────────
+  flutter-web-release-build:
+    name: Job 3 - Flutter Web Release Build with Pre-Build Analysis Gate
+    runs-on: ubuntu-latest
+    needs: schema-validation
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter SDK
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.22.x'
+          channel: 'stable'
+
+      - name: Install Flutter Dependencies
+        run: flutter pub get
+
+      - name: Pre-Build Flutter Analysis Gate
+        run: |
+          echo "🔍 Running flutter analyze to check for errors before build..."
+          flutter analyze --no-fatal-infos
+          if [ $? -ne 0 ]; then
+            echo "❌ Flutter analysis failed. Fix errors above before deploying."
+            exit 1
+          fi
+          echo "✅ Flutter analysis passed. Proceeding to build..."
+
+      - name: Build Flutter Web Release
+        run: |
+          echo "🏗️ Building Flutter Web Release..."
+          flutter build web --release --dart-define-from-file=.env
+
+      - name: Upload Web Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: airisdrop-web-release
+          path: build/web
+          if-no-files-found: warn
+
+  # ───────────────────────────────────────────────────────────────────────────
+  # Job 3b: MySQL & Firebase Schema Validation (ariesthadeus0@gmail.com)
   # ───────────────────────────────────────────────────────────────────────────
   schema-validation:
-    name: Job 3 - MySQL & Firebase Schema Validation (ariesthadeus0@gmail.com)
+    name: Job 3b - MySQL & Firebase Schema Validation (ariesthadeus0@gmail.com)
     runs-on: ubuntu-latest
     needs: playwright-e2e-tests
     services:
@@ -121,7 +163,7 @@ jobs:
   deploy-uat:
     name: Job 4 - UAT Automatic Deployment Trigger
     runs-on: ubuntu-latest
-    needs: [build-flutter-android-apk, playwright-e2e-tests, schema-validation]
+    needs: [build-flutter-android-apk, playwright-e2e-tests, flutter-web-release-build, schema-validation]
     if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/uat'
     steps:
       - name: Trigger UAT Deployment Webhook

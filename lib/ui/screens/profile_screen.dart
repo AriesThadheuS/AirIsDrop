@@ -1,25 +1,13 @@
-// ignore_for_file: use_build_context_synchronously
-
 import 'dart:async';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/services/auth_service.dart';
-import '../../core/services/theme_service.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ProfileScreen — Glassmorphic User Profile with Full CRUD & Secure Logout
-// ─────────────────────────────────────────────────────────────────────────────
-//
-// CRUD operations:
-//   READ   — Firestore StreamBuilder on users/{uid}
-//   UPDATE — Edit modal → AuthService.updateProfile() → Firestore + MySQL
-//   DELETE — Confirmation modal → AuthService.deleteAccount() → Firebase
-//            Auth delete + Firestore doc delete + MySQL hard-delete
-//   LOGOUT — FirebaseAuth.signOut() → AuthWrapper stream → ProductLandingPage
 // ─────────────────────────────────────────────────────────────────────────────
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -30,7 +18,6 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   final _authSvc = AuthService();
-  final _theme   = ThemeService();
 
   bool _isLoggingOut  = false;
   bool _isDeletingAcc = false;
@@ -427,8 +414,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   // ── Build ──────────────────────────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
-    final user   = FirebaseAuth.instance.currentUser;
-    final uid    = user?.uid ?? '';
     final size   = MediaQuery.of(context).size;
     final isWide = size.width >= 700;
 
@@ -458,31 +443,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
               thickness: 1),
         ),
       ),
-      body: uid.isEmpty
-          ? _buildUnauthState()
-          : StreamBuilder<DocumentSnapshot>(
-              stream: FirebaseFirestore.instance
-                  .collection('users')
-                  .doc(uid)
-                  .snapshots(),
+      body: StreamBuilder<User?>(
+              stream: _authSvc.authStateChanges,
               builder: (context, snap) {
-                final Map<String, dynamic> data =
-                    (snap.data?.data() as Map<String, dynamic>?) ?? {};
+                final currentUser = snap.data ?? FirebaseAuth.instance.currentUser;
+                if (currentUser == null) return _buildUnauthState();
+                final currentUid = currentUser.uid;
 
-                final isPro =
-                    data['is_pro'] as bool? ?? false;
-                final name  = data['name']  as String? ??
-                    user?.displayName ?? 'User';
-                final email = data['email'] as String? ??
-                    user?.email ?? '';
-                final biometricsEnrolled =
-                    data['biometrics_enrolled'] as bool? ?? false;
-                final createdAt = data['created_at'];
-                final createdStr = createdAt is Timestamp
-                    ? _formatDate(createdAt.toDate())
-                    : (user?.metadata.creationTime != null
-                        ? _formatDate(user!.metadata.creationTime!)
-                        : 'Unknown');
+                final isPro = false;
+                final name = currentUser.displayName?.isNotEmpty == true
+                    ? currentUser.displayName!
+                    : (currentUser.email?.contains('@') == true
+                        ? currentUser.email!.split('@')[0]
+                        : 'User');
+                final email = currentUser.email ?? '';
+                final biometricsEnrolled = true;
+                final createdStr = currentUser.metadata.creationTime != null
+                    ? _formatDate(currentUser.metadata.creationTime!)
+                    : 'Unknown';
 
                 return SingleChildScrollView(
                   padding: EdgeInsets.symmetric(
@@ -496,7 +474,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       _buildProfileCard(
                         name:               name,
                         email:              email,
-                        uid:                uid,
+                        uid:                currentUid,
                         createdStr:         createdStr,
                         biometricsEnrolled: biometricsEnrolled,
                         isPro:              isPro,
@@ -789,7 +767,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             ),
-            onPressed: () {
+            onPressed: _showUpgradeModal ? null : () {
               setState(() => _showUpgradeModal = true);
             },
             child: Text(

@@ -96,15 +96,15 @@ void main() {
     });
 
     test('Encode produces 255-byte block from 223-byte data', () {
-      final dataBlock = Uint8List(RS_DATA_SIZE);
+      final dataBlock = Uint8List(rsDataSize);
       for (int i = 0; i < dataBlock.length; i++) {
         dataBlock[i] = i % 256;
       }
 
       final encoded = encoder.encode(dataBlock);
 
-      expect(encoded.length, equals(RS_BLOCK_SIZE));
-      expect(encoded.sublist(0, RS_DATA_SIZE), equals(dataBlock)); // Systematic
+      expect(encoded.length, equals(rsBlockSize));
+      expect(encoded.sublist(0, rsDataSize), equals(dataBlock)); // Systematic
     });
 
     test('Encode rejects wrong-sized input', () {
@@ -113,7 +113,7 @@ void main() {
     });
 
     test('Encode is deterministic', () {
-      final dataBlock = Uint8List(RS_DATA_SIZE);
+      final dataBlock = Uint8List(rsDataSize);
       for (int i = 0; i < dataBlock.length; i++) {
         dataBlock[i] = (i * 7) % 256;
       }
@@ -125,8 +125,8 @@ void main() {
     });
 
     test('Different inputs produce different parity symbols', () {
-      final data1 = Uint8List(RS_DATA_SIZE);
-      final data2 = Uint8List(RS_DATA_SIZE);
+      final data1 = Uint8List(rsDataSize);
+      final data2 = Uint8List(rsDataSize);
       data1[0] = 42;
       data2[0] = 43;
 
@@ -134,18 +134,18 @@ void main() {
       final enc2 = encoder.encode(data2);
 
       expect(
-        enc1.sublist(RS_DATA_SIZE),
-        isNot(equals(enc2.sublist(RS_DATA_SIZE))),
+        enc1.sublist(rsDataSize),
+        isNot(equals(enc2.sublist(rsDataSize))),
       );
     });
 
     test('Encode all-zero input produces all-zero parity', () {
-      final dataBlock = Uint8List(RS_DATA_SIZE); // All zeros
+      final dataBlock = Uint8List(rsDataSize); // All zeros
 
       final encoded = encoder.encode(dataBlock);
-      final parity = encoded.sublist(RS_DATA_SIZE);
+      final parity = encoded.sublist(rsDataSize);
 
-      expect(parity, equals(Uint8List(RS_PARITY_SIZE))); // All zeros
+      expect(parity, equals(Uint8List(rsParitySize))); // All zeros
     });
   });
 
@@ -161,7 +161,7 @@ void main() {
     });
 
     test('Decode perfect block returns original data', () {
-      final dataBlock = Uint8List(RS_DATA_SIZE);
+      final dataBlock = Uint8List(rsDataSize);
       for (int i = 0; i < dataBlock.length; i++) {
         dataBlock[i] = i % 256;
       }
@@ -173,7 +173,7 @@ void main() {
     });
 
     test('Decode all-zero block', () {
-      final dataBlock = Uint8List(RS_DATA_SIZE);
+      final dataBlock = Uint8List(rsDataSize);
       final encoded = encoder.encode(dataBlock);
       final decoded = decoder.decode(encoded, []);
 
@@ -181,7 +181,7 @@ void main() {
     });
 
     test('Decode all-FF data block', () {
-      final dataBlock = Uint8List(RS_DATA_SIZE);
+      final dataBlock = Uint8List(rsDataSize);
       dataBlock.fillRange(0, dataBlock.length, 0xFF);
 
       final encoded = encoder.encode(dataBlock);
@@ -202,7 +202,7 @@ void main() {
     });
 
     test('Recover from single erasure', () {
-      final dataBlock = Uint8List(RS_DATA_SIZE);
+      final dataBlock = Uint8List(rsDataSize);
       for (int i = 0; i < dataBlock.length; i++) {
         dataBlock[i] = (i * 13) % 256;
       }
@@ -217,7 +217,7 @@ void main() {
     });
 
     test('Recover from 5 random erasures', () {
-      final dataBlock = Uint8List(RS_DATA_SIZE);
+      final dataBlock = Uint8List(rsDataSize);
       for (int i = 0; i < dataBlock.length; i++) {
         dataBlock[i] = (i * 17) % 256;
       }
@@ -235,7 +235,7 @@ void main() {
     });
 
     test('Recover from maximum 32 erasures', () {
-      final dataBlock = Uint8List(RS_DATA_SIZE);
+      final dataBlock = Uint8List(rsDataSize);
       for (int i = 0; i < dataBlock.length; i++) {
         dataBlock[i] = (i * 19) % 256;
       }
@@ -245,7 +245,7 @@ void main() {
       // Erase 32 positions
       final erasureLocations = <int>[];
       for (int i = 0; i < 32; i++) {
-        erasureLocations.add(i * 7 % RS_BLOCK_SIZE);
+        erasureLocations.add(i * 7 % rsBlockSize);
       }
       for (final pos in erasureLocations) {
         encoded[pos] = 0;
@@ -256,7 +256,7 @@ void main() {
     });
 
     test('Fail gracefully with too many erasures (>32)', () {
-      final encoded = Uint8List(RS_BLOCK_SIZE);
+      final encoded = Uint8List(rsBlockSize);
       final erasureLocations = List.generate(35, (i) => i);
 
       final decoded = decoder.decode(encoded, erasureLocations);
@@ -268,7 +268,7 @@ void main() {
       const testRuns = 10;
 
       for (int run = 0; run < testRuns; run++) {
-        final dataBlock = Uint8List(RS_DATA_SIZE);
+        final dataBlock = Uint8List(rsDataSize);
         for (int i = 0; i < dataBlock.length; i++) {
           dataBlock[i] = (run * 256 + i) % 256;
         }
@@ -278,7 +278,7 @@ void main() {
         // Corrupt ~15% (34 out of 255 symbols)
         final erasureLocations = <int>[];
         for (int i = 0; i < 34; i++) {
-          erasureLocations.add((i * 7 + run) % RS_BLOCK_SIZE);
+          erasureLocations.add((i * 7 + run) % rsBlockSize);
         }
         for (final pos in erasureLocations) {
           encoded[pos] = 0;
@@ -630,9 +630,9 @@ void main() {
       expect(TransportChannel.webrtc, isNotNull);
       expect(TransportChannel.websocket, isNotNull);
 
-      expect(RS_DATA_SIZE, equals(223));
-      expect(RS_PARITY_SIZE, equals(32));
-      expect(RS_BLOCK_SIZE, equals(255));
+      expect(rsDataSize, equals(223));
+      expect(rsParitySize, equals(32));
+      expect(rsBlockSize, equals(255));
     });
   });
 }

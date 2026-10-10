@@ -1,15 +1,15 @@
-// ignore_for_file: avoid_web_libraries_in_flutter, deprecated_member_use, uri_does_not_exist
+// ignore_for_file: avoid_web_libraries_in_flutter, deprecated_member_use
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:html' as html;
-import 'dart:js_util' as js_util;
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 import '../normalization.dart'; // Landmark3D
+import '../config/env_config.dart';
+import '../js_interop_bridge.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // BiometricEnrollmentState — immutable snapshot of sender enrollment progress
@@ -107,21 +107,21 @@ class BiometricInteropService {
   bool get _jsEngineReady {
     if (!kIsWeb) return false;
     try {
-      return js_util.hasProperty(html.window, 'AirIsDropBiometrics');
+      return JsUtilCompat.hasProperty(jsWindow, 'AirIsDropBiometrics');
     } catch (_) {
       return false;
     }
   }
 
   dynamic get _jsEngine => kIsWeb
-      ? js_util.getProperty<dynamic>(html.window, 'AirIsDropBiometrics')
+      ? JsUtilCompat.getProperty<dynamic>(jsWindow, 'AirIsDropBiometrics')
       : null;
 
   /// Call a named method on window.AirIsDropBiometrics with typed args.
   T? _call<T>(String method, List<dynamic> args) {
     if (!_jsEngineReady) return null;
     try {
-      return js_util.callMethod<T>(_jsEngine, method, args);
+      return JsUtilCompat.callMethod<T>(_jsEngine, method, args);
     } catch (e) {
       debugPrint('[BiometricInterop] JS call $method error: $e');
       return null;
@@ -143,25 +143,25 @@ class BiometricInteropService {
     try {
       // Build a plain JS Array of {x, y, z} objects.
       // We can't pass Dart objects directly — they need to be JS-native.
-      // Using js_util.newObject() + js_util.setProperty() per landmark.
-      final jsArray = js_util.newObject<dynamic>();
-      js_util.setProperty(jsArray, 'length', landmarks.length);
+      // Using JsUtilCompat.newObject() + JsUtilCompat.setProperty() per landmark.
+      final jsArray = JsUtilCompat.newObject();
+      JsUtilCompat.setProperty(jsArray, 'length', landmarks.length);
 
       for (int i = 0; i < landmarks.length; i++) {
         final lm = landmarks[i];
-        final pt = js_util.newObject<dynamic>();
-        js_util.setProperty(pt, 'x', lm.x);
-        js_util.setProperty(pt, 'y', lm.y);
-        js_util.setProperty(pt, 'z', lm.z);
-        js_util.setProperty(jsArray, i, pt);
+        final pt = JsUtilCompat.newObject();
+        JsUtilCompat.setProperty(pt, 'x', lm.x);
+        JsUtilCompat.setProperty(pt, 'y', lm.y);
+        JsUtilCompat.setProperty(pt, 'z', lm.z);
+        JsUtilCompat.setProperty(jsArray, i, pt);
       }
 
-      final result = js_util.callMethod<dynamic>(
+      final result = JsUtilCompat.callMethod<dynamic>(
           _jsEngine, 'extract18DVector', [jsArray]);
       if (result == null) return null;
 
       // Dartify converts Float64Array → List<dynamic>
-      final dartList = js_util.dartify(result);
+      final dartList = JsUtilCompat.dartify(result);
       if (dartList is List) {
         return dartList
             .map((v) => (v as num).toDouble())
@@ -185,7 +185,7 @@ class BiometricInteropService {
     try {
       // Pass vector as a plain JS Array
       final jsVec = _dartListToJsArray(vector);
-      final result = js_util.callMethod<dynamic>(
+      final result = JsUtilCompat.callMethod<dynamic>(
           _jsEngine, 'verifyLiveness', [jsVec]);
       if (result == null) return false;
       return result == true || result.toString() == 'true';
@@ -201,7 +201,7 @@ class BiometricInteropService {
       return BiometricEnrollmentState.initial();
     }
     try {
-      final raw = js_util.callMethod<dynamic>(
+      final raw = JsUtilCompat.callMethod<dynamic>(
           _jsEngine, 'getLivenessDebugInfo', []);
       if (raw == null) return BiometricEnrollmentState.initial();
 
@@ -240,7 +240,7 @@ class BiometricInteropService {
     }
     try {
       final jsVec = _dartListToJsArray(vector);
-      final raw = js_util.callMethod<dynamic>(
+      final raw = JsUtilCompat.callMethod<dynamic>(
           _jsEngine, 'collectEnrollmentFrame', [jsVec]);
       if (raw == null) return {'ready': false, 'count': 0, 'required': 5};
 
@@ -259,10 +259,10 @@ class BiometricInteropService {
   List<double>? getFinalEnrollmentVector() {
     if (!kIsWeb || !_jsEngineReady) return null;
     try {
-      final result = js_util.callMethod<dynamic>(
+      final result = JsUtilCompat.callMethod<dynamic>(
           _jsEngine, 'getFinalEnrollmentVector', []);
       if (result == null) return null;
-      final dartList = js_util.dartify(result);
+      final dartList = JsUtilCompat.dartify(result);
       if (dartList is List) {
         return dartList
             .map((v) => (v as num).toDouble())
@@ -287,7 +287,7 @@ class BiometricInteropService {
     try {
       final jsA = _dartListToJsArray(senderVec);
       final jsB = _dartListToJsArray(receiverVec);
-      final result = js_util.callMethod<dynamic>(
+      final result = JsUtilCompat.callMethod<dynamic>(
           _jsEngine, 'computeCosineSimilarity', [jsA, jsB]);
       if (result == null) return 0.0;
       return (result as num).toDouble();
@@ -538,17 +538,17 @@ class BiometricInteropService {
 
   /// Convert a Dart List<double> to a JS Array usable by the biometric engine.
   dynamic _dartListToJsArray(List<double> list) {
-    final jsArr = js_util.newObject<dynamic>();
-    js_util.setProperty(jsArr, 'length', list.length);
+    final jsArr = JsUtilCompat.newObject();
+    JsUtilCompat.setProperty(jsArr, 'length', list.length);
     for (int i = 0; i < list.length; i++) {
-      js_util.setProperty(jsArr, i, list[i]);
+      JsUtilCompat.setProperty(jsArr, i, list[i]);
     }
     return jsArr;
   }
 
   int _intProp(dynamic obj, String key, {int def = 0}) {
     try {
-      final v = js_util.getProperty<dynamic>(obj, key);
+      final v = JsUtilCompat.getProperty<dynamic>(obj, key);
       if (v == null) return def;
       return (v as num).toInt();
     } catch (_) {
@@ -558,7 +558,7 @@ class BiometricInteropService {
 
   double _doubleProp(dynamic obj, String key, {double def = 0.0}) {
     try {
-      final v = js_util.getProperty<dynamic>(obj, key);
+      final v = JsUtilCompat.getProperty<dynamic>(obj, key);
       if (v == null) return def;
       return (v as num).toDouble();
     } catch (_) {
@@ -568,7 +568,7 @@ class BiometricInteropService {
 
   bool _boolProp(dynamic obj, String key) {
     try {
-      final v = js_util.getProperty<dynamic>(obj, key);
+      final v = JsUtilCompat.getProperty<dynamic>(obj, key);
       if (v == null) return false;
       if (v is bool) return v;
       return v.toString() == 'true';

@@ -341,11 +341,11 @@ class HandStateMachine {
   }
 
   void _bindUltrasonicEvents() {
-    _distanceUpdateListener = (web.Event event) {
+    _distanceUpdateListener = (web.Event event) void {
       if (event is! web.CustomEvent) return;
       final detail = event.detail;
-      final peerId = js_util.getProperty<dynamic>(detail, 'peerId') as String?;
-      final distance = js_util.getProperty<dynamic>(detail, 'distance') as num?;
+      final peerId = JsUtilCompat.getProperty(detail, 'peerId') as String?;
+      final distance = JsUtilCompat.getProperty(detail, 'distance') as num?;
 
       if (peerId == null || distance == null) return;
 
@@ -358,7 +358,7 @@ class HandStateMachine {
       }
     };
 
-    _grabRevokedListener = (web.Event event) {
+    _grabRevokedListener = (web.Event event) void {
       if (event is! web.CustomEvent) return;
       _transition(HandStateTransition.grabRevoked);
       debugPrint('[HandStateMachine] ❌ GRAB REVOKED (ultrasonic event)');

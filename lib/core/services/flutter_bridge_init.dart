@@ -21,10 +21,11 @@
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:html' as html;
-import 'dart:js_util' as js_util;
+import 'package:web/web.dart' as web;
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import '../js_interop_bridge.dart';
+import '../normalization.dart';
 
 import 'hand_state_machine.dart';
 import 'spatial_transfer_service.dart';
@@ -36,7 +37,6 @@ class FlutterBridgeInit {
   static const String _kWebAudioScript = 'web/ultrasonic_engine.js';
   static const String _kApiBaseUrl = 'https://api.airisdrop.com';
   static const String _kApiVerifyHandshake = '/api/verify-handshake';
-  static const String _kWsBaseUrl = 'wss://api.airisdrop.com/ws/spatial-stream';
 
   // ── Instance state ─────────────────────────────────────────────────────────
   final BridgeMode mode;
@@ -103,16 +103,13 @@ class FlutterBridgeInit {
 
       // Step 2: Initialize hand state machine (Dart, no JS bridge needed)
       _handFsm = HandStateMachine();
+      _handFsm.init();
 
       // Step 3: Initialize spatial transfer orchestrator (Dart)
       _spatialTransfer = SpatialTransferService();
 
-      // Step 4: Initialize Python vision backend bridge (WebSocket)
-      _visionBridge = PythonVisionBridge(
-        baseUrl: _kWsBaseUrl,
-        clientId: userId,
-        sessionId: sessionId,
-      );
+      // Step 4: Initialize Python vision backend bridge (WebSocket) — singleton pattern
+      _visionBridge = PythonVisionBridge();
 
       // Step 5: Wire event listeners
       _wireUltrasonicEvents();
@@ -132,14 +129,14 @@ class FlutterBridgeInit {
     if (kIsWeb) {
       try {
         // Check if UltrasonicRadar is already loaded in window
-        final dynamic window = js_util.getProperty(html.window, 'UltrasonicRadar');
+        final dynamic window = JsUtilCompat.getProperty(jsWindow, 'UltrasonicRadar');
         if (window != null) {
           _log('UltrasonicRadar already loaded');
           return;
         }
 
         // Load script dynamically
-        final script = html.ScriptElement()
+        final script = web.HTMLScriptElement()
           ..src = _kWebAudioScript
           ..type = 'text/javascript'
           ..async = true;
@@ -154,11 +151,11 @@ class FlutterBridgeInit {
   }
 
   /// Awaitable script load completion
-  Future<void> _scriptLoadFuture(html.ScriptElement script) {
+  Future<void> _scriptLoadFuture(web.HTMLScriptElement script) {
     final completer = Completer<void>();
     script.onLoad.listen((_) => completer.complete());
     script.onError.listen((e) => completer.completeError('Script load error: $e'));
-    html.document.head!.append(script);
+    web.document.head!.append(script);
     return completer.future;
   }
 
@@ -167,12 +164,12 @@ class FlutterBridgeInit {
     if (!kIsWeb) return;
 
     try {
-      final dynamic window = js_util.getProperty(html.window, 'UltrasonicRadar');
-      final dynamic callbacks = js_util.getProperty(window, 'callbacks');
+      final dynamic window = JsUtilCompat.getProperty(jsWindow, 'UltrasonicRadar');
+      final dynamic callbacks = JsUtilCompat.getProperty(window, 'callbacks');
 
       if (callbacks != null) {
         // Override onMatch callback to forward to Dart stream
-        js_util.setProperty(callbacks, 'onMatch', (ultrasonicToken, distance, senderMetadata) {
+        JsUtilCompat.setProperty(callbacks, 'onMatch', (ultrasonicToken, distance, senderMetadata) {
           _ultrasonicMatchController.add(UltrasonicMatchEvent(
             ultrasonicToken: ultrasonicToken as String,
             distance: (distance as num).toDouble(),
@@ -191,24 +188,48 @@ class FlutterBridgeInit {
   /// Wire hand FSM → onHandGesture events
   void _wireHandGestureEvents() {
     _handEventSub?.cancel();
-    _handEventSub = _handFsm.onStateChanged.listen((state) {
+    
+    // Create a subscription wrapper around the ValueNotifier listener
+    VoidCallback listener = () {
       _handGestureController.add(HandGestureEvent(
-        state: state,
+        state: _handFsm.currentState,
         timestamp: DateTime.now(),
       ));
+    };
+    
+    _handFsm.stateNotifier.addListener(listener);
+    
+    // Create a subscription that can be cancelled
+    _handEventSub = _createSubscriptionFromCallback(() {
+      _handFsm.stateNotifier.removeListener(listener);
     });
 
     _log('Hand gesture event listeners wired');
   }
 
+  /// Helper to create a subscription from a callback
+  StreamSubscription<void> _createSubscriptionFromCallback(VoidCallback onCancel) {
+    final controller = StreamController<void>();
+    return controller.stream.listen((_) {}, onCancel: onCancel);
+  }
+
   /// Wire spatial transfer → onTransferProgress events
   void _wireTransferEvents() {
     _transferSub?.cancel();
-    _transferSub = _spatialTransfer.onPhaseChanged.listen((phase) {
+    
+    // Create a subscription wrapper around the ValueNotifier listener
+    VoidCallback listener = () {
       _transferProgressController.add(TransferProgressEvent(
-        phase: phase,
+        phase: _spatialTransfer.status.phase,
         timestamp: DateTime.now(),
       ));
+    };
+    
+    _spatialTransfer.statusNotifier.addListener(listener);
+    
+    // Create a subscription that can be cancelled
+    _transferSub = _createSubscriptionFromCallback(() {
+      _spatialTransfer.statusNotifier.removeListener(listener);
     });
 
     _log('Transfer progress event listeners wired');
@@ -220,7 +241,7 @@ class FlutterBridgeInit {
 
     if (kIsWeb) {
       try {
-        final dynamic window = js_util.getProperty(html.window, 'UltrasonicRadar');
+        final dynamic window = JsUtilCompat.getProperty(jsWindow, 'UltrasonicRadar');
         final metadata = {
           'userId': userId,
           'sessionId': sessionId,
@@ -230,15 +251,11 @@ class FlutterBridgeInit {
 
         if (mode == BridgeMode.sender) {
           // Sender: start broadcast + receiver (full duplex)
-          await js_util.promiseToFuture(
-            js_util.callMethod(window, 'startDiscovery', [sessionId, jsonEncode(metadata)]),
-          );
+          JsUtilCompat.callMethod(window, 'startDiscovery', [sessionId, jsonEncode(metadata)]);
           _log('Ultrasonic discovery started (SENDER mode)');
         } else {
           // Receiver: start receiver only
-          await js_util.promiseToFuture(
-            js_util.callMethod(window, 'startReceiver', [sessionId]),
-          );
+          JsUtilCompat.callMethod(window, 'startReceiver', [sessionId]);
           _log('Ultrasonic discovery started (RECEIVER mode)');
         }
       } catch (e) {
@@ -249,21 +266,27 @@ class FlutterBridgeInit {
   }
 
   /// Process hand landmarks from MediaPipe (call every camera frame)
+  /// 
+  /// Converts raw landmark coordinates to Landmark3D objects and updates the FSM.
+  /// [landmarks] should be a list of [x, y, z] coordinate triplets for each hand joint.
   Future<void> processHandFrame(List<List<double>> landmarks) async {
     if (!_initialized) return;
 
     try {
+      // Convert List<List<double>> to List<Landmark3D>
+      final landmark3DList = [
+        for (final coords in landmarks)
+          if (coords.length >= 3)
+            Landmark3D(x: coords[0], y: coords[1], z: coords[2]),
+      ];
+
       // Update hand FSM state
-      final newState = _handFsm.processFrame(landmarks);
+      final newState = _handFsm.processFrame(landmark3DList);
 
-      // If hand state changed to holdingBiometric, connect vision backend
-      if (newState == HandState.openHand && mode == BridgeMode.receiver) {
-        await _visionBridge.connect();
-      }
-
-      // Send biometric frame to vision backend if connected
-      if (_visionBridge.isConnected) {
-        await _visionBridge.sendBiometricFrame(landmarks);
+      // If hand state changed to openHand and we're receiver, we can prepare
+      // (Vision bridge auto-captures frames internally)
+      if (newState == HandGestureState.openHand && mode == BridgeMode.receiver) {
+        // Vision bridge operates independently; no explicit connection needed
       }
     } catch (e) {
       _error('Error processing hand frame: $e');
@@ -338,17 +361,17 @@ class FlutterBridgeInit {
 
   /// Initiate receiver transfer flow (open hand → ready to drop)
   Future<void> initiateReceiverTransfer({
-    required Function(Uint8List) onTransferComplete,
+    required void Function(Uint8List, String) onTransferComplete,
   }) async {
     if (!_initialized) throw StateError('Bridge not initialized');
 
     try {
       await _spatialTransfer.initiateReceiverFlow(
-        sessionId: sessionId,
+        receiverId: userId,
         onTransferComplete: onTransferComplete,
       );
 
-      _log('Receiver transfer initiated: sessionId=$sessionId');
+      _log('Receiver transfer initiated: userId=$userId');
     } catch (e) {
       _error('Failed to initiate receiver transfer: $e');
       rethrow;
@@ -356,10 +379,10 @@ class FlutterBridgeInit {
   }
 
   /// Get current hand state
-  HandState get currentHandState => _handFsm.currentState;
+  HandGestureState get currentHandState => _handFsm.currentState;
 
   /// Get current transfer phase
-  TransferPhase? get currentTransferPhase => _spatialTransfer.currentPhase;
+  TransferPhase? get currentTransferPhase => _spatialTransfer.status.phase;
 
   /// Disconnect and cleanup all subsystems
   Future<void> dispose() async {
@@ -367,7 +390,7 @@ class FlutterBridgeInit {
     _handEventSub?.cancel();
     _transferSub?.cancel();
 
-    await _visionBridge.disconnect();
+    await _visionBridge.stop();
     await _ultrasonicMatchController.close();
     await _handGestureController.close();
     await _transferProgressController.close();
@@ -400,7 +423,7 @@ class UltrasonicMatchEvent {
 }
 
 class HandGestureEvent {
-  final HandState state;
+  final HandGestureState state;
   final DateTime timestamp;
 
   HandGestureEvent({

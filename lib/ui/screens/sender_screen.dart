@@ -15,6 +15,7 @@ import 'package:http/http.dart' as http;
 import '../../core/gesture_fsm.dart';
 import '../../core/services/auth_service.dart';
 import '../../core/services/ultrasonic_acoustic_service.dart';
+import '../../core/services/sender_orchestrator.dart';
 import '../mediapipe_controller.dart';
 import '../hand_landmark_painter.dart';
 import '../viewfinder_painter.dart';
@@ -41,6 +42,7 @@ class _SenderScreenState extends State<SenderScreen>
   final MediaPipeController _cvPipeline = MediaPipeController();
   final GestureFSM _gestureFSM = GestureFSM(mode: GestureMode.sender);
   final AuthService _authSvc = AuthService();
+  late final SenderOrchestrator _senderOrchestrator = SenderOrchestrator();
 
   late AnimationController _anim;
   final TextEditingController _pinCtrl = TextEditingController();
@@ -57,6 +59,19 @@ class _SenderScreenState extends State<SenderScreen>
 
   int _pinEditCount = 0;
   bool _isPinUpdating = false;
+  
+  // ── Orchestrator Progress Tracking ──────────────────────────────
+  SenderTransferProgress? _currentTransferProgress;
+  bool _isOrchestrating = false;
+
+  /// Orchestrator Progress Callback
+  void _onOrchestratorProgressUpdate() {
+    if (!mounted) return;
+    setState(() {
+      _currentTransferProgress = _senderOrchestrator.progressNotifier.value;
+    });
+    debugPrint('[SenderScreen] 📊 Orchestrator: ${_currentTransferProgress?.statusMessage}');
+  }
 
   /// Derive 256-bit AES Key from 6-Digit PIN
   Uint8List _deriveAesKeyFromPin(String pin) {
@@ -138,6 +153,10 @@ class _SenderScreenState extends State<SenderScreen>
     _pinCtrl.text = _generateDefaultPin();
     _startHudAnimation();
     _initCVPipeline();
+    
+    // ── Initialize Orchestrator & Wire Progress Listener ──────────
+    _senderOrchestrator.init();
+    _senderOrchestrator.progressNotifier.addListener(_onOrchestratorProgressUpdate);
   }
 
   String _generateDefaultPin() {
@@ -271,10 +290,31 @@ class _SenderScreenState extends State<SenderScreen>
           _isStaging = false;
           _phase = _SenderPhase.holdingCountdown;
           _remainingSeconds = kGrabMaxSeconds;
+          _isOrchestrating = true;
         });
         _startGrabCountdownTimer();
         UltrasonicAcousticService().startTransmitter(sessionId: _sessionId!, pin: pin);
-        _showSnack('DATA GRABBED! 60s Ephemeral Window Active (Acoustic Speaker Active)', const Color(0xFF00FF66), textColor: Colors.black);
+        
+        // ── TRIGGER E2E ORCHESTRATOR PIPELINE ──────────────────────
+        _showSnack('DATA GRABBED! Starting E2EE encryption + FTP upload pipeline...', const Color(0xFF00FF66), textColor: Colors.black);
+        
+        // Execute orchestrator: E2EE → FTP → MySQL → Notify Receiver
+        final orchestratorSuccess = await _senderOrchestrator.executeTransfer(
+          fileBytes: _pickedFileBytes!,
+          fileName: _pickedFileName ?? 'payload.bin',
+          senderId: user.uid,
+          encKeyHash: sha256.convert(utf8.encode(pin)).toString(),
+          receiverId: null,  // Auto-discover from nearby sessions
+        );
+        
+        if (orchestratorSuccess) {
+          _showSnack('✅ E2E TRANSFER COMPLETE! Receiver notification sent via WebSocket.', const Color(0xFF00FF66), textColor: Colors.black);
+        } else {
+          final errorReason = _currentTransferProgress?.errorReason ?? 'Unknown error';
+          _showSnack('❌ Transfer failed: $errorReason', Colors.red);
+        }
+        
+        setState(() => _isOrchestrating = false);
       } else {
         setState(() => _isStaging = false);
         final err = jsonDecode(res.body)['error'] ?? 'Staging failed';
@@ -336,6 +376,11 @@ class _SenderScreenState extends State<SenderScreen>
     _cvPipeline.dispose();
     _pinCtrl.dispose();
     _subjectCtrl.dispose();
+    
+    // ── Cleanup Orchestrator ──────────────────────────────────────
+    _senderOrchestrator.progressNotifier.removeListener(_onOrchestratorProgressUpdate);
+    _senderOrchestrator.dispose();
+    
     super.dispose();
   }
 
@@ -627,12 +672,67 @@ class _SenderScreenState extends State<SenderScreen>
 
   Widget _buildCountdownCard(bool isDesktop) {
     final pct = _remainingSeconds / kGrabMaxSeconds;
+    final orchestratorStatus = _currentTransferProgress?.statusMessage ?? 'Initializing...';
+    final orchestratorPercent = (_currentTransferProgress?.progressPercent ?? 0.0).toStringAsFixed(1);
+    
     return Padding(
       padding: const EdgeInsets.all(24),
       child: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            // ── Orchestrator Status Panel ────────────────────────────
+            if (_isOrchestrating)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(16),
+                margin: const EdgeInsets.only(bottom: 20),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1A2838),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFF06B6D4), width: 1.5),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.cloud_upload_rounded, color: Color(0xFF06B6D4), size: 20),
+                        const SizedBox(width: 8),
+                        Text(
+                          'E2EE ORCHESTRATION IN PROGRESS',
+                          style: GoogleFonts.orbitron(color: const Color(0xFF06B6D4), fontSize: 11, fontWeight: FontWeight.bold),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      orchestratorStatus,
+                      style: GoogleFonts.inter(color: Colors.white, fontSize: 12),
+                    ),
+                    const SizedBox(height: 8),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: (_currentTransferProgress?.progressPercent ?? 0) / 100.0,
+                        minHeight: 6,
+                        backgroundColor: Colors.white10,
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          _currentTransferProgress?.state == SenderTransferState.complete
+                              ? const Color(0xFF00FF66)
+                              : const Color(0xFF06B6D4),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      '$orchestratorPercent% complete',
+                      style: GoogleFonts.firaCode(color: Colors.white54, fontSize: 9),
+                    ),
+                  ],
+                ),
+              ),
+            
             Stack(
               alignment: Alignment.center,
               children: [
