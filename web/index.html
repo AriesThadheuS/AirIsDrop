@@ -19,6 +19,20 @@
   <title>AirIsDrop - Ephemeral Biometric Sharing</title>
   <link rel="manifest" href="manifest.json">
 
+  <!-- Content Security Policy: Enforce secure communication channels -->
+  <meta http-equiv="Content-Security-Policy" content="
+    default-src 'self' 'unsafe-inline' 'unsafe-eval' blob: data: https:;
+    script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://unpkg.com blob:;
+    connect-src 'self' https: http://localhost:5000 ws://localhost:5000 wss: https://*.web.app https://airisdrop.web.app https://airisdrop-backend.web.app wss://airisdrop.web.app wss://*.web.app blob:;
+    img-src 'self' data: blob: https:;
+    style-src 'self' 'unsafe-inline' https:;
+    font-src 'self' data: https:;
+    media-src 'self' blob: data: mediastream:;
+    worker-src 'self' blob:;
+    frame-src 'self' https:;
+    manifest-src 'self';
+  ">
+
   <!-- JS Polyfill & Deprecation Suppressor for Intl.v8BreakIterator -->
   <script>
     (function () {
