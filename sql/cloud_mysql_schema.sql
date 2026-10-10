@@ -140,9 +140,6 @@ CREATE TABLE IF NOT EXISTS transfer_audit_log (
 -- Also writes a PURGED record to transfer_audit_log before deletion.
 -- ─────────────────────────────────────────────────────────────────────────────
 
--- Enable the event scheduler (must be ON in RDS parameter group)
-SET GLOBAL event_scheduler = ON;
-
 DROP EVENT IF EXISTS purge_ephemeral_sessions;
 
 DELIMITER $$

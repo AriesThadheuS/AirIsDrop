@@ -1,10 +1,9 @@
 // ignore_for_file: avoid_web_libraries_in_flutter
 
 import 'dart:async';
-import 'dart:html' as html;
-import 'dart:js_util' as js_util;
-import 'dart:math' as math;
+import 'package:web/web.dart' as web;
 import 'package:flutter/foundation.dart';
+import '../js_interop_bridge.dart';
 
 import '../../core/normalization.dart';
 import 'fsm_synchronization.dart';
@@ -313,8 +312,8 @@ class HandStateMachine {
   final Map<String, dynamic> _activePeers = {};
 
   // ── Event Listeners ────────────────────────────────────────────────────────
-  html.EventListener? _distanceUpdateListener;
-  html.EventListener? _grabRevokedListener;
+  web.EventListener? _distanceUpdateListener;
+  web.EventListener? _grabRevokedListener;
 
   // ── Wrist Tracking ────────────────────────────────────────────────────────
   dynamic _wristVector;
@@ -342,8 +341,8 @@ class HandStateMachine {
   }
 
   void _bindUltrasonicEvents() {
-    _distanceUpdateListener = (html.Event event) {
-      if (event is! html.CustomEvent) return;
+    _distanceUpdateListener = (web.Event event) {
+      if (event is! web.CustomEvent) return;
       final detail = event.detail;
       final peerId = js_util.getProperty<dynamic>(detail, 'peerId') as String?;
       final distance = js_util.getProperty<dynamic>(detail, 'distance') as num?;
@@ -359,24 +358,24 @@ class HandStateMachine {
       }
     };
 
-    _grabRevokedListener = (html.Event event) {
-      if (event is! html.CustomEvent) return;
+    _grabRevokedListener = (web.Event event) {
+      if (event is! web.CustomEvent) return;
       _transition(HandStateTransition.grabRevoked);
       debugPrint('[HandStateMachine] ❌ GRAB REVOKED (ultrasonic event)');
     };
 
-    html.window.addEventListener('ultrasonicDistanceUpdate', _distanceUpdateListener!);
-    html.window.addEventListener('ultrasonicGrabRevoked', _grabRevokedListener!);
+    web.window.addEventListener('ultrasonicDistanceUpdate', _distanceUpdateListener!);
+    web.window.addEventListener('ultrasonicGrabRevoked', _grabRevokedListener!);
 
     debugPrint('[HandStateMachine] ✅ Ultrasonic event listeners bound');
   }
 
   void _unbindUltrasonicEvents() {
     if (_distanceUpdateListener != null) {
-      html.window.removeEventListener('ultrasonicDistanceUpdate', _distanceUpdateListener!);
+      web.window.removeEventListener('ultrasonicDistanceUpdate', _distanceUpdateListener!);
     }
     if (_grabRevokedListener != null) {
-      html.window.removeEventListener('ultrasonicGrabRevoked', _grabRevokedListener!);
+      web.window.removeEventListener('ultrasonicGrabRevoked', _grabRevokedListener!);
     }
   }
 
@@ -462,3 +461,4 @@ class HandStateMachine {
     debugPrint('[HandStateMachine] 🔄 Reset to idle');
   }
 }
+

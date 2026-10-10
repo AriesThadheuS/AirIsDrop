@@ -1,10 +1,10 @@
 // ignore_for_file: avoid_web_libraries_in_flutter
 
 import 'dart:async';
-import 'dart:html' as html;
-import 'dart:js_util' as js_util;
+import 'package:web/web.dart' as web;
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
+import '../js_interop_bridge.dart';
 
 import '../../core/normalization.dart';
 import 'fsm_synchronization.dart';
@@ -183,10 +183,10 @@ class HandStateMachine {
       ValueNotifier<Map<String, PeerProximity>>({});
 
   // ── Ultrasonic Event Listeners ─────────────────────────────────────────────
-  html.EventListener? _peerDiscoveredListener;
-  html.EventListener? _distanceUpdateListener;
-  html.EventListener? _grabRevokedListener;
-  html.EventListener? _ackReceivedListener;
+  web.EventListener? _peerDiscoveredListener;
+  web.EventListener? _distanceUpdateListener;
+  web.EventListener? _grabRevokedListener;
+  web.EventListener? _ackReceivedListener;
 
   // ── Grab State ─────────────────────────────────────────────────────────────
   String? _grabbedPeerId;
@@ -229,8 +229,8 @@ class HandStateMachine {
 
   void _bindUltrasonicEvents() {
     // ultrasonicPeerDiscovered: { peerId, metadata, signal, timestamp }
-    _peerDiscoveredListener = (html.Event event) {
-      if (event is! html.CustomEvent) return;
+    _peerDiscoveredListener = (web.Event event) {
+      if (event is! web.CustomEvent) return;
       final detail = event.detail;
       final peerId = _safeStr(detail, 'peerId');
       final signal = _safeNum(detail, 'signal');
@@ -240,8 +240,8 @@ class HandStateMachine {
     };
 
     // ultrasonicDistanceUpdate: { peerId, distance, rtt, signal, status, timestamp }
-    _distanceUpdateListener = (html.Event event) {
-      if (event is! html.CustomEvent) return;
+    _distanceUpdateListener = (web.Event event) {
+      if (event is! web.CustomEvent) return;
       final detail = event.detail;
       final peerId = _safeStr(detail, 'peerId');
       final distance = _safeNum(detail, 'distance');
@@ -272,8 +272,8 @@ class HandStateMachine {
     };
 
     // ultrasonicGrabRevoked: { peerId, reason, lastDistance, timestamp }
-    _grabRevokedListener = (html.Event event) {
-      if (event is! html.CustomEvent) return;
+    _grabRevokedListener = (web.Event event) {
+      if (event is! web.CustomEvent) return;
       final detail = event.detail;
       final peerId = _safeStr(detail, 'peerId');
       final reason = _safeStr(detail, 'reason');
@@ -289,8 +289,8 @@ class HandStateMachine {
     };
 
     // ultrasonicAckReceived: { peerId, rtt, distance, signal, status, timestamp }
-    _ackReceivedListener = (html.Event event) {
-      if (event is! html.CustomEvent) return;
+    _ackReceivedListener = (web.Event event) {
+      if (event is! web.CustomEvent) return;
       final detail = event.detail;
       final peerId = _safeStr(detail, 'peerId');
       final distance = _safeNum(detail, 'distance');
@@ -310,26 +310,26 @@ class HandStateMachine {
       debugPrint('[HandStateMachine] ✅ ACK received: ${_activePeers[peerId]}');
     };
 
-    html.window.addEventListener('ultrasonicPeerDiscovered', _peerDiscoveredListener!);
-    html.window.addEventListener('ultrasonicDistanceUpdate', _distanceUpdateListener!);
-    html.window.addEventListener('ultrasonicGrabRevoked', _grabRevokedListener!);
-    html.window.addEventListener('ultrasonicAckReceived', _ackReceivedListener!);
+    web.window.addEventListener('ultrasonicPeerDiscovered', _peerDiscoveredListener!);
+    web.window.addEventListener('ultrasonicDistanceUpdate', _distanceUpdateListener!);
+    web.window.addEventListener('ultrasonicGrabRevoked', _grabRevokedListener!);
+    web.window.addEventListener('ultrasonicAckReceived', _ackReceivedListener!);
 
     debugPrint('[HandStateMachine] ✅ Ultrasonic event listeners bound');
   }
 
   void _unbindUltrasonicEvents() {
     if (_peerDiscoveredListener != null) {
-      html.window.removeEventListener('ultrasonicPeerDiscovered', _peerDiscoveredListener!);
+      web.window.removeEventListener('ultrasonicPeerDiscovered', _peerDiscoveredListener!);
     }
     if (_distanceUpdateListener != null) {
-      html.window.removeEventListener('ultrasonicDistanceUpdate', _distanceUpdateListener!);
+      web.window.removeEventListener('ultrasonicDistanceUpdate', _distanceUpdateListener!);
     }
     if (_grabRevokedListener != null) {
-      html.window.removeEventListener('ultrasonicGrabRevoked', _grabRevokedListener!);
+      web.window.removeEventListener('ultrasonicGrabRevoked', _grabRevokedListener!);
     }
     if (_ackReceivedListener != null) {
-      html.window.removeEventListener('ultrasonicAckReceived', _ackReceivedListener!);
+      web.window.removeEventListener('ultrasonicAckReceived', _ackReceivedListener!);
     }
     debugPrint('[HandStateMachine] 🧹 Ultrasonic event listeners unbound');
   }
@@ -636,7 +636,7 @@ class HandStateMachine {
   static String _safeStr(dynamic obj, String key) {
     if (!kIsWeb) return '';
     try {
-      final v = js_util.getProperty<dynamic>(obj, key);
+      final v = JsUtilCompat.getProperty<dynamic>(obj, key);
       return v?.toString() ?? '';
     } catch (_) {
       return '';
@@ -646,7 +646,7 @@ class HandStateMachine {
   static double _safeNum(dynamic obj, String key) {
     if (!kIsWeb) return 0.0;
     try {
-      final v = js_util.getProperty<dynamic>(obj, key);
+      final v = JsUtilCompat.getProperty<dynamic>(obj, key);
       if (v is num) return v.toDouble();
       if (v is String) return double.tryParse(v) ?? 0.0;
       return 0.0;
