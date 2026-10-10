@@ -8,9 +8,6 @@
 import 'package:web/web.dart' as web;
 import 'package:flutter/foundation.dart';
 
-// Export for use in other modules
-export 'package:web/web.dart' as web;
-
 /// Compatibility bridge for dart:js_util functionality
 class JsUtilCompat {
   /// Check if object has property (replaces js_util.hasProperty)
