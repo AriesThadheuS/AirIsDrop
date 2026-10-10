@@ -341,7 +341,7 @@ class HandStateMachine {
   }
 
   void _bindUltrasonicEvents() {
-    _distanceUpdateListener = (web.Event event) void {
+    final void Function(web.Event) distanceUpdateCallback = (web.Event event) {
       if (event is! web.CustomEvent) return;
       final detail = event.detail;
       final peerId = JsUtilCompat.getProperty(detail, 'peerId') as String?;
@@ -357,12 +357,14 @@ class HandStateMachine {
         debugPrint('[HandStateMachine] ❌ Grab revoked: peer exceeded 10m (${distance.toStringAsFixed(1)}m)');
       }
     };
+    _distanceUpdateListener = distanceUpdateCallback;
 
-    _grabRevokedListener = (web.Event event) void {
+    final void Function(web.Event) grabRevokedCallback = (web.Event event) {
       if (event is! web.CustomEvent) return;
       _transition(HandStateTransition.grabRevoked);
       debugPrint('[HandStateMachine] ❌ GRAB REVOKED (ultrasonic event)');
     };
+    _grabRevokedListener = grabRevokedCallback;
 
     web.window.addEventListener('ultrasonicDistanceUpdate', _distanceUpdateListener!);
     web.window.addEventListener('ultrasonicGrabRevoked', _grabRevokedListener!);

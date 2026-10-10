@@ -187,10 +187,8 @@ class FlutterBridgeInit {
 
   /// Wire hand FSM → onHandGesture events
   void _wireHandGestureEvents() {
-    _handEventSub?.cancel();
-    
-    // Create a subscription wrapper around the ValueNotifier listener
-    VoidCallback listener = () {
+    // Create a wrapper callback
+    final listener = () {
       _handGestureController.add(HandGestureEvent(
         state: _handFsm.currentState,
         timestamp: DateTime.now(),
@@ -198,27 +196,14 @@ class FlutterBridgeInit {
     };
     
     _handFsm.stateNotifier.addListener(listener);
-    
-    // Create a subscription that can be cancelled
-    _handEventSub = _createSubscriptionFromCallback(() {
-      _handFsm.stateNotifier.removeListener(listener);
-    });
 
     _log('Hand gesture event listeners wired');
   }
 
-  /// Helper to create a subscription from a callback
-  StreamSubscription<void> _createSubscriptionFromCallback(VoidCallback onCancel) {
-    final controller = StreamController<void>();
-    return controller.stream.listen((_) {}, onCancel: onCancel);
-  }
-
   /// Wire spatial transfer → onTransferProgress events
   void _wireTransferEvents() {
-    _transferSub?.cancel();
-    
-    // Create a subscription wrapper around the ValueNotifier listener
-    VoidCallback listener = () {
+    // Create a wrapper callback
+    final listener = () {
       _transferProgressController.add(TransferProgressEvent(
         phase: _spatialTransfer.status.phase,
         timestamp: DateTime.now(),
@@ -226,11 +211,6 @@ class FlutterBridgeInit {
     };
     
     _spatialTransfer.statusNotifier.addListener(listener);
-    
-    // Create a subscription that can be cancelled
-    _transferSub = _createSubscriptionFromCallback(() {
-      _spatialTransfer.statusNotifier.removeListener(listener);
-    });
 
     _log('Transfer progress event listeners wired');
   }
@@ -277,7 +257,7 @@ class FlutterBridgeInit {
       final landmark3DList = [
         for (final coords in landmarks)
           if (coords.length >= 3)
-            Landmark3D(x: coords[0], y: coords[1], z: coords[2]),
+            Landmark3D(coords[0], coords[1], coords[2]),
       ];
 
       // Update hand FSM state
@@ -386,10 +366,6 @@ class FlutterBridgeInit {
 
   /// Disconnect and cleanup all subsystems
   Future<void> dispose() async {
-    _ultrasonicSub?.cancel();
-    _handEventSub?.cancel();
-    _transferSub?.cancel();
-
     await _visionBridge.stop();
     await _ultrasonicMatchController.close();
     await _handGestureController.close();
