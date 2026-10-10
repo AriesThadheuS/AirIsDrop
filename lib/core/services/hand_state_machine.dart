@@ -229,7 +229,7 @@ class HandStateMachine {
 
   void _bindUltrasonicEvents() {
     // ultrasonicPeerDiscovered: { peerId, metadata, signal, timestamp }
-    _peerDiscoveredListener = (web.Event event) void {
+    final void Function(web.Event) peerDiscoveredCallback = (web.Event event) {
       if (event is! web.CustomEvent) return;
       final detail = event.detail;
       final peerId = _safeStr(detail, 'peerId');
@@ -238,9 +238,10 @@ class HandStateMachine {
 
       debugPrint('[HandStateMachine] 🎯 Peer discovered: $peerId (signal: ${signal.toStringAsFixed(3)})');
     };
+    _peerDiscoveredListener = peerDiscoveredCallback;
 
     // ultrasonicDistanceUpdate: { peerId, distance, rtt, signal, status, timestamp }
-    _distanceUpdateListener = (web.Event event) void {
+    final void Function(web.Event) distanceUpdateCallback = (web.Event event) {
       if (event is! web.CustomEvent) return;
       final detail = event.detail;
       final peerId = _safeStr(detail, 'peerId');
@@ -270,9 +271,10 @@ class HandStateMachine {
         }
       }
     };
+    _distanceUpdateListener = distanceUpdateCallback;
 
     // ultrasonicGrabRevoked: { peerId, reason, lastDistance, timestamp }
-    _grabRevokedListener = (web.Event event) void {
+    final void Function(web.Event) grabRevokedCallback = (web.Event event) {
       if (event is! web.CustomEvent) return;
       final detail = event.detail;
       final peerId = _safeStr(detail, 'peerId');
@@ -287,9 +289,10 @@ class HandStateMachine {
         debugPrint('[HandStateMachine] ❌ GRAB REVOKED: $peerId ($reason, ${lastDistance.toStringAsFixed(1)}m)');
       }
     };
+    _grabRevokedListener = grabRevokedCallback;
 
     // ultrasonicAckReceived: { peerId, rtt, distance, signal, status, timestamp }
-    _ackReceivedListener = (web.Event event) void {
+    final void Function(web.Event) ackReceivedCallback = (web.Event event) {
       if (event is! web.CustomEvent) return;
       final detail = event.detail;
       final peerId = _safeStr(detail, 'peerId');
@@ -309,6 +312,7 @@ class HandStateMachine {
 
       debugPrint('[HandStateMachine] ✅ ACK received: ${_activePeers[peerId]}');
     };
+    _ackReceivedListener = ackReceivedCallback;
 
     web.window.addEventListener('ultrasonicPeerDiscovered', _peerDiscoveredListener!);
     web.window.addEventListener('ultrasonicDistanceUpdate', _distanceUpdateListener!);
