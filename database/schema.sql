@@ -8,8 +8,6 @@ CREATE DATABASE IF NOT EXISTS `airisdrop`
 
 USE `airisdrop`;
 
-SET GLOBAL event_scheduler = ON;
-
 -- ─────────────────────────────────────────────────────────────────────────────
 -- Table: users
 -- Dual DB sync: Synced from Firebase Authentication on login/register

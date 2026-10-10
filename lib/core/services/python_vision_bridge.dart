@@ -2,9 +2,9 @@
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:html' as html;
-import 'dart:js_util' as js_util;
+import 'package:web/web.dart' as web;
 import 'package:flutter/foundation.dart';
+import '../js_interop_bridge.dart';
 
 import '../../features/spatial/spatial_service.dart';
 
@@ -72,12 +72,12 @@ class PythonVisionBridge {
   );
 
   // ── State ────────────────────────────────────────────────────────────────
-  html.VideoElement? _video;
-  html.CanvasElement? _canvas;
-  html.CanvasRenderingContext2D? _ctx;
-  html.WebSocket? _socket;
+  web.VideoElement? _video;
+  web.CanvasElement? _canvas;
+  web.CanvasRenderingContext2D? _ctx;
+  web.WebSocket? _socket;
   Timer? _sampleTimer;
-  html.MediaStream? _activeStream;
+  web.MediaStream? _activeStream;
 
   bool _isRunning = false;
   bool _frameInFlight = false;
@@ -90,7 +90,7 @@ class PythonVisionBridge {
       ValueNotifier<SpatialHandState>(SpatialHandState.initial());
 
   /// True once the WebSocket handshake to the Python backend has completed.
-  bool get isConnected => _socket?.readyState == html.WebSocket.OPEN;
+  bool get isConnected => _socket?.readyState == web.WebSocket.OPEN;
 
   // ── Public API ───────────────────────────────────────────────────────────
 
@@ -163,7 +163,7 @@ class PythonVisionBridge {
   // ── Camera acquisition ──────────────────────────────────────────────────
 
   Future<void> _acquireCamera() async {
-    final mediaDevices = html.window.navigator.mediaDevices;
+    final mediaDevices = web.window.navigator.mediaDevices;
     if (mediaDevices == null) {
       throw StateError('navigator.mediaDevices unavailable (requires HTTPS or localhost)');
     }
@@ -179,7 +179,7 @@ class PythonVisionBridge {
 
     _activeStream = stream;
 
-    _video = html.VideoElement()
+    _video = web.VideoElement()
       ..autoplay = true
       ..muted = true
       ..setAttribute('playsinline', '')
@@ -187,12 +187,12 @@ class PythonVisionBridge {
       ..style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;'
           'opacity:0.01;pointer-events:none;z-index:-1000;display:block';
 
-    html.document.body?.append(_video!);
+    web.document.body?.append(_video!);
     _video!.srcObject = stream;
     await _video!.play();
 
     // Offscreen canvas used purely as a WebP encoding scratch buffer.
-    _canvas = html.CanvasElement(width: 640, height: 480);
+    _canvas = web.CanvasElement(width: 640, height: 480);
     _ctx = _canvas!.context2D;
   }
 
@@ -200,7 +200,7 @@ class PythonVisionBridge {
 
   void _connectWebSocket(String clientId) {
     final uri = '$_visionWsBaseUrl/ws/spatial-stream/$clientId';
-    final socket = html.WebSocket(uri);
+    final socket = web.WebSocket(uri);
     socket.binaryType = 'arraybuffer';
 
     socket.onOpen.listen((_) {
@@ -237,7 +237,7 @@ class PythonVisionBridge {
     if (!_isRunning) return;
     if (_frameInFlight) return; // backpressure: skip if previous frame still encoding/sending
     if (_video == null || _ctx == null || _canvas == null) return;
-    if (_socket == null || _socket!.readyState != html.WebSocket.OPEN) return;
+    if (_socket == null || _socket!.readyState != web.WebSocket.OPEN) return;
     if (_video!.videoWidth == 0 || _video!.videoHeight == 0) return;
 
     _frameInFlight = true;
@@ -270,15 +270,15 @@ class PythonVisionBridge {
   }
 
   /// Wraps `HTMLCanvasElement.toBlob()` (callback-based) in a Future.
-  Future<html.Blob?> _canvasToBlob(
-    html.CanvasElement canvas,
+  Future<web.Blob?> _canvasToBlob(
+    web.CanvasElement canvas,
     String mimeType,
     double quality,
   ) {
-    final completer = Completer<html.Blob?>();
+    final completer = Completer<web.Blob?>();
     try {
       js_util.callMethod(canvas, 'toBlob', [
-        js_util.allowInterop((html.Blob? blob) => completer.complete(blob)),
+        js_util.allowInterop((web.Blob? blob) => completer.complete(blob)),
         mimeType,
         quality,
       ]);
@@ -288,8 +288,8 @@ class PythonVisionBridge {
     return completer.future;
   }
 
-  Future<dynamic> _blobToArrayBuffer(html.Blob blob) {
-    final reader = html.FileReader();
+  Future<dynamic> _blobToArrayBuffer(web.Blob blob) {
+    final reader = web.FileReader();
     final completer = Completer<dynamic>();
     reader.onLoadEnd.listen((_) => completer.complete(reader.result));
     reader.onError.listen((e) => completer.completeError(e));
@@ -305,7 +305,7 @@ class PythonVisionBridge {
 
   // ── Server response handling ────────────────────────────────────────────
 
-  void _onServerMessage(html.MessageEvent event) {
+  void _onServerMessage(web.MessageEvent event) {
     final raw = event.data;
     if (raw is! String) return; // backend sends JSON text frames only
 
@@ -393,3 +393,4 @@ class PythonVisionBridge {
     }
   }
 }
+

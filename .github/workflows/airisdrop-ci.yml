@@ -103,6 +103,10 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
+      - name: Grant MySQL Privileges to airisdrop_user
+        run: |
+          mysql -h 127.0.0.1 -u root -pRootPassword123! -e "GRANT ALL PRIVILEGES ON airisdrop.* TO 'airisdrop_user'@'%'; FLUSH PRIVILEGES;"
+
       - name: Import MySQL Schema
         run: |
           mysql -h 127.0.0.1 -u airisdrop_user -pAirIsDropSecurePassword123! airisdrop < database/schema.sql

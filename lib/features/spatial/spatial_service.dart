@@ -1,8 +1,8 @@
-// ignore_for_file: avoid_web_libraries_in_flutter, deprecated_member_use, uri_does_not_exist
+// ignore_for_file: avoid_web_libraries_in_flutter, deprecated_member_use
 
-import 'dart:html' as html;
-import 'dart:js_util' as js_util;
+import 'package:web/web.dart' as web;
 import 'package:flutter/foundation.dart';
+import '../../core/js_interop_bridge.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // SpatialEdgeSide — Viewport boundary indicator
@@ -189,8 +189,8 @@ class SpatialService {
   void startInvisibleCamera() {
     if (!kIsWeb) return;
     try {
-      if (js_util.hasProperty(html.window, 'startInvisibleSpatialCamera')) {
-        js_util.callMethod(html.window, 'startInvisibleSpatialCamera', []);
+      if (JsUtilCompat.hasProperty(jsWindow, 'startInvisibleSpatialCamera')) {
+        JsUtilCompat.callMethod(jsWindow, 'startInvisibleSpatialCamera', []);
         debugPrint('[SpatialService] startInvisibleSpatialCamera() called');
       }
     } catch (e) {
@@ -201,8 +201,8 @@ class SpatialService {
   void stopInvisibleCamera() {
     if (!kIsWeb) return;
     try {
-      if (js_util.hasProperty(html.window, 'stopInvisibleSpatialCamera')) {
-        js_util.callMethod(html.window, 'stopInvisibleSpatialCamera', []);
+      if (JsUtilCompat.hasProperty(jsWindow, 'stopInvisibleSpatialCamera')) {
+        JsUtilCompat.callMethod(jsWindow, 'stopInvisibleSpatialCamera', []);
         debugPrint('[SpatialService] stopInvisibleSpatialCamera() called');
       }
     } catch (e) {
@@ -212,7 +212,7 @@ class SpatialService {
 
   static double _safeDouble(dynamic obj, String key, {required double fallback}) {
     try {
-      final v = js_util.getProperty<dynamic>(obj, key);
+      final v = JsUtilCompat.getProperty<dynamic>(obj, key);
       if (v == null) return fallback;
       return (v as num).toDouble();
     } catch (_) {
@@ -222,7 +222,7 @@ class SpatialService {
 
   static bool _safeBool(dynamic obj, String key) {
     try {
-      final v = js_util.getProperty<dynamic>(obj, key);
+      final v = JsUtilCompat.getProperty<dynamic>(obj, key);
       if (v == null) return false;
       if (v is bool) return v;
       return v.toString() == 'true';
@@ -233,7 +233,7 @@ class SpatialService {
 
   static String? _safeString(dynamic obj, String key) {
     try {
-      final v = js_util.getProperty<dynamic>(obj, key);
+      final v = JsUtilCompat.getProperty<dynamic>(obj, key);
       if (v == null) return null;
       return v.toString();
     } catch (_) {
