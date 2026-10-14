@@ -1,0 +1,47 @@
+version: '3.8'
+networks:
+  airisdrop-net:
+    driver: bridge
+volumes:
+  mysql_data:
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: airisdrop-db
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: airisdrop
+      TZ: Asia/Kolkata
+    command:
+      - --default-time-zone=+05:30
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    ports: ["3306:3306"]
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+    networks: [airisdrop-net]
+    healthcheck:
+      test: ["CMD-SHELL","mysqladmin ping -h 127.0.0.1 -u root -p${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s; timeout: 5s; retries: 10
+  backend:
+    build: {context: ., dockerfile: backend/Dockerfile}
+    container_name: airisdrop-backend
+    restart: always
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/airisdrop?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Kolkata
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ${DB_ROOT_PASSWORD:-root}
+      TZ: Asia/Kolkata
+    ports: ["8080:8080"]
+    depends_on:
+      mysql: {condition: service_healthy}
+    networks: [airisdrop-net]
+  frontend:
+    build: {context: ., dockerfile: client/Dockerfile}
+    container_name: airisdrop-frontend
+    restart: always
+    ports: ["80:80"]
+    depends_on: [backend]
+    networks: [airisdrop-net]
