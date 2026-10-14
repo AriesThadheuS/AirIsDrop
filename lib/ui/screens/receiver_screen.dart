@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
@@ -21,9 +21,9 @@ import '../hand_landmark_painter.dart';
 import '../viewfinder_painter.dart';
 import '../web_camera.dart';
 
-/// ─────────────────────────────────────────────────────────────────────────────
-/// ReceiverScreen — Ephemeral Spatial Release Protocol + Haversine Proximity
-/// ─────────────────────────────────────────────────────────────────────────────
+/// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+/// ReceiverScreen â€” Ephemeral Spatial Release Protocol + Haversine Proximity
+/// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 class ReceiverScreen extends StatefulWidget {
   const ReceiverScreen({super.key});
@@ -58,7 +58,7 @@ class _ReceiverScreenState extends State<ReceiverScreen>
 
   static const double _kDesktopBreak = 800.0;
   
-  // ── Orchestrator Progress Tracking ──────────────────────────────
+  // â”€â”€ Orchestrator Progress Tracking â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   ReceiverTransferProgress? _currentReceiveProgress;
   bool _isOrchestrating = false;
   bool _showAlert = false;
@@ -89,12 +89,12 @@ class _ReceiverScreenState extends State<ReceiverScreen>
       },
     );
     
-    // ── Initialize Orchestrator & WebSocket Signaling ──────────────
+    // â”€â”€ Initialize Orchestrator & WebSocket Signaling â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     _receiverOrchestrator.init();
     _receiverOrchestrator.progressNotifier.addListener(_onOrchestratorProgressUpdate);
     
     // Connect to WebSocket for real-time sender notifications
-    final userId = _authSvc.currentUserId ?? 'anonymous';
+    final userId = _authSvc.currentUser?.uid ?? 'anonymous';
     _signalingService.connectWebSocket(userId);
     _signalingService.sessionUpdateNotifier.addListener(_onSessionUpdate);
   }
@@ -112,7 +112,7 @@ class _ReceiverScreenState extends State<ReceiverScreen>
     setState(() {
       _currentReceiveProgress = _receiverOrchestrator.progressNotifier.value;
     });
-    debugPrint('[ReceiverScreen] 📊 Orchestrator: ${_currentReceiveProgress?.statusMessage}');
+    debugPrint('[ReceiverScreen] ðŸ“Š Orchestrator: ${_currentReceiveProgress?.statusMessage}');
   }
 
   /// WebSocket Session Update Handler (Real-time Notifications)
@@ -123,7 +123,7 @@ class _ReceiverScreenState extends State<ReceiverScreen>
         _showAlert = true;
         _alertMessage = 'New transfer available: ${session.fileName} (${(session.fileSize / 1024 / 1024).toStringAsFixed(2)} MB)';
       });
-      _showSnack('🔔 Sender notification: ${session.fileName} ready for download!', const Color(0xFF06B6D4));
+      _showSnack('ðŸ”” Sender notification: ${session.fileName} ready for download!', const Color(0xFF06B6D4));
       
       // Auto-show PIN dialog after 2 seconds
       Future.delayed(const Duration(seconds: 2), () {
@@ -208,12 +208,12 @@ class _ReceiverScreenState extends State<ReceiverScreen>
 
   void _onReleaseGestureTriggered() {
     if (_nearbySessions.isEmpty) {
-      _showSnack('No active Sender sessions within 0–10 meters!', Colors.orange);
+      _showSnack('No active Sender sessions within 0â€“10 meters!', Colors.orange);
       _gestureFSM.reset();
       return;
     }
     
-    // ── TRIGGER BIOMETRIC VERIFICATION VIA ORCHESTRATOR ──────────
+    // â”€â”€ TRIGGER BIOMETRIC VERIFICATION VIA ORCHESTRATOR â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     final sessionId = _nearbySessions.first['sessionId'] as String;
     final landmarks = _cvPipeline.landmarksNotifier.value;
     
@@ -223,7 +223,7 @@ class _ReceiverScreenState extends State<ReceiverScreen>
       return;
     }
     
-    _showSnack('🔐 Verifying hand biometric...', const Color(0xFF06B6D4));
+    _showSnack('ðŸ” Verifying hand biometric...', const Color(0xFF06B6D4));
     _showPinDialog(sessionId);
   }
 
@@ -316,7 +316,7 @@ class _ReceiverScreenState extends State<ReceiverScreen>
     });
 
     try {
-      final user = FirebaseAuth.instance.currentUser;
+      final user = _authSvc.currentUser;
       if (user == null) {
         _showSnack('Authentication required', Colors.red);
         return;
@@ -328,9 +328,9 @@ class _ReceiverScreenState extends State<ReceiverScreen>
         return;
       }
 
-      // ── INVOKE RECEIVER ORCHESTRATOR PIPELINE ──────────────────
-      // Orchestrator handles: verify biometric → key derivation → FTP download → decrypt → save
-      _showSnack('Starting E2EE receiver pipeline (verify → download → decrypt)...', const Color(0xFF06B6D4));
+      // â”€â”€ INVOKE RECEIVER ORCHESTRATOR PIPELINE â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+      // Orchestrator handles: verify biometric â†’ key derivation â†’ FTP download â†’ decrypt â†’ save
+      _showSnack('Starting E2EE receiver pipeline (verify â†’ download â†’ decrypt)...', const Color(0xFF06B6D4));
       
       final orchestratorSuccess = await _receiverOrchestrator.executeReceive(
         sessionId: sessionId,
@@ -340,12 +340,12 @@ class _ReceiverScreenState extends State<ReceiverScreen>
       );
       
       if (orchestratorSuccess) {
-        _showSnack('✅ RECEIVER PIPELINE COMPLETE! File decrypted and saved.', const Color(0xFF00FF66), textColor: Colors.black);
+        _showSnack('âœ… RECEIVER PIPELINE COMPLETE! File decrypted and saved.', const Color(0xFF00FF66), textColor: Colors.black);
         setState(() => _showAlert = false);
         _fetchNearbySessions();
       } else {
         final errorReason = _currentReceiveProgress?.errorReason ?? 'Unknown error';
-        _showSnack('❌ Receive failed: $errorReason', Colors.red);
+        _showSnack('âŒ Receive failed: $errorReason', Colors.red);
       }
     } catch (e) {
       _showSnack('Pipeline error: $e', Colors.red);
@@ -372,7 +372,7 @@ class _ReceiverScreenState extends State<ReceiverScreen>
     _cvPipeline.dispose();
     _pinCtrl.dispose();
     
-    // ── Cleanup Orchestrator & WebSocket ────────────────────────
+    // â”€â”€ Cleanup Orchestrator & WebSocket â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     _receiverOrchestrator.progressNotifier.removeListener(_onOrchestratorProgressUpdate);
     _receiverOrchestrator.dispose();
     _signalingService.sessionUpdateNotifier.removeListener(_onSessionUpdate);
@@ -492,7 +492,7 @@ class _ReceiverScreenState extends State<ReceiverScreen>
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          // ── WebSocket Alert Banner ──────────────────────────────
+          // â”€â”€ WebSocket Alert Banner â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
           if (_showAlert)
             Container(
               width: double.infinity,
@@ -528,7 +528,7 @@ class _ReceiverScreenState extends State<ReceiverScreen>
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('NEARBY SESSIONS (0–10m)', style: GoogleFonts.orbitron(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold, letterSpacing: 1.2)),
+              Text('NEARBY SESSIONS (0â€“10m)', style: GoogleFonts.orbitron(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold, letterSpacing: 1.2)),
               IconButton(
                 icon: const Icon(Icons.refresh_rounded, color: Color(0xFF06B6D4), size: 20),
                 onPressed: _fetchNearbySessions,
@@ -587,7 +587,7 @@ class _ReceiverScreenState extends State<ReceiverScreen>
                               children: [
                                 Text(s['fileName'] ?? 'Payload', style: GoogleFonts.orbitron(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
                                 const SizedBox(height: 2),
-                                Text('${s['distanceMetres']}m away • ${s['remainingSeconds']}s remaining', style: GoogleFonts.inter(color: const Color(0xFF00FF66), fontSize: 10)),
+                                Text('${s['distanceMetres']}m away â€¢ ${s['remainingSeconds']}s remaining', style: GoogleFonts.inter(color: const Color(0xFF00FF66), fontSize: 10)),
                               ],
                             ),
                           ),
@@ -604,7 +604,7 @@ class _ReceiverScreenState extends State<ReceiverScreen>
                         ],
                       ),
                       
-                      // ── Download Progress Indicator (when orchestrating) ────────
+                      // â”€â”€ Download Progress Indicator (when orchestrating) â”€â”€â”€â”€â”€â”€â”€â”€
                       if (_isOrchestrating && _currentReceiveProgress != null)
                         Column(
                           children: [
@@ -661,7 +661,7 @@ class _ReceiverScreenState extends State<ReceiverScreen>
               label: Text(
                 _isDownloading
                     ? 'DOWNLOADING & DECRYPTING...'
-                    : (_gestureFSM.isReleased ? 'RELEASE TRIGGERED! ENTER PIN' : 'FIST CLOSED → OPEN PALM TO RELEASE'),
+                    : (_gestureFSM.isReleased ? 'RELEASE TRIGGERED! ENTER PIN' : 'FIST CLOSED â†’ OPEN PALM TO RELEASE'),
                 style: GoogleFonts.orbitron(fontWeight: FontWeight.bold, fontSize: 10),
               ),
             ),
@@ -680,11 +680,11 @@ class _ReceiverScreenState extends State<ReceiverScreen>
         color = const Color(0xFF06B6D4);
         break;
       case GestureState.fistDetected:
-        text = 'STEP 2: ✓ FIST CLOSED → OPEN PALM TO RELEASE';
+        text = 'STEP 2: âœ“ FIST CLOSED â†’ OPEN PALM TO RELEASE';
         color = const Color(0xFF00FF66);
         break;
       case GestureState.openPalmRelease:
-        text = '✓ RELEASE TRIGGERED — PROMPTING FOR PIN';
+        text = 'âœ“ RELEASE TRIGGERED â€” PROMPTING FOR PIN';
         color = const Color(0xFF00FF66);
         break;
       default:

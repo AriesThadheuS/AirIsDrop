@@ -1,4 +1,4 @@
-// ignore_for_file: avoid_web_libraries_in_flutter
+﻿// ignore_for_file: avoid_web_libraries_in_flutter
 
 import 'dart:async';
 import 'dart:convert';
@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 
 import 'e2ee_service.dart';
 import 'hand_state_machine.dart';
+import '../js_interop_bridge.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TransferPhase — High-level state for spatial file transfer protocol
@@ -551,11 +552,11 @@ class SpatialTransferService {
     if (!kIsWeb) return null;
     try {
       final parts = method.split('.');
-      dynamic obj = html.window;
+      dynamic obj = jsWindow;
       for (int i = 0; i < parts.length - 1; i++) {
-        obj = js_util.getProperty(obj, parts[i]);
+        obj = JsUtilCompat.getProperty(obj, parts[i]);
       }
-      final result = js_util.callMethod(obj, parts.last, args);
+      final result = JsUtilCompat.callMethod(obj, parts.last, args);
       if (result is Future) return await result;
       return result;
     } catch (e) {

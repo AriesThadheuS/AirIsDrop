@@ -1,65 +1,22 @@
 version: '3.8'
 
 services:
-  # ───────────────────────────────────────────────────────────────────────────
-  # MySQL Relational Database Container
-  # ───────────────────────────────────────────────────────────────────────────
-  mysql-db:
-    image: mysql:8.0
-    container_name: airisdrop-mysql
+  airisdrop-backend:
+    build: .
+    image: airisdrop-backend:1.0.0
+    container_name: airisdrop-backend-container
     restart: always
-    environment:
-      MYSQL_ROOT_PASSWORD: RootPassword123!
-      MYSQL_DATABASE: airisdrop
-      MYSQL_USER: airisdrop_user
-      MYSQL_PASSWORD: AirIsDropSecurePassword123!
     ports:
-      - "3306:3306"
-    volumes:
-      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
-      - mysql_data:/var/lib/mysql
+      - "8080:8080"
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:mysql://${MYSQL_HOST:cloud-mysql-host}:3306/air_is_drop?useSSL=true&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      - SPRING_DATASOURCE_USERNAME=root
+      - SPRING_DATASOURCE_PASSWORD=Aries@123
+      - SPRING_DATA_REDIS_HOST=${REDIS_HOST:redis-host}
+      - SPRING_DATA_REDIS_PORT=6379
+      - CORS_ALLOWED_ORIGINS=https://airisdrop.web.app,https://airdrop-e819e.web.app
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:8080/actuator/health"]
       interval: 10s
       timeout: 5s
-      retries: 5
-
-  # ───────────────────────────────────────────────────────────────────────────
-  # AirIsDrop App Server (Express + Web Client)
-  # ───────────────────────────────────────────────────────────────────────────
-  app-server:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: airisdrop-app
-    restart: always
-    depends_on:
-      mysql-db:
-        condition: service_healthy
-    ports:
-      - "5000:5000"
-    environment:
-      NODE_ENV: production
-      PORT: 5000
-      DB_HOST: mysql-db
-      DB_PORT: 3306
-      DB_USER: airisdrop_user
-      DB_PASSWORD: AirIsDropSecurePassword123!
-      DB_NAME: airisdrop
-
-  # ───────────────────────────────────────────────────────────────────────────
-  # Playwright E2E Headless Test Runner Container
-  # ───────────────────────────────────────────────────────────────────────────
-  playwright-tests:
-    image: mcr.microsoft.com/playwright:v1.45.0-jammy
-    container_name: airisdrop-playwright-runner
-    depends_on:
-      app-server:
-        condition: service_healthy
-    volumes:
-      - .:/work
-    workdir: /work
-    command: npx playwright test tests/spatial_grab.spec.js
-
-volumes:
-  mysql_data:
+      retries: 3

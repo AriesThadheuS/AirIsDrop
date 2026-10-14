@@ -1,4 +1,4 @@
-// ignore_for_file: avoid_web_libraries_in_flutter, constant_identifier_names, non_constant_identifier_names, unnecessary_brace_in_string_interps, unused_local_variable, unused_element, prefer_final_fields
+﻿// ignore_for_file: avoid_web_libraries_in_flutter, constant_identifier_names, non_constant_identifier_names, unnecessary_brace_in_string_interps, unused_local_variable, unused_element, prefer_final_fields
 
 import 'dart:async';
 import 'package:web/web.dart' as web;
@@ -116,6 +116,13 @@ class GaloisField {
 class ReedSolomonEncoder {
   final GaloisField gf;
   late final List<int> generatorPoly;
+
+  Map<String, dynamic> getDiagnostics() => {
+    'encoder_type': 'Reed-Solomon (255, 223)',
+    'data_size': rsDataSize,
+    'total_size': rsBlockSize,
+    'parity_size': rsParitySize,
+  };
 
   ReedSolomonEncoder({GaloisField? galoisField})
       : gf = galoisField ?? GaloisField() {

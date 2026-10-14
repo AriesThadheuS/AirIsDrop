@@ -1,4 +1,4 @@
-// ignore_for_file: avoid_web_libraries_in_flutter
+﻿// ignore_for_file: avoid_web_libraries_in_flutter
 
 import 'dart:async';
 import 'package:flutter/foundation.dart';
@@ -137,6 +137,21 @@ class ReceiverOrchestrator {
   // ════════════════════════════════════════════════════════════════════════════
   // MAIN RECEIVE PIPELINE (Hand Release → Complete)
   // ════════════════════════════════════════════════════════════════════════════
+
+  /// Convenience adapter for executeReceiveTransfer
+  Future<bool> executeReceive({
+    required String sessionId,
+    required String receiverId,
+    required List<double> handGestureVector,
+    String? savePath,
+  }) async {
+    final result = await executeReceiveTransfer(
+      receiverId: receiverId,
+      gestureVector: handGestureVector,
+      savePath: savePath,
+    );
+    return result != null;
+  }
 
   /// Execute complete receiver transfer pipeline
   /// Called when receiver performs hand release gesture (after WebSocket notification)

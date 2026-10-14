@@ -1,4 +1,4 @@
-// ignore_for_file: avoid_web_libraries_in_flutter
+﻿// ignore_for_file: avoid_web_libraries_in_flutter
 
 import 'dart:async';
 import 'package:web/web.dart' as web;
@@ -357,14 +357,14 @@ class HandStateMachine {
         debugPrint('[HandStateMachine] ❌ Grab revoked: peer exceeded 10m (${distance.toStringAsFixed(1)}m)');
       }
     };
-    _distanceUpdateListener = distanceUpdateCallback;
+    _distanceUpdateListener = distanceUpdateCallback as dynamic;
 
     final void Function(web.Event) grabRevokedCallback = (web.Event event) {
       if (event is! web.CustomEvent) return;
       _transition(HandStateTransition.grabRevoked);
       debugPrint('[HandStateMachine] ❌ GRAB REVOKED (ultrasonic event)');
     };
-    _grabRevokedListener = grabRevokedCallback;
+    _grabRevokedListener = grabRevokedCallback as dynamic;
 
     web.window.addEventListener('ultrasonicDistanceUpdate', _distanceUpdateListener!);
     web.window.addEventListener('ultrasonicGrabRevoked', _grabRevokedListener!);
@@ -414,6 +414,8 @@ class HandStateMachine {
     // ── ATOMIC TRANSITION ──────────────────────────────────────────────────
     _syncService.executeAtomicTransition(
       transitionName: '${_currentState.name}→$event',
+      onSoftReset: () { _currentState = HandGestureState.idle; stateNotifier.value = HandGestureState.idle; },
+      onHardReset: () { _currentState = HandGestureState.idle; stateNotifier.value = HandGestureState.idle; },
       transition: () async {
         final targetState = StateDependencyDAG.getTargetState(_currentState, event);
         if (targetState == null) return;

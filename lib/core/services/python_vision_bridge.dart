@@ -1,4 +1,4 @@
-// ignore_for_file: avoid_web_libraries_in_flutter, deprecated_member_use, uri_does_not_exist
+﻿// ignore_for_file: avoid_web_libraries_in_flutter, deprecated_member_use, uri_does_not_exist
 
 import 'dart:async';
 import 'dart:convert';
@@ -72,7 +72,7 @@ class PythonVisionBridge {
   );
 
   // ── State ────────────────────────────────────────────────────────────────
-  web.VideoElement? _video;
+  web.HTMLVideoElement? _video;
   web.CanvasElement? _canvas;
   web.CanvasRenderingContext2D? _ctx;
   web.WebSocket? _socket;
@@ -136,7 +136,7 @@ class PythonVisionBridge {
 
     // Release camera hardware.
     try {
-      _activeStream?.getTracks().forEach((t) => t.stop());
+      (_activeStream?.getTracks() as dynamic)?.forEach((t) => (t as dynamic).stop());
     } catch (_) {}
     _activeStream = null;
 
@@ -168,31 +168,36 @@ class PythonVisionBridge {
       throw StateError('navigator.mediaDevices unavailable (requires HTTPS or localhost)');
     }
 
-    final stream = await mediaDevices.getUserMedia({
-      'video': {
-        'facingMode': 'user',
-        'width': {'ideal': 640},
-        'height': {'ideal': 480},
-      },
-      'audio': false,
-    });
+    final dynamic stream = await JsUtilCompat.callMethod(
+      mediaDevices,
+      'getUserMedia',
+      [
+        {
+          'video': {
+            'facingMode': 'user',
+            'width': {'ideal': 640},
+            'height': {'ideal': 480},
+          },
+          'audio': false,
+        }
+      ],
+    );
 
-    _activeStream = stream;
+    _activeStream = stream as web.MediaStream?;
 
-    _video = web.VideoElement()
+    _video = web.HTMLVideoElement()
       ..autoplay = true
       ..muted = true
       ..setAttribute('playsinline', '')
-      // Invisible, off-screen — identical stealth styling to web/spatial.js
       ..style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;'
           'opacity:0.01;pointer-events:none;z-index:-1000;display:block';
 
     web.document.body?.append(_video!);
-    _video!.srcObject = stream;
-    await _video!.play();
+    _video!.srcObject = stream as web.MediaStream?;
+    JsUtilCompat.callMethod(_video, 'play', []);
 
     // Offscreen canvas used purely as a WebP encoding scratch buffer.
-    _canvas = web.CanvasElement(width: 640, height: 480);
+    _canvas = (web.HTMLCanvasElement()..width = 640..height = 480);
     _ctx = _canvas!.context2D;
   }
 
@@ -250,14 +255,14 @@ class PythonVisionBridge {
         _canvas!.height = vh;
       }
 
-      _ctx!.drawImageScaled(_video!, 0, 0, vw, vh);
+      _ctx!.drawImageScaled(_video!, 0, 0, vw.toDouble(), vh.toDouble());
 
       // Encode the current canvas frame as a compressed WebP Blob.
       final blob = await _canvasToBlob(_canvas!, 'image/webp', _webpQuality);
 
       if (blob != null) {
         final bytes = await _blobToArrayBuffer(blob);
-        _socket?.sendByteBuffer(bytes);
+        _socket?.send(bytes as dynamic);
       }
     } catch (e) {
       debugPrint('[PythonVisionBridge] Frame capture error: $e');
@@ -277,8 +282,8 @@ class PythonVisionBridge {
   ) {
     final completer = Completer<web.Blob?>();
     try {
-      js_util.callMethod(canvas, 'toBlob', [
-        js_util.allowInterop((web.Blob? blob) => completer.complete(blob)),
+      JsUtilCompat.callMethod(canvas, 'toBlob', [
+        JsUtilCompat.allowInterop((dynamic blob) => completer.complete(blob as web.Blob?)),
         mimeType,
         quality,
       ]);
@@ -292,7 +297,7 @@ class PythonVisionBridge {
     final reader = web.FileReader();
     final completer = Completer<dynamic>();
     reader.onLoadEnd.listen((_) => completer.complete(reader.result));
-    reader.onError.listen((e) => completer.completeError(e));
+    (reader as dynamic).onerror = JsUtilCompat.allowInterop((dynamic e) => completer.completeError(e));
     reader.readAsArrayBuffer(blob);
     return completer.future;
   }
@@ -306,8 +311,8 @@ class PythonVisionBridge {
   // ── Server response handling ────────────────────────────────────────────
 
   void _onServerMessage(web.MessageEvent event) {
-    final raw = event.data;
-    if (raw is! String) return; // backend sends JSON text frames only
+    final raw = (event.data as dynamic)?.toString();
+    if (raw == null || raw is! String) return; // backend sends JSON text frames only
 
     Map<String, dynamic> json;
     try {
@@ -381,7 +386,7 @@ class PythonVisionBridge {
   /// health checks without pushing a camera frame.
   void ping() {
     if (isConnected) {
-      _socket!.send('ping');
+      JsUtilCompat.callMethod(_socket, 'send', ['ping']);
     }
   }
 
@@ -389,8 +394,7 @@ class PythonVisionBridge {
   /// client_id and start fresh (e.g. after a long idle gap).
   void resetServerState() {
     if (isConnected) {
-      _socket!.send('reset');
+      JsUtilCompat.callMethod(_socket, 'send', ['reset']);
     }
   }
 }
-

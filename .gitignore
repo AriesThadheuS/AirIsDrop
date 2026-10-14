@@ -44,3 +44,11 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 node_modules
+target/
+*.jar
+node_modules/
+playwright-report/
+test-results/
+target/
+*.jar
+/target

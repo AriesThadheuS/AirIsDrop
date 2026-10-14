@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html>
 
 <head>
@@ -20,15 +20,17 @@
   <link rel="manifest" href="manifest.json">
 
   <!-- Content Security Policy: Enforce secure communication channels -->
+  <!-- Content Security Policy: Enforce secure communication channels -->
   <meta http-equiv="Content-Security-Policy" content="
     default-src 'self' 'unsafe-inline' 'unsafe-eval' blob: data: https:;
-    script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://unpkg.com blob:;
-    connect-src 'self' https: http://localhost:5000 ws://localhost:5000 wss: https://*.web.app https://airisdrop.web.app https://airisdrop-backend.web.app wss://airisdrop.web.app wss://*.web.app blob:;
+    script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://unpkg.com https://www.gstatic.com https://*.gstatic.com https://*.googleapis.com blob:;
+    script-src-elem 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://unpkg.com https://www.gstatic.com https://*.gstatic.com https://*.googleapis.com blob:;
+    connect-src 'self' https: wss: blob: data:;
     img-src 'self' data: blob: https:;
     style-src 'self' 'unsafe-inline' https:;
-    font-src 'self' data: https:;
+    font-src 'self' data: https: https://fonts.gstatic.com;
     media-src 'self' blob: data: mediastream:;
-    worker-src 'self' blob:;
+    worker-src 'self' blob: https://www.gstatic.com https://*.gstatic.com;
     frame-src 'self' https:;
     manifest-src 'self';
   ">
@@ -137,25 +139,7 @@
 </head>
 
 <body>
-  <!-- Web Entrypoint Renderer Engine Initializer -->
-  <script>
-    window.addEventListener('load', function (ev) {
-      if (window._flutter && window._flutter.loader) {
-        _flutter.loader.loadEntrypoint({
-          serviceWorker: {
-            serviceWorkerVersion: null,
-          },
-          onEntrypointLoaded: function (engineInitializer) {
-            engineInitializer.initializeEngine({
-              renderer: "canvaskit"
-            }).then(function (appRunner) {
-              appRunner.runApp();
-            });
-          }
-        });
-      }
-    });
-  </script>
+  <!-- Flutter Web Bootstrap Engine -->
   <script src="flutter_bootstrap.js" async></script>
 </body>
 

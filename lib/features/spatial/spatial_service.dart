@@ -1,12 +1,12 @@
-// ignore_for_file: avoid_web_libraries_in_flutter, deprecated_member_use
+﻿// ignore_for_file: avoid_web_libraries_in_flutter, deprecated_member_use
 
 import 'package:web/web.dart' as web;
 import 'package:flutter/foundation.dart';
 import '../../core/js_interop_bridge.dart';
 
-// ─────────────────────────────────────────────────────────────────────────────
-// SpatialEdgeSide — Viewport boundary indicator
-// ─────────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// SpatialEdgeSide â€” Viewport boundary indicator
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 enum SpatialEdgeSide { none, left, right, top, bottom }
 
 SpatialEdgeSide _parseEdgeSide(String? raw) {
@@ -19,9 +19,9 @@ SpatialEdgeSide _parseEdgeSide(String? raw) {
   }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// SpatialHandState — Real-time 60fps Hand Tracking Snapshot
-// ─────────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// SpatialHandState â€” Real-time 60fps Hand Tracking Snapshot
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 class SpatialHandState {
   final double x;           // Normalised [0..1] Palm Centroid (Landmark P9)
   final double y;           // Normalised [0..1] Palm Centroid (Landmark P9)
@@ -95,9 +95,9 @@ class SpatialHandState {
       'speed:${speed.toStringAsFixed(2)}, edge:$edgeSide)';
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// SpatialService — Flutter-to-JavaScript Bridge with Pet-Like Spring Math
-// ─────────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// SpatialService â€” Flutter-to-JavaScript Bridge with Pet-Like Spring Math
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 class SpatialService {
   static final SpatialService _instance = SpatialService._internal();
   factory SpatialService() => _instance;
@@ -125,64 +125,63 @@ class SpatialService {
     if (!kIsWeb) return;
 
     try {
-      html.window.addEventListener(
-        'spatial_hand_move',
-        (html.Event event) {
-          if (event is! html.CustomEvent) return;
-          final detail = event.detail;
-          if (detail == null) return;
+      final onMove = (dynamic event) {
+        if (event == null) return;
+        final detail = JsUtilCompat.getProperty(event, 'detail');
+        if (detail == null) return;
 
-          final x = _safeDouble(detail, 'x', fallback: 0.5);
-          final y = _safeDouble(detail, 'y', fallback: 0.5);
-          final isGrabbing    = _safeBool(detail, 'isGrabbing');
-          final isOpenHand    = _safeBool(detail, 'isOpenHand');
-          final isTracking    = _safeBool(detail, 'isTracking');
-          final distance      = _safeDouble(detail, 'distance', fallback: 1.0);
-          final vx            = _safeDouble(detail, 'vx', fallback: 0.0);
-          final vy            = _safeDouble(detail, 'vy', fallback: 0.0);
-          final isNearEdge    = _safeBool(detail, 'isNearEdge');
-          final edgeSideStr   = _safeString(detail, 'edgeSide');
-          final edgeSide      = _parseEdgeSide(edgeSideStr);
-          final chirality     = _safeString(detail, 'chirality') ?? 'RIGHT';
-          final biometricHash = _safeString(detail, 'biometricHash') ?? '';
-          final confidence    = _safeDouble(detail, 'confidence', fallback: 0.0);
-          final featureVector = _safeString(detail, 'featureVector') ?? '';
+        final x = _safeDouble(detail, 'x', fallback: 0.5);
+        final y = _safeDouble(detail, 'y', fallback: 0.5);
+        final isGrabbing    = _safeBool(detail, 'isGrabbing');
+        final isOpenHand    = _safeBool(detail, 'isOpenHand');
+        final isTracking    = _safeBool(detail, 'isTracking');
+        final distance      = _safeDouble(detail, 'distance', fallback: 1.0);
+        final vx            = _safeDouble(detail, 'vx', fallback: 0.0);
+        final vy            = _safeDouble(detail, 'vy', fallback: 0.0);
+        final isNearEdge    = _safeBool(detail, 'isNearEdge');
+        final edgeSideStr   = _safeString(detail, 'edgeSide');
+        final edgeSide      = _parseEdgeSide(edgeSideStr);
+        final chirality     = _safeString(detail, 'chirality') ?? 'RIGHT';
+        final biometricHash = _safeString(detail, 'biometricHash') ?? '';
+        final confidence    = _safeDouble(detail, 'confidence', fallback: 0.0);
+        final featureVector = _safeString(detail, 'featureVector') ?? '';
 
-          // Apply Pet-like spring interpolation
-          updateSpringInterpolation(x, y, 0.20);
+        // Apply Pet-like spring interpolation
+        updateSpringInterpolation(x, y, 0.20);
 
-          final next = SpatialHandState(
-            x: x,
-            y: y,
-            isGrabbing: isGrabbing,
-            isOpenHand: isOpenHand,
-            isTracking: isTracking,
-            distance: distance,
-            vx: vx,
-            vy: vy,
-            isNearEdge: isNearEdge,
-            edgeSide: edgeSide,
-            chirality: chirality,
-            biometricHash: biometricHash,
-            confidence: confidence,
-            featureVector: featureVector,
-          );
+        final next = SpatialHandState(
+          x: x,
+          y: y,
+          isGrabbing: isGrabbing,
+          isOpenHand: isOpenHand,
+          isTracking: isTracking,
+          distance: distance,
+          vx: vx,
+          vy: vy,
+          isNearEdge: isNearEdge,
+          edgeSide: edgeSide,
+          chirality: chirality,
+          biometricHash: biometricHash,
+          confidence: confidence,
+          featureVector: featureVector,
+        );
 
-          final prev = handNotifier.value;
-          if (prev.x != next.x ||
-              prev.y != next.y ||
-              prev.isGrabbing != next.isGrabbing ||
-              prev.isOpenHand != next.isOpenHand ||
-              prev.isTracking != next.isTracking ||
-              prev.biometricHash != next.biometricHash ||
-              prev.confidence != next.confidence) {
-            handNotifier.value = next;
-          }
-        },
-      );
-      debugPrint('[SpatialService] ✅ Hand landmark bridge ready with Spring Math');
+        final prev = handNotifier.value;
+        if (prev.x != next.x ||
+            prev.y != next.y ||
+            prev.isGrabbing != next.isGrabbing ||
+            prev.isOpenHand != next.isOpenHand ||
+            prev.isTracking != next.isTracking ||
+            prev.biometricHash != next.biometricHash ||
+            prev.confidence != next.confidence) {
+          handNotifier.value = next;
+        }
+      };
+
+      JsUtilCompat.callMethod(jsWindow, 'addEventListener', ['spatial_hand_move', JsUtilCompat.allowInterop(onMove)]);
+      debugPrint('[SpatialService] Hand landmark bridge ready with Spring Math');
     } catch (e) {
-      debugPrint('[SpatialService] ❌ Listener binding error: $e');
+      debugPrint('[SpatialService] Listener binding error: $e');
     }
   }
 

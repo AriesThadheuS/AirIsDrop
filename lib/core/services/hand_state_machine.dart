@@ -1,4 +1,4 @@
-// ignore_for_file: avoid_web_libraries_in_flutter
+﻿// ignore_for_file: avoid_web_libraries_in_flutter
 
 import 'dart:async';
 import 'package:web/web.dart' as web;
@@ -238,7 +238,7 @@ class HandStateMachine {
 
       debugPrint('[HandStateMachine] 🎯 Peer discovered: $peerId (signal: ${signal.toStringAsFixed(3)})');
     };
-    _peerDiscoveredListener = peerDiscoveredCallback;
+    _peerDiscoveredListener = peerDiscoveredCallback as dynamic;
 
     // ultrasonicDistanceUpdate: { peerId, distance, rtt, signal, status, timestamp }
     final void Function(web.Event) distanceUpdateCallback = (web.Event event) {
@@ -271,7 +271,7 @@ class HandStateMachine {
         }
       }
     };
-    _distanceUpdateListener = distanceUpdateCallback;
+    _distanceUpdateListener = distanceUpdateCallback as dynamic;
 
     // ultrasonicGrabRevoked: { peerId, reason, lastDistance, timestamp }
     final void Function(web.Event) grabRevokedCallback = (web.Event event) {
@@ -289,7 +289,7 @@ class HandStateMachine {
         debugPrint('[HandStateMachine] ❌ GRAB REVOKED: $peerId ($reason, ${lastDistance.toStringAsFixed(1)}m)');
       }
     };
-    _grabRevokedListener = grabRevokedCallback;
+    _grabRevokedListener = grabRevokedCallback as dynamic;
 
     // ultrasonicAckReceived: { peerId, rtt, distance, signal, status, timestamp }
     final void Function(web.Event) ackReceivedCallback = (web.Event event) {
@@ -312,7 +312,7 @@ class HandStateMachine {
 
       debugPrint('[HandStateMachine] ✅ ACK received: ${_activePeers[peerId]}');
     };
-    _ackReceivedListener = ackReceivedCallback;
+    _ackReceivedListener = ackReceivedCallback as dynamic;
 
     web.window.addEventListener('ultrasonicPeerDiscovered', _peerDiscoveredListener!);
     web.window.addEventListener('ultrasonicDistanceUpdate', _distanceUpdateListener!);

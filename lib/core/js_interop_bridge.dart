@@ -65,6 +65,12 @@ class JsUtilCompat {
     return <String, dynamic>{};
   }
 
+  /// Convert JS Promise to Dart Future (replaces js_util.promiseToFuture)
+  static Future<T> promiseToFuture<T>(dynamic promise) async {
+    if (promise is Future) return await promise as T;
+    return promise as T;
+  }
+
   /// Convert JS value to Dart (replaces js_util.dartify)
   static dynamic dartify(dynamic jsValue) {
     return jsValue;

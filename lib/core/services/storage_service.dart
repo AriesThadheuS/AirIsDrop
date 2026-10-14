@@ -1,14 +1,15 @@
-// ignore_for_file: avoid_web_libraries_in_flutter
+﻿// ignore_for_file: avoid_web_libraries_in_flutter
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
+import 'dart:typed_data';
 import 'package:web/web.dart' as web;
 import 'package:flutter/foundation.dart';
 import 'package:crypto/crypto.dart';
 import '../js_interop_bridge.dart';
-import 'package:flutter/foundation.dart';
 
-// ═════════════════════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 // SPRINT 3: INDEXEDDB WRITE-AHEAD LOGGING (WAL) & WEB CRYPTO ISOLATION
 //
 // Implementation Details:
@@ -19,10 +20,10 @@ import 'package:flutter/foundation.dart';
 //   - Production Safety: All chunks verified via cryptographic Merkle proofs
 //
 // Breaking Point Fix:
-//   - Current: Browser tab crash mid-transfer → corrupted IndexedDB, data loss
+//   - Current: Browser tab crash mid-transfer â†’ corrupted IndexedDB, data loss
 //   - Target: Auto-recovery on app restart, zero data corruption
 //   - Gain: ZERO unrecoverable data loss scenarios
-// ═════════════════════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 
 /// Write-Ahead Log (WAL) entry for single chunk write intent
 class WALEntry {
@@ -84,7 +85,7 @@ class StorageWAL {
   StorageWAL._internal();
 
   /// IndexedDB database reference
-  late html.IdbDatabase _idbDb;
+  late dynamic _idbDb;
   bool _initialized = false;
 
   /// In-memory WAL log (queue of uncommitted writes)
@@ -105,10 +106,10 @@ class StorageWAL {
 
     try {
       // Open (or create) IndexedDB database
-      final request = html.window.indexedDB!.open(DB_NAME, 1);
+      final request = (web.window as dynamic).indexedDB.open(DB_NAME, 1);
 
       request.onUpgradeNeeded.listen((e) {
-        final db = (e.target as html.IdbOpenDBRequest).result as html.IdbDatabase;
+        final db = (e.target as dynamic).result as dynamic;
         if (!db.objectStoreNames!.contains(WAL_STORE)) {
           db.createObjectStore(WAL_STORE, keyPath: 'id');
         }
@@ -120,15 +121,15 @@ class StorageWAL {
         }
       });
 
-      _idbDb = await request.future as html.IdbDatabase;
+      _idbDb = await request.future as dynamic;
 
       // Perform crash recovery on startup
       await _recoverFromCrash();
 
       _initialized = true;
-      debugPrint('[StorageWAL] ✅ Initialized with crash recovery');
+      debugPrint('[StorageWAL] âœ… Initialized with crash recovery');
     } catch (e) {
-      debugPrint('[StorageWAL] ❌ Initialization failed: $e');
+      debugPrint('[StorageWAL] âŒ Initialization failed: $e');
     }
   }
 
@@ -138,7 +139,7 @@ class StorageWAL {
       // Read all WAL entries from IndexedDB
       final tx = _idbDb.transaction([WAL_STORE], 'readonly');
       final store = tx.objectStore(WAL_STORE);
-      final request = store.getAll(null) as html.IdbRequest;
+      final request = store.getAll(null) as dynamic;
       final entries = await request.future as List<dynamic>;
 
       if (entries.isEmpty) {
@@ -146,7 +147,7 @@ class StorageWAL {
         return;
       }
 
-      debugPrint('[StorageWAL] 🔧 Crash detected — recovering ${entries.length} pending entries');
+      debugPrint('[StorageWAL] ðŸ”§ Crash detected â€” recovering ${entries.length} pending entries');
 
       int recovered = 0;
       int rolledback = 0;
@@ -155,11 +156,11 @@ class StorageWAL {
         final walEntry = WALEntry.fromJson(entry as Map<String, dynamic>);
 
         if (walEntry.isCommitted) {
-          // Already safely written — skip
+          // Already safely written â€” skip
           _committedTransactions.add(walEntry.id);
           recovered++;
         } else {
-          // Uncommitted write — attempt recovery or rollback
+          // Uncommitted write â€” attempt recovery or rollback
           final recoverySuccess = await _attemptChunkRecovery(walEntry);
           if (recoverySuccess) {
             recovered++;
@@ -174,9 +175,9 @@ class StorageWAL {
       // Purge committed entries from WAL
       await _purgeCommittedWALEntries();
 
-      debugPrint('[StorageWAL] ✅ Recovery complete: $recovered recovered, $rolledback rolledback');
+      debugPrint('[StorageWAL] âœ… Recovery complete: $recovered recovered, $rolledback rolledback');
     } catch (e) {
-      debugPrint('[StorageWAL] ⚠️ Recovery error: $e (continuing with clean slate)');
+      debugPrint('[StorageWAL] âš ï¸ Recovery error: $e (continuing with clean slate)');
     }
   }
 
@@ -191,10 +192,10 @@ class StorageWAL {
 
       final computedMerkle = _computeMerkleHash(chunkData);
       if (computedMerkle == walEntry.merkleRoot) {
-        // Chunk is intact — mark as recovered
+        // Chunk is intact â€” mark as recovered
         return true;
       } else {
-        // Merkle mismatch — chunk corrupted during write
+        // Merkle mismatch â€” chunk corrupted during write
         return false;
       }
     } catch (_) {
@@ -207,10 +208,10 @@ class StorageWAL {
     try {
       final tx = _idbDb.transaction([CHUNK_STORE], 'readwrite');
       final store = tx.objectStore(CHUNK_STORE);
-      await (store.delete(walEntry.chunkIndex) as html.IdbRequest).future;
-      debugPrint('[StorageWAL] 🔄 Rolled back chunk #${walEntry.chunkIndex}');
+      await (store.delete(walEntry.chunkIndex) as dynamic).future;
+      debugPrint('[StorageWAL] ðŸ”„ Rolled back chunk #${walEntry.chunkIndex}');
     } catch (e) {
-      debugPrint('[StorageWAL] ⚠️ Rollback error for chunk #${walEntry.chunkIndex}: $e');
+      debugPrint('[StorageWAL] âš ï¸ Rollback error for chunk #${walEntry.chunkIndex}: $e');
     }
   }
 
@@ -221,13 +222,13 @@ class StorageWAL {
       final store = tx.objectStore(WAL_STORE);
 
       for (final entryId in _committedTransactions) {
-        await (store.delete(entryId) as html.IdbRequest).future;
+        await (store.delete(entryId) as dynamic).future;
       }
 
       _committedTransactions.clear();
-      debugPrint('[StorageWAL] 🧹 Purged committed WAL entries');
+      debugPrint('[StorageWAL] ðŸ§¹ Purged committed WAL entries');
     } catch (e) {
-      debugPrint('[StorageWAL] ⚠️ WAL purge error: $e');
+      debugPrint('[StorageWAL] âš ï¸ WAL purge error: $e');
     }
   }
 
@@ -256,11 +257,11 @@ class StorageWAL {
     try {
       final tx = _idbDb.transaction([WAL_STORE], 'readwrite');
       final store = tx.objectStore(WAL_STORE);
-      await (store.put(entry.toJson()) as html.IdbRequest).future;
+      await (store.put(entry.toJson()) as dynamic).future;
       _walLog.add(entry);
-      debugPrint('[StorageWAL] 📝 Write intent recorded: chunk#$chunkIndex, merkle=${merkleRoot.substring(0, 8)}...');
+      debugPrint('[StorageWAL] ðŸ“ Write intent recorded: chunk#$chunkIndex, merkle=${merkleRoot.substring(0, 8)}...');
     } catch (e) {
-      debugPrint('[StorageWAL] ❌ Failed to record write intent: $e');
+      debugPrint('[StorageWAL] âŒ Failed to record write intent: $e');
     }
 
     return id;
@@ -283,7 +284,7 @@ class StorageWAL {
         'chunkIndex': chunkIndex,
         'data': chunkData,
         'timestamp': DateTime.now().toIso8601String(),
-      }) as html.IdbRequest).future;
+      }) as dynamic).future;
 
       // Update WAL entry to mark as committed
       final walEntry = WALEntry(
@@ -297,12 +298,12 @@ class StorageWAL {
         isCommitted: true,
       );
 
-      await (walStore.put(walEntry.toJson()) as html.IdbRequest).future;
+      await (walStore.put(walEntry.toJson()) as dynamic).future;
       _committedTransactions.add(walEntryId);
 
-      debugPrint('[StorageWAL] ✅ Chunk #$chunkIndex committed to persistent storage');
+      debugPrint('[StorageWAL] âœ… Chunk #$chunkIndex committed to persistent storage');
     } catch (e) {
-      debugPrint('[StorageWAL] ❌ Commit failed for chunk #$chunkIndex: $e');
+      debugPrint('[StorageWAL] âŒ Commit failed for chunk #$chunkIndex: $e');
     }
   }
 
@@ -311,7 +312,7 @@ class StorageWAL {
     try {
       final tx = _idbDb.transaction([CHUNK_STORE], 'readonly');
       final store = tx.objectStore(CHUNK_STORE);
-      final request = store.getObject(chunkIndex) as html.IdbRequest;
+      final request = store.getObject(chunkIndex) as dynamic;
       final result = await request.future as Map<dynamic, dynamic>?;
 
       if (result != null && result['data'] != null) {
@@ -344,18 +345,18 @@ class StorageWAL {
   void dispose() {
     _idbDb.close();
     _initialized = false;
-    debugPrint('[StorageWAL] 🧹 Disposed');
+    debugPrint('[StorageWAL] ðŸ§¹ Disposed');
   }
 }
 
-// ═════════════════════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 // WEB CRYPTO KEY ISOLATION (NON-EXTRACTABLE KEYS)
 //
 // Purpose: Enforce AES-256-GCM symmetric keys strictly in secure memory
 // - Keys never leave Web Crypto API (non-extractable)
 // - Encryption/decryption done in-browser via hardware acceleration
 // - Zero key material in JavaScript object space
-// ═════════════════════════════════════════════════════════════════════════════
+// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 
 class SecureKeyStore {
   static final SecureKeyStore _instance = SecureKeyStore._internal();
@@ -373,7 +374,7 @@ class SecureKeyStore {
   void initialize() {
     if (_initialized) return;
     _initialized = true;
-    debugPrint('[SecureKeyStore] ✅ Web Crypto isolation initialized');
+    debugPrint('[SecureKeyStore] âœ… Web Crypto isolation initialized');
   }
 
   /// Generate non-extractable AES-256-GCM key
@@ -384,13 +385,12 @@ class SecureKeyStore {
       final keyId = _generateKeyId();
 
       // Use Web Crypto API to generate key (never exposed to JS)
-      final jsKey = await js_util.promiseToFuture(
-        js_util.callMethod(
-          html.window.crypto!.getRandomValues(Uint8List(32)),
+      final jsKey = await 
+        JsUtilCompat.callMethod(
+          web.window.crypto.subtle,
           '_generateAES256Key',
           [],
-        ),
-      );
+        );
 
       // Store reference (not the key itself)
       _keyStore[keyId] = jsKey;
@@ -401,10 +401,10 @@ class SecureKeyStore {
         createdAt: DateTime.now(),
       );
 
-      debugPrint('[SecureKeyStore] 🔐 Non-extractable AES-256-GCM key generated: $keyId');
+      debugPrint('[SecureKeyStore] ðŸ” Non-extractable AES-256-GCM key generated: $keyId');
       return keyId;
     } catch (e) {
-      debugPrint('[SecureKeyStore] ❌ Key generation failed: $e');
+      debugPrint('[SecureKeyStore] âŒ Key generation failed: $e');
       return '';
     }
   }
@@ -420,26 +420,25 @@ class SecureKeyStore {
     try {
       final key = _keyStore[keyId];
       if (key == null) {
-        debugPrint('[SecureKeyStore] ❌ Key not found: $keyId');
+        debugPrint('[SecureKeyStore] âŒ Key not found: $keyId');
         return null;
       }
 
       // Web Crypto encryption (stays within secure context)
-      final ciphertext = await js_util.promiseToFuture(
-        js_util.callMethod(
-          html.window.crypto!.subtle,
+      final ciphertext = await 
+        JsUtilCompat.callMethod(
+          web.window.crypto.subtle,
           'encrypt',
           [
             {'name': 'AES-GCM', 'iv': iv},
             key,
             plaintext,
           ],
-        ),
-      );
+        );
 
       return Uint8List.view(ciphertext as ByteBuffer);
     } catch (e) {
-      debugPrint('[SecureKeyStore] ❌ Encryption failed: $e');
+      debugPrint('[SecureKeyStore] âŒ Encryption failed: $e');
       return null;
     }
   }
@@ -455,26 +454,25 @@ class SecureKeyStore {
     try {
       final key = _keyStore[keyId];
       if (key == null) {
-        debugPrint('[SecureKeyStore] ❌ Key not found: $keyId');
+        debugPrint('[SecureKeyStore] âŒ Key not found: $keyId');
         return null;
       }
 
       // Web Crypto decryption (stays within secure context)
-      final plaintext = await js_util.promiseToFuture(
-        js_util.callMethod(
-          html.window.crypto!.subtle,
+      final plaintext = await 
+        JsUtilCompat.callMethod(
+          web.window.crypto.subtle,
           'decrypt',
           [
             {'name': 'AES-GCM', 'iv': iv},
             key,
             ciphertext,
           ],
-        ),
-      );
+        );
 
       return Uint8List.view(plaintext as ByteBuffer);
     } catch (e) {
-      debugPrint('[SecureKeyStore] ❌ Decryption failed: $e');
+      debugPrint('[SecureKeyStore] âŒ Decryption failed: $e');
       return null;
     }
   }
@@ -489,7 +487,7 @@ class SecureKeyStore {
   void revokeKey(String keyId) {
     _keyStore.remove(keyId);
     _keyMetadata.remove(keyId);
-    debugPrint('[SecureKeyStore] 🗑️ Key revoked: $keyId');
+    debugPrint('[SecureKeyStore] ðŸ—‘ï¸ Key revoked: $keyId');
   }
 
   String _generateKeyId() {
@@ -506,7 +504,7 @@ class SecureKeyStore {
     _keyStore.clear();
     _keyMetadata.clear();
     _initialized = false;
-    debugPrint('[SecureKeyStore] 🧹 Disposed');
+    debugPrint('[SecureKeyStore] ðŸ§¹ Disposed');
   }
 }
 
@@ -525,4 +523,3 @@ class _KeyMetadata {
   });
 }
 
-import 'dart:math' as math;

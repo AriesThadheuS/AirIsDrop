@@ -1,4 +1,4 @@
-// ignore_for_file: avoid_web_libraries_in_flutter
+﻿// ignore_for_file: avoid_web_libraries_in_flutter
 
 import 'package:web/web.dart' as web;
 import 'package:flutter/foundation.dart';
@@ -9,8 +9,10 @@ import 'package:flutter/foundation.dart';
 /// ─────────────────────────────────────────────────────────────────────────────
 
 class EnvConfig {
+  // Local URL-க்கு பதிலாக Production Backend URL
+  static const String baseUrl = 'https://api.airisdrop.com';
   static const String _defaultLocalApi = 'http://localhost:5000';
-  static const String _defaultProdApi = 'https://airisdrop.web.app';
+  static const String _defaultProdApi = baseUrl;
 
   /// ─────────────────────────────────────────────────────────────────────────
   /// Check if current page is loaded over HTTPS
@@ -48,7 +50,7 @@ class EnvConfig {
   /// Rules:
   /// 1. On HTTPS origins: NEVER attempt HTTP calls (mixed content prevention)
   /// 2. On localhost: Allow HTTP calls to http://localhost:5000 (dev mode)
-  /// 3. On production HTTPS: Use relative /api paths or https:// endpoints only
+  /// 3. On production HTTPS: Use production baseUrl
   /// 4. Fallback: Use production API endpoint
   /// ─────────────────────────────────────────────────────────────────────────
   static String get apiBaseUrl {
@@ -64,19 +66,14 @@ class EnvConfig {
 
         // Production HTTPS mode: enforce HTTPS-only (mixed content prevention)
         if (protocol == 'https:') {
-          // Prefer relative API path (same origin)
-          if (origin.contains('airisdrop.web.app') || origin.contains('web.app')) {
-            return '/api'; // Relative path uses same HTTPS origin
-          }
-          // Fallback to production HTTPS endpoint
-          return 'https://airisdrop.web.app';
+          return baseUrl;
         }
 
         // Fallback for any edge case
-        return origin.isNotEmpty && origin != 'null' ? origin : _defaultProdApi;
+        return origin.isNotEmpty && origin != 'null' ? origin : baseUrl;
       } catch (_) {
         // Exception fallback: use production endpoint
-        return _defaultProdApi;
+        return baseUrl;
       }
     }
     return _defaultLocalApi;
@@ -93,7 +90,8 @@ class EnvConfig {
         final origin = web.window.location.origin;
         final protocol = web.window.location.protocol;
 
-        // Always add current origin first
+        // Always add baseUrl & origin
+        urls.add(baseUrl);
         if (origin.isNotEmpty && origin != 'null') {
           urls.add(origin);
         }
@@ -108,17 +106,17 @@ class EnvConfig {
         if (protocol == 'https:') {
           urls.add('https://airisdrop.web.app');
           urls.add('https://airisdrop-backend.web.app');
-          // Relative path respects current origin's protocol
           urls.add('/api');
         }
 
         // Mobile/native fallback
         if (!kIsWeb) {
-          urls.add(_defaultProdApi);
+          urls.add(baseUrl);
         }
       } catch (_) {}
     } else {
       // Non-web platform: use all candidate URLs
+      urls.add(baseUrl);
       urls.add('http://localhost:5000');
       urls.add('http://127.0.0.1:5000');
       urls.add('https://airisdrop.web.app');
@@ -138,7 +136,6 @@ class EnvConfig {
       // Validate that we're not attempting mixed content
       if (isHttpsOrigin) {
         debugPrint('[EnvConfig] HTTPS Origin Detected: Mixed content prevention active');
-        // On HTTPS, all network requests will use secure endpoints
         return true;
       }
 

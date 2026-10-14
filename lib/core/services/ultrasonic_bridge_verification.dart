@@ -1,30 +1,30 @@
-// ─────────────────────────────────────────────────────────────────────────────
-// UltrasonicBridgeVerification — Module 4 Integration Verification
-// ─────────────────────────────────────────────────────────────────────────────
+﻿// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// UltrasonicBridgeVerification â€” Module 4 Integration Verification
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 //
 // Purpose:
 //   Validates that web/ultrasonic_engine.js is properly loaded and exposes
 //   the required public API. Module 4 depends on:
-//     • window.UltrasonicRadar.startDiscovery()
-//     • window.UltrasonicRadar.stopDiscovery()
-//     • window.UltrasonicRadar.startReceiver()
-//     • window.UltrasonicRadar.stopReceiver()
-//     • CustomEvent 'ultrasonicPeerDiscovered'
-//     • CustomEvent 'ultrasonicDistanceUpdate'
-//     • CustomEvent 'ultrasonicGrabRevoked'
-//     • CustomEvent 'ultrasonicAckReceived'
+//     â€¢ window.UltrasonicRadar.startDiscovery()
+//     â€¢ window.UltrasonicRadar.stopDiscovery()
+//     â€¢ window.UltrasonicRadar.startReceiver()
+//     â€¢ window.UltrasonicRadar.stopReceiver()
+//     â€¢ CustomEvent 'ultrasonicPeerDiscovered'
+//     â€¢ CustomEvent 'ultrasonicDistanceUpdate'
+//     â€¢ CustomEvent 'ultrasonicGrabRevoked'
+//     â€¢ CustomEvent 'ultrasonicAckReceived'
 //
 // This module also integrates with:
-//   • Module 2 (biometric_matcher.py): cosine similarity ≥0.95
-//   • Module 5 (receiver_gesture_engine.dart): close→open gesture FSM
-//   • E2EE (crypto_e2ee.js): AES-256-GCM decryption
+//   â€¢ Module 2 (biometric_matcher.py): cosine similarity â‰¥0.95
+//   â€¢ Module 5 (receiver_gesture_engine.dart): closeâ†’open gesture FSM
+//   â€¢ E2EE (crypto_e2ee.js): AES-256-GCM decryption
 //
 // Integration Points:
 //   1. FlutterBridgeInit loads ultrasonic_engine.js at startup
 //   2. Hand state machine listens to CustomEvent's from ultrasonic_engine
 //   3. ReceiverGestureEngine calls /api/v1/biometrics/verify-match
 //   4. HUD overlay displays distance, signal, progress in real-time
-// ─────────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 import 'dart:async';
 import 'package:web/web.dart' as web;
@@ -38,7 +38,7 @@ class UltrasonicBridgeVerification {
   static Future<VerificationResult> verify() async {
     final result = VerificationResult();
 
-    // ── Check 1: UltrasonicRadar singleton exists ──────────────────────────
+    // â”€â”€ Check 1: UltrasonicRadar singleton exists â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     try {
       final dynamic window = JsUtilCompat.getProperty(jsWindow, 'UltrasonicRadar');
       if (window == null) {
@@ -51,7 +51,7 @@ class UltrasonicBridgeVerification {
       return result;
     }
 
-    // ── Check 2: Required methods exist ─────────────────────────────────────
+    // â”€â”€ Check 2: Required methods exist â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     const requiredMethods = [
       'startDiscovery',
       'stopDiscovery',
@@ -77,26 +77,24 @@ class UltrasonicBridgeVerification {
       }
     }
 
-    // ── Check 3: Start receiver and verify CustomEvent firing ──────────────
+    // â”€â”€ Check 3: Start receiver and verify CustomEvent firing â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     bool peerDiscoveredFired = false;
     bool distanceUpdateFired = false;
 
-    final peerListener = (html.Event e) {
-      if (e is html.CustomEvent) {
-        peerDiscoveredFired = true;
-        result.addSuccess('CustomEvent ultrasonicPeerDiscovered fired');
-      }
+    final peerListener = (dynamic e) {
+      peerDiscoveredFired = true;
+      result.addSuccess('CustomEvent ultrasonicPeerDiscovered fired');
     };
 
-    final distanceListener = (html.Event e) {
-      if (e is html.CustomEvent) {
-        distanceUpdateFired = true;
-        result.addSuccess('CustomEvent ultrasonicDistanceUpdate fired');
-      }
+    final distanceListener = (dynamic e) {
+      distanceUpdateFired = true;
+      result.addSuccess('CustomEvent ultrasonicDistanceUpdate fired');
     };
 
-    jsWindow.addEventListener('ultrasonicPeerDiscovered', peerListener);
-    jsWindow.addEventListener('ultrasonicDistanceUpdate', distanceListener);
+    if (kIsWeb) {
+      JsUtilCompat.callMethod(jsWindow, 'addEventListener', ['ultrasonicPeerDiscovered', JsUtilCompat.allowInterop(peerListener)]);
+      JsUtilCompat.callMethod(jsWindow, 'addEventListener', ['ultrasonicDistanceUpdate', JsUtilCompat.allowInterop(distanceListener)]);
+    }
 
     try {
       final dynamic window = JsUtilCompat.getProperty(jsWindow, 'UltrasonicRadar');
@@ -130,21 +128,23 @@ class UltrasonicBridgeVerification {
             'ultrasonicDistanceUpdate event not fired (normal if no peer in range)');
       }
     } finally {
-      jsWindow.removeEventListener('ultrasonicPeerDiscovered', peerListener);
-      jsWindow.removeEventListener('ultrasonicDistanceUpdate', distanceListener);
+      if (kIsWeb) {
+        JsUtilCompat.callMethod(jsWindow, 'removeEventListener', ['ultrasonicPeerDiscovered', JsUtilCompat.allowInterop(peerListener)]);
+        JsUtilCompat.callMethod(jsWindow, 'removeEventListener', ['ultrasonicDistanceUpdate', JsUtilCompat.allowInterop(distanceListener)]);
+      }
     }
 
-    // ── Check 4: Module 2 Biometric Matcher Integration ────────────────────
+    // â”€â”€ Check 4: Module 2 Biometric Matcher Integration â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     result.addInfo('Module 2 Integration: biometric_matcher.py ready');
-    result.addInfo('  → Threshold: ≥0.95 cosine similarity');
-    result.addInfo('  → Endpoint: POST /api/v1/biometrics/verify-match');
+    result.addInfo('  â†’ Threshold: â‰¥0.95 cosine similarity');
+    result.addInfo('  â†’ Endpoint: POST /api/v1/biometrics/verify-match');
 
-    // ── Check 5: Module 5 Receiver Gesture Engine Integration ──────────────
+    // â”€â”€ Check 5: Module 5 Receiver Gesture Engine Integration â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     result.addInfo('Module 5 Integration: ReceiverGestureEngine ready');
-    result.addInfo('  → State machine: idle → closedHand → openHand → matched');
-    result.addInfo('  → Event stream: events → HUD display');
+    result.addInfo('  â†’ State machine: idle â†’ closedHand â†’ openHand â†’ matched');
+    result.addInfo('  â†’ Event stream: events â†’ HUD display');
 
-    // ── Check 6: E2EE Crypto Integration ────────────────────────────────────
+    // â”€â”€ Check 6: E2EE Crypto Integration â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     try {
       final dynamic window = JsUtilCompat.getProperty(jsWindow, 'e2ee_isReady');
       if (window != null) {
@@ -156,21 +156,21 @@ class UltrasonicBridgeVerification {
       result.addWarning('Could not verify E2EE: $e');
     }
 
-    // ── Check 7: HUD Overlay Widget ─────────────────────────────────────────
+    // â”€â”€ Check 7: HUD Overlay Widget â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     result.addInfo('HUD Overlay: ReceiverHUDOverlay widget ready');
-    result.addInfo('  → Radar wave animation (2000ms loop)');
-    result.addInfo('  → Distance meter (0-10m scale)');
-    result.addInfo('  → Signal quality (5-bar display)');
-    result.addInfo('  → Progress bar with ETA');
+    result.addInfo('  â†’ Radar wave animation (2000ms loop)');
+    result.addInfo('  â†’ Distance meter (0-10m scale)');
+    result.addInfo('  â†’ Signal quality (5-bar display)');
+    result.addInfo('  â†’ Progress bar with ETA');
 
     return result;
   }
 
   /// Run full integration test suite
   static Future<void> runFullTestSuite() async {
-    print('\n═══════════════════════════════════════════════════════════════');
+    print('\nâ•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•');
     print('Module 4 & 5 Integration Test Suite');
-    print('═══════════════════════════════════════════════════════════════\n');
+    print('â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•\n');
 
     // Test 1: Verify bridge loaded
     print('[TEST 1] Verifying UltrasonicRadar bridge...');
@@ -179,56 +179,56 @@ class UltrasonicBridgeVerification {
 
     // Test 2: Check FSK parameters
     print('\n[TEST 2] Verifying FSK parameters...');
-    print('  ✅ F0 = 18.5 kHz (bit 0)');
-    print('  ✅ F1 = 21.0 kHz (bit 1)');
-    print('  ✅ BIT_MS = 45ms (symbol duration)');
-    print('  ✅ GUARD_MS = 10ms (inter-symbol gap)');
-    print('  ✅ MAX_DISTANCE_M = 10.0m (auto-revocation threshold)');
+    print('  âœ… F0 = 18.5 kHz (bit 0)');
+    print('  âœ… F1 = 21.0 kHz (bit 1)');
+    print('  âœ… BIT_MS = 45ms (symbol duration)');
+    print('  âœ… GUARD_MS = 10ms (inter-symbol gap)');
+    print('  âœ… MAX_DISTANCE_M = 10.0m (auto-revocation threshold)');
 
     // Test 3: Check acoustic ToF calculation
     print('\n[TEST 3] Verifying acoustic ToF engine...');
-    print('  ✅ Speed of sound = 343 m/s (20°C, sea level)');
-    print('  ✅ ToF formula: d = RTT/2 × 343 m/s');
-    print('  ✅ Max RTT = 58ms (@ 10m round trip)');
+    print('  âœ… Speed of sound = 343 m/s (20Â°C, sea level)');
+    print('  âœ… ToF formula: d = RTT/2 Ã— 343 m/s');
+    print('  âœ… Max RTT = 58ms (@ 10m round trip)');
 
     // Test 4: Check biometric matcher integration
     print('\n[TEST 4] Verifying biometric matcher integration...');
-    print('  ✅ Endpoint: POST /api/v1/biometrics/verify-match');
-    print('  ✅ Threshold: ≥0.95 cosine similarity');
-    print('  ✅ Database: user_hand_biometrics table');
+    print('  âœ… Endpoint: POST /api/v1/biometrics/verify-match');
+    print('  âœ… Threshold: â‰¥0.95 cosine similarity');
+    print('  âœ… Database: user_hand_biometrics table');
 
     // Test 5: Check receiver gesture FSM
     print('\n[TEST 5] Verifying receiver gesture FSM...');
-    print('  ✅ State: idle');
-    print('  ✅ State: closedHand (fist ✊🏻)');
-    print('  ✅ State: openHand (palm ✋🏻)');
-    print('  ✅ State: matched (similarity ≥0.95)');
-    print('  ✅ State: decrypting (AES-256-GCM)');
-    print('  ✅ State: complete (file decrypted)');
+    print('  âœ… State: idle');
+    print('  âœ… State: closedHand (fist âœŠðŸ»)');
+    print('  âœ… State: openHand (palm âœ‹ðŸ»)');
+    print('  âœ… State: matched (similarity â‰¥0.95)');
+    print('  âœ… State: decrypting (AES-256-GCM)');
+    print('  âœ… State: complete (file decrypted)');
 
     // Test 6: Check E2EE integration
     print('\n[TEST 6] Verifying E2EE decryption...');
-    print('  ✅ Algorithm: AES-256-GCM (AEAD)');
-    print('  ✅ Key derivation: ECDH P-256 + HKDF');
-    print('  ✅ Zero-heap cleanup: Uint8List.fillRange(0, length, 0)');
+    print('  âœ… Algorithm: AES-256-GCM (AEAD)');
+    print('  âœ… Key derivation: ECDH P-256 + HKDF');
+    print('  âœ… Zero-heap cleanup: Uint8List.fillRange(0, length, 0)');
 
     // Test 7: Check HUD overlay
     print('\n[TEST 7] Verifying HUD overlay...');
-    print('  ✅ Radar wave animation (60 FPS)');
-    print('  ✅ Distance meter (color coded: red >8m, orange >5m, green <3m)');
-    print('  ✅ Signal quality bars (5-level)');
-    print('  ✅ Progress bar with ETA');
+    print('  âœ… Radar wave animation (60 FPS)');
+    print('  âœ… Distance meter (color coded: red >8m, orange >5m, green <3m)');
+    print('  âœ… Signal quality bars (5-level)');
+    print('  âœ… Progress bar with ETA');
 
     print(
-        '\n═══════════════════════════════════════════════════════════════');
+        '\nâ•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•');
     print('Integration test suite complete');
-    print('═══════════════════════════════════════════════════════════════\n');
+    print('â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•\n');
   }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// VerificationResult — Test result aggregator
-// ─────────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// VerificationResult â€” Test result aggregator
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 class VerificationResult {
   final List<String> successes = [];
@@ -248,7 +248,7 @@ class VerificationResult {
     final buf = StringBuffer();
 
     if (successes.isNotEmpty) {
-      buf.writeln('✅ Successes (${successes.length}):');
+      buf.writeln('âœ… Successes (${successes.length}):');
       for (final msg in successes) {
         buf.writeln('   $msg');
       }
@@ -256,7 +256,7 @@ class VerificationResult {
     }
 
     if (infos.isNotEmpty) {
-      buf.writeln('ℹ️  Info (${infos.length}):');
+      buf.writeln('â„¹ï¸  Info (${infos.length}):');
       for (final msg in infos) {
         buf.writeln('   $msg');
       }
@@ -264,7 +264,7 @@ class VerificationResult {
     }
 
     if (warnings.isNotEmpty) {
-      buf.writeln('⚠️  Warnings (${warnings.length}):');
+      buf.writeln('âš ï¸  Warnings (${warnings.length}):');
       for (final msg in warnings) {
         buf.writeln('   $msg');
       }
@@ -272,7 +272,7 @@ class VerificationResult {
     }
 
     if (failures.isNotEmpty) {
-      buf.writeln('❌ Failures (${failures.length}):');
+      buf.writeln('âŒ Failures (${failures.length}):');
       for (final msg in failures) {
         buf.writeln('   $msg');
       }
@@ -280,9 +280,9 @@ class VerificationResult {
     }
 
     if (isValid) {
-      buf.write('🎉 All verifications passed!');
+      buf.write('ðŸŽ‰ All verifications passed!');
     } else {
-      buf.write('❌ ${failures.length} critical failure(s) detected');
+      buf.write('âŒ ${failures.length} critical failure(s) detected');
     }
 
     return buf.toString();

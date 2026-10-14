@@ -1,4 +1,4 @@
-// ─────────────────────────────────────────────────────────────────────────────
+﻿// ─────────────────────────────────────────────────────────────────────────────
 // FlutterBridgeInit — Production Bridge Initialization
 // Spatial Radar Engine + Hand FSM + Spatial Transfer + Python Vision Backend
 //
@@ -50,9 +50,6 @@ class FlutterBridgeInit {
   late PythonVisionBridge _visionBridge;
 
   bool _initialized = false;
-  StreamSubscription? _ultrasonicSub;
-  StreamSubscription? _handEventSub;
-  StreamSubscription? _transferSub;
 
   // Public event streams
   final _ultrasonicMatchController = StreamController<UltrasonicMatchEvent>.broadcast();
@@ -261,7 +258,8 @@ class FlutterBridgeInit {
       ];
 
       // Update hand FSM state
-      final newState = _handFsm.processFrame(landmark3DList);
+      _handFsm.processFrame(landmark3DList);
+      final newState = _handFsm.currentState;
 
       // If hand state changed to openHand and we're receiver, we can prepare
       // (Vision bridge auto-captures frames internally)

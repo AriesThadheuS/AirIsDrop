@@ -53,50 +53,42 @@ class E2EEService {
   }
 
   // ── JS Interop Helper ──────────────────────────────────────────────────────
-  /// Call a JS function on window object and convert result to Dart type T
   static T? _callJsMethod<T>(String methodName, List<dynamic> args) {
     try {
-      final jsWindow = web.window;
-      final method = _getProperty(jsWindow, methodName);
-      if (method == null) return null;
-      return _callFunction(method, args) as T?;
+      return JsUtilCompat.callMethod<T>(web.window, methodName, args);
     } catch (e) {
-      debugPrint('[E2EE] JS call error for $methodName: $e');
+      debugPrint('[E2EE] JS call error for ' + methodName + ': ' + e.toString());
       return null;
     }
   }
 
-  /// Get a property from a JS object
   static dynamic _getProperty(dynamic obj, String key) {
     try {
       if (obj == null) return null;
-      // Access via indexing for JS objects
-      return (obj as JSObject)[key];
+      return JsUtilCompat.getProperty(obj, key);
     } catch (_) {
       return null;
     }
   }
 
-  /// Call a JS function with arguments
   static dynamic _callFunction(dynamic func, List<dynamic> args) {
     try {
-      if (func is! JSFunction) return null;
-      return (func as JSFunction).callAsFunction(...args);
+      if (func is Function) {
+        return Function.apply(func, args);
+      }
+      return null;
     } catch (e) {
-      debugPrint('[E2EE] JS function call error: $e');
+      debugPrint('[E2EE] JS function call error: ' + e.toString());
       rethrow;
     }
   }
 
-  /// Promisified async JS call (for Promise returns)
   static Future<T> _promiseToFuture<T>(dynamic promise) async {
     try {
       if (promise is Future) return await promise as T;
-      if (promise is! JSObject) throw StateError('Not a Promise');
-      // Convert JS Promise to Dart Future
-      return await (promise as JSPromise<T>).toDart;
+      return await JsUtilCompat.promiseToFuture<T>(promise);
     } catch (e) {
-      debugPrint('[E2EE] Promise conversion error: $e');
+      debugPrint('[E2EE] Promise conversion error: ' + e.toString());
       rethrow;
     }
   }
@@ -245,48 +237,41 @@ class E2EEService {
 
   /// Convert a JS Uint8Array to Dart Uint8List
   static Uint8List _jsUint8ArrayToDart(dynamic jsObj) {
-    try {
-      if (jsObj is JSUint8Array) {
-        final list = jsObj.toDart;
-        return Uint8List.fromList(list);
-      }
-    } catch (_) {}
+    if (jsObj is Uint8List) return jsObj;
+    if (jsObj is List) return Uint8List.fromList(List<int>.from(jsObj));
 
-    // Fallback: access via JSObject properties
     try {
-      if (jsObj is JSObject) {
-        final lenProp = jsObj['length'];
-        final len = (lenProp as num).toInt();
-        final out = Uint8List(len);
-        for (int i = 0; i < len; i++) {
-          final val = jsObj[i.toString()];
+      final len = JsUtilCompat.getProperty(jsObj, 'length');
+      if (len != null) {
+        final intLen = (len as num).toInt();
+        final out = Uint8List(intLen);
+        for (int i = 0; i < intLen; i++) {
+          final val = JsUtilCompat.getProperty(jsObj, i.toString()) ?? JsUtilCompat.getProperty(jsObj, i);
           out[i] = (val as num).toInt();
         }
         return out;
       }
     } catch (e) {
-      throw StateError('[E2EE] Cannot convert JS Uint8Array to Dart: $e');
+      throw StateError('[E2EE] Cannot convert JS Uint8Array to Dart: ' + e.toString());
     }
 
     throw StateError('[E2EE] Unknown JS object type');
   }
 
-  /// Get an integer property from a JS object
   static int? _getIntProperty(dynamic obj, String key) {
     try {
-      if (obj is! JSObject) return null;
-      final val = obj[key];
+      if (obj == null) return null;
+      final val = JsUtilCompat.getProperty(obj, key);
       return val == null ? null : (val as num).toInt();
     } catch (_) {
       return null;
     }
   }
 
-  /// Get a string property from a JS object
   static String? _getStringProperty(dynamic obj, String key) {
     try {
-      if (obj is! JSObject) return null;
-      final val = obj[key];
+      if (obj == null) return null;
+      final val = JsUtilCompat.getProperty(obj, key);
       return val?.toString();
     } catch (_) {
       return null;
