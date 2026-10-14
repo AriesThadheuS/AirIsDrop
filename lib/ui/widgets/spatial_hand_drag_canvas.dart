@@ -299,11 +299,11 @@ class _SpatialHandDragCanvasState extends State<SpatialHandDragCanvas>
                         width: 80,
                         height: 80,
                         decoration: BoxDecoration(
-                        color: Colors.blue.withValues(alpha: 0.8),
+                        color: Colors.blue.withOpacity( 0.8),
                           borderRadius: BorderRadius.circular(12),
                           boxShadow: [
                             BoxShadow(
-                              color: Colors.blue.withValues(alpha: 0.5),
+                              color: Colors.blue.withOpacity( 0.5),
                               blurRadius: 12,
                               spreadRadius: 2,
                             ),
@@ -399,7 +399,7 @@ class _DragCanvasPainter extends CustomPainter {
       final fadeOut = (1.0 - age) * particle.opacity;
 
       final paint = Paint()
-        ..color = Colors.blue.withValues(alpha: fadeOut)
+        ..color = Colors.blue.withOpacity( fadeOut)
         ..maskFilter = MaskFilter.blur(BlurStyle.normal, 2);
 
       canvas.drawCircle(
@@ -422,7 +422,7 @@ class _DragCanvasPainter extends CustomPainter {
     // Draw confidence arc
     if (isDragging && handPosition != null) {
       final arcPaint = Paint()
-        ..color = Colors.green.withValues(alpha: 0.5)
+        ..color = Colors.green.withOpacity( 0.5)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 3;
 

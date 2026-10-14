@@ -62,7 +62,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     await showDialog<void>(
       context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.72),
+      barrierColor: Colors.black.withOpacity( 0.72),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) => Dialog(
           backgroundColor: Colors.transparent,
@@ -70,13 +70,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
             width:   360,
             padding: const EdgeInsets.all(28),
             decoration: BoxDecoration(
-              color:        _kSurface.withValues(alpha: 0.95),
+              color:        _kSurface.withOpacity( 0.95),
               borderRadius: BorderRadius.circular(24),
               border:       Border.all(
-                color: _kBlue.withValues(alpha: 0.30), width: 1.5),
+                color: _kBlue.withOpacity( 0.30), width: 1.5),
               boxShadow: [
                 BoxShadow(
-                  color:       _kBlue.withValues(alpha: 0.14),
+                  color:       _kBlue.withOpacity( 0.14),
                   blurRadius:  40,
                   spreadRadius: 2,
                 ),
@@ -93,7 +93,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color:        _kBlue.withValues(alpha: 0.12),
+                        color:        _kBlue.withOpacity( 0.12),
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: const Icon(Icons.edit_outlined,
@@ -129,7 +129,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     decoration: InputDecoration(
                       labelText:   'Display Name',
                       labelStyle:  GoogleFonts.inter(
-                          color: _kBlue.withValues(alpha: 0.75),
+                          color: _kBlue.withOpacity( 0.75),
                           fontSize: 12),
                       prefixIcon:  const Icon(Icons.person_outline_rounded,
                           color: _kBlue, size: 18),
@@ -293,7 +293,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     final confirmed = await showDialog<bool>(
       context:     context,
-      barrierColor: Colors.black.withValues(alpha: 0.80),
+      barrierColor: Colors.black.withOpacity( 0.80),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setS) => Dialog(
           backgroundColor: Colors.transparent,
@@ -301,14 +301,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
             width:   340,
             padding: const EdgeInsets.all(28),
             decoration: BoxDecoration(
-              color:        _kSurface.withValues(alpha: 0.97),
+              color:        _kSurface.withOpacity( 0.97),
               borderRadius: BorderRadius.circular(24),
               border:       Border.all(
-                  color: Colors.redAccent.withValues(alpha: 0.40),
+                  color: Colors.redAccent.withOpacity( 0.40),
                   width: 1.5),
               boxShadow: [
                 BoxShadow(
-                  color:      Colors.redAccent.withValues(alpha: 0.12),
+                  color:      Colors.redAccent.withOpacity( 0.12),
                   blurRadius: 40,
                 ),
               ],
@@ -352,7 +352,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(10),
                       borderSide: BorderSide(
-                          color: Colors.redAccent.withValues(alpha: 0.40)),
+                          color: Colors.redAccent.withOpacity( 0.40)),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(10),
@@ -383,7 +383,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       style: ElevatedButton.styleFrom(
                         backgroundColor: canDel
                             ? Colors.redAccent
-                            : Colors.redAccent.withValues(alpha: 0.35),
+                            : Colors.redAccent.withOpacity( 0.35),
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(10)),
                       ),
@@ -420,7 +420,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return Scaffold(
       backgroundColor: _kCanvas,
       appBar: AppBar(
-        backgroundColor: _kSurface.withValues(alpha: 0.90),
+        backgroundColor: _kSurface.withOpacity( 0.90),
         elevation:       0,
         title: Text(
           'Profile',
@@ -439,7 +439,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           preferredSize: const Size.fromHeight(1),
           child: Divider(
               height: 1,
-              color: _kBlue.withValues(alpha: 0.20),
+              color: _kBlue.withOpacity( 0.20),
               thickness: 1),
         ),
       ),
@@ -511,20 +511,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
       width:   double.infinity,
       padding: const EdgeInsets.all(28),
       decoration: BoxDecoration(
-        color:        _kSurface.withValues(alpha: 0.88),
+        color:        _kSurface.withOpacity( 0.88),
         borderRadius: BorderRadius.circular(24),
         border:       Border.all(
-          color: _kBlue.withValues(alpha: 0.25),
+          color: _kBlue.withOpacity( 0.25),
           width: 1.5,
         ),
         boxShadow: [
           BoxShadow(
-            color:       _kBlue.withValues(alpha: 0.10),
+            color:       _kBlue.withOpacity( 0.10),
             blurRadius:  40,
             spreadRadius: 1,
           ),
           BoxShadow(
-            color:       Colors.black.withValues(alpha: 0.35),
+            color:       Colors.black.withOpacity( 0.35),
             blurRadius:  20,
             offset:      const Offset(0, 6),
           ),
@@ -545,7 +545,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
               boxShadow: [
                 BoxShadow(
-                  color:       _kBlue.withValues(alpha: 0.40),
+                  color:       _kBlue.withOpacity( 0.40),
                   blurRadius:  24,
                   spreadRadius: 2,
                 ),
@@ -579,7 +579,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           Text(
             email,
             style: GoogleFonts.inter(
-              color:    Colors.white.withValues(alpha: 0.50),
+              color:    Colors.white.withOpacity( 0.50),
               fontSize: 13,
             ),
           ),
@@ -590,15 +590,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
             decoration: BoxDecoration(
               color: isPro
-                  ? _kCyan.withValues(alpha: 0.12)
-                  : _kBlue.withValues(alpha: 0.10),
+                  ? _kCyan.withOpacity( 0.12)
+                  : _kBlue.withOpacity( 0.10),
               borderRadius: BorderRadius.circular(20),
               border: Border.all(
-                color: isPro ? _kCyan : _kBlue.withValues(alpha: 0.40),
+                color: isPro ? _kCyan : _kBlue.withOpacity( 0.40),
                 width: 1.2,
               ),
               boxShadow: isPro
-                  ? [BoxShadow(color: _kCyan.withValues(alpha: 0.30), blurRadius: 16)]
+                  ? [BoxShadow(color: _kCyan.withOpacity( 0.30), blurRadius: 16)]
                   : [],
             ),
             child: Row(
@@ -674,7 +674,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             width:  36,
             height: 36,
             decoration: BoxDecoration(
-              color:        _kBlue.withValues(alpha: 0.10),
+              color:        _kBlue.withOpacity( 0.10),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Icon(icon, color: _kBlue, size: 17),
@@ -687,7 +687,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 Text(
                   label,
                   style: GoogleFonts.inter(
-                    color:    Colors.white.withValues(alpha: 0.42),
+                    color:    Colors.white.withOpacity( 0.42),
                     fontSize: 11,
                   ),
                 ),
@@ -717,11 +717,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
       width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: _kCyan.withValues(alpha: 0.06),
+        color: _kCyan.withOpacity( 0.06),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _kCyan.withValues(alpha: 0.30), width: 1.2),
+        border: Border.all(color: _kCyan.withOpacity( 0.30), width: 1.2),
         boxShadow: [
-          BoxShadow(color: _kCyan.withValues(alpha: 0.12), blurRadius: 24),
+          BoxShadow(color: _kCyan.withOpacity( 0.12), blurRadius: 24),
         ],
       ),
       child: Row(
@@ -729,7 +729,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: _kCyan.withValues(alpha: 0.12),
+              color: _kCyan.withOpacity( 0.12),
               borderRadius: BorderRadius.circular(12),
             ),
             child: const Icon(Icons.workspace_premium_rounded,
@@ -796,7 +796,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     fontSize: 10, fontWeight: FontWeight.bold)),
             style: OutlinedButton.styleFrom(
               foregroundColor: _kBlue,
-              side:  BorderSide(color: _kBlue.withValues(alpha: 0.55)),
+              side:  BorderSide(color: _kBlue.withOpacity( 0.55)),
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12)),
               padding: const EdgeInsets.symmetric(vertical: 14),
@@ -817,7 +817,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             style: OutlinedButton.styleFrom(
               foregroundColor: Colors.redAccent,
               side:  BorderSide(
-                  color: Colors.redAccent.withValues(alpha: 0.55)),
+                  color: Colors.redAccent.withOpacity( 0.55)),
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12)),
               padding: const EdgeInsets.symmetric(vertical: 14),
@@ -872,7 +872,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(Icons.lock_outline_rounded,
-              color: _kBlue.withValues(alpha: 0.50), size: 56),
+              color: _kBlue.withOpacity( 0.50), size: 56),
           const SizedBox(height: 16),
           Text(
             'Not authenticated',
@@ -895,19 +895,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }) async {
     final result = await showDialog<bool>(
       context:     context,
-      barrierColor: Colors.black.withValues(alpha: 0.72),
+      barrierColor: Colors.black.withOpacity( 0.72),
       builder: (ctx) => Dialog(
         backgroundColor: Colors.transparent,
         child: Container(
           width:   340,
           padding: const EdgeInsets.all(28),
           decoration: BoxDecoration(
-            color:        _kSurface.withValues(alpha: 0.96),
+            color:        _kSurface.withOpacity( 0.96),
             borderRadius: BorderRadius.circular(22),
             border:       Border.all(
               color: isDanger
-                  ? Colors.redAccent.withValues(alpha: 0.35)
-                  : _kBlue.withValues(alpha: 0.30),
+                  ? Colors.redAccent.withOpacity( 0.35)
+                  : _kBlue.withOpacity( 0.30),
               width: 1.5,
             ),
           ),

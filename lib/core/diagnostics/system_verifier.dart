@@ -264,7 +264,7 @@ class _SystemDiagnosticHudWidgetState extends State<SystemDiagnosticHudWidget> {
       decoration: BoxDecoration(
         color: const Color(0xFF0B0E14),
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: isOk ? const Color(0xFF00FF87).withValues(alpha: 0.3) : Colors.redAccent.withValues(alpha: 0.3)),
+        border: Border.all(color: isOk ? const Color(0xFF00FF87).withOpacity( 0.3) : Colors.redAccent.withOpacity( 0.3)),
       ),
       child: Row(
         children: [

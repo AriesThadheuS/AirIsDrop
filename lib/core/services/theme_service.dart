@@ -32,8 +32,8 @@ class ThemeService extends ChangeNotifier {
 
   // Glassmorphic modal surface — rgba(15,23,42,0.75) equivalent
   Color get bgGlass    => _isDarkMode
-      ? const Color(0xFF0F172A).withValues(alpha: 0.75)
-      : const Color(0xFFFFFFFF).withValues(alpha: 0.80);
+      ? const Color(0xFF0F172A).withOpacity( 0.75)
+      : const Color(0xFFFFFFFF).withOpacity( 0.80);
 
   // ── Text Tokens ──────────────────────────────────────────────────────────────
   Color get textPrimary   => _isDarkMode ? const Color(0xFFFFFFFF) : const Color(0xFF0F172A);
@@ -58,7 +58,7 @@ class ThemeService extends ChangeNotifier {
 
   // ── Border & Glow ────────────────────────────────────────────────────────────
   Color get border    => _isDarkMode ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0);
-  Color get cardGlow  => accentBlue.withValues(alpha: _isDarkMode ? 0.18 : 0.10);
+  Color get cardGlow  => accentBlue.withOpacity( _isDarkMode ? 0.18 : 0.10);
 
   // Convenience: card/modal decoration used across screens
   BoxDecoration glassCard({
@@ -67,20 +67,20 @@ class ThemeService extends ChangeNotifier {
     double blurOpacity  = 0.75,
   }) {
     return BoxDecoration(
-      color:        const Color(0xFF0F172A).withValues(alpha: blurOpacity),
+      color:        const Color(0xFF0F172A).withOpacity( blurOpacity),
       borderRadius: BorderRadius.circular(borderRadius),
       border:       Border.all(
-        color: accentBlue.withValues(alpha: borderAlpha),
+        color: accentBlue.withOpacity( borderAlpha),
         width: 1.5,
       ),
       boxShadow: [
         BoxShadow(
-          color:       accentBlue.withValues(alpha: 0.14),
+          color:       accentBlue.withOpacity( 0.14),
           blurRadius:  40,
           spreadRadius: 2,
         ),
         BoxShadow(
-          color:       Colors.black.withValues(alpha: 0.35),
+          color:       Colors.black.withOpacity( 0.35),
           blurRadius:  20,
           offset:      const Offset(0, 8),
         ),

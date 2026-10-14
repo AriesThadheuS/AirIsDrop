@@ -398,7 +398,7 @@ class _ReceiverScreenState extends State<ReceiverScreen>
     return Row(
       children: [
         Expanded(flex: 6, child: _buildCameraPane(isDesktop: true, size: size)),
-        Container(width: 1, color: const Color(0xFF06B6D4).withValues(alpha: 0.2)),
+        Container(width: 1, color: const Color(0xFF06B6D4).withOpacity( 0.2)),
         Expanded(flex: 4, child: _buildControlPane(isDesktop: true)),
       ],
     );
@@ -572,7 +572,7 @@ class _ReceiverScreenState extends State<ReceiverScreen>
                   decoration: BoxDecoration(
                     color: const Color(0xFF121722),
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: const Color(0xFF06B6D4).withValues(alpha: 0.4)),
+                    border: Border.all(color: const Color(0xFF06B6D4).withOpacity( 0.4)),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -694,9 +694,9 @@ class _ReceiverScreenState extends State<ReceiverScreen>
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
-        color: const Color(0xFF121722).withValues(alpha: 0.9),
+        color: const Color(0xFF121722).withOpacity( 0.9),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color.withValues(alpha: 0.5)),
+        border: Border.all(color: color.withOpacity( 0.5)),
       ),
       child: Text(text, style: GoogleFonts.firaCode(color: color, fontSize: 10, fontWeight: FontWeight.bold)),
     );

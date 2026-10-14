@@ -30,13 +30,13 @@ class GPayViewfinderOverlayPainter extends CustomPainter {
 
     // 1. Semi-Transparent Dark Scrim outside cutout
     final overlayPaint = Paint()
-      ..color = Colors.black.withValues(alpha: 0.65)
+      ..color = Colors.black.withOpacity( 0.65)
       ..style = PaintingStyle.fill;
     canvas.drawPath(overlayPath, overlayPaint);
 
     // 2. Rounded Border Around Viewfinder Frame
     final borderPaint = Paint()
-      ..color = cornerColor.withValues(alpha: 0.8)
+      ..color = cornerColor.withOpacity( 0.8)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.5;
     canvas.drawRRect(
@@ -110,8 +110,8 @@ class GPayViewfinderOverlayPainter extends CustomPainter {
 
       final trailGradient = LinearGradient(
         colors: [
-          const Color(0xFF00FF66).withValues(alpha: 0.0),
-          const Color(0xFF00FF66).withValues(alpha: 0.35),
+          const Color(0xFF00FF66).withOpacity( 0.0),
+          const Color(0xFF00FF66).withOpacity( 0.35),
         ],
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,

@@ -29,7 +29,7 @@ class AppTheme {
   // Box Shadows
   static List<BoxShadow> get electricGlow => [
     BoxShadow(
-      color: electricBlue.withValues(alpha: 0.35),
+      color: electricBlue.withOpacity( 0.35),
       blurRadius: 32,
       spreadRadius: 2,
     ),
@@ -37,7 +37,7 @@ class AppTheme {
 
   static List<BoxShadow> get cyanGlow => [
     BoxShadow(
-      color: cyberCyan.withValues(alpha: 0.40),
+      color: cyberCyan.withOpacity( 0.40),
       blurRadius: 24,
       spreadRadius: 1,
     ),
@@ -45,12 +45,12 @@ class AppTheme {
 
   static List<BoxShadow> get glassShadow => [
     BoxShadow(
-      color: Colors.black.withValues(alpha: 0.50),
+      color: Colors.black.withOpacity( 0.50),
       blurRadius: 24,
       offset: const Offset(0, 8),
     ),
     BoxShadow(
-      color: electricBlue.withValues(alpha: 0.15),
+      color: electricBlue.withOpacity( 0.15),
       blurRadius: 32,
     ),
   ];

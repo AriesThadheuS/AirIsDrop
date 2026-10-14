@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS `users` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Migration: Add role column to existing tables (safe / idempotent)
-ALTER TABLE `users` ADD COLUMN IF NOT EXISTS `role`
+ALTER TABLE `users` ADD COLUMN `role`
     ENUM('user','admin','guest') NOT NULL DEFAULT 'user' AFTER `email`;
 
 -- ─────────────────────────────────────────────────────────────────────────────

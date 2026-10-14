@@ -57,8 +57,8 @@ class _CameraPermissionDeniedBannerState
         decoration: BoxDecoration(
           gradient: LinearGradient(
             colors: [
-              const Color(0xFFDC2626).withValues(alpha: 0.95),
-              const Color(0xFFB91C1C).withValues(alpha: 0.95),
+              const Color(0xFFDC2626).withOpacity( 0.95),
+              const Color(0xFFB91C1C).withOpacity( 0.95),
             ],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
@@ -66,7 +66,7 @@ class _CameraPermissionDeniedBannerState
           borderRadius: BorderRadius.circular(12),
           boxShadow: [
             BoxShadow(
-              color: Colors.red.withValues(alpha: 0.3),
+              color: Colors.red.withOpacity( 0.3),
               blurRadius: 12,
               spreadRadius: 2,
             ),
@@ -111,7 +111,7 @@ class _CameraPermissionDeniedBannerState
             Text(
               'Hand Registration requires camera access. Please enable it:',
               style: GoogleFonts.jetBrainsMono(
-                color: Colors.white.withValues(alpha: 0.9),
+                color: Colors.white.withOpacity( 0.9),
                 fontSize: 13,
               ),
             ),
@@ -121,7 +121,7 @@ class _CameraPermissionDeniedBannerState
             // ── Steps ────────────────────────────────────────────────────────
             Container(
               decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.2),
+                color: Colors.black.withOpacity( 0.2),
                 borderRadius: BorderRadius.circular(8),
               ),
               padding: const EdgeInsets.all(12),
@@ -158,7 +158,7 @@ class _CameraPermissionDeniedBannerState
                     icon: const Icon(Icons.arrow_back),
                     label: const Text('Back'),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.white.withValues(alpha: 0.2),
+                      backgroundColor: Colors.white.withOpacity( 0.2),
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(vertical: 12),
                     ),
@@ -186,7 +186,7 @@ class _CameraPermissionDeniedBannerState
             Text(
               '💡 If you still don\'t see a prompt, try: Settings → Privacy → Camera → Enable for this site',
               style: GoogleFonts.jetBrainsMono(
-                color: Colors.white.withValues(alpha: 0.7),
+                color: Colors.white.withOpacity( 0.7),
                 fontSize: 11,
                 fontStyle: FontStyle.italic,
               ),
@@ -205,7 +205,7 @@ class _CameraPermissionDeniedBannerState
           width: 28,
           height: 28,
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.9),
+            color: Colors.white.withOpacity( 0.9),
             shape: BoxShape.circle,
           ),
           child: Center(
@@ -225,7 +225,7 @@ class _CameraPermissionDeniedBannerState
             child: Text(
               text,
               style: GoogleFonts.jetBrainsMono(
-                color: Colors.white.withValues(alpha: 0.85),
+                color: Colors.white.withOpacity( 0.85),
                 fontSize: 12,
               ),
             ),

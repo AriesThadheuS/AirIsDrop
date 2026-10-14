@@ -89,10 +89,10 @@ class _SignupScreenState extends State<SignupScreen> {
       decoration: BoxDecoration(
         color: _cardBg,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: _accent.withValues(alpha: 0.4), width: 1.5),
+        border: Border.all(color: _accent.withOpacity( 0.4), width: 1.5),
         boxShadow: [
           BoxShadow(
-            color: _accent.withValues(alpha: 0.12),
+            color: _accent.withOpacity( 0.12),
             blurRadius: 32,
             spreadRadius: 2,
           ),
@@ -114,9 +114,9 @@ class _SignupScreenState extends State<SignupScreen> {
                   width: 64,
                   height: 64,
                   decoration: BoxDecoration(
-                    color: _accent.withValues(alpha: 0.1),
+                    color: _accent.withOpacity( 0.1),
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: _accent.withValues(alpha: 0.5)),
+                    border: Border.all(color: _accent.withOpacity( 0.5)),
                   ),
                   child: const Icon(Icons.person_add_rounded, color: _accent, size: 34),
                 ),
@@ -183,9 +183,9 @@ class _SignupScreenState extends State<SignupScreen> {
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 decoration: BoxDecoration(
-                  color: Colors.red.withValues(alpha: 0.12),
+                  color: Colors.red.withOpacity( 0.12),
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: Colors.red.withValues(alpha: 0.4)),
+                  border: Border.all(color: Colors.red.withOpacity( 0.4)),
                 ),
                 child: Row(children: [
                   const Icon(Icons.error_rounded, color: Colors.redAccent, size: 18),
@@ -205,7 +205,7 @@ class _SignupScreenState extends State<SignupScreen> {
                   foregroundColor: Colors.black,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   elevation: 6,
-                  shadowColor: _accent.withValues(alpha: 0.4),
+                  shadowColor: _accent.withOpacity( 0.4),
                 ),
                 onPressed: _isLoading ? null : _onSignup,
                 child: _isLoading
@@ -261,7 +261,7 @@ class _SignupScreenState extends State<SignupScreen> {
         fillColor: const Color(0xFF0D1117),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
+          borderSide: BorderSide(color: Colors.white.withOpacity( 0.1)),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),

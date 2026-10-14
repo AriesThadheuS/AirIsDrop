@@ -78,7 +78,7 @@ class _ProductLandingPageState extends State<ProductLandingPage> {
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
                   colors: [
-                    _theme.accentBlue.withValues(alpha: isDark ? 0.15 : 0.08),
+                    _theme.accentBlue.withOpacity( isDark ? 0.15 : 0.08),
                     Colors.transparent,
                   ],
                 ),
@@ -131,7 +131,7 @@ class _ProductLandingPageState extends State<ProductLandingPage> {
         vertical: 18,
       ),
       decoration: BoxDecoration(
-        color: _theme.bgSurface.withValues(alpha: 0.90),
+        color: _theme.bgSurface.withOpacity( 0.90),
         border: Border(bottom: BorderSide(color: _theme.border)),
       ),
       child: Row(
@@ -170,9 +170,9 @@ class _ProductLandingPageState extends State<ProductLandingPage> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
-                    color: _theme.accentBlue.withValues(alpha: 0.12),
+                    color: _theme.accentBlue.withOpacity( 0.12),
                     borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: _theme.accentBlue.withValues(alpha: 0.3)),
+                    border: Border.all(color: _theme.accentBlue.withOpacity( 0.3)),
                   ),
                   child: Text(
                     'SPATIAL v2.0',
@@ -279,9 +279,9 @@ class _ProductLandingPageState extends State<ProductLandingPage> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
             decoration: BoxDecoration(
-              color: _theme.accentBlue.withValues(alpha: 0.1),
+              color: _theme.accentBlue.withOpacity( 0.1),
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: _theme.accentBlue.withValues(alpha: 0.3)),
+              border: Border.all(color: _theme.accentBlue.withOpacity( 0.3)),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -342,7 +342,7 @@ class _ProductLandingPageState extends State<ProductLandingPage> {
                   padding: const EdgeInsets.symmetric(horizontal: 36, vertical: 20),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   elevation: 8,
-                  shadowColor: _theme.accentBlue.withValues(alpha: 0.4),
+                  shadowColor: _theme.accentBlue.withOpacity( 0.4),
                 ),
                 onPressed: () {
                   if (user != null) {
@@ -464,7 +464,7 @@ class _ProductLandingPageState extends State<ProductLandingPage> {
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: _theme.accentBlue.withValues(alpha: 0.12),
+              color: _theme.accentBlue.withOpacity( 0.12),
               borderRadius: BorderRadius.circular(14),
             ),
             child: Icon(icon, color: _theme.accentBlue, size: 28),
@@ -574,7 +574,7 @@ class _ProductLandingPageState extends State<ProductLandingPage> {
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(color: _theme.accentBlue, width: 2),
                   boxShadow: [
-                    BoxShadow(color: _theme.accentBlue.withValues(alpha: 0.22), blurRadius: 28),
+                    BoxShadow(color: _theme.accentBlue.withOpacity( 0.22), blurRadius: 28),
                   ],
                 ),
                 child: Column(
@@ -652,7 +652,7 @@ class _ProductLandingPageState extends State<ProductLandingPage> {
 
     return Positioned.fill(
       child: Container(
-        color: Colors.black.withValues(alpha: 0.75),
+        color: Colors.black.withOpacity( 0.75),
         child: Center(
           child: Container(
             width: 420,

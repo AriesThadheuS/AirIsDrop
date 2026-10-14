@@ -87,10 +87,10 @@ class _LoginScreenState extends State<LoginScreen> {
       decoration: BoxDecoration(
         color: _cardBg,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: _accent.withValues(alpha: 0.4), width: 1.5),
+        border: Border.all(color: _accent.withOpacity( 0.4), width: 1.5),
         boxShadow: [
           BoxShadow(
-            color: _accent.withValues(alpha: 0.12),
+            color: _accent.withOpacity( 0.12),
             blurRadius: 32,
             spreadRadius: 2,
           ),
@@ -113,9 +113,9 @@ class _LoginScreenState extends State<LoginScreen> {
                   width: 64,
                   height: 64,
                   decoration: BoxDecoration(
-                    color: _accent.withValues(alpha: 0.1),
+                    color: _accent.withOpacity( 0.1),
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: _accent.withValues(alpha: 0.5)),
+                    border: Border.all(color: _accent.withOpacity( 0.5)),
                   ),
                   child: const Icon(Icons.back_hand_rounded, color: _accent, size: 36),
                 ),
@@ -183,9 +183,9 @@ class _LoginScreenState extends State<LoginScreen> {
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 decoration: BoxDecoration(
-                  color: Colors.red.withValues(alpha: 0.12),
+                  color: Colors.red.withOpacity( 0.12),
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: Colors.red.withValues(alpha: 0.4)),
+                  border: Border.all(color: Colors.red.withOpacity( 0.4)),
                 ),
                 child: Row(children: [
                   const Icon(Icons.error_rounded, color: Colors.redAccent, size: 18),
@@ -206,7 +206,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   foregroundColor: Colors.black,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   elevation: 6,
-                  shadowColor: _accent.withValues(alpha: 0.4),
+                  shadowColor: _accent.withOpacity( 0.4),
                 ),
                 onPressed: _isLoading ? null : _onLogin,
                 child: _isLoading
@@ -277,7 +277,7 @@ class _LoginScreenState extends State<LoginScreen> {
         fillColor: const Color(0xFF0D1117),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
+          borderSide: BorderSide(color: Colors.white.withOpacity( 0.1)),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),

@@ -77,7 +77,7 @@ class _AirIsDropMainScreenState extends State<AirIsDropMainScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFF0B0E14),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF121722).withValues(alpha: 0.95),
+        backgroundColor: const Color(0xFF121722).withOpacity( 0.95),
         elevation: 0,
         title: Row(
           children: [
@@ -99,9 +99,9 @@ class _AirIsDropMainScreenState extends State<AirIsDropMainScreen> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
-                color: const Color(0xFF00FF66).withValues(alpha: 0.15),
+                color: const Color(0xFF00FF66).withOpacity( 0.15),
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: const Color(0xFF00FF66).withValues(alpha: 0.5)),
+                border: Border.all(color: const Color(0xFF00FF66).withOpacity( 0.5)),
               ),
               child: Text('EPHEMERAL', style: GoogleFonts.firaCode(color: const Color(0xFF00FF66), fontSize: 9, fontWeight: FontWeight.bold)),
             ),
@@ -166,7 +166,7 @@ class _AirIsDropMainScreenState extends State<AirIsDropMainScreen> {
           : BottomNavigationBar(
               currentIndex: _currentIndex,
               onTap: (i) => setState(() => _currentIndex = i),
-              backgroundColor: const Color(0xFF121722).withValues(alpha: 0.97),
+              backgroundColor: const Color(0xFF121722).withOpacity( 0.97),
               selectedItemColor: _currentIndex == 0 ? const Color(0xFF00F0FF) : const Color(0xFF7000FF),
               unselectedItemColor: Colors.grey,
               selectedLabelStyle: GoogleFonts.inter(fontWeight: FontWeight.bold, fontSize: 11),
@@ -191,9 +191,9 @@ class _AirIsDropMainScreenState extends State<AirIsDropMainScreen> {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         decoration: BoxDecoration(
-          color: selected ? accentColor.withValues(alpha: 0.18) : Colors.transparent,
+          color: selected ? accentColor.withOpacity( 0.18) : Colors.transparent,
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: selected ? accentColor : accentColor.withValues(alpha: 0.25)),
+          border: Border.all(color: selected ? accentColor : accentColor.withOpacity( 0.25)),
         ),
         child: TextButton.icon(
           style: TextButton.styleFrom(

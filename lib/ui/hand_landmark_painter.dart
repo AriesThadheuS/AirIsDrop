@@ -114,14 +114,14 @@ class HandLandmarkPainter extends CustomPainter {
       center,
       pulseRadius,
       Paint()
-        ..color = ringColor.withValues(alpha: 0.25)
+        ..color = ringColor.withOpacity( 0.25)
         ..style = PaintingStyle.fill,
     );
     canvas.drawCircle(
       center,
       pulseRadius,
       Paint()
-        ..color = ringColor.withValues(alpha: 0.7)
+        ..color = ringColor.withOpacity( 0.7)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2.0,
     );
@@ -180,7 +180,7 @@ class HandLandmarkPainter extends CustomPainter {
 
     // Outer glow
     final glowPaint = Paint()
-      ..color = const Color(0xFF00F0FF).withValues(alpha: 0.3)
+      ..color = const Color(0xFF00F0FF).withOpacity( 0.3)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 8.0
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12);
@@ -298,7 +298,7 @@ class HandLandmarkPainter extends CustomPainter {
     final wrist = pts[0];
     final middleMcp = pts[9];
     final axisPaint = Paint()
-      ..color = const Color(0xFF00F0FF).withValues(alpha: 0.5)
+      ..color = const Color(0xFF00F0FF).withOpacity( 0.5)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.5
       ..strokeCap = StrokeCap.round;
@@ -379,14 +379,14 @@ class HandLandmarkPainter extends CustomPainter {
   void _drawHUD(Canvas canvas, Size size, Rect bounds) {
     // Top-left HUD panel
     final hudPaint = Paint()
-      ..color = const Color(0xFF0B0E14).withValues(alpha: 0.85)
+      ..color = const Color(0xFF0B0E14).withOpacity( 0.85)
       ..style = PaintingStyle.fill;
 
     final hudRect = Rect.fromLTWH(12, 12, 220, 90);
     canvas.drawRect(hudRect, hudPaint);
 
     final borderPaint = Paint()
-      ..color = const Color(0xFF00F0FF).withValues(alpha: 0.4)
+      ..color = const Color(0xFF00F0FF).withOpacity( 0.4)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.0;
     canvas.drawRect(hudRect, borderPaint);

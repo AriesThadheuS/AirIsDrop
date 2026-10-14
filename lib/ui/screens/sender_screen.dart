@@ -416,7 +416,7 @@ class _SenderScreenState extends State<SenderScreen>
     return Row(
       children: [
         Expanded(flex: 6, child: _buildCameraPane(isDesktop: true, size: size)),
-        Container(width: 1, color: const Color(0xFF00F0FF).withValues(alpha: 0.2)),
+        Container(width: 1, color: const Color(0xFF00F0FF).withOpacity( 0.2)),
         Expanded(flex: 4, child: _buildControlPane(isDesktop: true)),
       ],
     );
@@ -484,7 +484,7 @@ class _SenderScreenState extends State<SenderScreen>
         ),
         if (_isDragging)
           Container(
-            color: const Color(0xFF00F0FF).withValues(alpha: 0.25),
+            color: const Color(0xFF00F0FF).withOpacity( 0.25),
             child: Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -548,7 +548,7 @@ class _SenderScreenState extends State<SenderScreen>
               decoration: BoxDecoration(
                 color: const Color(0xFF121722),
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: _pickedFileBytes != null ? const Color(0xFF00FF66) : const Color(0xFF00F0FF).withValues(alpha: 0.4)),
+                border: Border.all(color: _pickedFileBytes != null ? const Color(0xFF00FF66) : const Color(0xFF00F0FF).withOpacity( 0.4)),
               ),
               child: Row(
                 children: [
@@ -797,9 +797,9 @@ class _SenderScreenState extends State<SenderScreen>
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
-        color: const Color(0xFF121722).withValues(alpha: 0.9),
+        color: const Color(0xFF121722).withOpacity( 0.9),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color.withValues(alpha: 0.5)),
+        border: Border.all(color: color.withOpacity( 0.5)),
       ),
       child: Text(text, style: GoogleFonts.firaCode(color: color, fontSize: 10, fontWeight: FontWeight.bold)),
     );
