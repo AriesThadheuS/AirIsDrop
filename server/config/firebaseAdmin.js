@@ -2,22 +2,35 @@ const admin = require('firebase-admin');
 const fs = require('fs');
 const path = require('path');
 
-const serviceAccountPath = process.env.FIREBASE_SERVICE_ACCOUNT_PATH || './firebase-service-account.json';
+const certPath = path.join(__dirname, 'firebase-service-account.json');
 
-if (!admin.apps.length) {
-    if (fs.existsSync(serviceAccountPath)) {
-        admin.initializeApp({
-            credential: admin.credential.cert(require(path.resolve(serviceAccountPath))),
-            databaseURL: "https://airdrop-e819e-default-rtdb.firebaseio.com"
+function initializeFirebase() {
+  if (process.env.GOOGLE_APPLICATION_CREDENTIALS) {
+    return admin.initializeApp({
+      credential: admin.credential.applicationDefault(),
+      databaseURL: "https://airdrop-e819e-default-rtdb.firebaseio.com"
+    });
+  }
+  if (fs.existsSync(certPath)) {
+    try {
+      const serviceAccount = require(certPath);
+      if (serviceAccount.private_key && !serviceAccount.private_key.includes('PLACEHOLDER') && !serviceAccount.private_key.includes('DUMMY')) {
+        return admin.initializeApp({
+          credential: admin.credential.cert(serviceAccount),
+          databaseURL: "https://airdrop-e819e-default-rtdb.firebaseio.com"
         });
-        console.log('[AirIsDrop Config] ✅ Firebase Admin SDK initialized with Service Account');
-    } else {
-        admin.initializeApp({
-            credential: admin.credential.applicationDefault(),
-            projectId: "airdrop-e819e"
-        });
-        console.warn('[AirIsDrop Config] ⚠️ Firebase Admin initialized with Application Default Credentials');
+      }
+    } catch (e) {
+      console.warn('⚠️ Invalid firebase-service-account.json schema:', e.message);
     }
+  }
+  console.warn('⚠️ Running in unauthenticated local dev mode (Firebase Admin disabled).');
+  return null;
+}
+
+const firebaseApp = initializeFirebase();
+if (firebaseApp) {
+  console.log('[AirIsDrop Config] ✅ Firebase Admin SDK initialized');
 }
 
 module.exports = admin;

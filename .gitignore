@@ -52,3 +52,5 @@ test-results/
 target/
 *.jar
 /target
+firebase-service-account.json
+*service-account*.json
