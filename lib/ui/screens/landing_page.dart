@@ -1,3 +1,5 @@
+import '../widgets/glass_container.dart';
+import 'package:go_router/go_router.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -714,7 +716,7 @@ class _ProductLandingPageState extends State<ProductLandingPage> {
                           content: Text('Payment Successful! Pro Tier Activated.', style: GoogleFonts.inter(color: Colors.white, fontWeight: FontWeight.bold)),
                         ),
                       );
-                      Navigator.pushNamed(context, AppRoutes.profile);
+                      context.go('/profile');
                     },
                     child: Text('PAY $amount NOW', style: GoogleFonts.inter(fontWeight: FontWeight.bold, fontSize: 13)),
                   ),
