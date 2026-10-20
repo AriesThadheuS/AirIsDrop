@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
+import 'dart:math';
 import 'package:pointycastle/export.dart';
 
 class CryptoNetworkService {
@@ -9,7 +10,7 @@ class CryptoNetworkService {
 
   // AES-256-GCM encrypt Uint8List chunk (64KB) with dynamic IV
   Uint8List encryptChunk(Uint8List data, Uint8List key) {
-    final iv = _secureRandom(12);
+    final iv = generateIV();
     final cipher = GCMBlockCipher(AESEngine())..init(true, AEADParameters(KeyParameter(key), 128, iv));
     final out = Uint8List(data.length + 16);
     cipher.processBytes(data, 0, data.length, out, 0);
@@ -25,5 +26,11 @@ class CryptoNetworkService {
     return out;
   }
 
-  Uint8List _secureRandom(int len) => Uint8List.fromList(List.generate(len, (_) => DateTime.now().microsecond % 256));
+  static final Random _secureRandom = Random.secure();
+  static Uint8List generateSecureBytes(int length) {
+    final bytes = Uint8List(length);
+    for (var i = 0; i < length; i++) { bytes[i] = _secureRandom.nextInt(256); }
+    return bytes;
+  }
+  static Uint8List generateIV() => generateSecureBytes(12);
 }
