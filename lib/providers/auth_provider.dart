@@ -21,4 +21,14 @@ class AuthProvider extends ChangeNotifier {
     isHydrated = v;
     notifyListeners();
   }
+
+  Future<void> initializeAuth() async {
+    // Read token from storage; set auth state; complete hydration
+    final token = null; // Placeholder: await _storage.read('auth_token')
+    if (token != null) {
+      isAuthenticated = true;
+    }
+    isHydrated = true;
+    notifyListeners();
+  }
 }

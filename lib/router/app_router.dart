@@ -16,6 +16,12 @@ final GoRouter router = GoRouter(
   refreshListenable: authProvider,
   redirect: (context, state) {
     final auth = Provider.of<AuthProvider>(context, listen: false);
+
+    // Hold navigation during auth hydration
+    if (!auth.isHydrated) {
+      return null;
+    }
+
     final loc = state.matchedLocation;
     final isLogin = loc == '/login';
     final isSignup = loc == '/signup';

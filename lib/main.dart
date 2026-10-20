@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import 'core/router/app_router.dart';
 import 'core/services/camera_service_web_stub.dart'
     if (dart.library.html) 'core/services/camera_service_web.dart';
 import 'services/local_vault_service.dart';
@@ -21,7 +22,7 @@ Future<void> main() async {
 
     // Custom Error Boundary to prevent Grey Screen on Web and Mobile
     ErrorWidget.builder = (FlutterErrorDetails details) {
-      return MaterialApp(
+      return MaterialApp.router(
         debugShowCheckedModeBanner: false,
         home: Scaffold(
           backgroundColor: const Color(0xFF0D1117),
@@ -112,7 +113,7 @@ class AirIsDropApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
+    return MaterialApp.router(
       title: 'AirIsDrop — Ephemeral Spatial Transfer',
       debugShowCheckedModeBanner: false,
       theme: ThemeData.dark().copyWith(
@@ -125,7 +126,10 @@ class AirIsDropApp extends StatelessWidget {
         ),
         textTheme: GoogleFonts.interTextTheme(ThemeData.dark().textTheme),
       ),
-      home: const AuthWrapper(),
+      routerConfig: router,
+      routeInformationParser: router.routeInformationParser,
+      routeInformationProvider: router.routeInformationProvider,
+      backButtonDispatcher: router.backButtonDispatcher,
     );
   }
 }
