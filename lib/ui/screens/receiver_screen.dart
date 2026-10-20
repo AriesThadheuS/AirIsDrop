@@ -1,6 +1,6 @@
 import '../widgets/glass_container.dart';
 import 'package:go_router/go_router.dart';
-﻿import 'dart:async';
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/foundation.dart';

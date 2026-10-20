@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:provider/provider.dart';
 import 'providers/auth_provider.dart';
 import 'router/app_router.dart';
+final AuthProvider authProvider = AuthProvider();
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  usePathUrlStrategy();
-  runApp(const AirIsDropApp());
+  runApp(ChangeNotifierProvider<AuthProvider>(
+    create: (_) => authProvider,
+    child: const AirIsDropApp(),
+  ));
 }
 
 class AirIsDropApp extends StatelessWidget {
@@ -15,20 +17,13 @@ class AirIsDropApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ChangeNotifierProvider<AuthProvider>(
-      create: (_) => AuthProvider()..initializeAuth(),
-      child: Consumer<AuthProvider>(
-        builder: (context, authProvider, _) {
-          return MaterialApp.router(
-            title: 'AirIsDrop',
-            debugShowCheckedModeBanner: false,
-            theme: ThemeData.dark().copyWith(
-              scaffoldBackgroundColor: const Color(0xFF0D1117),
-            ),
-            routerConfig: appRouter,
-          );
-        },
+    return MaterialApp.router(
+      title: 'AirIsDrop',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData.dark().copyWith(
+        scaffoldBackgroundColor: const Color(0xFF0F172A),
       ),
+      routerConfig: appRouter,
     );
   }
 }

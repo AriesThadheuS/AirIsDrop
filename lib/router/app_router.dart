@@ -2,16 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
-import '../screens/landing_screen.dart';
-import '../screens/login_screen.dart';
-import '../screens/signup_screen.dart';
-import '../screens/sender_screen.dart';
-import '../screens/receiver_screen.dart';
-import '../screens/profile_screen.dart';
+import '../ui/screens/landing_page.dart';
+import '../ui/screens/login_screen.dart';
+import '../ui/screens/signup_screen.dart';
+import '../ui/screens/sender_screen.dart';
+import '../ui/screens/receiver_screen.dart';
+import '../ui/screens/profile_screen.dart';
 
+final AuthProvider authProvider = AuthProvider();
 final GoRouter appRouter = GoRouter(
   initialLocation: '/',
-  refreshListenable: AuthProvider(),
+  refreshListenable: authProvider,
   redirect: (context, state) {
     final auth = Provider.of<AuthProvider>(context, listen: false);
 
@@ -35,7 +36,7 @@ final GoRouter appRouter = GoRouter(
     return null;
   },
   routes: [
-    GoRoute(path: '/', builder: (_, s) => const LandingScreen()),
+    GoRoute(path: '/', builder: (context, state) => const ProductLandingPage()),
     GoRoute(path: '/login', builder: (_, s) => const LoginScreen()),
     GoRoute(path: '/signup', builder: (_, s) => const SignupScreen()),
     GoRoute(path: '/sender', builder: (_, s) => const SenderScreen()),
