@@ -27,8 +27,8 @@ class AuthProvider extends ChangeNotifier {
     _isAuthenticated = value;
     if (kIsWeb) {
       try {
-        if (value) html.window.localStorage['auth_token'] = 'active_session';
-        else html.window.localStorage.remove('auth_token');
+        if (value) { html.window.localStorage['auth_token'] = 'active_session'; }
+        else { html.window.localStorage.remove('auth_token'); }
       } catch (_) {}
     }
     notifyListeners();

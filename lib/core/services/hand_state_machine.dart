@@ -1,6 +1,5 @@
 ﻿// ignore_for_file: avoid_web_libraries_in_flutter
 
-import 'dart:async';
 import 'package:web/web.dart' as web;
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
@@ -572,7 +571,7 @@ class HandStateMachine {
 
     if (dPalm < 0.05) return null; // hand too far or low resolution
 
-    double _dist3D(Landmark3D a, Landmark3D b) {
+    double dist3D(Landmark3D a, Landmark3D b) {
       final dx = b.x - a.x;
       final dy = b.y - a.y;
       final dz = b.z - a.z;
@@ -580,11 +579,11 @@ class HandStateMachine {
     }
 
     return {
-      'thumb': _dist3D(wrist, landmarks[4]) / dPalm,
-      'index': _dist3D(wrist, landmarks[8]) / dPalm,
-      'middle': _dist3D(wrist, landmarks[12]) / dPalm,
-      'ring': _dist3D(wrist, landmarks[16]) / dPalm,
-      'pinky': _dist3D(wrist, landmarks[20]) / dPalm,
+      'thumb': dist3D(wrist, landmarks[4]) / dPalm,
+      'index': dist3D(wrist, landmarks[8]) / dPalm,
+      'middle': dist3D(wrist, landmarks[12]) / dPalm,
+      'ring': dist3D(wrist, landmarks[16]) / dPalm,
+      'pinky': dist3D(wrist, landmarks[20]) / dPalm,
     };
   }
 

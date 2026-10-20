@@ -28,15 +28,15 @@ import 'package:flutter/foundation.dart';
 
 /// CRITICAL THRESHOLD: Minimum acceptable Laplacian Variance (sharpness metric)
 /// Raised from 100 → 150 to provide better margin for low-light scenarios
-const double LAPLACIAN_VARIANCE_THRESHOLD = 150.0;
+const double laplacianVarianceThreshold = 150.0;
 
 /// Brightness threshold (as percentage 0-100)
 /// Raised from 3% → 15% to ensure sufficient photons for reliable detection
-const double BRIGHTNESS_MIN_PERCENT = 15.0;
+const double brightnessMinPercent = 15.0;
 
 /// Frame drop tolerance (as ratio 0.0-1.0)
 /// If >80% frames drop, trigger recovery
-const double FRAME_DROP_TOLERANCE = 0.8;
+const double frameDropTolerance = 0.8;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Vision Quality State & Alerts
@@ -184,7 +184,7 @@ class VisionQualityAlert {
   });
 
   bool get isBlocking => level == VisionAlertLevel.critical && 
-      metrics['laplacian_variance']! < LAPLACIAN_VARIANCE_THRESHOLD;
+      metrics['laplacian_variance']! < laplacianVarianceThreshold;
 
   @override
   String toString() => 'VisionQualityAlert($level: $message @ $timestamp)';
@@ -231,7 +231,7 @@ class DynamicExposureController {
       return;
     }
 
-    final needsAdjustment = brightnessPercent < BRIGHTNESS_MIN_PERCENT;
+    final needsAdjustment = brightnessPercent < brightnessMinPercent;
     
     if (!needsAdjustment && _exposureEV == 0.0 && !_torchEnabled) {
       // Already at normal exposure
@@ -243,8 +243,8 @@ class DynamicExposureController {
     try {
       if (needsAdjustment) {
         // Dark scene: boost exposure aggressively
-        final darkFactor = (BRIGHTNESS_MIN_PERCENT - brightnessPercent) / 
-                          BRIGHTNESS_MIN_PERCENT;
+        final darkFactor = (brightnessMinPercent - brightnessPercent) / 
+                          brightnessMinPercent;
         _exposureEV = (darkFactor * 3.0).clamp(0.0, 3.0); // +3 EV max
         _videoGain = (1.0 + darkFactor * 2.0).clamp(1.0, 3.0); // 1x-3x gain
 
@@ -603,10 +603,10 @@ class VisionQualityAnalyzer {
 
     // Critical check: Laplacian variance below threshold
     // ═══════════════════════════════════════════════════════════════════════
-    if (_laplacianVariance < LAPLACIAN_VARIANCE_THRESHOLD) {
+    if (_laplacianVariance < laplacianVarianceThreshold) {
       final msg = _laplacianVariance < 100.0
-          ? 'Extreme blur or darkness detected. ${_brightness < BRIGHTNESS_MIN_PERCENT ? "Insufficient light (${_brightness.toStringAsFixed(1)}%). " : ""}Please adjust lighting or hand distance.'
-          : 'Low sharpness detected (${_laplacianVariance.toStringAsFixed(1)}, threshold: ${LAPLACIAN_VARIANCE_THRESHOLD.toStringAsFixed(1)}). Adjusting...';
+          ? 'Extreme blur or darkness detected. ${_brightness < brightnessMinPercent ? "Insufficient light (${_brightness.toStringAsFixed(1)}%). " : ""}Please adjust lighting or hand distance.'
+          : 'Low sharpness detected (${_laplacianVariance.toStringAsFixed(1)}, threshold: ${laplacianVarianceThreshold.toStringAsFixed(1)}). Adjusting...';
 
       return VisionQualityAlert(
         level: _laplacianVariance < 100.0 
@@ -619,14 +619,14 @@ class VisionQualityAnalyzer {
     }
 
     // Warning check: approaching thresholds
-    if (_laplacianVariance < LAPLACIAN_VARIANCE_THRESHOLD + 50 ||
-        _brightness < BRIGHTNESS_MIN_PERCENT + 5 ||
+    if (_laplacianVariance < laplacianVarianceThreshold + 50 ||
+        _brightness < brightnessMinPercent + 5 ||
         _frameDropRate > 0.3) {
       final reasons = <String>[];
-      if (_laplacianVariance < LAPLACIAN_VARIANCE_THRESHOLD + 50) {
+      if (_laplacianVariance < laplacianVarianceThreshold + 50) {
         reasons.add('low sharpness');
       }
-      if (_brightness < BRIGHTNESS_MIN_PERCENT + 5) {
+      if (_brightness < brightnessMinPercent + 5) {
         reasons.add('dim lighting');
       }
       if (_frameDropRate > 0.3) {
@@ -701,7 +701,7 @@ class VisionQualityAnalyzer {
 
     // Schedule a soft reset after a brief delay
     Future.delayed(const Duration(milliseconds: 500), () {
-      if (_laplacianVariance >= LAPLACIAN_VARIANCE_THRESHOLD - 50) {
+      if (_laplacianVariance >= laplacianVarianceThreshold - 50) {
         // Metrics have improved; cancel recovery
         _isRecovering = false;
         _recoveryAttempts = 0;
@@ -823,13 +823,13 @@ class VisionQualityAnalyzer {
 
   /// Analyze lighting conditions and recommend adjustments
   String analyzeLighting() {
-    if (_brightness < BRIGHTNESS_MIN_PERCENT) {
+    if (_brightness < brightnessMinPercent) {
       return 'Too dark (${_brightness.toStringAsFixed(1)}%). Increase lighting or move closer to light source.';
     }
     if (_brightness > 95.0) {
       return 'Too bright (${_brightness.toStringAsFixed(1)}%). Reduce glare or move away from direct light.';
     }
-    if (_laplacianVariance < LAPLACIAN_VARIANCE_THRESHOLD) {
+    if (_laplacianVariance < laplacianVarianceThreshold) {
       return 'Blur detected. Steady your hand and move closer or adjust lighting.';
     }
     return 'Lighting conditions are good.';
@@ -861,9 +861,9 @@ class VisionQualityAnalyzer {
 
   Map<String, dynamic> getDiagnostics() => {
     'laplacian_variance': _laplacianVariance,
-    'laplacian_threshold': LAPLACIAN_VARIANCE_THRESHOLD,
+    'laplacian_threshold': laplacianVarianceThreshold,
     'brightness_percent': _brightness.toStringAsFixed(1),
-    'brightness_min': BRIGHTNESS_MIN_PERCENT,
+    'brightness_min': brightnessMinPercent,
     'blur_sigma': _blurSigma.toStringAsFixed(3),
     'frame_drop_rate': _frameDropRate.toStringAsFixed(3),
     'total_frames': _totalFrames,

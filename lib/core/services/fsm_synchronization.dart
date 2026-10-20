@@ -157,12 +157,12 @@ class StateRecoveryHandler {
   /// FIX #4: Reduced timeout from 5000ms → 1000ms
   static const Duration deadlockTimeout = Duration(milliseconds: 1000);
 
-  static const Duration FIRST_RETRY_DELAY = Duration(milliseconds: 100);
-  static const Duration SECOND_RETRY_DELAY = Duration(milliseconds: 500);
-  static const Duration FINAL_RETRY_DELAY = Duration(seconds: 1);
+  static const Duration firstRetryDelay = Duration(milliseconds: 100);
+  static const Duration secondRetryDelay = Duration(milliseconds: 500);
+  static const Duration finalRetryDelay = Duration(seconds: 1);
 
   int _recoveryAttempts = 0;
-  static const int MAX_RECOVERY_ATTEMPTS = 3;
+  static const int maxRecoveryAttempts = 3;
 
   DateTime? _deadlockDetectedAt;
   RecoveryStrategy _currentStrategy = RecoveryStrategy.softReset;
@@ -192,7 +192,7 @@ class StateRecoveryHandler {
         );
       }
 
-      if (_recoveryAttempts >= MAX_RECOVERY_ATTEMPTS) {
+      if (_recoveryAttempts >= maxRecoveryAttempts) {
         debugPrint('[StateRecoveryHandler] ❌ Max recovery attempts exhausted; hard reset');
         _currentStrategy = RecoveryStrategy.hardReset;
         hardResetCallback();
@@ -204,7 +204,7 @@ class StateRecoveryHandler {
       _recoveryAttempts++;
 
       debugPrint(
-        '[StateRecoveryHandler] 🔄 Recovery attempt ${_recoveryAttempts}/$MAX_RECOVERY_ATTEMPTS '
+        '[StateRecoveryHandler] 🔄 Recovery attempt ${_recoveryAttempts}/$maxRecoveryAttempts '
         'with ${retryDelay.inMilliseconds}ms delay',
       );
 
@@ -222,11 +222,11 @@ class StateRecoveryHandler {
   Duration _getRetryDelay(int attemptNumber) {
     switch (attemptNumber) {
       case 0:
-        return FIRST_RETRY_DELAY;
+        return firstRetryDelay;
       case 1:
-        return SECOND_RETRY_DELAY;
+        return secondRetryDelay;
       default:
-        return FINAL_RETRY_DELAY;
+        return finalRetryDelay;
     }
   }
 
@@ -255,11 +255,11 @@ class EventQueueMetrics {
   final List<DateTime> _sampleTimestamps = [];
 
   /// Target: max 100 pending events; alert if > 200
-  static const int WARNING_THRESHOLD = 200;
-  static const int CRITICAL_THRESHOLD = 500;
+  static const int warningThreshold = 200;
+  static const int criticalThreshold = 500;
 
   /// Window for monitoring (2 samples = ~200ms at 10 samples/sec)
-  static const int ALERT_WINDOW_SAMPLES = 2;
+  static const int alertWindowSamples = 2;
 
   void recordSample(int queueDepth) {
     final now = DateTime.now();
@@ -277,22 +277,22 @@ class EventQueueMetrics {
   }
 
   void _checkAlert(int queueDepth) {
-    if (queueDepth >= CRITICAL_THRESHOLD) {
-      debugPrint('[EventQueueMetrics] 🔴 CRITICAL: Queue depth $queueDepth (threshold: $CRITICAL_THRESHOLD)');
-    } else if (queueDepth >= WARNING_THRESHOLD) {
-      debugPrint('[EventQueueMetrics] ⚠️ WARNING: Queue depth $queueDepth (threshold: $WARNING_THRESHOLD)');
+    if (queueDepth >= criticalThreshold) {
+      debugPrint('[EventQueueMetrics] 🔴 CRITICAL: Queue depth $queueDepth (threshold: $criticalThreshold)');
+    } else if (queueDepth >= warningThreshold) {
+      debugPrint('[EventQueueMetrics] ⚠️ WARNING: Queue depth $queueDepth (threshold: $warningThreshold)');
     }
 
     // Check for sustained high queue depth
-    if (_queueDepthSamples.length >= ALERT_WINDOW_SAMPLES) {
+    if (_queueDepthSamples.length >= alertWindowSamples) {
       final recentSamples =
-          _queueDepthSamples.sublist(_queueDepthSamples.length - ALERT_WINDOW_SAMPLES);
-      final allAboveWarning = recentSamples.every((d) => d >= WARNING_THRESHOLD);
+          _queueDepthSamples.sublist(_queueDepthSamples.length - alertWindowSamples);
+      final allAboveWarning = recentSamples.every((d) => d >= warningThreshold);
 
       if (allAboveWarning) {
         debugPrint(
           '[EventQueueMetrics] 🚨 SUSTAINED HIGH QUEUE: '
-          '${recentSamples.last} events pending (${ALERT_WINDOW_SAMPLES} consecutive samples)',
+          '${recentSamples.last} events pending (${alertWindowSamples} consecutive samples)',
         );
       }
     }
@@ -309,8 +309,8 @@ class EventQueueMetrics {
     'current_depth': _queueDepthSamples.isEmpty ? 0 : _queueDepthSamples.last,
     'average_depth': averageQueueDepth.toStringAsFixed(2),
     'max_depth': maxQueueDepth,
-    'warning_threshold': WARNING_THRESHOLD,
-    'critical_threshold': CRITICAL_THRESHOLD,
+    'warning_threshold': warningThreshold,
+    'critical_threshold': criticalThreshold,
     'samples_count': _queueDepthSamples.length,
   };
 }

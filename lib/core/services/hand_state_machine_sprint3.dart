@@ -40,9 +40,9 @@ class CircuitBreaker {
   DateTime? _lastFailureTime;
   DateTime? _tripTime;
 
-  static const int FAILURE_THRESHOLD = 3;
-  static const Duration STABILIZATION_WINDOW = Duration(milliseconds: 500);
-  static const int HALF_OPEN_ATTEMPT_LIMIT = 1;
+  static const int failureThreshold = 3;
+  static const Duration stabilizationWindow = Duration(milliseconds: 500);
+  static const int halfOpenAttemptLimit = 1;
 
   int _halfOpenAttempts = 0;
 
@@ -51,7 +51,7 @@ class CircuitBreaker {
     _lastFailureTime = DateTime.now();
     _failureCount++;
 
-    if (_failureCount >= FAILURE_THRESHOLD && _state == CircuitBreakerState.closed) {
+    if (_failureCount >= failureThreshold && _state == CircuitBreakerState.closed) {
       trip();
     }
   }
@@ -71,13 +71,13 @@ class CircuitBreaker {
   void trip() {
     _state = CircuitBreakerState.open;
     _tripTime = DateTime.now();
-    _failureCount = FAILURE_THRESHOLD;
+    _failureCount = failureThreshold;
     _halfOpenAttempts = 0;
 
     debugPrint('[CircuitBreaker] 🔴 OPEN (tripped after $_failureCount consecutive failures)');
 
     // Schedule automatic transition to HALF-OPEN after stabilization window
-    Future.delayed(STABILIZATION_WINDOW, () {
+    Future.delayed(stabilizationWindow, () {
       if (_state == CircuitBreakerState.open) {
         _state = CircuitBreakerState.halfOpen;
         debugPrint('[CircuitBreaker] 🟡 HALF-OPEN (testing recovery)');
@@ -108,7 +108,7 @@ class CircuitBreaker {
 
     if (_state == CircuitBreakerState.halfOpen) {
       // Allow single attempt
-      if (_halfOpenAttempts < HALF_OPEN_ATTEMPT_LIMIT) {
+      if (_halfOpenAttempts < halfOpenAttemptLimit) {
         _halfOpenAttempts++;
         return true;
       }
@@ -237,7 +237,7 @@ class StateDependencyDAG {
 
 /// Transition latency monitor (verify <300ms)
 class TransitionLatencyMonitor {
-  static const Duration MAX_TRANSITION_LATENCY = Duration(milliseconds: 300);
+  static const Duration maxTransitionLatency = Duration(milliseconds: 300);
 
   int _totalTransitions = 0;
   int _maxLatencyViolations = 0;
@@ -256,7 +256,7 @@ class TransitionLatencyMonitor {
     final latency = DateTime.now().difference(_lastTransitionStart!);
     _totalTransitions++;
 
-    if (latency > MAX_TRANSITION_LATENCY) {
+    if (latency > maxTransitionLatency) {
       _maxLatencyViolations++;
       _maxLatencyMs = latency.inMilliseconds;
       debugPrint('[TransitionLatency] ⚠️ VIOLATION: ${latency.inMilliseconds}ms > 300ms');

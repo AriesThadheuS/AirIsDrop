@@ -1,7 +1,6 @@
 ﻿// ignore_for_file: avoid_web_libraries_in_flutter
 
 import 'dart:async';
-import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:web/web.dart' as web;
@@ -95,10 +94,10 @@ class StorageWAL {
   final Set<String> _committedTransactions = {};
 
   /// Database initialization
-  static const String DB_NAME = 'AirIsDropStorage';
-  static const String WAL_STORE = 'WAL_Journal';
-  static const String CHUNK_STORE = 'ChunkData';
-  static const String METADATA_STORE = 'TransferMetadata';
+  static const String dbName = 'AirIsDropStorage';
+  static const String walStore = 'WAL_Journal';
+  static const String chunkStore = 'ChunkData';
+  static const String metadataStore = 'TransferMetadata';
 
   /// Initialize IndexedDB + WAL system
   Future<void> initialize() async {
@@ -106,18 +105,18 @@ class StorageWAL {
 
     try {
       // Open (or create) IndexedDB database
-      final request = (web.window as dynamic).indexedDB.open(DB_NAME, 1);
+      final request = (web.window as dynamic).indexedDB.open(dbName, 1);
 
       request.onUpgradeNeeded.listen((e) {
         final db = (e.target as dynamic).result as dynamic;
-        if (!db.objectStoreNames!.contains(WAL_STORE)) {
-          db.createObjectStore(WAL_STORE, keyPath: 'id');
+        if (!db.objectStoreNames!.contains(walStore)) {
+          db.createObjectStore(walStore, keyPath: 'id');
         }
-        if (!db.objectStoreNames!.contains(CHUNK_STORE)) {
-          db.createObjectStore(CHUNK_STORE, keyPath: 'chunkIndex');
+        if (!db.objectStoreNames!.contains(chunkStore)) {
+          db.createObjectStore(chunkStore, keyPath: 'chunkIndex');
         }
-        if (!db.objectStoreNames!.contains(METADATA_STORE)) {
-          db.createObjectStore(METADATA_STORE, keyPath: 'transferId');
+        if (!db.objectStoreNames!.contains(metadataStore)) {
+          db.createObjectStore(metadataStore, keyPath: 'transferId');
         }
       });
 
@@ -137,8 +136,8 @@ class StorageWAL {
   Future<void> _recoverFromCrash() async {
     try {
       // Read all WAL entries from IndexedDB
-      final tx = _idbDb.transaction([WAL_STORE], 'readonly');
-      final store = tx.objectStore(WAL_STORE);
+      final tx = _idbDb.transaction([walStore], 'readonly');
+      final store = tx.objectStore(walStore);
       final request = store.getAll(null) as dynamic;
       final entries = await request.future as List<dynamic>;
 
@@ -206,8 +205,8 @@ class StorageWAL {
   /// Rollback incomplete chunk write
   Future<void> _rollbackChunk(WALEntry walEntry) async {
     try {
-      final tx = _idbDb.transaction([CHUNK_STORE], 'readwrite');
-      final store = tx.objectStore(CHUNK_STORE);
+      final tx = _idbDb.transaction([chunkStore], 'readwrite');
+      final store = tx.objectStore(chunkStore);
       await (store.delete(walEntry.chunkIndex) as dynamic).future;
       debugPrint('[StorageWAL] ðŸ”„ Rolled back chunk #${walEntry.chunkIndex}');
     } catch (e) {
@@ -218,8 +217,8 @@ class StorageWAL {
   /// Purge committed WAL entries (garbage collection)
   Future<void> _purgeCommittedWALEntries() async {
     try {
-      final tx = _idbDb.transaction([WAL_STORE], 'readwrite');
-      final store = tx.objectStore(WAL_STORE);
+      final tx = _idbDb.transaction([walStore], 'readwrite');
+      final store = tx.objectStore(walStore);
 
       for (final entryId in _committedTransactions) {
         await (store.delete(entryId) as dynamic).future;
@@ -255,8 +254,8 @@ class StorageWAL {
 
     // Write WAL entry to IndexedDB
     try {
-      final tx = _idbDb.transaction([WAL_STORE], 'readwrite');
-      final store = tx.objectStore(WAL_STORE);
+      final tx = _idbDb.transaction([walStore], 'readwrite');
+      final store = tx.objectStore(walStore);
       await (store.put(entry.toJson()) as dynamic).future;
       _walLog.add(entry);
       debugPrint('[StorageWAL] ðŸ“ Write intent recorded: chunk#$chunkIndex, merkle=${merkleRoot.substring(0, 8)}...');
@@ -275,12 +274,12 @@ class StorageWAL {
   }) async {
     try {
       // Persist chunk data to IndexedDB
-      final tx = _idbDb.transaction([CHUNK_STORE, WAL_STORE], 'readwrite');
-      final chunkStore = tx.objectStore(CHUNK_STORE);
-      final walStore = tx.objectStore(WAL_STORE);
+      final tx = _idbDb.transaction([chunkStore, walStore], 'readwrite');
+      final chunkStoreObj = tx.objectStore(chunkStore);
+      final walStoreObj = tx.objectStore(walStore);
 
       // Write chunk data
-      await (chunkStore.put({
+      await (chunkStoreObj.put({
         'chunkIndex': chunkIndex,
         'data': chunkData,
         'timestamp': DateTime.now().toIso8601String(),
@@ -298,7 +297,7 @@ class StorageWAL {
         isCommitted: true,
       );
 
-      await (walStore.put(walEntry.toJson()) as dynamic).future;
+      await (walStoreObj.put(walEntry.toJson()) as dynamic).future;
       _committedTransactions.add(walEntryId);
 
       debugPrint('[StorageWAL] âœ… Chunk #$chunkIndex committed to persistent storage');
@@ -310,8 +309,8 @@ class StorageWAL {
   /// Read chunk data from IndexedDB
   Future<Uint8List?> _readChunkData(int chunkIndex) async {
     try {
-      final tx = _idbDb.transaction([CHUNK_STORE], 'readonly');
-      final store = tx.objectStore(CHUNK_STORE);
+      final tx = _idbDb.transaction([chunkStore], 'readonly');
+      final store = tx.objectStore(chunkStore);
       final request = store.getObject(chunkIndex) as dynamic;
       final result = await request.future as Map<dynamic, dynamic>?;
 

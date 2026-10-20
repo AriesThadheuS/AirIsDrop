@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import '../core/normalization.dart';
 import '../core/services/scanner_service.dart';
 import '../core/services/camera_service.dart';
-import '../core/services/hand_gesture_detector.dart';
+import '../services/biometric_service.dart';
 import '../core/vision/hand_gesture_engine.dart';
 import '../core/js_interop_safe.dart';
 import 'mediapipe_controller_mobile.dart'
