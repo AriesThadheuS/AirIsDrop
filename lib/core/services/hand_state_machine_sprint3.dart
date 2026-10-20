@@ -465,4 +465,3 @@ class HandStateMachine {
     debugPrint('[HandStateMachine] 🔄 Reset to idle');
   }
 }
-

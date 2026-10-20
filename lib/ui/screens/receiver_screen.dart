@@ -118,7 +118,7 @@ class _ReceiverScreenState extends State<ReceiverScreen> {
                         decoration: BoxDecoration(
                           color: Colors.black.withOpacity(0.4),
                           borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: const Color(0xFF6366F1).withOpacity(0.3)),
+                          border: Border.all(color: const Color(0xFF6366F1).withValues(alpha: 0.3)),
                         ),
                         child: const Center(
                           child: Icon(Icons.camera_front, color: Color(0xFF06B6D4), size: 64),
