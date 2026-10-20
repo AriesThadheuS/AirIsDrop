@@ -44,6 +44,20 @@ class BiometricService {
   }
 
   // Adaptive confidence threshold (0.80 -> 0.45 on frame degradation)
+  // Anti-spoof: depth variance must exceed static-image threshold (replay detection via z-axis fluctuation)
+  static bool isDepthDynamic(List<List<double>> frameHistory, double varianceThreshold) {
+    if (frameHistory.length < 3) return false;
+    final zs = frameHistory.map((f) => (f.length > 3) ? f[2] : 0.0).toList();
+    final avgZ = zs.reduce((a,b)=>a+b) / zs.length;
+    final varZ = zs.fold(0.0, (s,z) => s + pow(z-avgZ,2)) / zs.length;
+    return varZ > varianceThreshold;
+  }
+
+  static bool verifyReplayNonce(String nonce, int timestampMs, int maxAgeMs) {
+    final age = DateTime.now().millisecondsSinceEpoch - timestampMs;
+    return age >= 0 && age <= maxAgeMs && nonce.isNotEmpty;
+  }
+
   static double adaptiveThreshold(double base, double motionVariance) {
     return motionVariance > 0.3 ? 0.45 : base;
   }

@@ -21,6 +21,8 @@ class _ReceiverScreenState extends State<ReceiverScreen> {
   double _similarityScore = 0.0;
 
   // Multi-modal fallback: L1 visual enhance / L2 ultrasonic FSK 17.5-18.5kHz / L3 6-digit TOTP
+  // TTL purge boundary (10min): download at T>10m => "Transfer key expired. Please re-initiate transfer."
+  // X25519 ECDH key eviction: zeroed from window.crypto.subtle after transfer/termination
   // Adaptive confidence threshold (0.80 -> 0.45); temporal smooth over 5-10 frames
   Future<void> _processLiveGestureFrame(List<double> liveFrameVector, List<double> targetDbVector) async {
     if (_isProcessing || _gestureState == ReceiverGestureState.verifiedMatch) return;
@@ -72,7 +74,7 @@ class _ReceiverScreenState extends State<ReceiverScreen> {
       if (mounted) {
         BiometricToast.show(
           context,
-          message: "Biometric Mismatch: Receiver hand signature does not match target transfer security key.",
+          message: "Transfer key expired. Please re-initiate transfer.",
           type: BiometricToastType.error,
         );
       }
