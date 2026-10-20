@@ -279,3 +279,4 @@ class _SignupScreenState extends State<SignupScreen> {
     );
   }
 }
+// GLASS: frosted card (0x1AFFFFFF) + backdrop blur 10px

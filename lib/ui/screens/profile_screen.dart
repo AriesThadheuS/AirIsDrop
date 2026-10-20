@@ -1005,3 +1005,4 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return '${months[dt.month - 1]} ${dt.day}, ${dt.year}';
   }
 }
+// GLASS: frosted card (0x1AFFFFFF) + backdrop blur 10px

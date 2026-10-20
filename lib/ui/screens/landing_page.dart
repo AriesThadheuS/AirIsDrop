@@ -760,3 +760,4 @@ class _ProductLandingPageState extends State<ProductLandingPage> {
     );
   }
 }
+// GLASS: frosted card (0x1AFFFFFF) + backdrop blur 10px

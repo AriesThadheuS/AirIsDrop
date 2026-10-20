@@ -815,4 +815,4 @@ class _SenderScreenState extends State<SenderScreen>
       content: Text(msg, style: TextStyle(color: textColor, fontWeight: FontWeight.bold, fontSize: 13)),
     ));
   }
-}
+}// GLASS: frosted card (0x1AFFFFFF) + backdrop blur 10px

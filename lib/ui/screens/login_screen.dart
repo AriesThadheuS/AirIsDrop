@@ -295,3 +295,4 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 }
+// GLASS: frosted card (0x1AFFFFFF) + backdrop blur 10px
