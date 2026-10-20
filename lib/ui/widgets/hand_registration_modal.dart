@@ -354,7 +354,7 @@ class _HandRegistrationModalWizardState
           ),
           boxShadow: [
             BoxShadow(
-              color: const Color(0xFF06B6D4).withValues(alpha: 0.2),
+              color: const Color(0xFF06B6D4).withOpacity(0.2),
               blurRadius: 32,
               spreadRadius: 4,
             ),
@@ -416,7 +416,7 @@ class _HandRegistrationModalWizardState
                       vertical: 6,
                     ),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF06B6D4).withValues(alpha: 0.15),
+                      color: const Color(0xFF06B6D4).withOpacity(0.15),
                       borderRadius: BorderRadius.circular(20),
                       border: Border.all(
                         color: const Color(0xFF06B6D4),
@@ -740,7 +740,7 @@ class HandRegistrationOverlayPainter extends CustomPainter {
     // "HAND DETECTED" Dynamic Badge
     if (isHandDetected) {
       final badgeBgPaint = Paint()
-        ..color = primaryColor.withValues(alpha: 0.85)
+        ..color = primaryColor.withOpacity(0.85)
         ..style = PaintingStyle.fill;
       final badgeRect = RRect.fromRectAndRadius(
         Rect.fromLTWH(targetRect.left + 8, targetRect.top + 8, 140, 22),
@@ -794,7 +794,7 @@ class HandRegistrationOverlayPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round;
 
     final boneGlowPaint = Paint()
-      ..color = const Color(0xFF06B6D4).withValues(alpha: 0.5)
+      ..color = const Color(0xFF06B6D4).withOpacity(0.5)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 5.0
       ..strokeCap = StrokeCap.round

@@ -14,7 +14,7 @@ env:
   MYSQL_HOST: '127.0.0.1'
   MYSQL_PORT: '3306'
   MYSQL_DATABASE: 'airisdrop_db'
-  MYSQL_USER: 'airisdrop_user'
+  MYSQL_USER: 'root'
 
 jobs:
   # ===========================================================================
@@ -30,7 +30,7 @@ jobs:
         env:
           MYSQL_ROOT_PASSWORD: ${{ secrets.MYSQL_ROOT_PASSWORD || 'root_secure_pass_9981' }}
           MYSQL_DATABASE: airisdrop_db
-          MYSQL_USER: airisdrop_user
+          MYSQL_USER: root
           MYSQL_PASSWORD: ${{ secrets.MYSQL_PASSWORD || 'air_pass_secure_123' }}
         ports:
           - 3306:3306
@@ -75,7 +75,7 @@ jobs:
 
       - name: Initialize MySQL Database Schema
         run: |
-          mysql -h 127.0.0.1 -P 3306 -u airisdrop_user -p'${{ secrets.MYSQL_PASSWORD || "air_pass_secure_123" }}' airisdrop_db < sql/validate_biometric_hash.sql
+          mysql -h 127.0.0.1 -P 3306 -u root -p'${{ secrets.MYSQL_PASSWORD || "air_pass_secure_123" }}' airisdrop_db < sql/validate_biometric_hash.sql
 
       - name: Boot FastAPI Microservice in Background
         run: |

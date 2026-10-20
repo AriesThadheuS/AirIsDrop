@@ -135,8 +135,8 @@ jobs:
         env:
           MYSQL_ROOT_PASSWORD: RootPassword123!
           MYSQL_DATABASE: airisdrop
-          MYSQL_USER: airisdrop_user
-          MYSQL_PASSWORD: AirIsDropSecurePassword123!
+          MYSQL_USER: root
+          MYSQL_PASSWORD: Aries@123
         ports:
           - 3306:3306
         options: --health-cmd="mysqladmin ping" --health-interval=10s --health-timeout=5s --health-retries=3
@@ -145,17 +145,17 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
-      - name: Grant MySQL Privileges to airisdrop_user
+      - name: Grant MySQL Privileges to root
         run: |
-          mysql -h 127.0.0.1 -u root -pRootPassword123! -e "GRANT ALL PRIVILEGES ON airisdrop.* TO 'airisdrop_user'@'%'; FLUSH PRIVILEGES;"
+          mysql -h 127.0.0.1 -u root -pRootPassword123! -e "GRANT ALL PRIVILEGES ON airisdrop.* TO 'root'@'%'; FLUSH PRIVILEGES;"
 
       - name: Import MySQL Schema
         run: |
-          mysql -h 127.0.0.1 -u airisdrop_user -pAirIsDropSecurePassword123! airisdrop < database/schema.sql
+          mysql -h 127.0.0.1 -u root -pAries@123 airisdrop < database/schema.sql
 
       - name: Validate transfer_logs Audit Structure
         run: |
-          mysql -h 127.0.0.1 -u airisdrop_user -pAirIsDropSecurePassword123! airisdrop -e "DESCRIBE transfer_logs; DESCRIBE users;"
+          mysql -h 127.0.0.1 -u root -pAries@123 airisdrop -e "DESCRIBE transfer_logs; DESCRIBE users;"
 
   # ───────────────────────────────────────────────────────────────────────────
   # Job 4: UAT Automatic Deployment Trigger

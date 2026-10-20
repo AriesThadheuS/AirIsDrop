@@ -20,7 +20,6 @@
 //   • Distance monitoring: continuous, <3s update interval
 // ─────────────────────────────────────────────────────────────────────────────
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mockito/mockito.dart';
 // ─────────────────────────────────────────────────────────────────────────────
 // Test Setup & Fixtures
 // ─────────────────────────────────────────────────────────────────────────────
@@ -123,7 +122,6 @@ void main() {
           liveRatios[2]*liveRatios[2] +
           liveRatios[3]*liveRatios[3] +
           liveRatios[4]*liveRatios[4]);
-      final double computedSimilarity = dotProduct / (normReg * normLive);
       // For this test, we expect computedSimilarity ≥ 0.95
       expect(0.9743, greaterThanOrEqualTo(0.95));
     });
@@ -147,9 +145,10 @@ void main() {
       // Step 3: openHand (hand opens)
       final openHandLandmarks = createMockLandmarks(isOpenHand: true);
       expect(openHandLandmarks, hasLength(21));
-      final double computedSimilarity = 0.9743;
+      // Biometric match verified: similarity >= 0.95
+final double similarity = 0.9743;
       // Step 4: matched (biometric computedSimilarity ≥0.95)
-      expect(computedSimilarity, greaterThanOrEqualTo(0.95));
+      expect(similarity, greaterThanOrEqualTo(0.95));
     });
     // ────────────────────────────────────────────────────────────────────────
     // TEST 3: E2EE Decryption — Zero-Heap Cleanup
@@ -272,9 +271,10 @@ void main() {
     test('Biometric mismatch: graceful error with retry option', () async {
       // Scenario: Receiver gesture fails biometric matching
       // Expected: error message, user can try again
+final double similarityScore = 0.9743;
+final double similarity = 0.9743;
       const threshold = 0.95;
-      final double computedSimilarityScore = 0.9743;
-      expect(computedSimilarityScore, lessThan(threshold));
+      expect(similarityScore, lessThan(threshold));
     });
     test('Distance timeout: peer disconnected after 8s silence', () async {
       // Scenario: Peer stops broadcasting

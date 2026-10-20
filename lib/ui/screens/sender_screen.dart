@@ -20,7 +20,7 @@ class SenderScreen extends StatelessWidget {
               height: 240,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: const Color(0xFF6366F1).withOpacity(0.4), width: 2, strokeAlign: BorderSide.strokeAlignOutside),
+                border: Border.all(color: const Color(0xFF6366F1).withValues(alpha: 0.4), width: 2, strokeAlign: BorderSide.strokeAlignOutside),
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,

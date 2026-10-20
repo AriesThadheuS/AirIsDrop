@@ -8,7 +8,7 @@ set -euo pipefail
 
 MYSQL_CONTAINER="${MYSQL_CONTAINER:-airisdrop_mysql}"
 REDIS_CONTAINER="${REDIS_CONTAINER:-airisdrop_redis}"
-MYSQL_USER="${MYSQL_USER:-airisdrop_user}"
+MYSQL_USER="${MYSQL_USER:-root}"
 MYSQL_PASS="${MYSQL_PASSWORD:-air_pass_secure_123}"
 MYSQL_DB="${MYSQL_DB:-airisdrop_db}"
 

@@ -52,8 +52,8 @@ env:
   # Test-only DB credentials (non-production)
   DB_HOST:         '127.0.0.1'
   DB_PORT:         '3306'
-  DB_USER:         'airisdrop_user'
-  DB_PASSWORD:     'AirIsDropSecurePassword123!'
+  DB_USER:         'root'
+  DB_PASSWORD:     'Aries@123'
   DB_NAME:         'airisdrop'
   # Test-only acoustic secret
   ACOUSTIC_SECRET: 'ci-test-acoustic-secret-2026'
@@ -119,8 +119,8 @@ jobs:
         env:
           MYSQL_ROOT_PASSWORD: RootPassword123!
           MYSQL_DATABASE:      airisdrop
-          MYSQL_USER:          airisdrop_user
-          MYSQL_PASSWORD:      AirIsDropSecurePassword123!
+          MYSQL_USER:          root
+          MYSQL_PASSWORD:      Aries@123
         ports:
           - 3306:3306
         options: >-
@@ -135,14 +135,14 @@ jobs:
 
       - name: Import schema
         run: |
-          mysql -h 127.0.0.1 -u airisdrop_user \
-                -pAirIsDropSecurePassword123! airisdrop \
+          mysql -h 127.0.0.1 -u root \
+                -pAries@123 airisdrop \
                 < database/schema.sql
 
       - name: Verify all three core tables exist
         run: |
-          mysql -h 127.0.0.1 -u airisdrop_user \
-                -pAirIsDropSecurePassword123! airisdrop <<'SQL'
+          mysql -h 127.0.0.1 -u root \
+                -pAries@123 airisdrop <<'SQL'
             SELECT 'users'               AS tbl, COUNT(*) AS exists_flag
               FROM information_schema.TABLES
              WHERE TABLE_SCHEMA='airisdrop' AND TABLE_NAME='users'
@@ -158,8 +158,8 @@ jobs:
 
       - name: DESCRIBE table schemas
         run: |
-          mysql -h 127.0.0.1 -u airisdrop_user \
-                -pAirIsDropSecurePassword123! airisdrop -e "
+          mysql -h 127.0.0.1 -u root \
+                -pAries@123 airisdrop -e "
             DESCRIBE users;
             DESCRIBE encrypted_sessions;
             DESCRIBE transfer_logs;
@@ -167,8 +167,8 @@ jobs:
 
       - name: Verify MySQL event scheduler
         run: |
-          mysql -h 127.0.0.1 -u airisdrop_user \
-                -pAirIsDropSecurePassword123! airisdrop \
+          mysql -h 127.0.0.1 -u root \
+                -pAries@123 airisdrop \
                 -e "SHOW EVENTS FROM airisdrop;" \
             || echo "⚠️  Event scheduler may be disabled in CI — non-blocking"
 
@@ -187,8 +187,8 @@ jobs:
         env:
           MYSQL_ROOT_PASSWORD: RootPassword123!
           MYSQL_DATABASE:      airisdrop
-          MYSQL_USER:          airisdrop_user
-          MYSQL_PASSWORD:      AirIsDropSecurePassword123!
+          MYSQL_USER:          root
+          MYSQL_PASSWORD:      Aries@123
         ports:
           - 3306:3306
         options: >-
@@ -227,8 +227,8 @@ jobs:
 
       - name: Import MySQL schema
         run: |
-          mysql -h 127.0.0.1 -u airisdrop_user \
-                -pAirIsDropSecurePassword123! airisdrop \
+          mysql -h 127.0.0.1 -u root \
+                -pAries@123 airisdrop \
                 < database/schema.sql
 
       - name: Start Express API server (background)

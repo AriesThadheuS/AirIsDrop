@@ -113,7 +113,7 @@ cat <<'RECOVERY'
   docker exec airisdrop_mysql mysqladmin -u root -p$MYSQL_ROOT_PASSWORD ping --wait=30
 
   # 2. Verify schema intact
-  docker exec airisdrop_mysql mysql -u airisdrop_user -p$MYSQL_PASSWORD \
+  docker exec airisdrop_mysql mysql -u root -p$MYSQL_PASSWORD \
       airisdrop_db -e "SHOW TABLES; SELECT COUNT(*) FROM biometric_sessions;"
 
   # 3. Reload FastAPI (SQLAlchemy connection pool reset)

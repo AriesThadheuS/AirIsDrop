@@ -71,11 +71,11 @@ rollback_mysql() {
     done
 
     # 3. Verify critical tables
-    run "docker exec ${MYSQL_CONTAINER} mysql -u airisdrop_user -p'${MYSQL_PASSWORD:-air_pass_secure_123}' airisdrop_db -e 'SELECT COUNT(*) AS session_count FROM biometric_sessions;'"
+    run "docker exec ${MYSQL_CONTAINER} mysql -u root -p'${MYSQL_PASSWORD:-air_pass_secure_123}' airisdrop_db -e 'SELECT COUNT(*) AS session_count FROM biometric_sessions;'"
     ok "biometric_sessions table intact"
 
     # 4. Re-apply schema (idempotent — CREATE TABLE IF NOT EXISTS)
-    run "docker exec -i ${MYSQL_CONTAINER} mysql -u airisdrop_user -p'${MYSQL_PASSWORD:-air_pass_secure_123}' airisdrop_db < sql/validate_biometric_hash.sql"
+    run "docker exec -i ${MYSQL_CONTAINER} mysql -u root -p'${MYSQL_PASSWORD:-air_pass_secure_123}' airisdrop_db < sql/validate_biometric_hash.sql"
     ok "Schema re-applied (idempotent)"
 }
 
