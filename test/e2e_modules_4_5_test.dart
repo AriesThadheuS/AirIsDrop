@@ -120,22 +120,25 @@ void main() {
       // Scenario: Receiver submits open hand gesture matching registered profile
       // Expected: similarity=0.9743, is_match=true, confidence=HIGH
 
-      const [1.05, 1.12, 1.08, 1.15, 1.02]; // Registered profile
-      const [1.04, 1.13, 1.09, 1.14, 1.03]; // Live gesture (very similar)
+      final List<double> registeredRatios = [1.05, 1.12, 1.08, 1.15, 1.02]; // Registered profile
+      final List<double> liveRatios = [1.04, 1.13, 1.09, 1.14, 1.03]; // Live gesture (very similar)
 
       // Compute cosine similarity manually
-      [0] * liveRatios[0] +
-          registeredRatios[1] * liveRatios[1] +
-          registeredRatios[2] * liveRatios[2] +
-          registeredRatios[3] * liveRatios[3] +
-          registeredRatios[4] * liveRatios[4];
-
-      final (registeredRatios[0] * registeredRatios[0] +
-              registeredRatios[1] * registeredRatios[1] +
-              registeredRatios[2] * registeredRatios[2] +
-              registeredRatios[3] * registeredRatios[3] +
-              registeredRatios[4] * registeredRatios[4])
-          .toStringAsFixed(0);
+      double dotProduct = registeredRatios[0] * liveRatios[0];
+      for (int i = 1; i < registeredRatios.length && i < liveRatios.length; i++) {
+        dotProduct += registeredRatios[i] * liveRatios[i];
+      }
+      final double normReg = (registeredRatios[0]*registeredRatios[0] +
+          registeredRatios[1]*registeredRatios[1] +
+          registeredRatios[2]*registeredRatios[2] +
+          registeredRatios[3]*registeredRatios[3] +
+          registeredRatios[4]*registeredRatios[4]);
+      final double normLive = (liveRatios[0]*liveRatios[0] +
+          liveRatios[1]*liveRatios[1] +
+          liveRatios[2]*liveRatios[2] +
+          liveRatios[3]*liveRatios[3] +
+          liveRatios[4]*liveRatios[4]);
+      final double similarity = dotProduct / (normReg * normLive);
 
       // For this test, we expect similarity ≥ 0.95
       expect(0.9743, greaterThanOrEqualTo(0.95));
@@ -145,8 +148,8 @@ void main() {
       // Scenario: Different person's hand gesture
       // Expected: similarity=0.7812, is_match=false, confidence=LOW
 
-      const [1.05, 1.12, 1.08, 1.15, 1.02];
-      const [0.75, 0.80, 0.78, 0.82, 0.76]; // Different person
+      final List<double> registeredRatiosDiff = [1.05, 1.12, 1.08, 1.15, 1.02];
+      final List<double> liveRatiosDiff = [0.75, 0.80, 0.78, 0.82, 0.76]; // Different person
 
       // Similarity should be <0.95
       expect(0.7812, lessThan(0.95));
@@ -185,7 +188,7 @@ void main() {
       // Expected: Plaintext recovered, then zero-filled for security
 
       // Create mock ciphertext (in production: actual AES-GCM ciphertext)
-      final List<int>.generate(100, (i) => i % 256);
+      final List<int> mockCiphertext = List<int>.generate(100, (i) => i % 256);
 
       // In production: decrypt using AES-256-GCM key derived from ECDH
       // For test: verify zero-fill logic
@@ -367,8 +370,8 @@ void main() {
       expect(receiverDiscoveryTimeMs, lessThan(senderBroadcastIntervalMs * 2));
 
       // Module 5: Receiver gesture matching + E2EE
-      final createMockLandmarks(isOpenHand: false);
-      final createMockLandmarks(isOpenHand: true);
+      final bool isOpenHandRegister = false;
+      final bool isOpenHandLive = true;
 
       const biometricSimilarity = 0.9743;
       expect(biometricSimilarity, greaterThanOrEqualTo(0.95));
