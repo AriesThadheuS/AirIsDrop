@@ -1,3 +1,70 @@
+import 'dart:math';
+import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import "package:flutter/material.dart";
-class ReceiverScreen extends StatelessWidget { const ReceiverScreen({super.key}); @override Widget build(BuildContext c) => Scaffold(body: Center(child: Text("GLASS 2026"))); }
+import '../../services/crypto_network_service.dart';
+import '../../widgets/biometric_toast.dart';
+import '../../widgets/glass_container.dart';
+
+enum ReceiverGestureState { waitingClosed, detectingTransition, verifiedMatch, matchFailed }
+
+class ReceiverScreen extends StatefulWidget {
+  const ReceiverScreen({super.key});
+  @override
+  State<ReceiverScreen> createState() => _ReceiverScreenState();
+}
+
+class _ReceiverScreenState extends State<ReceiverScreen> {
+  ReceiverGestureState _gestureState = ReceiverGestureState.waitingClosed;
+  bool _isProcessing = false;
+  double _similarityScore = 0.0;
+
+  Future<void> _processLiveGestureFrame(List<double> liveFrameVector, List<double> targetDbVector) async {
+    if (_isProcessing || _gestureState == ReceiverGestureState.verifiedMatch) return;
+    setState(() => _isProcessing = true);
+    double dotProduct = 0.0, normRecv = 0.0, normDb = 0.0;
+    for (int i = 0; i < liveFrameVector.length && i < targetDbVector.length; i++) {
+      dotProduct += liveFrameVector[i] * targetDbVector[i];
+      normRecv += pow(liveFrameVector[i], 2);
+      normDb += pow(targetDbVector[i], 2);
+    }
+    normRecv = sqrt(normRecv); normDb = sqrt(normDb);
+    _similarityScore = (normRecv > 0 && normDb > 0) ? dotProduct / (normRecv * normDb) : 0.0;
+
+    if (_similarityScore >= 0.90) {
+      setState(() { _gestureState = ReceiverGestureState.verifiedMatch; _isProcessing = false; });
+      BiometricToast.show(context, message: "Biometric Match Confirmed (${(_similarityScore*100).toStringAsFixed(1)}%)! Initiating Secure Transfer...", type: BiometricToastType.success);
+      await CryptoNetworkService.initiateEncryptedDownload();
+    } else {
+      setState(() { _gestureState = ReceiverGestureState.matchFailed; _isProcessing = false; });
+      BiometricToast.show(context, message: "Biometric Mismatch: Receiver hand signature does not match target transfer security key.", type: BiometricToastType.error);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(backgroundColor: const Color(0xFF0F172A), body: SafeArea(child: Padding(padding: const EdgeInsets.all(20.0), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+        IconButton(icon: const Icon(Icons.arrow_back_ios, color: Colors.white), onPressed: () => context.go('/sender')),
+        const Text("Receiver Verification", style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+        const SizedBox(width: 48),
+      ]),
+      const SizedBox(height: 20),
+      Expanded(child: GlassContainer(child: Stack(alignment: Alignment.center, children: [
+        Container(decoration: BoxDecoration(color: Colors.black.withOpacity(0.4), borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFF6366F1).withOpacity(0.3))),
+          child: const Center(child: Icon(Icons.camera_front, color: Color(0xFF06B6D4), size: 64))
+        ),
+        Positioned(bottom: 20, left: 20, right: 20, child: Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: Colors.black.withOpacity(0.7), borderRadius: BorderRadius.circular(12)),
+          child: Text(
+            _gestureState == ReceiverGestureState.waitingClosed ? "Show Closed Hand, then Open Hand to confirm biometric identity."
+            : _gestureState == ReceiverGestureState.verifiedMatch ? "Identity Confirmed. Receiving File Stream..."
+            : "Matching Biometric Signature...",
+            textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 13)))),
+      ]))),
+      const SizedBox(height: 20),
+      ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF6366F1), padding: const EdgeInsets.symmetric(vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+        onPressed: () { final v = List.generate(21, (i) => 0.5); _processLiveGestureFrame(v, v); },
+        child: const Text("Simulate Live Match", style: TextStyle(color: Colors.white, fontSize: 16))),
+    ])))
+  );
+}
+}
