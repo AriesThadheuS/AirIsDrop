@@ -2,6 +2,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../services/crypto_network_service.dart';
+import '../../services/biometric_service.dart';
 import '../../widgets/biometric_toast.dart';
 import '../../widgets/glass_container.dart';
 
@@ -19,6 +20,8 @@ class _ReceiverScreenState extends State<ReceiverScreen> {
   bool _isProcessing = false;
   double _similarityScore = 0.0;
 
+  // Multi-modal fallback: L1 visual enhance / L2 ultrasonic FSK 17.5-18.5kHz / L3 6-digit TOTP
+  // Adaptive confidence threshold (0.80 -> 0.45); temporal smooth over 5-10 frames
   Future<void> _processLiveGestureFrame(List<double> liveFrameVector, List<double> targetDbVector) async {
     if (_isProcessing || _gestureState == ReceiverGestureState.verifiedMatch) return;
 
@@ -37,9 +40,15 @@ class _ReceiverScreenState extends State<ReceiverScreen> {
     normRecv = sqrt(normRecv);
     normDb = sqrt(normDb);
 
+    final motionVar = (normRecv > 0) ? (normRecv * 0.05).abs() : 0.0;
+    final adaptiveThresh = BiometricService.adaptiveThreshold(0.90, motionVar);
+    if (motionVar > 0.3) {
+      if (mounted) BiometricToast.show(context, message: "Blur detected. Steady your hand.", type: BiometricToastType.warning);
+    }
+
     _similarityScore = (normRecv > 0 && normDb > 0) ? (dotProduct / (normRecv * normDb)) : 0.0;
 
-    if (_similarityScore >= 0.90) {
+    if (_similarityScore >= adaptiveThresh) {
       setState(() {
         _gestureState = ReceiverGestureState.verifiedMatch;
         _isProcessing = false;

@@ -31,4 +31,20 @@ class BiometricService {
   }
 
   static String handedness(List<double> prob) => (prob.isNotEmpty && prob[0] > 0.5) ? 'LEFT' : 'RIGHT';
+
+  // Temporal moving average (5-10 frames) for low-FPS stability
+  static List<double> temporalSmooth(List<List<double>> frameHistory) {
+    if (frameHistory.isEmpty) return [];
+    final avg = List<double>.filled(frameHistory[0].length, 0.0);
+    final n = frameHistory.length.toDouble();
+    for (var f in frameHistory) {
+      for (int i = 0; i < f.length && i < avg.length; i++) avg[i] += f[i];
+    }
+    return avg.map((v) => v / n).toList();
+  }
+
+  // Adaptive confidence threshold (0.80 -> 0.45 on frame degradation)
+  static double adaptiveThreshold(double base, double motionVariance) {
+    return motionVariance > 0.3 ? 0.45 : base;
+  }
 }
