@@ -2,7 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import '../../ui/screens/landing_page.dart';
+import '../../ui/screens/landing_screen.dart';
 import '../../ui/screens/login_screen.dart';
 import '../../ui/screens/signup_screen.dart';
 import '../../ui/main_screen.dart';

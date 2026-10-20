@@ -1,21 +1,36 @@
 import 'package:flutter/foundation.dart';
 import 'dart:html' as html;
+
 class AuthProvider extends ChangeNotifier {
-  bool _isAuthenticated = false; bool _isHydrated = true; String? _redirectPath;
+  bool _isAuthenticated = false;
+  bool _isHydrated = true;
+  String? _redirectPath;
+
   AuthProvider() { _hydrateSync(); }
-  bool get isAuthenticated => _isAuthenticated; bool get isHydrated => _isHydrated; String? get redirectPath => _redirectPath;
+  bool get isAuthenticated => _isAuthenticated;
+  bool get isHydrated => _isHydrated;
+  String? get redirectPath => _redirectPath;
+
   void _hydrateSync() {
     if (kIsWeb) {
-      try { final token = html.window.localStorage['auth_token']; _isAuthenticated = token != null && token.isNotEmpty; } catch (_) { _isAuthenticated = false; }
+      try {
+        final token = html.window.localStorage['auth_token'];
+        _isAuthenticated = token != null && token.isNotEmpty;
+      } catch (_) { _isAuthenticated = false; }
     }
-    _isHydrated = true; notifyListeners();
+    _isHydrated = true;
   }
   void initializeAuth() { _hydrateSync(); notifyListeners(); }
   void setRedirectPath(String? path) { _redirectPath = path; notifyListeners(); }
   void clearRedirectPath() { _redirectPath = null; }
   void setAuthenticated(bool value) {
     _isAuthenticated = value;
-    if (kIsWeb) { if (value) html.window.localStorage['auth_token']='active_session'; else html.window.localStorage.remove('auth_token'); }
+    if (kIsWeb) {
+      try {
+        if (value) html.window.localStorage['auth_token'] = 'active_session';
+        else html.window.localStorage.remove('auth_token');
+      } catch (_) {}
+    }
     notifyListeners();
   }
   void logout() { setAuthenticated(false); _redirectPath = null; }
