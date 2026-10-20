@@ -32,7 +32,7 @@ import 'package:flutter/foundation.dart';
 import '../js_interop_bridge.dart';
 
 class UltrasonicBridgeVerification {
-  static const Duration _timeout = Duration(seconds: 5);
+  static const Duration timeoutPlaceholder = Duration(seconds: 5);
 
   /// Verify that window.UltrasonicRadar is loaded and functional
   static Future<VerificationResult> verify() async {

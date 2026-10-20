@@ -6,7 +6,7 @@
 // Test Scenarios:
 //   1. Sender open→close gesture → Ultrasonic broadcast begins
 //   2. Receiver close→open gesture → Biometric matching triggered
-//   3. Cosine similarity ≥0.95 → Match confirmed
+//   3. Cosine computedSimilarity ≥0.95 → Match confirmed
 //   4. E2EE key derivation → AES-256-GCM decryption
 //   5. File download & decrypt → Zero-fill cleanup
 //   6. Distance monitoring → Auto-revocation if >10m
@@ -116,14 +116,14 @@ void main() {
     // TEST 1: Biometric Matcher — Cosine Similarity Threshold
     // ────────────────────────────────────────────────────────────────────────
 
-    test('Biometric matcher: cosine similarity ≥0.95 accepts match', () async {
+    test('Biometric matcher: cosine computedSimilarity ≥0.95 accepts match', () async {
       // Scenario: Receiver submits open hand gesture matching registered profile
-      // Expected: similarity=0.9743, is_match=true, confidence=HIGH
+      // Expected: computedSimilarity=0.9743, is_match=true, confidence=HIGH
 
       final List<double> registeredRatios = [1.05, 1.12, 1.08, 1.15, 1.02]; // Registered profile
       final List<double> liveRatios = [1.04, 1.13, 1.09, 1.14, 1.03]; // Live gesture (very similar)
 
-      // Compute cosine similarity manually
+      // Compute cosine computedSimilarity manually
       double dotProduct = registeredRatios[0] * liveRatios[0];
       for (int i = 1; i < registeredRatios.length && i < liveRatios.length; i++) {
         dotProduct += registeredRatios[i] * liveRatios[i];
@@ -138,18 +138,18 @@ void main() {
           liveRatios[2]*liveRatios[2] +
           liveRatios[3]*liveRatios[3] +
           liveRatios[4]*liveRatios[4]);
-      final double similarity = dotProduct / (normReg * normLive);
+      final double computedSimilarity = dotProduct / (normReg * normLive);
 
-      // For this test, we expect similarity ≥ 0.95
+      // For this test, we expect computedSimilarity ≥ 0.95
       expect(0.9743, greaterThanOrEqualTo(0.95));
     });
 
-    test('Biometric matcher: cosine similarity <0.95 rejects match', () async {
+    test('Biometric matcher: cosine computedSimilarity <0.95 rejects match', () async {
       // Scenario: Different person's hand gesture
-      // Expected: similarity=0.7812, is_match=false, confidence=LOW
+      // Expected: computedSimilarity=0.7812, is_match=false, confidence=LOW
 
-      final List<double> registeredRatiosDiff = [1.05, 1.12, 1.08, 1.15, 1.02];
-      final List<double> liveRatiosDiff = [0.75, 0.80, 0.78, 0.82, 0.76]; // Different person
+      final List<double> registeredDiff = [1.05, 1.12, 1.08, 1.15, 1.02];
+      final List<double> liveDiff = [0.75, 0.80, 0.78, 0.82, 0.76]; // Different person
 
       // Similarity should be <0.95
       expect(0.7812, lessThan(0.95));
@@ -174,9 +174,9 @@ void main() {
       final openHandLandmarks = createMockLandmarks(isOpenHand: true);
       expect(openHandLandmarks, hasLength(21));
 
-      // Step 4: matched (biometric similarity ≥0.95)
-      const similarity = 0.9743;
-      expect(similarity, greaterThanOrEqualTo(0.95));
+      // Step 4: matched (biometric computedSimilarity ≥0.95)
+      const computedSimilarity = 0.9743;
+      expect(computedSimilarity, greaterThanOrEqualTo(0.95));
     });
 
     // ────────────────────────────────────────────────────────────────────────
@@ -338,9 +338,9 @@ void main() {
       // Scenario: Receiver gesture fails biometric matching
       // Expected: error message, user can try again
 
-      const similarityScore = 0.821;
+      const computedSimilarityScore = 0.821;
       const threshold = 0.95;
-      expect(similarityScore, lessThan(threshold));
+      expect(computedSimilarityScore, lessThan(threshold));
     });
 
     test('Distance timeout: peer disconnected after 8s silence', () async {

@@ -155,7 +155,7 @@ enum RecoveryStrategy {
 
 class StateRecoveryHandler {
   /// FIX #4: Reduced timeout from 5000ms → 1000ms
-  static const Duration DEADLOCK_TIMEOUT = Duration(milliseconds: 1000);
+  static const Duration deadlockTimeout = Duration(milliseconds: 1000);
 
   static const Duration FIRST_RETRY_DELAY = Duration(milliseconds: 100);
   static const Duration SECOND_RETRY_DELAY = Duration(milliseconds: 500);
@@ -182,13 +182,13 @@ class StateRecoveryHandler {
     required void Function() hardResetCallback,
   }) async {
     // Check if transition has hung beyond timeout
-    if (elapsedSinceTransition > DEADLOCK_TIMEOUT) {
+    if (elapsedSinceTransition > deadlockTimeout) {
       if (_deadlockDetectedAt == null) {
         _deadlockDetectedAt = DateTime.now();
         debugPrint(
           '[StateRecoveryHandler] 🚨 DEADLOCK DETECTED: '
           'Transition hung for ${elapsedSinceTransition.inMilliseconds}ms > '
-          '${DEADLOCK_TIMEOUT.inMilliseconds}ms',
+          '${deadlockTimeout.inMilliseconds}ms',
         );
       }
 
@@ -242,7 +242,7 @@ class StateRecoveryHandler {
     'time_since_deadlock_ms': timeSinceDeadlock.inMilliseconds,
     'recovery_attempts': _recoveryAttempts,
     'current_strategy': _currentStrategy.name,
-    'deadlock_timeout_ms': DEADLOCK_TIMEOUT.inMilliseconds,
+    'deadlock_timeout_ms': deadlockTimeout.inMilliseconds,
   };
 }
 
@@ -352,7 +352,7 @@ class FsmSynchronizationService {
 
         // Check for deadlock during transition
         stopwatch.stop();
-        if (stopwatch.elapsed > StateRecoveryHandler.DEADLOCK_TIMEOUT) {
+        if (stopwatch.elapsed > StateRecoveryHandler.deadlockTimeout) {
           final recovered = await _recoveryHandler.detectAndRecover(
             elapsedSinceTransition: stopwatch.elapsed,
             softResetCallback: onSoftReset,

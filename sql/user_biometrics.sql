@@ -9,4 +9,12 @@ CREATE TABLE IF NOT EXISTS user_biometrics (
 );
 
 -- Idempotent role column addition (prevents duplicate-column migration errors)
-ALTER TABLE users ADD COLUMN IF NOT EXISTS role ENUM('SENDER', 'RECEIVER') DEFAULT 'SENDER';
+DELIMITER //
+CREATE PROCEDURE IF NOT EXISTS add_role_col() BEGIN
+  IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE table_name='users' AND column_name='role') THEN
+    ALTER TABLE users ADD COLUMN role ENUM('SENDER', 'RECEIVER') DEFAULT 'SENDER';
+  END IF;
+END //
+DELIMITER ;
+CALL add_role_col();
+DROP PROCEDURE IF EXISTS add_role_col;
