@@ -1,34 +1,36 @@
 import 'package:flutter/material.dart';
 
 class AuthProvider extends ChangeNotifier {
-  bool isAuthenticated = false;
-  bool isHydrated = false;
-  String? redirectPath;
+  bool _isAuthenticated = false;
+  bool _isHydrated = false;
+  String? _redirectPath;
+
+  bool get isAuthenticated => _isAuthenticated;
+  bool get isHydrated => _isHydrated;
+  String? get redirectPath => _redirectPath;
+
+  void initializeAuth() {
+    final token = _getStoredTokenSync();
+    _isAuthenticated = token != null && token.isNotEmpty;
+    _isHydrated = true;
+    notifyListeners();
+  }
+
+  String? _getStoredTokenSync() {
+    return null;
+  }
 
   void setRedirectPath(String? path) {
-    redirectPath = path;
-    notifyListeners();
-  }
-  void clearRedirectPath() {
-    redirectPath = null;
-    notifyListeners();
-  }
-  void setAuthenticated(bool v) {
-    isAuthenticated = v;
-    notifyListeners();
-  }
-  void setHydrated(bool v) {
-    isHydrated = v;
+    _redirectPath = path;
     notifyListeners();
   }
 
-  Future<void> initializeAuth() async {
-    // Read token from storage; set auth state; complete hydration
-    final token = null; // Placeholder: await _storage.read('auth_token')
-    if (token != null) {
-      isAuthenticated = true;
-    }
-    isHydrated = true;
+  void clearRedirectPath() {
+    _redirectPath = null;
+  }
+
+  void setAuthenticated(bool value) {
+    _isAuthenticated = value;
     notifyListeners();
   }
 }

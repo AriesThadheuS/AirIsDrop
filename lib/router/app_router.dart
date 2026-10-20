@@ -9,41 +9,37 @@ import '../screens/sender_screen.dart';
 import '../screens/receiver_screen.dart';
 import '../screens/profile_screen.dart';
 
-final authProvider = AuthProvider();
-
-final GoRouter router = GoRouter(
+final GoRouter appRouter = GoRouter(
   initialLocation: '/',
-  refreshListenable: authProvider,
+  refreshListenable: AuthProvider(),
   redirect: (context, state) {
     final auth = Provider.of<AuthProvider>(context, listen: false);
 
-    // Hold navigation during auth hydration
-    if (!auth.isHydrated) {
-      return null;
-    }
+    if (!auth.isHydrated) return null;
 
     final loc = state.matchedLocation;
-    final isLogin = loc == '/login';
-    final isSignup = loc == '/signup';
+    final isLoggingIn = loc == '/login' || loc == '/signup';
     final isLanding = loc == '/';
-    final protectedRoutes = ['/sender','/receiver','/profile'];
-    if (!auth.isAuthenticated && !isLogin && !isSignup && !isLanding) {
+
+    if (!auth.isAuthenticated && !isLoggingIn && !isLanding) {
       auth.setRedirectPath(loc);
       return '/login';
     }
-    if (auth.isAuthenticated && (isLogin || isSignup || isLanding)) {
+
+    if (auth.isAuthenticated && (isLoggingIn || isLanding)) {
       final target = auth.redirectPath ?? '/sender';
       auth.clearRedirectPath();
       return target;
     }
+
     return null;
   },
   routes: [
-    GoRoute(path: '/', builder: (_, s) => LandingScreen()),
-    GoRoute(path: '/login', builder: (_, s) => LoginScreen()),
-    GoRoute(path: '/signup', builder: (_, s) => SignupScreen()),
-    GoRoute(path: '/sender', builder: (_, s) => SenderScreen()),
-    GoRoute(path: '/receiver', builder: (_, s) => ReceiverScreen()),
-    GoRoute(path: '/profile', builder: (_, s) => ProfileScreen()),
+    GoRoute(path: '/', builder: (_, s) => const LandingScreen()),
+    GoRoute(path: '/login', builder: (_, s) => const LoginScreen()),
+    GoRoute(path: '/signup', builder: (_, s) => const SignupScreen()),
+    GoRoute(path: '/sender', builder: (_, s) => const SenderScreen()),
+    GoRoute(path: '/receiver', builder: (_, s) => const ReceiverScreen()),
+    GoRoute(path: '/profile', builder: (_, s) => const ProfileScreen()),
   ],
 );
