@@ -1,22 +1,42 @@
+import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-final router = GoRouter(
+import 'package:provider/provider.dart';
+import '../providers/auth_provider.dart';
+import '../ui/screens/landing_screen.dart';
+import '../ui/screens/login_screen.dart';
+import '../ui/screens/signup_screen.dart';
+import '../ui/screens/sender_screen.dart';
+import '../ui/screens/receiver_screen.dart';
+import '../ui/screens/profile_screen.dart';
+
+final GoRouter appRouter = GoRouter(
   initialLocation: '/',
-  redirect: (context, state) {
-    final isAuth = false; // from AuthProvider
-    final path = state.uri.path;
-    if (!isAuth && ['/sender','/receiver','/profile'].contains(path)) {
-      // store redirectPath and redirect to /login
-      return '/login';
+  refreshListenable: AuthNotifier(),
+  redirect: (BuildContext context, GoRouterState state) {
+    final auth = Provider.of<AuthProvider>(context, listen: false);
+    if (!auth.isHydrated) return null;
+    final loc = state.matchedLocation;
+    final isLogin = loc == '/login' || loc == '/signup';
+    final isLanding = loc == '/';
+    if (!auth.isAuthenticated && !isLogin && !isLanding) {
+      auth.setRedirectPath(loc); return '/login';
     }
-    if (isAuth && ['/','/login','/signup'].contains(path)) return '/sender';
+    if (auth.isAuthenticated && (isLogin || isLanding)) {
+      final target = auth.redirectPath ?? '/sender';
+      auth.clearRedirectPath(); return target;
+    }
     return null;
   },
   routes: [
-    GoRoute(path: '/', builder: (_, __) => const LandingScreen()),
-    GoRoute(path: '/login', builder: (_, __) => const LoginScreen()),
-    GoRoute(path: '/signup', builder: (_, __) => const SignupScreen()),
-    GoRoute(path: '/sender', builder: (_, __) => const SenderScreen()),
-    GoRoute(path: '/receiver', builder: (_, __) => const ReceiverScreen()),
-    GoRoute(path: '/profile', builder: (_, __) => const ProfileScreen()),
+    GoRoute(path:'/',builder:(c,s)=>const LandingScreen()),
+    GoRoute(path:'/login',builder:(c,s)=>const LoginScreen()),
+    GoRoute(path:'/signup',builder:(c,s)=>const SignupScreen()),
+    GoRoute(path:'/sender',builder:(c,s)=>const SenderScreen()),
+    GoRoute(path:'/receiver',builder:(c,s)=>const ReceiverScreen()),
+    GoRoute(path:'/profile',builder:(c,s)=>const ProfileScreen()),
   ],
 );
+class AuthNotifier extends ChangeNotifier {
+  final AuthProvider _auth;
+  AuthNotifier({AuthProvider? auth}) : _auth = auth ?? AuthProvider() { _auth.addListener(notifyListeners); }
+}
