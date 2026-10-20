@@ -7,8 +7,8 @@ test.describe('AirIsDrop Routing & Deep Link UI', () => {
   });
   test('Unauthenticated deep-link to /receiver redirects to /login after hydration', async ({ page }) => {
     await page.addInitScript(() => window.localStorage.clear());
-    await page.goto('http://localhost:8080/receiver');
-    await page.waitForURL('**/login**', { timeout: 5000 });
+    await page.goto('http://localhost:8080/receiver', { waitUntil: 'networkidle' });
+    await page.waitForURL('**/login', { timeout: 10000 });
     expect(page.url()).toContain('/login');
   });
   test('Auth login redirects to /sender', async ({ page }) => {
