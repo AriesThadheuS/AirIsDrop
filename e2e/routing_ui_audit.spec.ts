@@ -5,9 +5,11 @@ test.describe('AirIsDrop Routing & Deep Link UI', () => {
     await page.goto('http://localhost:8080/');
     await expect(page).toHaveTitle(/AirIsDrop/);
   });
-  test('Deep link /receiver redirects unauth to /login', async ({ page }) => {
+  test('Unauthenticated deep-link to /receiver redirects to /login after hydration', async ({ page }) => {
+    await page.addInitScript(() => window.localStorage.clear());
     await page.goto('http://localhost:8080/receiver');
-    await expect(page).toHaveURL(/login/);
+    await page.waitForURL('**/login**', { timeout: 5000 });
+    expect(page.url()).toContain('/login');
   });
   test('Auth login redirects to /sender', async ({ page }) => {
     // Mock token injection + reload
