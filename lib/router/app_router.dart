@@ -7,6 +7,7 @@ import '../ui/screens/signup_screen.dart';
 import '../ui/screens/sender_screen.dart';
 import '../ui/screens/receiver_screen.dart';
 import '../ui/screens/profile_screen.dart';
+
 final GoRouter appRouter = GoRouter(
   initialLocation: '/',
   refreshListenable: authProvider,
@@ -27,11 +28,11 @@ final GoRouter appRouter = GoRouter(
     return null;
   },
   routes: [
-    GoRoute(path:'/',builder:(c,s)=>const LandingScreen()),
-    GoRoute(path:'/login',builder:(c,s)=>const LoginScreen()),
-    GoRoute(path:'/signup',builder:(c,s)=>const SignupScreen()),
-    GoRoute(path:'/sender',builder:(c,s)=>const SenderScreen()),
-    GoRoute(path:'/receiver',builder:(c,s)=>const ReceiverScreen()),
-    GoRoute(path:'/profile',builder:(c,s)=>const ProfileScreen()),
+    GoRoute(path: '/', builder: (context, state) => const LandingScreen()),
+    GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
+    GoRoute(path: '/signup', builder: (context, state) => const SignupScreen()),
+    GoRoute(path: '/sender', builder: (context, state) => const SenderScreen()),
+    GoRoute(path: '/receiver', builder: (context, state) => const ReceiverScreen()),
+    GoRoute(path: '/profile', builder: (context, state) => const ProfileScreen()),
   ],
 );
