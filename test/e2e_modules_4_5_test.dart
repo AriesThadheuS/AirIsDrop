@@ -188,7 +188,6 @@ void main() {
       // Expected: Plaintext recovered, then zero-filled for security
 
       // Create mock ciphertext (in production: actual AES-GCM ciphertext)
-      final List<int> mockCiphertext = List<int>.generate(100, (i) => i % 256);
 
       // In production: decrypt using AES-256-GCM key derived from ECDH
       // For test: verify zero-fill logic
@@ -370,8 +369,6 @@ void main() {
       expect(receiverDiscoveryTimeMs, lessThan(senderBroadcastIntervalMs * 2));
 
       // Module 5: Receiver gesture matching + E2EE
-      final bool isOpenHandRegister = false;
-      final bool isOpenHandLive = true;
 
       const biometricSimilarity = 0.9743;
       expect(biometricSimilarity, greaterThanOrEqualTo(0.95));

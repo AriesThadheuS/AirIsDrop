@@ -27,9 +27,16 @@ CREATE TABLE IF NOT EXISTS `users` (
     INDEX `idx_role` (`role`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Migration: Add role column to existing tables (safe / idempotent)
-ALTER TABLE `users` ADD COLUMN `role`
-    ENUM('user','admin','guest') NOT NULL DEFAULT 'user' AFTER `email`;
+-- Migration: Add role column to existing tables safely (idempotent via conditional procedure)
+DELIMITER //
+CREATE PROCEDURE IF NOT EXISTS add_users_role_col() BEGIN
+  IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE table_name='users' AND column_name='role' AND table_schema=DATABASE()) THEN
+    ALTER TABLE `users` ADD COLUMN `role` ENUM('user','admin','guest') NOT NULL DEFAULT 'user' AFTER `email`;
+  END IF;
+END //
+DELIMITER ;
+CALL add_users_role_col();
+DROP PROCEDURE IF EXISTS add_users_role_col;
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- Table: encrypted_sessions
