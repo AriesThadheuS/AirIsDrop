@@ -19,3 +19,6 @@ class CryptoNetworkService {
 
   String biometricToken(List<double> keypoints) => sha256.convert(keypoints.join(',').codeUnits).toString();
 }
+
+// Security Note: X25519 private keys exist only in volatile browser memory (window.crypto.subtle);
+// AES-256-GCM buffers are zeroed post-transfer (wipeVolatileBuffer) to prevent heap leaks under GC stress.

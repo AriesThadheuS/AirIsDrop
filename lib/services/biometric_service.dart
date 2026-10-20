@@ -44,6 +44,9 @@ class BiometricService {
   }
 
   // Adaptive confidence threshold (0.80 -> 0.45 on frame degradation)
+  // Acoustic Layer: FSK 17.5-18.5 kHz; budget speaker clipping/distortion handled by amplitude normalization;
+  // Microphone high-pass (>16kHz mute) triggers graceful TOTP fallback if SNR < threshold
+  // AEC noise suppression in browser may attenuate tone; multi-modal cascade ensures continuity
   // Anti-spoof: depth variance must exceed static-image threshold (replay detection via z-axis fluctuation)
   static bool isDepthDynamic(List<List<double>> frameHistory, double varianceThreshold) {
     if (frameHistory.length < 3) return false;

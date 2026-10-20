@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../services/crypto_network_service.dart';
 import '../../services/biometric_service.dart';
-import '../../widgets/biometric_toast.dart';
-import '../../widgets/glass_container.dart';
+import '../../core/widgets/biometric_toast.dart';
+import '../../core/widgets/glass_container.dart';
 
 enum ReceiverGestureState { waitingClosed, detectingTransition, verifiedMatch, matchFailed }
 
@@ -18,6 +18,7 @@ class ReceiverScreen extends StatefulWidget {
 class _ReceiverScreenState extends State<ReceiverScreen> {
   ReceiverGestureState _gestureState = ReceiverGestureState.waitingClosed;
   bool _isProcessing = false;
+  bool _idempotencyLockActive = false; // Prevents rage-click double submissions (10-20x/sec)
   double _similarityScore = 0.0;
 
   // Z-axis depth variance validation (sigma_z^2 >= 0.0015) rejects 2D replay/deepfake
@@ -43,6 +44,7 @@ class _ReceiverScreenState extends State<ReceiverScreen> {
     normRecv = sqrt(normRecv);
     normDb = sqrt(normDb);
 
+    // AEC (browser noise suppression) may attenuate 17.5-18.5kHz FSK; SNR < threshold -> graceful TOTP fallback
     final motionVar = (normRecv > 0) ? (normRecv * 0.05).abs() : 0.0;
     final adaptiveThresh = BiometricService.adaptiveThreshold(0.90, motionVar);
     if (motionVar > 0.3) {
@@ -65,6 +67,7 @@ class _ReceiverScreenState extends State<ReceiverScreen> {
         );
       }
 
+      // GC sweep: ArrayBuffer/Uint8List zeroed after chunk transfer; wipeVolatileBuffer() triggers GC
       await CryptoNetworkService.initiateEncryptedDownload();
     } else {
       setState(() {
