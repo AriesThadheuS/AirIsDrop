@@ -11,6 +11,9 @@ class _HandRegistrationModalState extends State<HandRegistrationModal> with Sing
   String handDetected = '';
   bool analyzing = false;
 
+  // Design spec: Glassmorphic dual-tab modal with animated indicator slide;
+  // interactive hand skeleton overlay (21 neon nodes + wrist-to-MCP line);
+  // breath animation: 2s ease-in-out pulse loop on skeleton nodes.
   @override
   Widget build(BuildContext context) {
     return Dialog(
