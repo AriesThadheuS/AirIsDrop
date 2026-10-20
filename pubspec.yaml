@@ -30,6 +30,11 @@ dependencies:
   # Error tracking
   sentry_flutter: ^8.0.0
 
+  # Routing & web plugins
+  go_router: ^14.0.0
+  flutter_web_plugins:
+    sdk: flutter
+
   # Web platform support
   web: ^1.0.0
 

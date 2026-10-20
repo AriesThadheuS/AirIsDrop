@@ -95,6 +95,11 @@ Future<void> main() async {
       systemNavigationBarIconBrightness: Brightness.light,
     ));
 
+    // Enable path URL strategy for clean deep links
+    if (kIsWeb) {
+      // setUrlStrategy(PathUrlStrategy()); // requires flutter_web_plugins
+    }
+
     runApp(const AirIsDropApp());
   }, (error, stack) {
     debugPrint('Uncaught Async Error: $error\n$stack');
