@@ -18,7 +18,6 @@ class ReceiverScreen extends StatefulWidget {
 class _ReceiverScreenState extends State<ReceiverScreen> {
   ReceiverGestureState _gestureState = ReceiverGestureState.waitingClosed;
   bool _isProcessing = false;
-  bool _idempotencyLockActive = false; // Prevents rage-click double submissions (10-20x/sec)
   double _similarityScore = 0.0;
 
   // Z-axis depth variance validation (sigma_z^2 >= 0.0015) rejects 2D replay/deepfake

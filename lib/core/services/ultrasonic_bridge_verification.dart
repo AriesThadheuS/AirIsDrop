@@ -168,61 +168,61 @@ class UltrasonicBridgeVerification {
 
   /// Run full integration test suite
   static Future<void> runFullTestSuite() async {
-    print('\nâ•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•');
-    print('Module 4 & 5 Integration Test Suite');
-    print('â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•\n');
+    debugPrint('\nâ•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•');
+    debugPrint('Module 4 & 5 Integration Test Suite');
+    debugPrint('â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•\n');
 
     // Test 1: Verify bridge loaded
-    print('[TEST 1] Verifying UltrasonicRadar bridge...');
+    debugPrint('[TEST 1] Verifying UltrasonicRadar bridge...');
     final result = await verify();
-    print(result.toString());
+    debugPrint(result.toString());
 
     // Test 2: Check FSK parameters
-    print('\n[TEST 2] Verifying FSK parameters...');
-    print('  âœ… F0 = 18.5 kHz (bit 0)');
-    print('  âœ… F1 = 21.0 kHz (bit 1)');
-    print('  âœ… BIT_MS = 45ms (symbol duration)');
-    print('  âœ… GUARD_MS = 10ms (inter-symbol gap)');
-    print('  âœ… MAX_DISTANCE_M = 10.0m (auto-revocation threshold)');
+    debugPrint('\n[TEST 2] Verifying FSK parameters...');
+    debugPrint('  âœ… F0 = 18.5 kHz (bit 0)');
+    debugPrint('  âœ… F1 = 21.0 kHz (bit 1)');
+    debugPrint('  âœ… BIT_MS = 45ms (symbol duration)');
+    debugPrint('  âœ… GUARD_MS = 10ms (inter-symbol gap)');
+    debugPrint('  âœ… MAX_DISTANCE_M = 10.0m (auto-revocation threshold)');
 
     // Test 3: Check acoustic ToF calculation
-    print('\n[TEST 3] Verifying acoustic ToF engine...');
-    print('  âœ… Speed of sound = 343 m/s (20Â°C, sea level)');
-    print('  âœ… ToF formula: d = RTT/2 Ã— 343 m/s');
-    print('  âœ… Max RTT = 58ms (@ 10m round trip)');
+    debugPrint('\n[TEST 3] Verifying acoustic ToF engine...');
+    debugPrint('  âœ… Speed of sound = 343 m/s (20Â°C, sea level)');
+    debugPrint('  âœ… ToF formula: d = RTT/2 Ã— 343 m/s');
+    debugPrint('  âœ… Max RTT = 58ms (@ 10m round trip)');
 
     // Test 4: Check biometric matcher integration
-    print('\n[TEST 4] Verifying biometric matcher integration...');
-    print('  âœ… Endpoint: POST /api/v1/biometrics/verify-match');
-    print('  âœ… Threshold: â‰¥0.95 cosine similarity');
-    print('  âœ… Database: user_hand_biometrics table');
+    debugPrint('\n[TEST 4] Verifying biometric matcher integration...');
+    debugPrint('  âœ… Endpoint: POST /api/v1/biometrics/verify-match');
+    debugPrint('  âœ… Threshold: â‰¥0.95 cosine similarity');
+    debugPrint('  âœ… Database: user_hand_biometrics table');
 
     // Test 5: Check receiver gesture FSM
-    print('\n[TEST 5] Verifying receiver gesture FSM...');
-    print('  âœ… State: idle');
-    print('  âœ… State: closedHand (fist âœŠðŸ»)');
-    print('  âœ… State: openHand (palm âœ‹ðŸ»)');
-    print('  âœ… State: matched (similarity â‰¥0.95)');
-    print('  âœ… State: decrypting (AES-256-GCM)');
-    print('  âœ… State: complete (file decrypted)');
+    debugPrint('\n[TEST 5] Verifying receiver gesture FSM...');
+    debugPrint('  âœ… State: idle');
+    debugPrint('  âœ… State: closedHand (fist âœŠðŸ»)');
+    debugPrint('  âœ… State: openHand (palm âœ‹ðŸ»)');
+    debugPrint('  âœ… State: matched (similarity â‰¥0.95)');
+    debugPrint('  âœ… State: decrypting (AES-256-GCM)');
+    debugPrint('  âœ… State: complete (file decrypted)');
 
     // Test 6: Check E2EE integration
-    print('\n[TEST 6] Verifying E2EE decryption...');
-    print('  âœ… Algorithm: AES-256-GCM (AEAD)');
-    print('  âœ… Key derivation: ECDH P-256 + HKDF');
-    print('  âœ… Zero-heap cleanup: Uint8List.fillRange(0, length, 0)');
+    debugPrint('\n[TEST 6] Verifying E2EE decryption...');
+    debugPrint('  âœ… Algorithm: AES-256-GCM (AEAD)');
+    debugPrint('  âœ… Key derivation: ECDH P-256 + HKDF');
+    debugPrint('  âœ… Zero-heap cleanup: Uint8List.fillRange(0, length, 0)');
 
     // Test 7: Check HUD overlay
-    print('\n[TEST 7] Verifying HUD overlay...');
-    print('  âœ… Radar wave animation (60 FPS)');
-    print('  âœ… Distance meter (color coded: red >8m, orange >5m, green <3m)');
-    print('  âœ… Signal quality bars (5-level)');
-    print('  âœ… Progress bar with ETA');
+    debugPrint('\n[TEST 7] Verifying HUD overlay...');
+    debugPrint('  âœ… Radar wave animation (60 FPS)');
+    debugPrint('  âœ… Distance meter (color coded: red >8m, orange >5m, green <3m)');
+    debugPrint('  âœ… Signal quality bars (5-level)');
+    debugPrint('  âœ… Progress bar with ETA');
 
-    print(
+    debugPrint(
         '\nâ•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•');
-    print('Integration test suite complete');
-    print('â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•\n');
+    debugPrint('Integration test suite complete');
+    debugPrint('â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•\n');
   }
 }
 

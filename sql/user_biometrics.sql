@@ -7,3 +7,6 @@ CREATE TABLE IF NOT EXISTS user_biometrics (
   is_enrolled BOOLEAN DEFAULT TRUE,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+-- Idempotent role column addition (prevents duplicate-column migration errors)
+ALTER TABLE users ADD COLUMN IF NOT EXISTS role ENUM('SENDER', 'RECEIVER') DEFAULT 'SENDER';

@@ -54,8 +54,7 @@ class HandGestureDetector {
 
   // ── Telemetry ────────────────────────────────────────────────────────────────
   int _landmarkFrameCount = 0;
-  int _lastLandmarkTime = 0;
-  double _averageLandmarkLatencyMs = 0.0;
+    double _averageLandmarkLatencyMs = 0.0;
 
   // ── JS Interop (Web-only) ────────────────────────────────────────────────────
   // On web, MediaPipe results come via JS callback (js_interop_bridge.dart)

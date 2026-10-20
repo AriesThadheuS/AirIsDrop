@@ -374,8 +374,8 @@ class FlutterBridgeInit {
     _log('Bridge disposed');
   }
 
-  void _log(String msg) => print('[FlutterBridge] $msg');
-  void _error(String msg) => print('[FlutterBridge ERROR] $msg');
+  void _log(String msg) => debugPrint('[FlutterBridge] $msg');
+  void _error(String msg) => debugPrint('[FlutterBridge ERROR] $msg');
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

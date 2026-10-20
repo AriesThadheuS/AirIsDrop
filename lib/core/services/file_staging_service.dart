@@ -12,6 +12,7 @@
 // Performance: <100ms staging, <2s full upload
 // ─────────────────────────────────────────────────────────────────────────────
 
+import 'package:flutter/foundation.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
@@ -124,11 +125,11 @@ class FileStagingService {
     final stopwatch = Stopwatch()..start();
 
     try {
-      print('[FileStagingService] Starting file staging: $fileName (${fileBytes.length} bytes)');
+      debugPrint('[FileStagingService] Starting file staging: $fileName (${fileBytes.length} bytes)');
 
       // Compute MD5 checksum for integrity verification
       final md5 = _computeMd5(fileBytes);
-      print('[FileStagingService] MD5 checksum: $md5');
+      debugPrint('[FileStagingService] MD5 checksum: $md5');
 
       // Generate staging session ID
       final uuid = Uuid();
@@ -165,7 +166,7 @@ class FileStagingService {
         ),
       );
 
-      print('[FileStagingService] Uploading to $apiBaseUrl$_kStagingEndpoint...');
+      debugPrint('[FileStagingService] Uploading to $apiBaseUrl$_kStagingEndpoint...');
 
       // Send request with timeout
       final response = await request.send().timeout(_kStagingTimeout);
@@ -174,11 +175,11 @@ class FileStagingService {
       stopwatch.stop();
       final uploadDuration = stopwatch.elapsed;
 
-      print('[FileStagingService] Upload response: ${response.statusCode}');
-      print('[FileStagingService] Upload duration: ${uploadDuration.inMilliseconds}ms');
+      debugPrint('[FileStagingService] Upload response: ${response.statusCode}');
+      debugPrint('[FileStagingService] Upload duration: ${uploadDuration.inMilliseconds}ms');
 
       if (response.statusCode != 200) {
-        print('[FileStagingService] Error: ${response.statusCode} - $responseBody');
+        debugPrint('[FileStagingService] Error: ${response.statusCode} - $responseBody');
         return StagingResult(
           success: false,
           error: 'Upload failed: ${response.statusCode}',
@@ -190,7 +191,7 @@ class FileStagingService {
       final data = jsonDecode(responseBody) as Map<String, dynamic>;
 
       if (data['status'] != 'ok') {
-        print('[FileStagingService] Error from server: ${data['message']}');
+        debugPrint('[FileStagingService] Error from server: ${data['message']}');
         return StagingResult(
           success: false,
           error: data['message'] as String? ?? 'Unknown error',
@@ -201,7 +202,7 @@ class FileStagingService {
       final stagingData = data['data'] as Map<String, dynamic>;
       final returnedSessionId = stagingData['stagingSessionId'] as String?;
 
-      print('[FileStagingService] ✓ Staging successful: $returnedSessionId');
+      debugPrint('[FileStagingService] ✓ Staging successful: $returnedSessionId');
 
       return StagingResult(
         success: true,
@@ -212,7 +213,7 @@ class FileStagingService {
 
     } catch (e) {
       stopwatch.stop();
-      print('[FileStagingService] ✗ Staging failed: $e');
+      debugPrint('[FileStagingService] ✗ Staging failed: $e');
       return StagingResult(
         success: false,
         error: 'Staging error: $e',
@@ -235,7 +236,7 @@ class FileStagingService {
       ).timeout(_kStagingTimeout);
 
       if (response.statusCode != 200) {
-        print('[FileStagingService] Status check failed: ${response.statusCode}');
+        debugPrint('[FileStagingService] Status check failed: ${response.statusCode}');
         return null;
       }
 
@@ -248,7 +249,7 @@ class FileStagingService {
       return FileStagingSession.fromJson(data['data'] as Map<String, dynamic>);
 
     } catch (e) {
-      print('[FileStagingService] Status check error: $e');
+      debugPrint('[FileStagingService] Status check error: $e');
       return null;
     }
   }
@@ -283,7 +284,7 @@ class FileStagingService {
       return sessions;
 
     } catch (e) {
-      print('[FileStagingService] List sessions error: $e');
+      debugPrint('[FileStagingService] List sessions error: $e');
       return [];
     }
   }
@@ -307,7 +308,7 @@ class FileStagingService {
       return response.statusCode == 200;
 
     } catch (e) {
-      print('[FileStagingService] Cancel staging error: $e');
+      debugPrint('[FileStagingService] Cancel staging error: $e');
       return false;
     }
   }

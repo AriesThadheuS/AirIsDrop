@@ -12,7 +12,6 @@ class EnvConfig {
   // Local URL-க்கு பதிலாக Production Backend URL
   static const String baseUrl = 'https://api.airisdrop.com';
   static const String _defaultLocalApi = 'http://localhost:5000';
-  static const String _defaultProdApi = baseUrl;
 
   /// ─────────────────────────────────────────────────────────────────────────
   /// Check if current page is loaded over HTTPS
