@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'dart:html' as html;
+import 'dart:html' as html; // web library; conditionally available on web builds
 
 class AuthProvider extends ChangeNotifier {
   bool _isAuthenticated = false;

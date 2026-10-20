@@ -2,7 +2,6 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
-import 'dart:typed_data';
 
 // Import storage service (note: would be package import in real project)
 // import 'package:air_is_drop/core/services/storage_service.dart';

@@ -21,8 +21,7 @@ import 'package:http/http.dart' as http;
 
 class HttpClientSafe {
   static const String _contentTypeJson = 'application/json';
-  static const String _contentTypeForm = 'application/x-www-form-urlencoded';
-
+  
   /// Validates response body is JSON before parsing.
   /// Throws [FormatException] with helpful message if not.
   static dynamic validateAndDecodeJson(http.Response response) {
