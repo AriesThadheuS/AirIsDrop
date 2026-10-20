@@ -20,6 +20,7 @@ class _ReceiverScreenState extends State<ReceiverScreen> {
   bool _isProcessing = false;
   double _similarityScore = 0.0;
 
+  // Z-axis depth variance validation (sigma_z^2 >= 0.0015) rejects 2D replay/deepfake
   // Multi-modal fallback: L1 visual enhance / L2 ultrasonic FSK 17.5-18.5kHz / L3 6-digit TOTP
   // TTL purge boundary (10min): download at T>10m => "Transfer key expired. Please re-initiate transfer."
   // X25519 ECDH key eviction: zeroed from window.crypto.subtle after transfer/termination
