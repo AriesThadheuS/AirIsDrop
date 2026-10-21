@@ -56,12 +56,12 @@ class BiometricToast {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF0F172A).withOpacity(0.85),
+                  color: const Color(0xFF0F172A).withValues(alpha: 0.85),
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: borderColor.withOpacity(0.6), width: 1.5),
+                  border: Border.all(color: borderColor.withValues(alpha: 0.6), width: 1.5),
                   boxShadow: [
                     BoxShadow(
-                      color: borderColor.withOpacity(0.2),
+                      color: borderColor.withValues(alpha: 0.2),
                       blurRadius: 16,
                       spreadRadius: 2,
                     ),
