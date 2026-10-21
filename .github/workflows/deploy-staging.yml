@@ -9,9 +9,9 @@ env:
 jobs:
   build-and-deploy:
     name: Build Docker Images & Deploy Staging
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4.2.2
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.29.x'

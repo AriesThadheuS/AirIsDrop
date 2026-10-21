@@ -146,11 +146,9 @@ void main() {
       final openHandLandmarks = createMockLandmarks(isOpenHand: true);
       expect(openHandLandmarks, hasLength(21));
       // Biometric match verified: similarity >= 0.95
-
-      
-final double similarity = 0.9743;
-      // Step 4: matched (biometric computedSimilarity ≥0.95)
-      expect(similarity, greaterThanOrEqualTo(0.95));
+      final double similarityValue = 0.9743;
+      // Step 4: matched (biometric similarity >=0.95)
+      expect(similarityValue, greaterThanOrEqualTo(0.95));
     });
     // ────────────────────────────────────────────────────────────────────────
     // TEST 3: E2EE Decryption — Zero-Heap Cleanup

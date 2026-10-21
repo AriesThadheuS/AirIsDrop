@@ -1,22 +1,22 @@
 ##############################################################################
-# AirIsDrop â Full-Stack QA & Audit Pipeline  (7-Pillar)
-# Playwright E2E Â· k6 Load Â· OWASP ZAP Â· Flutter Build
+# AirIsDrop Ã¢ÂÂ Full-Stack QA & Audit Pipeline  (7-Pillar)
+# Playwright E2E ÃÂ· k6 Load ÃÂ· OWASP ZAP ÃÂ· Flutter Build
 ##############################################################################
 #
 # Triggers:
-#   â¢ push / PR to main, develop, uat
-#   â¢ nightly schedule at 02:00 UTC  (full stress)
-#   â¢ workflow_dispatch with scenario selector
+#   Ã¢ÂÂ¢ push / PR to main, develop, uat
+#   Ã¢ÂÂ¢ nightly schedule at 02:00 UTC  (full stress)
+#   Ã¢ÂÂ¢ workflow_dispatch with scenario selector
 #
 # Jobs (dependency chain):
-#   1. flutter-web-build       â build/web/ artifact
-#   2. schema-validation       â MySQL smoke
-#   3. playwright-chromium     â 7-pillar primary gate
-#   4. playwright-multibrowser â cross-browser matrix (parallel)
-#   5. k6-load-baseline        â 100 VU / 30 s CI gate
-#   6. k6-load-fullstress      â 10 k â 20 k VU  (nightly / manual)
-#   7. security-owasp-zap      â OWASP ZAP baseline scan
-#   8. report-consolidation    â badge + summary comment
+#   1. flutter-web-build       Ã¢ÂÂ build/web/ artifact
+#   2. schema-validation       Ã¢ÂÂ MySQL smoke
+#   3. playwright-chromium     Ã¢ÂÂ 7-pillar primary gate
+#   4. playwright-multibrowser Ã¢ÂÂ cross-browser matrix (parallel)
+#   5. k6-load-baseline        Ã¢ÂÂ 100 VU / 30 s CI gate
+#   6. k6-load-fullstress      Ã¢ÂÂ 10 k Ã¢ÂÂ 20 k VU  (nightly / manual)
+#   7. security-owasp-zap      Ã¢ÂÂ OWASP ZAP baseline scan
+#   8. report-consolidation    Ã¢ÂÂ badge + summary comment
 ##############################################################################
 
 name: AirIsDrop Full-Stack QA & Audit Pipeline
@@ -35,7 +35,7 @@ on:
         required: false
         default: 'baseline'
       run_full_stress:
-        description: 'Run 10k â 20k VU stress? (true / false)'
+        description: 'Run 10k Ã¢ÂÂ 20k VU stress? (true / false)'
         required: false
         default: 'false'
 
@@ -43,7 +43,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# ââ Shared environment âââââââââââââââââââââââââââââââââââââââââââââââââââââââ
+# Ã¢ÂÂÃ¢ÂÂ Shared environment Ã¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂ
 env:
   NODE_VERSION:    '22'
   FLUTTER_VERSION: '3.22.x'
@@ -60,21 +60,21 @@ env:
   CORS_ORIGIN:     'http://localhost:8080,http://localhost:5000'
   NODE_ENV:        'test'
 
-# ââ Reusable MySQL service definition ââââââââââââââââââââââââââââââââââââââââ
+# Ã¢ÂÂÃ¢ÂÂ Reusable MySQL service definition Ã¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂÃ¢ÂÂ
 # (referenced inline per-job; GitHub Actions doesn't support YAML anchors)
 
 ##############################################################################
-# JOB 1 â Flutter Web Release Build
+# JOB 1 Ã¢ÂÂ Flutter Web Release Build
 ##############################################################################
 jobs:
   flutter-web-build:
-    name: 'ð¦ Flutter Web â Release Build'
-    runs-on: ubuntu-latest
+    name: 'Ã°ÂÂ¦Â Flutter Web Ã¢ÂÂ Release Build'
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v4.2.2
 
       - name: Setup Flutter ${{ env.FLUTTER_VERSION }}
         uses: subosito/flutter-action@v2
@@ -106,11 +106,11 @@ jobs:
           retention-days: 7
 
 ##############################################################################
-# JOB 2 â MySQL Schema Validation
+# JOB 2 Ã¢ÂÂ MySQL Schema Validation
 ##############################################################################
   schema-validation:
-    name: 'ðï¸  MySQL Schema Validation'
-    runs-on: ubuntu-latest
+    name: 'Ã°ÂÂÂÃ¯Â¸Â  MySQL Schema Validation'
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
 
     services:
@@ -130,7 +130,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v4.2.2
 
       - name: Import schema
         run: |
@@ -169,14 +169,14 @@ jobs:
           mysql -h 127.0.0.1 -u root \
                 -pAries@123 airisdrop \
                 -e "SHOW EVENTS FROM airisdrop;" \
-            || echo "â ï¸  Event scheduler may be disabled in CI â non-blocking"
+            || echo "Ã¢ÂÂ Ã¯Â¸Â  Event scheduler may be disabled in CI Ã¢ÂÂ non-blocking"
 
 ##############################################################################
-# JOB 3 â Playwright E2E: Chromium  (primary 7-pillar gate)
+# JOB 3 Ã¢ÂÂ Playwright E2E: Chromium  (primary 7-pillar gate)
 ##############################################################################
   playwright-chromium:
-    name: 'ð­ Playwright â Chromium 7-Pillar Audit'
-    runs-on: ubuntu-latest
+    name: 'Ã°ÂÂÂ­ Playwright Ã¢ÂÂ Chromium 7-Pillar Audit'
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     needs: [flutter-web-build, schema-validation]
 
@@ -197,10 +197,10 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v4.2.2
 
       - name: Setup Node.js ${{ env.NODE_VERSION }}
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v4.1.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
@@ -280,11 +280,11 @@ jobs:
           retention-days: 3
 
 ##############################################################################
-# JOB 4 â Playwright: Cross-Browser Matrix (Firefox Â· WebKit Â· Mobile)
+# JOB 4 Ã¢ÂÂ Playwright: Cross-Browser Matrix (Firefox ÃÂ· WebKit ÃÂ· Mobile)
 ##############################################################################
   playwright-multibrowser:
-    name: 'ð Playwright â ${{ matrix.project }}'
-    runs-on: ubuntu-latest
+    name: 'Ã°ÂÂÂ Playwright Ã¢ÂÂ ${{ matrix.project }}'
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     needs: [playwright-chromium]
     # Skip mobile-only tests on PRs to keep feedback fast
@@ -297,10 +297,10 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v4.2.2
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v4.1.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
@@ -327,7 +327,7 @@ jobs:
           sleep 5
           curl --retry 5 --retry-delay 2 --retry-connrefused http://localhost:5000/health
 
-      - name: Run Playwright â Pillar 1 cross-browser (${{ matrix.project }})
+      - name: Run Playwright Ã¢ÂÂ Pillar 1 cross-browser (${{ matrix.project }})
         run: |
           npx playwright test e2e/full_system_audit.spec.ts \
             --project=${{ matrix.project }} \
@@ -345,20 +345,20 @@ jobs:
           retention-days: 7
 
 ##############################################################################
-# JOB 5 â k6 Baseline Load Test (100 VU / 30 s â CI smoke gate)
+# JOB 5 Ã¢ÂÂ k6 Baseline Load Test (100 VU / 30 s Ã¢ÂÂ CI smoke gate)
 ##############################################################################
   k6-load-baseline:
-    name: 'â¡ k6 Baseline â 100 VU / 30 s'
-    runs-on: ubuntu-latest
+    name: 'Ã¢ÂÂ¡ k6 Baseline Ã¢ÂÂ 100 VU / 30 s'
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     needs: [playwright-chromium]
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v4.2.2
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v4.1.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
@@ -416,11 +416,11 @@ jobs:
           retention-days: 14
 
 ##############################################################################
-# JOB 6 â k6 Full Stress 10k â 20k VU  (nightly / manual only)
+# JOB 6 Ã¢ÂÂ k6 Full Stress 10k Ã¢ÂÂ 20k VU  (nightly / manual only)
 ##############################################################################
   k6-load-fullstress:
-    name: 'ð¥ k6 Full Stress â 10k â 20k VU'
-    runs-on: ubuntu-latest
+    name: 'Ã°ÂÂÂ¥ k6 Full Stress Ã¢ÂÂ 10k Ã¢ÂÂ 20k VU'
+    runs-on: ubuntu-24.04
     timeout-minutes: 75
     needs: [k6-load-baseline]
     if: |
@@ -430,10 +430,10 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v4.2.2
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v4.1.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
@@ -466,7 +466,7 @@ jobs:
             | sudo tee /etc/apt/sources.list.d/k6.list
           sudo apt-get update -qq && sudo apt-get install -y k6
 
-      - name: Run k6 stress scenario (10k â 20k VU)
+      - name: Run k6 stress scenario (10k Ã¢ÂÂ 20k VU)
         run: |
           k6 run k6/load_test.js \
             --env API_URL=${{ env.API_URL }} \
@@ -514,22 +514,22 @@ jobs:
           retention-days: 30
 
 ##############################################################################
-# JOB 7 â OWASP ZAP Baseline Security Scan
+# JOB 7 Ã¢ÂÂ OWASP ZAP Baseline Security Scan
 ##############################################################################
   security-owasp-zap:
-    name: 'ð OWASP ZAP â Baseline Security Scan'
-    runs-on: ubuntu-latest
+    name: 'Ã°ÂÂÂ OWASP ZAP Ã¢ÂÂ Baseline Security Scan'
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     needs: [playwright-chromium]
-    # Don't block PRs on ZAP findings â advisory only
+    # Don't block PRs on ZAP findings Ã¢ÂÂ advisory only
     continue-on-error: true
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v4.2.2
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v4.1.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
@@ -551,7 +551,7 @@ jobs:
             curl -sf http://localhost:5000/health && break || sleep 2
           done
 
-      - name: OWASP ZAP scan â API (port 5000)
+      - name: OWASP ZAP scan Ã¢ÂÂ API (port 5000)
         uses: zaproxy/action-baseline@v0.12.0
         with:
           target:          'http://localhost:5000'
@@ -560,7 +560,7 @@ jobs:
           artifact_name:   'zap-report-api'
           fail_action:     false
 
-      - name: OWASP ZAP scan â Flutter SPA (port 8080)
+      - name: OWASP ZAP scan Ã¢ÂÂ Flutter SPA (port 8080)
         uses: zaproxy/action-baseline@v0.12.0
         with:
           target:        'http://localhost:8080'
@@ -580,11 +580,11 @@ jobs:
           retention-days: 30
 
 ##############################################################################
-# JOB 8 â Report Consolidation & PR Summary Comment
+# JOB 8 Ã¢ÂÂ Report Consolidation & PR Summary Comment
 ##############################################################################
   report-consolidation:
-    name: 'ð Consolidate Reports & Post Summary'
-    runs-on: ubuntu-latest
+    name: 'Ã°ÂÂÂ Consolidate Reports & Post Summary'
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     needs:
       - playwright-chromium
@@ -594,7 +594,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v4.2.2
 
       - name: Download Playwright JSON results
         uses: actions/download-artifact@v4
@@ -614,8 +614,8 @@ jobs:
         id: qa-summary
         shell: bash
         run: |
-          PASS_ICON="â"
-          FAIL_ICON="â"
+          PASS_ICON="Ã¢ÂÂ"
+          FAIL_ICON="Ã¢ÂÂ"
 
           PW_STATUS="${{ needs.playwright-chromium.result }}"
           K6_STATUS="${{ needs.k6-load-baseline.result }}"
@@ -627,9 +627,9 @@ jobs:
 
           SUMMARY="## AirIsDrop QA Pipeline Results\n\n"
           SUMMARY+="| Pillar | Status |\n|--------|--------|\n"
-          SUMMARY+="| ð­ Playwright 7-Pillar (Chromium) | ${PW_ICON} ${PW_STATUS} |\n"
-          SUMMARY+="| â¡ k6 Baseline Load (100 VU/30s)  | ${K6_ICON} ${K6_STATUS} |\n"
-          SUMMARY+="| ð OWASP ZAP Security Scan        | ${ZAP_ICON} ${ZAP_STATUS} |\n"
+          SUMMARY+="| Ã°ÂÂÂ­ Playwright 7-Pillar (Chromium) | ${PW_ICON} ${PW_STATUS} |\n"
+          SUMMARY+="| Ã¢ÂÂ¡ k6 Baseline Load (100 VU/30s)  | ${K6_ICON} ${K6_STATUS} |\n"
+          SUMMARY+="| Ã°ÂÂÂ OWASP ZAP Security Scan        | ${ZAP_ICON} ${ZAP_STATUS} |\n"
 
           # k6 latency from summary if available
           if [ -f reports/k6/summary_baseline.json ]; then
