@@ -24,7 +24,7 @@ class SenderScreen extends StatelessWidget {
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [Colors.white.withOpacity(0.04), Colors.white.withOpacity(0.01)],
+                  colors: [Colors.white.withValues(alpha: 0.04), Colors.white.withValues(alpha: 0.01)],
                 ),
                 boxShadow: [
                   BoxShadow(color: const Color(0xFF6366F1).withValues(alpha: 0.2), blurRadius: 24, spreadRadius: 6),
