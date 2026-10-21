@@ -27,7 +27,7 @@ jobs:
       - name: Setup Node.js Environment
         uses: actions/setup-node@v4.1.0
         with:
-          node-version: '20'
+          node-version: '24'
 
       - name: Install Node.js Dependencies
         run: npm ci || npm install
@@ -36,6 +36,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
+          flutter-version: '3.22.x'
           cache: true
 
       - name: Install Flutter Dependencies

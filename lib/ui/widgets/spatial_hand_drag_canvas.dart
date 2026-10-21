@@ -157,9 +157,7 @@ class _SpatialHandDragCanvasState extends State<SpatialHandDragCanvas>
 
     // Get middle finger MCP (hand center)
     final middleMcp = landmarks[HandLandmarkIndex.middleMcp];
-    final wrist = landmarks[HandLandmarkIndex.wrist];
-    final middleTip = landmarks[HandLandmarkIndex.middleTip];
-
+        
     // Normalize coordinates to canvas space
     final normalizedX = (middleMcp.x) * widget.canvasWidth;
     final normalizedY = (middleMcp.y) * widget.canvasHeight;
@@ -206,7 +204,7 @@ class _SpatialHandDragCanvasState extends State<SpatialHandDragCanvas>
   double _computeFingerClosureRatio(List<Landmark3D> landmarks) {
     if (landmarks.length < 21) return 0.5;
 
-    final wrist = landmarks[HandLandmarkIndex.wrist];
+        final wrist = landmarks[0];
     final palmDistance = _computeDistance(
       Offset(wrist.x * widget.canvasWidth, wrist.y * widget.canvasHeight),
       Offset(landmarks[HandLandmarkIndex.middleMcp].x * widget.canvasWidth,
