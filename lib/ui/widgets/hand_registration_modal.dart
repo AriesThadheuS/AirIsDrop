@@ -522,7 +522,7 @@ class _HandRegistrationModalWizardState
                     borderRadius: BorderRadius.circular(6),
                     child: Container(
                       height: 8,
-                      color: Colors.white.withValues(alpha: 0.08),
+                      color: Colors.white.withOpacity(0.08),
                       child: FractionallySizedBox(
                         alignment: Alignment.centerLeft,
                         widthFactor:
@@ -552,7 +552,7 @@ class _HandRegistrationModalWizardState
                       vertical: 8,
                     ),
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.04),
+                       color: Colors.white.withOpacity(0.04),
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(color: Colors.white10),
                     ),
@@ -707,7 +707,7 @@ class HandRegistrationOverlayPainter extends CustomPainter {
 
     // Alignment dashed box background tint
     final fillPaint = Paint()
-      ..color = primaryColor.withValues(alpha: isHandAligned ? 0.08 : 0.03)
+      ..color = primaryColor.withOpacity(isHandAligned ? 0.08 : 0.03)
       ..style = PaintingStyle.fill;
     canvas.drawRRect(
       RRect.fromRectAndRadius(targetRect, const Radius.circular(12)),

@@ -1,11 +1,10 @@
-﻿// ignore_for_file: avoid_web_libraries_in_flutter
+﻿// ignore_for_file: avoid_web_libraries_in_flutter, unused_field
 
 import 'dart:async';
 import 'package:web/web.dart' as web;
 import 'package:flutter/foundation.dart';
 import '../js_interop_bridge.dart';
 
-import '../../core/normalization.dart';
 import 'fsm_synchronization.dart';
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -341,7 +340,7 @@ class HandStateMachine {
   }
 
   void _bindUltrasonicEvents() {
-    final void Function(web.Event) distanceUpdateCallback = (web.Event event) {
+    void distanceUpdateCallback(web.Event event) {
       if (event is! web.CustomEvent) return;
       final detail = event.detail;
       final peerId = JsUtilCompat.getProperty(detail, 'peerId') as String?;
@@ -356,14 +355,14 @@ class HandStateMachine {
         _transition(HandStateTransition.grabRevoked);
         debugPrint('[HandStateMachine] ❌ Grab revoked: peer exceeded 10m (${distance.toStringAsFixed(1)}m)');
       }
-    };
+    }
     _distanceUpdateListener = distanceUpdateCallback as dynamic;
 
-    final void Function(web.Event) grabRevokedCallback = (web.Event event) {
+    void grabRevokedCallback(web.Event event) {
       if (event is! web.CustomEvent) return;
       _transition(HandStateTransition.grabRevoked);
       debugPrint('[HandStateMachine] ❌ GRAB REVOKED (ultrasonic event)');
-    };
+    }
     _grabRevokedListener = grabRevokedCallback as dynamic;
 
     web.window.addEventListener('ultrasonicDistanceUpdate', _distanceUpdateListener!);

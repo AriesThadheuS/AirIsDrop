@@ -1,3 +1,5 @@
+// ignore_for_file: avoid_web_libraries_in_flutter
+
 import 'package:flutter/foundation.dart';
 import 'dart:html' as html; // web library; conditionally available on web builds
 

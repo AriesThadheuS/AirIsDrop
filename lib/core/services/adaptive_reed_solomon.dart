@@ -42,7 +42,7 @@ class LossRateMeasurement {
 
   @override
   String toString() =>
-    'Loss ${lossRate.toStringAsFixed(2)}% | Retx ${retransmissionRate.toStringAsFixed(2)}% (${chunksSuccessful}/${totalChunksSent} delivered)';
+    'Loss ${lossRate.toStringAsFixed(2)}% | Retx ${retransmissionRate.toStringAsFixed(2)}% ($chunksSuccessful/$totalChunksSent delivered)';
 }
 
 /// Adaptive parity controller for Reed-Solomon FEC

@@ -1,4 +1,4 @@
-// ignore_for_file: avoid_web_libraries_in_flutter, deprecated_member_use
+// ignore_for_file: avoid_web_libraries_in_flutter, deprecated_member_use, dead_null_aware_expression
 
 import 'dart:async';
 import 'package:flutter/foundation.dart';
@@ -185,7 +185,9 @@ class SentryService {
       onUnhandledRejection: (String reason) {
         // Filter out benign Firebase Installations network timeouts.
         if (reason.contains('firebaseinstallations') &&
-            reason.contains('network')) return;
+            reason.contains('network')) {
+          return;
+        }
 
         unawaited(Sentry.captureMessage(
           '[JS:UnhandledRejection] $reason',

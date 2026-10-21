@@ -1,4 +1,4 @@
-﻿// ignore_for_file: avoid_web_libraries_in_flutter, deprecated_member_use, uri_does_not_exist
+﻿// ignore_for_file: avoid_web_libraries_in_flutter, deprecated_member_use, uri_does_not_exist, unused_field
 
 import 'dart:async';
 import 'dart:convert';
@@ -164,9 +164,6 @@ class PythonVisionBridge {
 
   Future<void> _acquireCamera() async {
     final mediaDevices = web.window.navigator.mediaDevices;
-    if (mediaDevices == null) {
-      throw StateError('navigator.mediaDevices unavailable (requires HTTPS or localhost)');
-    }
 
     final dynamic stream = await JsUtilCompat.callMethod(
       mediaDevices,
@@ -193,7 +190,7 @@ class PythonVisionBridge {
           'opacity:0.01;pointer-events:none;z-index:-1000;display:block';
 
     web.document.body?.append(_video!);
-    _video!.srcObject = stream as web.MediaStream?;
+    _video!.srcObject = stream;
     JsUtilCompat.callMethod(_video, 'play', []);
 
     // Offscreen canvas used purely as a WebP encoding scratch buffer.
@@ -312,7 +309,7 @@ class PythonVisionBridge {
 
   void _onServerMessage(web.MessageEvent event) {
     final raw = (event.data as dynamic)?.toString();
-    if (raw == null || raw is! String) return; // backend sends JSON text frames only
+    if (raw == null) return; // backend sends JSON text frames only
 
     Map<String, dynamic> json;
     try {

@@ -1,7 +1,6 @@
 // ignore_for_file: avoid_web_libraries_in_flutter
 
 import 'dart:async';
-import 'dart:html' as html;
 import 'package:flutter/foundation.dart';
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -204,7 +203,7 @@ class StateRecoveryHandler {
       _recoveryAttempts++;
 
       debugPrint(
-        '[StateRecoveryHandler] 🔄 Recovery attempt ${_recoveryAttempts}/$maxRecoveryAttempts '
+        '[StateRecoveryHandler] 🔄 Recovery attempt $_recoveryAttempts/$maxRecoveryAttempts '
         'with ${retryDelay.inMilliseconds}ms delay',
       );
 
@@ -292,7 +291,7 @@ class EventQueueMetrics {
       if (allAboveWarning) {
         debugPrint(
           '[EventQueueMetrics] 🚨 SUSTAINED HIGH QUEUE: '
-          '${recentSamples.last} events pending (${alertWindowSamples} consecutive samples)',
+          '${recentSamples.last} events pending ($alertWindowSamples consecutive samples)',
         );
       }
     }

@@ -19,6 +19,7 @@
 //   • Total transfer: <5s (sender close→open, receiver close→open, download)
 //   • Distance monitoring: continuous, <3s update interval
 // ─────────────────────────────────────────────────────────────────────────────
+// ignore_for_file: unused_local_variable
 import 'package:flutter_test/flutter_test.dart';
 // ─────────────────────────────────────────────────────────────────────────────
 // Test Setup & Fixtures

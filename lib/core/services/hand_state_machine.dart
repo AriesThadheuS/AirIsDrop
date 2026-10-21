@@ -228,7 +228,7 @@ class HandStateMachine {
 
   void _bindUltrasonicEvents() {
     // ultrasonicPeerDiscovered: { peerId, metadata, signal, timestamp }
-    final void Function(web.Event) peerDiscoveredCallback = (web.Event event) {
+    void peerDiscoveredCallback(web.Event event) {
       if (event is! web.CustomEvent) return;
       final detail = event.detail;
       final peerId = _safeStr(detail, 'peerId');
@@ -236,11 +236,11 @@ class HandStateMachine {
       if (peerId.isEmpty) return;
 
       debugPrint('[HandStateMachine] 🎯 Peer discovered: $peerId (signal: ${signal.toStringAsFixed(3)})');
-    };
+    }
     _peerDiscoveredListener = peerDiscoveredCallback as dynamic;
 
     // ultrasonicDistanceUpdate: { peerId, distance, rtt, signal, status, timestamp }
-    final void Function(web.Event) distanceUpdateCallback = (web.Event event) {
+    void distanceUpdateCallback(web.Event event) {
       if (event is! web.CustomEvent) return;
       final detail = event.detail;
       final peerId = _safeStr(detail, 'peerId');
@@ -269,11 +269,11 @@ class HandStateMachine {
           debugPrint('[HandStateMachine] ❌ Grab revoked: $peerId exceeded 10m (${distance.toStringAsFixed(1)}m)');
         }
       }
-    };
+    }
     _distanceUpdateListener = distanceUpdateCallback as dynamic;
 
     // ultrasonicGrabRevoked: { peerId, reason, lastDistance, timestamp }
-    final void Function(web.Event) grabRevokedCallback = (web.Event event) {
+    void grabRevokedCallback(web.Event event) {
       if (event is! web.CustomEvent) return;
       final detail = event.detail;
       final peerId = _safeStr(detail, 'peerId');
@@ -287,11 +287,11 @@ class HandStateMachine {
         _transition(HandStateTransition.grabRevoked);
         debugPrint('[HandStateMachine] ❌ GRAB REVOKED: $peerId ($reason, ${lastDistance.toStringAsFixed(1)}m)');
       }
-    };
+    }
     _grabRevokedListener = grabRevokedCallback as dynamic;
 
     // ultrasonicAckReceived: { peerId, rtt, distance, signal, status, timestamp }
-    final void Function(web.Event) ackReceivedCallback = (web.Event event) {
+    void ackReceivedCallback(web.Event event) {
       if (event is! web.CustomEvent) return;
       final detail = event.detail;
       final peerId = _safeStr(detail, 'peerId');
@@ -310,7 +310,7 @@ class HandStateMachine {
       peersNotifier.value = Map.from(_activePeers);
 
       debugPrint('[HandStateMachine] ✅ ACK received: ${_activePeers[peerId]}');
-    };
+    }
     _ackReceivedListener = ackReceivedCallback as dynamic;
 
     web.window.addEventListener('ultrasonicPeerDiscovered', _peerDiscoveredListener!);

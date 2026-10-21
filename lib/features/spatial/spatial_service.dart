@@ -1,6 +1,5 @@
 ﻿// ignore_for_file: avoid_web_libraries_in_flutter, deprecated_member_use
 
-import 'package:web/web.dart' as web;
 import 'package:flutter/foundation.dart';
 import '../../core/js_interop_bridge.dart';
 
@@ -125,7 +124,7 @@ class SpatialService {
     if (!kIsWeb) return;
 
     try {
-      final onMove = (dynamic event) {
+      void onMove(dynamic event) {
         if (event == null) return;
         final detail = JsUtilCompat.getProperty(event, 'detail');
         if (detail == null) return;
@@ -176,7 +175,7 @@ class SpatialService {
             prev.confidence != next.confidence) {
           handNotifier.value = next;
         }
-      };
+      }
 
       JsUtilCompat.callMethod(jsWindow, 'addEventListener', ['spatial_hand_move', JsUtilCompat.allowInterop(onMove)]);
       debugPrint('[SpatialService] Hand landmark bridge ready with Spring Math');

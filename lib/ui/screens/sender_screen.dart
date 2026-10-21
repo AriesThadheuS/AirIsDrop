@@ -24,7 +24,7 @@ class SenderScreen extends StatelessWidget {
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [Colors.white.withValues(alpha: 0.04), Colors.white.withValues(alpha: 0.01)],
+                  colors: [Colors.white.withOpacity(0.04), Colors.white.withOpacity(0.01)],
                 ),
                 boxShadow: [
                   BoxShadow(color: const Color(0xFF6366F1).withOpacity(0.2), blurRadius: 24, spreadRadius: 6),
@@ -39,7 +39,7 @@ class SenderScreen extends StatelessWidget {
                     SizedBox(height: 16),
                     Text("DRAG FILE HERE OR SELECT FILE", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, letterSpacing: 2)),
                     SizedBox(height: 8),
-                    Text("PDF · MP4 · ZIP · PNG · 1GB max · AES-256-GCM encrypted", style: const TextStyle(fontSize: 12, color: Colors.white70)),
+                    Text("PDF · MP4 · ZIP · PNG · 1GB max · AES-256-GCM encrypted", style: TextStyle(fontSize: 12, color: Colors.white70)),
                   ],
                 ),
               ),

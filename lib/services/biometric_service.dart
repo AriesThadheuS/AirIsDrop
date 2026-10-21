@@ -14,9 +14,11 @@ class BiometricService {
 
   static List<double> pairwiseDistVector(List<List<double>> pts) {
     final dists = <double>[];
-    for (int i=0;i<21;i++) for (int j=i+1;j<21;j++) {
-      final dx = pts[i][0]-pts[j][0], dy = pts[i][1]-pts[j][1], dz = pts[i][2]-pts[j][2];
-      dists.add(sqrt(dx*dx + dy*dy + dz*dz));
+    for (int i=0;i<21;i++) {
+      for (int j=i+1;j<21;j++) {
+        final dx = pts[i][0]-pts[j][0], dy = pts[i][1]-pts[j][1], dz = pts[i][2]-pts[j][2];
+        dists.add(sqrt(dx*dx + dy*dy + dz*dz));
+      }
     }
     return dists; // 210 elements; trimmed to 21 for similarity if needed
   }
@@ -38,7 +40,9 @@ class BiometricService {
     final avg = List<double>.filled(frameHistory[0].length, 0.0);
     final n = frameHistory.length.toDouble();
     for (var f in frameHistory) {
-      for (int i = 0; i < f.length && i < avg.length; i++) avg[i] += f[i];
+      for (int i = 0; i < f.length && i < avg.length; i++) {
+        avg[i] += f[i];
+      }
     }
     return avg.map((v) => v / n).toList();
   }

@@ -185,12 +185,12 @@ class FlutterBridgeInit {
   /// Wire hand FSM → onHandGesture events
   void _wireHandGestureEvents() {
     // Create a wrapper callback
-    final listener = () {
+    void listener() {
       _handGestureController.add(HandGestureEvent(
         state: _handFsm.currentState,
         timestamp: DateTime.now(),
       ));
-    };
+    }
     
     _handFsm.stateNotifier.addListener(listener);
 
@@ -200,12 +200,12 @@ class FlutterBridgeInit {
   /// Wire spatial transfer → onTransferProgress events
   void _wireTransferEvents() {
     // Create a wrapper callback
-    final listener = () {
+    void listener() {
       _transferProgressController.add(TransferProgressEvent(
         phase: _spatialTransfer.status.phase,
         timestamp: DateTime.now(),
       ));
-    };
+    }
     
     _spatialTransfer.statusNotifier.addListener(listener);
 

@@ -27,7 +27,6 @@
 // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 import 'dart:async';
-import 'package:web/web.dart' as web;
 import 'package:flutter/foundation.dart';
 import '../js_interop_bridge.dart';
 
@@ -81,15 +80,15 @@ class UltrasonicBridgeVerification {
     bool peerDiscoveredFired = false;
     bool distanceUpdateFired = false;
 
-    final peerListener = (dynamic e) {
+    void peerListener(dynamic e) {
       peerDiscoveredFired = true;
       result.addSuccess('CustomEvent ultrasonicPeerDiscovered fired');
-    };
+    }
 
-    final distanceListener = (dynamic e) {
+    void distanceListener(dynamic e) {
       distanceUpdateFired = true;
       result.addSuccess('CustomEvent ultrasonicDistanceUpdate fired');
-    };
+    }
 
     if (kIsWeb) {
       JsUtilCompat.callMethod(jsWindow, 'addEventListener', ['ultrasonicPeerDiscovered', JsUtilCompat.allowInterop(peerListener)]);

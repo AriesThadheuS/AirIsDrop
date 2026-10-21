@@ -56,7 +56,7 @@ class E2EEService {
     try {
       return JsUtilCompat.callMethod<T>(web.window, methodName, args);
     } catch (e) {
-      debugPrint('[E2EE] JS call error for ${methodName}: ${e.toString()}');
+      debugPrint('[E2EE] JS call error for $methodName: ${e.toString()}');
       return null;
     }
   }
@@ -77,7 +77,7 @@ class E2EEService {
       }
       return null;
     } catch (e) {
-      debugPrint('[E2EE] JS function call error: ' + e.toString());
+      debugPrint('[E2EE] JS function call error: ${e.toString()}');
       rethrow;
     }
   }
@@ -87,7 +87,7 @@ class E2EEService {
       if (promise is Future) return await promise as T;
       return await JsUtilCompat.promiseToFuture<T>(promise);
     } catch (e) {
-      debugPrint('[E2EE] Promise conversion error: ' + e.toString());
+      debugPrint('[E2EE] Promise conversion error: ${e.toString()}');
       rethrow;
     }
   }
@@ -251,7 +251,7 @@ class E2EEService {
         return out;
       }
     } catch (e) {
-      throw StateError('[E2EE] Cannot convert JS Uint8Array to Dart: ' + e.toString());
+      throw StateError('[E2EE] Cannot convert JS Uint8Array to Dart: ${e.toString()}');
     }
 
     throw StateError('[E2EE] Unknown JS object type');

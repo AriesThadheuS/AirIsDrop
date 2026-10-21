@@ -1,4 +1,4 @@
-// ─────────────────────────────────────────────────────────────────────────────
+// ignore_for_file: unused_field
 // Hand Gesture Detector Service
 // Bridges Camera Frames → Gesture Engine → UI Notifiers
 //
