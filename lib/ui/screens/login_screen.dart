@@ -35,10 +35,10 @@ class GlassmorphicContainer extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 32),
     decoration: BoxDecoration(
-      color: Colors.white.withOpacity(0.05),
+      color: Colors.white.withValues(alpha: 0.05),
       borderRadius: BorderRadius.circular(24),
-      border: Border.all(color: Colors.white.withOpacity(0.12), width: 1.5),
-      boxShadow: [BoxShadow(color: const Color(0xFF6366F1).withOpacity(0.15), blurRadius: 20, spreadRadius: 4)],
+      border: Border.all(color: Colors.white.withValues(alpha: 0.12), width: 1.5),
+      boxShadow: [BoxShadow(color: const Color(0xFF6366F1).withValues(alpha: 0.15), blurRadius: 20, spreadRadius: 4)],
     ),
     child: child,
   );

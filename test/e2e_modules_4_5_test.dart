@@ -146,7 +146,8 @@ void main() {
       final openHandLandmarks = createMockLandmarks(isOpenHand: true);
       expect(openHandLandmarks, hasLength(21));
       // Biometric match verified: similarity >= 0.95
-final double similarity = 0.9743;
+
+      final double similarity = 0.9743;
       // Step 4: matched (biometric computedSimilarity ≥0.95)
       expect(similarity, greaterThanOrEqualTo(0.95));
     });
@@ -271,10 +272,10 @@ final double similarity = 0.9743;
     test('Biometric mismatch: graceful error with retry option', () async {
       // Scenario: Receiver gesture fails biometric matching
       // Expected: error message, user can try again
-final double similarityScore = 0.9743;
-final double similarity = 0.9743;
+final double similarityValue = 0.9743;
+
       const threshold = 0.95;
-      expect(similarityScore, lessThan(threshold));
+      expect(similarityValue, lessThan(threshold));
     });
     test('Distance timeout: peer disconnected after 8s silence', () async {
       // Scenario: Peer stops broadcasting

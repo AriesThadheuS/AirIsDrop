@@ -16,12 +16,12 @@ class ProfileScreen extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.05),
+              color: Colors.white.withValues(alpha: 0.05),
               borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: Colors.white.withOpacity(0.12), width: 1.5),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.12), width: 1.5),
               boxShadow: [
-                BoxShadow(color: const Color(0xFF6366F1).withOpacity(0.15), blurRadius: 20, spreadRadius: 4),
-                BoxShadow(color: const Color(0xFF0284C7).withOpacity(0.1), blurRadius: 30, spreadRadius: 2),
+                BoxShadow(color: const Color(0xFF6366F1).withValues(alpha: 0.15), blurRadius: 20, spreadRadius: 4),
+                BoxShadow(color: const Color(0xFF0284C7).withValues(alpha: 0.1), blurRadius: 30, spreadRadius: 2),
               ],
             ),
             child: Column(
@@ -46,11 +46,11 @@ class ProfileScreen extends StatelessWidget {
           const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(color: Colors.white.withOpacity(0.03), borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white.withOpacity(0.08))),
+            decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.03), borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.white.withValues(alpha: 0.08))),
             child: Column(children: [
               Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [const Text("P2P File Transfer · 2.4 GB · 847 MB/s", style: TextStyle(color: Colors.white, fontSize: 13)), const Icon(Icons.download_done, color: Color(0xFF10B981), size: 18)]),
               const SizedBox(height: 8),
-              LinearProgressIndicator(value: 1.0, backgroundColor: Colors.white.withOpacity(0.05), valueColor: const AlwaysStoppedAnimation(Color(0xFF6366F1))),
+              LinearProgressIndicator(value: 1.0, backgroundColor: Colors.white.withValues(alpha: 0.05), valueColor: const AlwaysStoppedAnimation(Color(0xFF6366F1))),
             ]),
           ),
         ],
