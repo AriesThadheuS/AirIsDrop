@@ -101,7 +101,7 @@ class FileStagingService {
   static const String _kStagingEndpoint = '/api/v1/transfer/upload-staged';
   static const String _kStatusEndpoint = '/api/v1/transfer/staging-status';
   static const Duration _kStagingTimeout = Duration(seconds: 30);
-  static const Duration _kSessionExpiry = Duration(hours: 24);
+  static const Duration kSessionExpiryPlaceholder = Duration(hours: 24);
 
   FileStagingService({
     required this.apiBaseUrl,
