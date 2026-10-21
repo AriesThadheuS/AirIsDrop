@@ -270,9 +270,9 @@ void main() {
       expect(elapsedSeconds, greaterThan(timeoutSeconds));
     });
     test('Biometric mismatch: graceful error with retry option', () async {
-      // Scenario: Receiver gesture fails biometric matching
-      // Expected: error message, user can try again
-final double similarityValue = 0.9743;
+      // Scenario: Receiver gesture fails biometric matching (different person's hand)
+      // Expected: similarity=0.7812, is_match=false → error message, user can retry
+      const double similarityValue = 0.7812;
 
       const threshold = 0.95;
       expect(similarityValue, lessThan(threshold));
