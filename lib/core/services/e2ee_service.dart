@@ -56,7 +56,7 @@ class E2EEService {
     try {
       return JsUtilCompat.callMethod<T>(web.window, methodName, args);
     } catch (e) {
-      debugPrint('[E2EE] JS call error for ' + methodName + ': ' + e.toString());
+      debugPrint('[E2EE] JS call error for ${methodName}: ${e.toString()}');
       return null;
     }
   }
