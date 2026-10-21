@@ -147,7 +147,8 @@ void main() {
       expect(openHandLandmarks, hasLength(21));
       // Biometric match verified: similarity >= 0.95
 
-      final double similarity = 0.9743;
+      
+final double similarity = 0.9743;
       // Step 4: matched (biometric computedSimilarity ≥0.95)
       expect(similarity, greaterThanOrEqualTo(0.95));
     });

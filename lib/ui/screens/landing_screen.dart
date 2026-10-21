@@ -32,7 +32,7 @@ class LandingScreen extends StatelessWidget {
             child: Container(width: 320, height: 320,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                gradient: RadialGradient(colors: [Colors.cyan.withValues(alpha: 0.25), Colors.transparent]),
+                gradient: RadialGradient(colors: [Colors.cyan.withOpacity(0.25), Colors.transparent]),
               ),
             ),
           ),
@@ -41,7 +41,7 @@ class LandingScreen extends StatelessWidget {
             child: Container(width: 400, height: 400,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                gradient: RadialGradient(colors: [Colors.indigo.withValues(alpha: 0.2), Colors.transparent]),
+                gradient: RadialGradient(colors: [Colors.indigo.withOpacity(0.2), Colors.transparent]),
               ),
             ),
           ),
@@ -64,8 +64,8 @@ class LandingScreen extends StatelessWidget {
                         colors: [Color(0xFF6366F1), Color(0xFF0284C7), Color(0xFF030712)],
                       ),
                       boxShadow: [
-                        BoxShadow(color: const Color(0xFF6366F1).withValues(alpha: 0.5), blurRadius: 40, spreadRadius: 8),
-                        BoxShadow(color: const Color(0xFF06B6D4).withValues(alpha: 0.3), blurRadius: 60, spreadRadius: 4),
+                        BoxShadow(color: const Color(0xFF6366F1).withOpacity(0.5), blurRadius: 40, spreadRadius: 8),
+                        BoxShadow(color: const Color(0xFF06B6D4).withOpacity(0.3), blurRadius: 60, spreadRadius: 4),
                       ],
                     ),
                     child: const Icon(Icons.fingerprint, size: 56, color: Colors.white),
@@ -91,7 +91,7 @@ class LandingScreen extends StatelessWidget {
                   ElevatedButton(
                     onPressed: () {},
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF6366F1).withValues(alpha: 0.9),
+                      backgroundColor: const Color(0xFF6366F1).withOpacity(0.9),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                       padding: const EdgeInsets.symmetric(horizontal: 36, vertical: 16),
                       elevation: 16,
@@ -122,12 +122,12 @@ class GlassmorphicContainer extends StatelessWidget {
     return Container(
       padding: padding,
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.05),
+        color: Colors.white.withOpacity(0.05),
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.12), width: 1.5),
+        border: Border.all(color: Colors.white.withOpacity(0.12), width: 1.5),
         boxShadow: [
-          BoxShadow(color: const Color(0xFF6366F1).withValues(alpha: 0.15), blurRadius: 24, spreadRadius: 4),
-          BoxShadow(color: const Color(0xFF0284C7).withValues(alpha: 0.1), blurRadius: 40, spreadRadius: 2),
+          BoxShadow(color: const Color(0xFF6366F1).withOpacity(0.15), blurRadius: 24, spreadRadius: 4),
+          BoxShadow(color: const Color(0xFF0284C7).withOpacity(0.1), blurRadius: 40, spreadRadius: 2),
         ],
         backgroundBlendMode: BlendMode.overlay,
       ),

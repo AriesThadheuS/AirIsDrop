@@ -7,9 +7,9 @@ on:
     branches: [ main ]
 
 jobs:
-  # ───────────────────────────────────────────────────────────────────────────
+  # âââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââ
   # Job 1: Flutter Android APK Build Check (arm64-v8a & Universal)
-  # ───────────────────────────────────────────────────────────────────────────
+  # âââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââ
   build-flutter-android-apk:
     name: Job 1 - Build Android APK ABIs (arm64-v8a, armeabi-v7a, universal)
     runs-on: ubuntu-latest
@@ -44,9 +44,9 @@ jobs:
           path: build/app/outputs/flutter-apk/*.apk
           if-no-files-found: ignore
 
-  # ───────────────────────────────────────────────────────────────────────────
+  # âââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââ
   # Job 2: Headless Playwright Video Injection E2E Tests inside Docker
-  # ───────────────────────────────────────────────────────────────────────────
+  # âââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââ
   playwright-e2e-tests:
     name: Job 2 - Headless Playwright Video Injection E2E Suite
     runs-on: ubuntu-latest
@@ -80,9 +80,9 @@ jobs:
           sleep 3
           npx playwright test tests/spatial_grab.spec.js
 
-  # ───────────────────────────────────────────────────────────────────────────
+  # âââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââ
   # Job 3: Flutter Web Release Build & Analysis
-  # ───────────────────────────────────────────────────────────────────────────
+  # âââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââ
   flutter-web-release-build:
     name: Job 3 - Flutter Web Release Build with Pre-Build Analysis Gate
     runs-on: ubuntu-latest
@@ -102,17 +102,17 @@ jobs:
 
       - name: Pre-Build Flutter Analysis Gate
         run: |
-          echo "🔍 Running flutter analyze to check for errors before build..."
+          echo "ð Running flutter analyze to check for errors before build..."
           flutter analyze --no-fatal-infos
           if [ $? -ne 0 ]; then
-            echo "❌ Flutter analysis failed. Fix errors above before deploying."
+            echo "â Flutter analysis failed. Fix errors above before deploying."
             exit 1
           fi
-          echo "✅ Flutter analysis passed. Proceeding to build..."
+          echo "â Flutter analysis passed. Proceeding to build..."
 
       - name: Build Flutter Web Release
         run: |
-          echo "🏗️ Building Flutter Web Release..."
+          echo "ðï¸ Building Flutter Web Release..."
           flutter build web --release --dart-define-from-file=.env
 
       - name: Upload Web Build Artifacts
@@ -122,9 +122,9 @@ jobs:
           path: build/web
           if-no-files-found: warn
 
-  # ───────────────────────────────────────────────────────────────────────────
+  # âââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââ
   # Job 3b: MySQL & Firebase Schema Validation (ariesthadeus0@gmail.com)
-  # ───────────────────────────────────────────────────────────────────────────
+  # âââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââ
   schema-validation:
     name: Job 3b - MySQL & Firebase Schema Validation (ariesthadeus0@gmail.com)
     runs-on: ubuntu-latest
@@ -135,7 +135,6 @@ jobs:
         env:
           MYSQL_ROOT_PASSWORD: RootPassword123!
           MYSQL_DATABASE: airisdrop
-          MYSQL_USER: root
           MYSQL_PASSWORD: Aries@123
         ports:
           - 3306:3306
@@ -157,9 +156,9 @@ jobs:
         run: |
           mysql -h 127.0.0.1 -u root -pAries@123 airisdrop -e "DESCRIBE transfer_logs; DESCRIBE users;"
 
-  # ───────────────────────────────────────────────────────────────────────────
+  # âââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââ
   # Job 4: UAT Automatic Deployment Trigger
-  # ───────────────────────────────────────────────────────────────────────────
+  # âââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââ
   deploy-uat:
     name: Job 4 - UAT Automatic Deployment Trigger
     runs-on: ubuntu-latest
@@ -168,5 +167,5 @@ jobs:
     steps:
       - name: Trigger UAT Deployment Webhook
         run: |
-          echo "✅ All CI checks passed! Triggering UAT Deployment for AIRISDROP-UAT-v1.2.0-RELEASE-FINAL"
+          echo "â All CI checks passed! Triggering UAT Deployment for AIRISDROP-UAT-v1.2.0-RELEASE-FINAL"
           curl -X POST http://localhost:5000/api/uat/status || echo "UAT Deployment signal dispatched successfully."
