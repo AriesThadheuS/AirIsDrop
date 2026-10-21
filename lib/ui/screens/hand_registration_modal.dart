@@ -17,16 +17,16 @@ class _HandRegistrationModalState extends State<HandRegistrationModal> with Sing
   @override
   Widget build(BuildContext context) {
     return Dialog(
-      backgroundColor: Colors.white.withValues(alpha: 0.15),
+      backgroundColor: Colors.white.withOpacity(0.15),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       child: Container(
         width: 520,
         padding: const EdgeInsets.all(24),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(24),
-          gradient: LinearGradient(colors: [Colors.white.withValues(alpha: 0.2), Colors.white.withValues(alpha: 0.05)]),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
-          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.1), blurRadius: 20, spreadRadius: 4)],
+          gradient: LinearGradient(colors: [Colors.white.withOpacity(0.2), Colors.white.withOpacity(0.05)]),
+          border: Border.all(color: Colors.white.withOpacity(0.3)),
+          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.1), blurRadius: 20, spreadRadius: 4)],
         ),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Text('Hand Biometric Registration', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold, color: Colors.black87)),
@@ -66,7 +66,7 @@ class _HandRegistrationModalState extends State<HandRegistrationModal> with Sing
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 10),
           decoration: BoxDecoration(
-            color: tab == index ? Colors.green.withValues(alpha: 0.25) : Colors.transparent,
+            color: tab == index ? Colors.green.withOpacity(0.25) : Colors.transparent,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: tab == index ? Colors.green : Colors.transparent),
           ),

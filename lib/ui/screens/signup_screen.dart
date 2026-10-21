@@ -30,10 +30,10 @@ class GlassmorphicCard extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 28),
     decoration: BoxDecoration(
-      color: Colors.white.withValues(alpha: 0.06),
+      color: Colors.white.withOpacity(0.06),
       borderRadius: BorderRadius.circular(20),
-      border: Border.all(color: Colors.white.withValues(alpha: 0.1), width: 1.5),
-      boxShadow: [BoxShadow(color: const Color(0xFF6366F1).withValues(alpha: 0.1), blurRadius: 20, spreadRadius: 2)],
+      border: Border.all(color: Colors.white.withOpacity(0.1), width: 1.5),
+      boxShadow: [BoxShadow(color: const Color(0xFF6366F1).withOpacity(0.1), blurRadius: 20, spreadRadius: 2)],
     ),
     child: child,
   );
