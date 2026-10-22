@@ -1,70 +1,32 @@
-name: Continuous Testing & Android Production Build (CT Pipeline)
+name: AirIsDrop Web Production Pipeline
 
 on:
   push:
-    branches:
-      - main
-      - UAT
+    branches: [ main ]
   pull_request:
-    branches:
-      - main
-      - UAT
+    branches: [ main ]
 
 jobs:
-  test_and_build:
-    runs-on: ubuntu-24.04
-
+  web_test_and_deploy:
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4.2.2
+        uses: actions/checkout@v4
 
-      - name: Setup Java Environment
-        uses: actions/setup-java@v5
-        with:
-          distribution: 'temurin'
-          java-version: '17'
-
-      - name: Setup Node.js Environment
-        uses: actions/setup-node@v4.1.0
-        with:
-          node-version: '24'
-
-      - name: Install Node.js Dependencies
-        run: npm ci || npm install
-
-      - name: Setup Flutter Environment
+      - name: Setup Flutter Engine
         uses: subosito/flutter-action@v2
         with:
+          flutter-version: '3.47.7'
           channel: 'stable'
-          flutter-version: '3.22.x'
-          cache: true
 
-      - name: Install Flutter Dependencies
+      - name: Install Dependencies
         run: flutter pub get
 
-      - name: Run Flutter Static Analysis
-        run: flutter analyze
+      - name: Static Analysis
+        run: flutter analyze --no-pub
 
-      - name: Run Flutter Unit & Gesture FSM Tests
-        run: flutter test --coverage --exclude-tags=web_only test/core/gesture_fsm_test.dart test/core/services/sprint3_hardening_test.dart test/core/services/vision_and_audio_sprint1_test.dart test/e2e_modules_4_5_test.dart test/widget_test.dart
+      - name: Run Unit & Gesture FSM Tests
+        run: flutter test
 
-      - name: Build Web Production Release
-        run: flutter build web --release --no-tree-shake-icons
-
-      - name: Build Split Android APKs (arm64-v8a / armeabi-v7a)
-        run: flutter build apk --release --split-per-abi --no-tree-shake-icons
-        env:
-          GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m"
-
-      - name: Build Play Store Android App Bundle (.aab)
-        run: flutter build appbundle --release --no-tree-shake-icons
-        env:
-          GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m"
-
-      - name: Upload Android Build Artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: android-release-builds
-          path: |
-            build/app/outputs/flutter-apk/*.apk
-            build/app/outputs/bundle/release/*.aab
+      - name: Build Web Production Bundle
+        run: flutter build web --release --pwa-strategy=none
