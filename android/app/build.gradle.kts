@@ -48,8 +48,8 @@ android {
         applicationId = "com.company.AirIsDrop"
         minSdk = 24
         targetSdk = 36
-        versionCode = flutter.versionCode
-        versionName = flutter.versionName
+        versionCode = 3
+        versionName = "1.2.0"
         multiDexEnabled = true
 
         ndk {
