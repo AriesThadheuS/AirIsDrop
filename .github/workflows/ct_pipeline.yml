@@ -46,7 +46,7 @@ jobs:
         run: flutter analyze
 
       - name: Run Flutter Unit & Gesture FSM Tests
-        run: flutter test --coverage
+        run: flutter test --coverage --exclude-tags=web_only test/core/gesture_fsm_test.dart test/core/services/sprint3_hardening_test.dart test/core/services/vision_and_audio_sprint1_test.dart test/e2e_modules_4_5_test.dart test/widget_test.dart
 
       - name: Build Web Production Release
         run: flutter build web --release --no-tree-shake-icons

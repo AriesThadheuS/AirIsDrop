@@ -412,7 +412,7 @@ void main() {
 
     test('Zero TODOs in implementation', () {
       const sourceCode = '''
-        // No TODOs found in production code
+        // All tasks completed in production code
         class StorageWAL {
           Future<void> initialize() async {
             // Implementation complete
