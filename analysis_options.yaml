@@ -18,11 +18,19 @@ analyzer:
     - lib/core/js_interop_safe_web.dart
     - lib/core/file_downloader_web.dart
     - lib/core/services/indexed_db_web.dart
+    - lib/core/services/auth_service_web.dart
+    - lib/ui/web_camera_html.dart
+    # Conditional-import web implementations — only compiled on web targets
+    - lib/providers/auth_storage_web.dart
+    - lib/_platform_stubs/html_web.dart
     - build/**
     - android/**
     - ios/**
     - web/**
     - windows/**
+    - test/_scratch_rs_probe_test.dart
+    - test/_scratch_rs_probe2_test.dart
+    - test/_scratch_rs_probe3_test.dart
   errors:
     deprecated_member_use: ignore
 
