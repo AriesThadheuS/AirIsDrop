@@ -18,7 +18,7 @@ if (keyPropertiesFile.exists()) {
 
 android {
     namespace = "com.company.AirIsDrop"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 34
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -45,10 +45,11 @@ android {
 
     defaultConfig {
         applicationId = "com.company.AirIsDrop"
-        minSdk = flutter.minSdkVersion
-        targetSdk = flutter.targetSdkVersion
+        minSdk = 24
+        targetSdk = 34
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        multiDexEnabled = true
 
         ndk {
             abiFilters.addAll(setOf("armeabi-v7a", "arm64-v8a", "x86_64"))
@@ -81,15 +82,12 @@ android {
 
         release {
             val keystoreFile = file("upload-keystore.jks")
-            val debugKeystore = file("${System.getProperty("user.home")}/.android/debug.keystore")
 
             if (keystoreFile.exists()) {
                 signingConfig = signingConfigs.getByName("release")
-            } else if (debugKeystore.exists()) {
-                signingConfig = signingConfigs.getByName("debug")
             } else {
-                // Disable release signing validation when no keystores exist on CI runner
-                signingConfig = null
+                // Fallback to debug signing on CI runners (always available)
+                signingConfig = signingConfigs.getByName("debug")
             }
 
             // Universal APK stability: Disable resource shrinking & minification to prevent logo/asset loss
