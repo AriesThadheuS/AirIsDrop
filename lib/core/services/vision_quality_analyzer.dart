@@ -1,9 +1,12 @@
 // ignore_for_file: avoid_web_libraries_in_flutter
 
 import 'dart:async';
-import 'dart:html' as html;
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
+
+// Conditional dart:html import — works on web, stub on Android/iOS.
+import '../../_platform_stubs/html_stub.dart'
+    if (dart.library.html) '../../_platform_stubs/html_web.dart';
 
 // ═════════════════════════════════════════════════════════════════════════════
 // FIX #2: CRITICAL LAPLACIAN VARIANCE & LOW-LIGHT RESILIENCE
@@ -270,7 +273,8 @@ class DynamicExposureController {
 
     try {
       // Get the video element from camera stream
-      final videoElement = html.document.querySelector('video');
+      // ignore: avoid_dynamic_calls
+      final videoElement = queryVideoElement();
       if (videoElement == null) return;
 
       // Note: Constraint application on web requires direct JS interop

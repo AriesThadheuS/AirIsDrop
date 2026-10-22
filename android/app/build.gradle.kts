@@ -18,7 +18,7 @@ if (keyPropertiesFile.exists()) {
 
 android {
     namespace = "com.company.AirIsDrop"
-    compileSdk = 34
+    compileSdk = 36
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -26,8 +26,9 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    @Suppress("DEPRECATION")
     kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_17.toString()
+        jvmTarget = "17"
     }
 
     // ── Release Signing Config ────────────────────────────────────────────────
@@ -46,7 +47,7 @@ android {
     defaultConfig {
         applicationId = "com.company.AirIsDrop"
         minSdk = 24
-        targetSdk = 34
+        targetSdk = 36
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         multiDexEnabled = true
@@ -61,10 +62,10 @@ android {
         abortOnError = false
     }
 
-    // ── Unified Release Configuration (Universal APK) ─────────────────────────
+    // ── Split ABIs for --split-per-abi, plus a Universal APK ────────────────
     splits {
         abi {
-            isEnable = false
+            isEnable = true
             reset()
             include("armeabi-v7a", "arm64-v8a", "x86_64")
             isUniversalApk = true

@@ -1,0 +1,435 @@
+00:00 +0: loading D:/AirIsDrop/test/core/gesture_fsm_test.dart
+00:00 +0: D:/AirIsDrop/test/core/gesture_fsm_test.dart: MATRIX 1: GESTURE FSM & LANDMARK VECTOR MATH 1.1: verify curl ratio math with synthetic 21 landmark 3D vectors
+00:00 +1: D:/AirIsDrop/test/core/gesture_fsm_test.dart: MATRIX 1: GESTURE FSM & LANDMARK VECTOR MATH 1.2: Sender sequence OPEN_PALM -> PARTIAL_CLOSE triggers ON_DATA_GRABBED
+[GestureFSM SENDER] → OPEN_PALM_DETECTED
+[GestureFSM SENDER] → PARTIAL_CLOSE_GRAB (DATA GRABBED)
+00:00 +2: D:/AirIsDrop/test/core/gesture_fsm_test.dart: MATRIX 1: GESTURE FSM & LANDMARK VECTOR MATH 1.3: Receiver sequence FIST_CLOSED -> OPEN_PALM triggers ON_DATA_RELEASED
+[GestureFSM RECEIVER] → FIST_DETECTED
+[GestureFSM RECEIVER] → OPEN_PALM_RELEASE (DATA RELEASED / READY FOR PIN)
+00:00 +3: D:/AirIsDrop/test/core/gesture_fsm_test.dart: MATRIX 3: 3D HAVERSINE SPATIAL GEOFENCING MATH 3.1: Distance d = 5.2m is within 10m threshold
+00:00 +4: D:/AirIsDrop/test/core/gesture_fsm_test.dart: MATRIX 3: 3D HAVERSINE SPATIAL GEOFENCING MATH 3.2: Distance d = 10.1m exceeds 10m spatial constraint
+00:00 +5: loading D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart
+════════════════════════════════════════════════════════════════
+  SPRINT 2: Reed-Solomon FEC + Multipath Bonding Test Suite
+════════════════════════════════════════════════════════════════
+00:00 +5: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: GaloisField Arithmetic Multiply identity: a * 1 = a
+[GaloisField] ✅ Lookup tables initialized
+00:00 +6: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: GaloisField Arithmetic Multiply zero: a * 0 = 0
+00:00 +7: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: GaloisField Arithmetic Inverse property: a * a^-1 = 1
+00:00 +8: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: GaloisField Arithmetic Divide correctness: (a * b) / b = a
+00:00 +9: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: GaloisField Arithmetic Add is XOR in GF(2^8)
+00:00 +10: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: GaloisField Arithmetic Invert(0) throws exception
+00:00 +11: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: GaloisField Arithmetic Exponential table is bijective
+00:00 +12: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Reed-Solomon Encoder Encode produces 255-byte block from 223-byte data
+[ReedSolomonEncoder] ✅ Generator polynomial precomputed (degree: 32)
+00:00 +13: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Reed-Solomon Encoder Encode rejects wrong-sized input
+[ReedSolomonEncoder] ✅ Generator polynomial precomputed (degree: 32)
+00:00 +14: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Reed-Solomon Encoder Encode is deterministic
+[ReedSolomonEncoder] ✅ Generator polynomial precomputed (degree: 32)
+00:00 +15: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Reed-Solomon Encoder Different inputs produce different parity symbols
+[ReedSolomonEncoder] ✅ Generator polynomial precomputed (degree: 32)
+00:00 +16: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Reed-Solomon Encoder Encode all-zero input produces all-zero parity
+[ReedSolomonEncoder] ✅ Generator polynomial precomputed (degree: 32)
+00:00 +17: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Reed-Solomon Decoder — No Erasures Decode perfect block returns original data
+[ReedSolomonEncoder] ✅ Generator polynomial precomputed (degree: 32)
+00:00 +18: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Reed-Solomon Decoder — No Erasures Decode all-zero block
+[ReedSolomonEncoder] ✅ Generator polynomial precomputed (degree: 32)
+00:00 +19: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Reed-Solomon Decoder — No Erasures Decode all-FF data block
+[ReedSolomonEncoder] ✅ Generator polynomial precomputed (degree: 32)
+00:00 +20: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Reed-Solomon Decoder — With Erasures (15% Loss) Recover from single erasure
+[ReedSolomonEncoder] ✅ Generator polynomial precomputed (degree: 32)
+00:00 +20 -1: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Reed-Solomon Decoder — With Erasures (15% Loss) Recover from single erasure [E]
+  Expected: [
+              0,
+              13,
+              26,
+              39,
+              52,
+              65,
+              78,
+              91,
+              104,
+              117,
+              130,
+              143,
+              156,
+              169,
+              182,
+              195,
+              208,
+              221,
+              234,
+              247,
+              4,
+              17,
+              30,
+              43,
+              ...
+            ]
+    Actual: [
+              0,
+              13,
+              26,
+              39,
+              52,
+              65,
+              78,
+              91,
+              104,
+              117,
+              130,
+              143,
+              156,
+              169,
+              182,
+              195,
+              208,
+              221,
+              234,
+              247,
+              4,
+              17,
+              30,
+              43,
+              ...
+            ]
+     Which: at location [100] is <0> instead of <20>
+  
+  package:matcher                                                 expect
+  package:flutter_test/src/widget_tester.dart 473:18              expect
+  test\core\services\ftp_transfer_engine_sprint2_test.dart 215:7  main.<fn>.<fn>
+  
+00:00 +20 -1: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Reed-Solomon Decoder — With Erasures (15% Loss) Recover from 5 random erasures
+[ReedSolomonEncoder] ✅ Generator polynomial precomputed (degree: 32)
+00:00 +20 -2: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Reed-Solomon Decoder — With Erasures (15% Loss) Recover from 5 random erasures [E]
+  Expected: [
+              0,
+              17,
+              34,
+              51,
+              68,
+              85,
+              102,
+              119,
+              136,
+              153,
+              170,
+              187,
+              204,
+              221,
+              238,
+              255,
+              16,
+              33,
+              50,
+              67,
+              84,
+              101,
+              118,
+              135,
+              ...
+            ]
+    Actual: [
+              0,
+              17,
+              34,
+              51,
+              68,
+              85,
+              102,
+              119,
+              136,
+              153,
+              0,
+              187,
+              204,
+              221,
+              238,
+              255,
+              16,
+              33,
+              50,
+              67,
+              84,
+              101,
+              118,
+              135,
+              ...
+            ]
+     Which: at location [10] is <0> instead of <170>
+  
+  package:matcher                                                 expect
+  package:flutter_test/src/widget_tester.dart 473:18              expect
+  test\core\services\ftp_transfer_engine_sprint2_test.dart 233:7  main.<fn>.<fn>
+  
+00:00 +20 -2: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Reed-Solomon Decoder — With Erasures (15% Loss) Recover from maximum 32 erasures
+[ReedSolomonEncoder] ✅ Generator polynomial precomputed (degree: 32)
+00:00 +20 -3: loading D:/AirIsDrop/test/core/services/sprint3_hardening_test.dart
+════════════════════════════════════════════════════════════════
+00:00 +20 -3: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Reed-Solomon Decoder — With Erasures (15% Loss) Recover from maximum 32 erasures [E]
+  Expected: [
+              0,
+              19,
+              38,
+              57,
+              76,
+              95,
+              114,
+              133,
+              152,
+              171,
+              190,
+              209,
+              228,
+              247,
+              10,
+              29,
+              48,
+              67,
+              86,
+              105,
+              124,
+              143,
+              162,
+              181,
+              ...
+            ]
+    Actual: [
+              0,
+              19,
+              38,
+              57,
+              76,
+              95,
+              114,
+              0,
+              152,
+              171,
+              190,
+              209,
+              228,
+              247,
+              0,
+              29,
+              48,
+              67,
+              86,
+              105,
+              124,
+              0,
+              162,
+              181,
+              ...
+            ]
+     Which: at location [7] is <0> instead of <133>
+  
+  package:matcher                                                 expect
+  package:flutter_test/src/widget_tester.dart 473:18              expect
+  test\core\services\ftp_transfer_engine_sprint2_test.dart 254:7  main.<fn>.<fn>
+  
+00:00 +20 -3: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Reed-Solomon Decoder — With Erasures (15% Loss) Fail gracefully with too many erasures (>32)
+00:00 +20 -3: loading D:/AirIsDrop/test/core/services/sprint3_hardening_test.dart
+  SPRINT 3: Storage WAL + FSM Circuit Breaker Test Suite
+════════════════════════════════════════════════════════════════
+00:00 +20 -3: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Reed-Solomon Decoder — With Erasures (15% Loss) Fail gracefully with too many erasures (>32)
+[ReedSolomonEncoder] ✅ Generator polynomial precomputed (degree: 32)
+00:00 +21 -3: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Reed-Solomon Decoder — With Erasures (15% Loss) 15% erasure rate recovery success (34/223 bytes)
+[ReedSolomonEncoder] ✅ Generator polynomial precomputed (degree: 32)
+00:00 +21 -4: D:/AirIsDrop/test/core/services/sprint3_hardening_test.dart: Storage WAL (Write-Ahead Logging) WALEntry serialization/deserialization
+00:00 +21 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Reed-Solomon Decoder — With Erasures (15% Loss) 15% erasure rate recovery success (34/223 bytes) [E]
+  Expected: <10>
+    Actual: <0>
+  
+  package:matcher                                                 expect
+  package:flutter_test/src/widget_tester.dart 473:18              expect
+  test\core\services\ftp_transfer_engine_sprint2_test.dart 292:7  main.<fn>.<fn>
+  
+00:00 +22 -4: D:/AirIsDrop/test/core/services/sprint3_hardening_test.dart: Storage WAL (Write-Ahead Logging) WALEntry serialization/deserialization
+00:00 +23 -4: D:/AirIsDrop/test/core/services/sprint3_hardening_test.dart: Storage WAL (Write-Ahead Logging) WALEntry serialization/deserialization
+00:00 +24 -4: D:/AirIsDrop/test/core/services/sprint3_hardening_test.dart: Storage WAL (Write-Ahead Logging) WALEntry serialization/deserialization
+00:00 +25 -4: D:/AirIsDrop/test/core/services/sprint3_hardening_test.dart: Storage WAL (Write-Ahead Logging) WALEntry serialization/deserialization
+00:00 +26 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Multipath Channel Metrics isDegraded checks latency and loss thresholds
+00:00 +27 -4: D:/AirIsDrop/test/core/services/sprint3_hardening_test.dart: Storage WAL (Write-Ahead Logging) WALEntry commit status tracking
+00:00 +28 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Multipath Bonding State Machine Initial bonding state is idle
+00:00 +29 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Multipath Bonding State Machine Initial bonding state is idle
+00:00 +30 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Multipath Bonding State Machine Initial bonding state is idle
+00:00 +31 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Multipath Bonding State Machine Initial bonding state is idle
+00:00 +32 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Multipath Bonding State Machine Initial bonding state is idle
+[BufferPool] ✅ Initialized: 16 buffers × 5120KB
+[ReedSolomonEncoder] ✅ Generator polynomial precomputed (degree: 32)
+[FtpTransferEngine] ✅ Reed-Solomon (255,223) FEC ENABLED
+[FtpTransferEngine] ✅ Initialized with FEC=true, Multipath Bonding ready
+[BufferPool] 🧹 Disposed
+[FtpTransferEngine] 🧹 Disposed
+00:00 +33 -4: D:/AirIsDrop/test/core/services/sprint3_hardening_test.dart: Web Crypto Key Isolation Key revocation removes metadata
+00:00 +34 -4: D:/AirIsDrop/test/core/services/sprint3_hardening_test.dart: Circuit Breaker Pattern Circuit Breaker initial state is CLOSED
+00:00 +35 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Multipath Bonding State Machine Transition to primaryOnly after transfer init
+00:00 +36 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Multipath Bonding State Machine Transition to primaryOnly after transfer init
+00:00 +37 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Multipath Bonding State Machine Transition to primaryOnly after transfer init
+00:00 +38 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Multipath Bonding State Machine Transition to primaryOnly after transfer init
+00:00 +39 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Multipath Bonding State Machine Transition to primaryOnly after transfer init
+[BufferPool] ✅ Initialized: 16 buffers × 5120KB
+[FtpTransferEngine] ✅ Initialized with FEC=true, Multipath Bonding ready
+[FtpTransferEngine] 🔗 Bonding State: BondingState.idle → BondingState.primaryOnly | WebRTC: webrtc: 0.0ms, loss=0.0% | WebSocket: websocket: 0.0ms, loss=0.0%
+00:00 +40 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Multipath Bonding State Machine Transition to primaryOnly after transfer init
+[FtpTransferEngine] 📦 Transfer initialized: 1 chunks, FEC=ON, Bonding=primaryOnly
+[BufferPool] 🧹 Disposed
+[FtpTransferEngine] 🧹 Disposed
+00:00 +41 -4: D:/AirIsDrop/test/core/services/sprint3_hardening_test.dart: Circuit Breaker Pattern Circuit Breaker failed recovery: HALF-OPEN → OPEN
+00:00 +42 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Multipath Bonding State Machine Diagnostics includes bonding state
+00:00 +43 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Multipath Bonding State Machine Diagnostics includes bonding state
+00:00 +44 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Multipath Bonding State Machine Diagnostics includes bonding state
+00:00 +45 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Multipath Bonding State Machine Diagnostics includes bonding state
+[BufferPool] ✅ Initialized: 16 buffers × 5120KB
+[FtpTransferEngine] ✅ Initialized with FEC=true, Multipath Bonding ready
+[BufferPool] 🧹 Disposed
+[FtpTransferEngine] 🧹 Disposed
+00:00 +46 -4: D:/AirIsDrop/test/core/services/sprint3_hardening_test.dart: DAG Safety & Acyclic Verification DAG acyclic verification (topological order)
+00:00 +47 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Out-of-Order Chunk Reordering Buffer is empty initially
+00:00 +48 -4: D:/AirIsDrop/test/core/services/sprint3_hardening_test.dart: Transition Latency Monitoring Transition latency within SLA (<300ms)
+00:00 +49 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Out-of-Order Chunk Reordering Insert preserves order
+00:00 +50 -4: D:/AirIsDrop/test/core/services/sprint3_hardening_test.dart: Transition Latency Monitoring Transition latency violation detection
+00:00 +51 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Out-of-Order Chunk Reordering Poll advances expected sequence
+00:00 +52 -4: D:/AirIsDrop/test/core/services/sprint3_hardening_test.dart: Transition Latency Monitoring Latency monitoring statistics
+00:00 +53 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Out-of-Order Chunk Reordering Merkle proof validation rejects empty proof
+00:00 +54 -4: D:/AirIsDrop/test/core/services/sprint3_hardening_test.dart: Production Code Quality All required components implemented
+00:00 +55 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: FTP Transfer Engine Integration Initialize transfer with 100 chunks
+00:01 +56 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: FTP Transfer Engine Integration Initialize transfer with 100 chunks
+00:01 +57 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: FTP Transfer Engine Integration Initialize transfer with 100 chunks
+00:01 +58 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: FTP Transfer Engine Integration Initialize transfer with 100 chunks
+[BufferPool] ✅ Initialized: 16 buffers × 5120KB
+[FtpTransferEngine] ✅ Initialized with FEC=true, Multipath Bonding ready
+[FtpTransferEngine] 🔗 Bonding State: BondingState.idle → BondingState.primaryOnly | WebRTC: webrtc: 0.0ms, loss=0.0% | WebSocket: websocket: 0.0ms, loss=0.0%
+[FtpTransferEngine] 📦 Transfer initialized: 100 chunks, FEC=ON, Bonding=primaryOnly
+[BufferPool] 🧹 Disposed
+[FtpTransferEngine] 🧹 Disposed
+00:01 +59 -4: D:/AirIsDrop/test/core/services/vision_and_audio_sprint1_test.dart: KalmanFilter2D - Hand Landmark Smoothing Initialization: sets state to zero
+00:01 +60 -4: D:/AirIsDrop/test/core/services/vision_and_audio_sprint1_test.dart: KalmanFilter2D - Hand Landmark Smoothing Initialization: sets state to zero
+00:01 +61 -4: D:/AirIsDrop/test/core/services/vision_and_audio_sprint1_test.dart: KalmanFilter2D - Hand Landmark Smoothing Initialization: sets state to zero
+00:01 +61 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: FTP Transfer Engine Integration FEC recovery count increments on decode
+[BufferPool] ✅ Initialized: 16 buffers × 5120KB
+[FtpTransferEngine] ✅ Initialized with FEC=true, Multipath Bonding ready
+[BufferPool] 🧹 Disposed
+[FtpTransferEngine] 🧹 Disposed
+00:01 +62 -4: D:/AirIsDrop/test/core/services/vision_and_audio_sprint1_test.dart: KalmanFilter2D - Hand Landmark Smoothing Initialization: sets state to zero
+00:01 +63 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: FTP Transfer Engine Integration Buffer utilization tracking
+00:01 +64 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: FTP Transfer Engine Integration Buffer utilization tracking
+00:01 +65 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: FTP Transfer Engine Integration Buffer utilization tracking
+00:01 +66 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: FTP Transfer Engine Integration Buffer utilization tracking
+00:01 +67 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: FTP Transfer Engine Integration Buffer utilization tracking
+[BufferPool] ✅ Initialized: 16 buffers × 5120KB
+[FtpTransferEngine] ✅ Initialized with FEC=true, Multipath Bonding ready
+[FtpTransferEngine] 🔗 Bonding State: BondingState.idle → BondingState.primaryOnly | WebRTC: webrtc: 0.0ms, loss=0.0% | WebSocket: websocket: 0.0ms, loss=0.0%
+[FtpTransferEngine] 📦 Transfer initialized: 10 chunks, FEC=ON, Bonding=primaryOnly
+[BufferPool] 🧹 Disposed
+[FtpTransferEngine] 🧹 Disposed
+00:01 +68 -4: D:/AirIsDrop/test/core/services/vision_and_audio_sprint1_test.dart: KalmanFilter2D - Hand Landmark Smoothing Covariance is bounded (no numerical explosion)
+00:01 +69 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: FTP Transfer Engine Integration Diagnostics include all metrics
+00:01 +70 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: FTP Transfer Engine Integration Diagnostics include all metrics
+00:01 +71 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: FTP Transfer Engine Integration Diagnostics include all metrics
+[BufferPool] ✅ Initialized: 16 buffers × 5120KB
+[FtpTransferEngine] ✅ Initialized with FEC=true, Multipath Bonding ready
+00:01 +72 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: FTP Transfer Engine Integration Diagnostics include all metrics
+[FtpTransferEngine] 🔗 Bonding State: BondingState.idle → BondingState.primaryOnly | WebRTC: webrtc: 0.0ms, loss=0.0% | WebSocket: websocket: 0.0ms, loss=0.0%
+[FtpTransferEngine] 📦 Transfer initialized: 1 chunks, FEC=ON, Bonding=primaryOnly
+[BufferPool] 🧹 Disposed
+[FtpTransferEngine] 🧹 Disposed
+00:01 +73 -4: D:/AirIsDrop/test/core/services/vision_and_audio_sprint1_test.dart: AdaptiveFrequencyHopper (AFH) - 8 Sub-Bands Disable hopping mode restores carrier
+00:01 +74 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: FTP Transfer Engine Integration Multiple transfers sequence correctly
+00:01 +75 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: FTP Transfer Engine Integration Multiple transfers sequence correctly
+[BufferPool] ✅ Initialized: 16 buffers × 5120KB
+00:01 +76 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: FTP Transfer Engine Integration Multiple transfers sequence correctly
+[FtpTransferEngine] ✅ Initialized with FEC=true, Multipath Bonding ready
+[FtpTransferEngine] 🔗 Bonding State: BondingState.idle → BondingState.primaryOnly | WebRTC: webrtc: 0.0ms, loss=0.0% | WebSocket: websocket: 0.0ms, loss=0.0%
+[FtpTransferEngine] 📦 Transfer initialized: 1 chunks, FEC=ON, Bonding=primaryOnly
+[BufferPool] 🧹 Disposed
+[FtpTransferEngine] 🧹 Disposed
+[BufferPool] ✅ Initialized: 16 buffers × 5120KB
+[FtpTransferEngine] ✅ Initialized with FEC=true, Multipath Bonding ready
+[FtpTransferEngine] 🔗 Bonding State: BondingState.idle → BondingState.primaryOnly | WebRTC: webrtc: 0.0ms, loss=0.0% | WebSocket: websocket: 0.0ms, loss=0.0%
+[FtpTransferEngine] 📦 Transfer initialized: 1 chunks, FEC=ON, Bonding=primaryOnly
+[BufferPool] 🧹 Disposed
+[FtpTransferEngine] 🧹 Disposed
+00:01 +77 -4: D:/AirIsDrop/test/core/services/vision_and_audio_sprint1_test.dart: AdaptiveFrequencyHopper (AFH) - 8 Sub-Bands Quality metrics tracked per band
+00:01 +78 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Zero-Copy Buffer Pool Under FEC Load Buffer pool pre-allocates 16 buffers
+[BufferPool] ✅ Initialized: 16 buffers × 5120KB
+[FtpTransferEngine] ✅ Initialized with FEC=true, Multipath Bonding ready
+[FtpTransferEngine] 🔗 Bonding State: BondingState.idle → BondingState.primaryOnly | WebRTC: webrtc: 0.0ms, loss=0.0% | WebSocket: websocket: 0.0ms, loss=0.0%
+[FtpTransferEngine] 📦 Transfer initialized: 1 chunks, FEC=ON, Bonding=primaryOnly
+[BufferPool] 🧹 Disposed
+[FtpTransferEngine] 🧹 Disposed
+00:01 +79 -4: D:/AirIsDrop/test/core/services/vision_and_audio_sprint1_test.dart: AdaptiveFrequencyHopper (AFH) - 8 Sub-Bands Diagnostics contain hopping state
+00:01 +80 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Zero-Copy Buffer Pool Under FEC Load Multiple chunk transmission manages buffers
+00:01 +81 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Zero-Copy Buffer Pool Under FEC Load Multiple chunk transmission manages buffers
+00:01 +82 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Zero-Copy Buffer Pool Under FEC Load Multiple chunk transmission manages buffers
+00:01 +83 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Zero-Copy Buffer Pool Under FEC Load Multiple chunk transmission manages buffers
+00:01 +84 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Zero-Copy Buffer Pool Under FEC Load Multiple chunk transmission manages buffers
+00:01 +85 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Zero-Copy Buffer Pool Under FEC Load Multiple chunk transmission manages buffers
+00:01 +86 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Zero-Copy Buffer Pool Under FEC Load Multiple chunk transmission manages buffers
+00:01 +87 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Zero-Copy Buffer Pool Under FEC Load Multiple chunk transmission manages buffers
+00:01 +88 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Zero-Copy Buffer Pool Under FEC Load Multiple chunk transmission manages buffers
+00:01 +89 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Zero-Copy Buffer Pool Under FEC Load Multiple chunk transmission manages buffers
+00:01 +90 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Zero-Copy Buffer Pool Under FEC Load Multiple chunk transmission manages buffers
+00:01 +91 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Zero-Copy Buffer Pool Under FEC Load Multiple chunk transmission manages buffers
+00:01 +92 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Zero-Copy Buffer Pool Under FEC Load Multiple chunk transmission manages buffers
+00:01 +93 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Zero-Copy Buffer Pool Under FEC Load Multiple chunk transmission manages buffers
+00:01 +94 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Zero-Copy Buffer Pool Under FEC Load Multiple chunk transmission manages buffers
+00:01 +95 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Zero-Copy Buffer Pool Under FEC Load Multiple chunk transmission manages buffers
+00:01 +96 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Zero-Copy Buffer Pool Under FEC Load Multiple chunk transmission manages buffers
+00:01 +97 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Zero-Copy Buffer Pool Under FEC Load Multiple chunk transmission manages buffers
+00:01 +98 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Zero-Copy Buffer Pool Under FEC Load Multiple chunk transmission manages buffers
+[BufferPool] ✅ Initialized: 16 buffers × 5120KB
+00:01 +99 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Zero-Copy Buffer Pool Under FEC Load Multiple chunk transmission manages buffers
+[FtpTransferEngine] ✅ Initialized with FEC=true, Multipath Bonding ready
+[FtpTransferEngine] 🔗 Bonding State: BondingState.idle → BondingState.primaryOnly | WebRTC: webrtc: 0.0ms, loss=0.0% | WebSocket: websocket: 0.0ms, loss=0.0%
+00:01 +100 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Zero-Copy Buffer Pool Under FEC Load Multiple chunk transmission manages buffers
+[FtpTransferEngine] 📦 Transfer initialized: 5 chunks, FEC=ON, Bonding=primaryOnly
+[FtpTransferEngine] 📤 Transmit 0: channel=webrtc, len=5242880, fec=ON, queue=1
+[FtpTransferEngine] 📤 Transmit 1: channel=webrtc, len=5242880, fec=ON, queue=2
+[FtpTransferEngine] 📤 Transmit 2: channel=webrtc, len=5242880, fec=ON, queue=3
+[FtpTransferEngine] 📤 Transmit 3: channel=webrtc, len=5242880, fec=ON, queue=4
+[FtpTransferEngine] 📤 Transmit 4: channel=webrtc, len=5242880, fec=ON, queue=5
+[BufferPool] 🧹 Disposed
+00:01 +101 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Zero-Copy Buffer Pool Under FEC Load Multiple chunk transmission manages buffers
+[FtpTransferEngine] 🧹 Disposed
+00:01 +102 -4: D:/AirIsDrop/test/e2e_modules_4_5_test.dart: Module 4 & 5: Ultrasonic + Receiver Gesture + E2EE Biometric matcher: cosine computedSimilarity ≥0.95 accepts match
+00:01 +103 -4: D:/AirIsDrop/test/e2e_modules_4_5_test.dart: Module 4 & 5: Ultrasonic + Receiver Gesture + E2EE Biometric matcher: cosine computedSimilarity ≥0.95 accepts match
+00:01 +103 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Production Code Quality No placeholder implementations in encoders
+[ReedSolomonEncoder] ✅ Generator polynomial precomputed (degree: 32)
+00:01 +104 -4: D:/AirIsDrop/test/e2e_modules_4_5_test.dart: Module 4 & 5: Ultrasonic + Receiver Gesture + E2EE Biometric matcher: cosine computedSimilarity ≥0.95 accepts match
+00:01 +105 -4: D:/AirIsDrop/test/core/services/vision_and_audio_sprint1_test.dart: Performance: Computational Efficiency Echo canceller cross-correlation < 2ms
+00:01 +106 -4: D:/AirIsDrop/test/core/services/vision_and_audio_sprint1_test.dart: Performance: Computational Efficiency Echo canceller cross-correlation < 2ms
+00:01 +106 -4: D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Production Code Quality FtpTransferEngine has all required methods
+[BufferPool] 🧹 Disposed
+[FtpTransferEngine] 🧹 Disposed
+00:01 +107 -4: D:/AirIsDrop/test/core/services/vision_and_audio_sprint1_test.dart: Performance: Computational Efficiency Echo canceller cross-correlation < 2ms
+00:01 +108 -4: D:/AirIsDrop/test/core/services/vision_and_audio_sprint1_test.dart: Performance: Computational Efficiency Echo canceller cross-correlation < 2ms
+00:01 +109 -4: D:/AirIsDrop/test/core/services/vision_and_audio_sprint1_test.dart: Performance: Computational Efficiency Echo canceller cross-correlation < 2ms
+00:01 +110 -4: D:/AirIsDrop/test/core/services/vision_and_audio_sprint1_test.dart: Performance: Computational Efficiency Echo canceller cross-correlation < 2ms
+00:01 +111 -4: D:/AirIsDrop/test/core/services/vision_and_audio_sprint1_test.dart: Performance: Computational Efficiency Echo canceller cross-correlation < 2ms
+00:01 +112 -4: D:/AirIsDrop/test/core/services/vision_and_audio_sprint1_test.dart: Performance: Computational Efficiency Echo canceller cross-correlation < 2ms
+00:01 +113 -4: D:/AirIsDrop/test/core/services/vision_and_audio_sprint1_test.dart: Performance: Computational Efficiency Echo canceller cross-correlation < 2ms
+00:01 +114 -4: D:/AirIsDrop/test/core/services/vision_and_audio_sprint1_test.dart: Performance: Computational Efficiency Echo canceller cross-correlation < 2ms
+00:01 +115 -4: D:/AirIsDrop/test/core/services/vision_and_audio_sprint1_test.dart: Performance: Computational Efficiency Echo canceller cross-correlation < 2ms
+00:01 +116 -4: D:/AirIsDrop/test/core/services/vision_and_audio_sprint1_test.dart: Performance: Computational Efficiency Echo canceller cross-correlation < 2ms
+00:01 +117 -4: D:/AirIsDrop/test/core/services/vision_and_audio_sprint1_test.dart: Performance: Computational Efficiency Echo canceller cross-correlation < 2ms
+00:01 +118 -4: D:/AirIsDrop/test/e2e_modules_4_5_test.dart: Module 4 & 5: Ultrasonic + Receiver Gesture + E2EE Acoustic ToF: max distance at 10m threshold
+00:01 +119 -4: D:/AirIsDrop/test/core/services/vision_and_audio_sprint1_test.dart: Error Handling: Boundary Cases Kalman filter handles NaN gracefully
+00:01 +120 -4: D:/AirIsDrop/test/e2e_modules_4_5_test.dart: Module 4 & 5: Ultrasonic + Receiver Gesture + E2EE FSK protocol: F0 (18.5kHz) encodes bit 0
+00:01 +121 -4: D:/AirIsDrop/test/core/services/vision_and_audio_sprint1_test.dart: Error Handling: Boundary Cases PLL handles large phase wraps
+00:01 +122 -4: D:/AirIsDrop/test/e2e_modules_4_5_test.dart: Module 4 & 5: Ultrasonic + Receiver Gesture + E2EE FSK protocol: F1 (21.0kHz) encodes bit 1
+00:01 +123 -4: D:/AirIsDrop/test/core/services/vision_and_audio_sprint1_test.dart: Error Handling: Boundary Cases Echo canceller handles empty buffers
+00:01 +124 -4: D:/AirIsDrop/test/core/services/vision_and_audio_sprint1_test.dart: Error Handling: Boundary Cases Hopper handles all band updates
+00:01 +125 -4: D:/AirIsDrop/test/e2e_modules_4_5_test.dart: Module 4 & 5: Ultrasonic + Receiver Gesture + E2EE FSK protocol: Frequency separation ≥2.5kHz
+00:01 +126 -4: D:/AirIsDrop/test/e2e_modules_4_5_test.dart: Module 4 & 5: Ultrasonic + Receiver Gesture + E2EE Timeout handling: gesture expires after 30s inactivity
+00:01 +127 -4: D:/AirIsDrop/test/e2e_modules_4_5_test.dart: Module 4 & 5: Ultrasonic + Receiver Gesture + E2EE Biometric mismatch: graceful error with retry option
+00:01 +128 -4: D:/AirIsDrop/test/e2e_modules_4_5_test.dart: Module 4 & 5: Ultrasonic + Receiver Gesture + E2EE Distance timeout: peer disconnected after 8s silence
+00:01 +129 -4: D:/AirIsDrop/test/e2e_modules_4_5_test.dart: Module 4 & 5: Ultrasonic + Receiver Gesture + E2EE Full integration: Modules 1-5 end-to-end
+00:01 +130 -4: D:/AirIsDrop/test/widget_test.dart: AirIsDrop Gesture FSM Sanity Unit Test
+00:01 +131 -4: Some tests failed.
+
+Failing tests:
+  D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Reed-Solomon Decoder — With Erasures (15% Loss) 15% erasure rate recovery success (34/223 bytes)
+  D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Reed-Solomon Decoder — With Erasures (15% Loss) Recover from 5 random erasures
+  D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Reed-Solomon Decoder — With Erasures (15% Loss) Recover from maximum 32 erasures
+  D:/AirIsDrop/test/core/services/ftp_transfer_engine_sprint2_test.dart: Reed-Solomon Decoder — With Erasures (15% Loss) Recover from single erasure
