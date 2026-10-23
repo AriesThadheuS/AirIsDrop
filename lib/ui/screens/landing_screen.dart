@@ -112,6 +112,39 @@ class LandingScreen extends StatelessWidget {
                               style: TextStyle(fontSize: 16, color: Colors.white70, letterSpacing: 1.5),
                               textAlign: TextAlign.center,
                             ),
+                            SizedBox(height: 20 * gap),
+                            // Secondary feature metrics (mirrored from legacy data overlays)
+                            Wrap(
+                              alignment: WrapAlignment.center,
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: const [
+                                _FeatureMetricChip(
+                                  icon: Icons.verified_user_rounded,
+                                  label: "ZERO-KNOWLEDGE",
+                                  value: "ACTIVE",
+                                  color: Color(0xFF00F0FF),
+                                ),
+                                _FeatureMetricChip(
+                                  icon: Icons.wifi_off_rounded,
+                                  label: "AIRGAP NODE",
+                                  value: "ONLINE",
+                                  color: Color(0xFF10B981),
+                                ),
+                                _FeatureMetricChip(
+                                  icon: Icons.waves_rounded,
+                                  label: "ULTRASONIC",
+                                  value: "18.5–20 kHz",
+                                  color: Color(0xFF7B2CBF),
+                                ),
+                                _FeatureMetricChip(
+                                  icon: Icons.shield_outlined,
+                                  label: "FEC",
+                                  value: "ADAPTIVE RS",
+                                  color: Color(0xFF06B6D4),
+                                ),
+                              ],
+                            ),
                             SizedBox(height: 36 * gap),
                             // Magnetic CTA — double.infinity capped at 360px, centered
                             ConstrainedBox(
@@ -163,6 +196,61 @@ class LandingScreen extends StatelessWidget {
                   ),
                 ),
               ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Secondary feature metric chip — mirrors legacy Zero-Knowledge / AirGap
+/// status badges inside the new glass design system.
+class _FeatureMetricChip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String value;
+  final Color color;
+
+  const _FeatureMetricChip({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color.withValues(alpha: 0.45), width: 1.1),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, color: color, size: 14),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 10,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 1.1,
+            ),
+          ),
+          const SizedBox(width: 4),
+          Text(
+            value,
+            style: TextStyle(
+              color: color,
+              fontSize: 10,
+              fontWeight: FontWeight.bold,
+              letterSpacing: 0.8,
+              fontFamily: 'monospace',
             ),
           ),
         ],

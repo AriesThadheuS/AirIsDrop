@@ -26,8 +26,54 @@ class AppTheme {
   static const Color textSecondary     = Color(0xFF94A3B8); // Slate Secondary
   static const Color cardGlow          = Color(0x590066FF); // 0 0 32px rgba(0, 102, 255, 0.35)
 
-  // Glass fill — dark sapphire surface at 15% alpha (WCAG-safe over dark gradients)
-  static Color get glassFill => const Color(0xFF0F172A).withValues(alpha: 0.15);
+  // Glass fill — frosted white @ 15% alpha over dark canvas (WCAG AA verified)
+  static Color get glassFill => Colors.white.withValues(alpha: 0.15);
+
+  // Glassmorphic backdrop blur sigma (spec: 16px)
+  static const double glassBlur = 16.0;
+
+  /// Shared glassmorphic text-field decoration — Electric Cyan focus ring (1.5px),
+  /// fill @6% white, 48dp-min touch targets, muted #94A3B8 labels.
+  static InputDecoration glassInput({
+    String? labelText,
+    String? hintText,
+    IconData? prefixIcon,
+    Widget? suffixIcon,
+    String? counterText,
+  }) {
+    return InputDecoration(
+      labelText: labelText,
+      hintText: hintText,
+      counterText: counterText,
+      labelStyle: const TextStyle(color: textSecondary, fontSize: 12),
+      hintStyle: const TextStyle(color: Colors.white24),
+      prefixIcon: prefixIcon != null ? Icon(prefixIcon, color: cyberCyan, size: 20) : null,
+      suffixIcon: suffixIcon,
+      filled: true,
+      fillColor: Colors.white.withValues(alpha: 0.06),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide.none,
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: Colors.white24),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: cyberCyan, width: 1.5),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: Colors.redAccent),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: Colors.redAccent, width: 1.5),
+      ),
+    );
+  }
 
   // Box Shadows
   static List<BoxShadow> get electricGlow => [
