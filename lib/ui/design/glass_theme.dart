@@ -1,2 +1,7 @@
 import 'package:flutter/material.dart';
-final glass = LinearGradient(colors:[Color(0xFF6366F1).withOpacity(0.15), Color(0xFF06B6D4).withOpacity(0.1)]);
+/// Glass gradient layers — dark-mode cyberpunk accents:
+///   Neon Purple  (0xFF7B2CBF) → Electric Cyan (0xFF00F0FF)
+final glass = LinearGradient(colors: [
+  const Color(0xFF7B2CBF).withValues(alpha: 0.15),
+  const Color(0xFF00F0FF).withValues(alpha: 0.10),
+]);

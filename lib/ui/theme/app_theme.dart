@@ -19,12 +19,15 @@ class AppTheme {
   static const Color bgGlass           = Color(0xA60F172A); // rgba(15, 23, 42, 0.65)
   static const Color electricBlue      = Color(0xFF0066FF); // Primary Electric Blue
   static const Color cyberCyan          = Color(0xFF00F0FF); // Neon Cyber Cyan
-  static const Color laserPurple       = Color(0xFF8B5CF6); // Spatial Laser Accent
+  static const Color laserPurple       = Color(0xFF7B2CBF); // Neon Purple Accent
   static const Color glassBorder       = Color(0x400066FF); // 1px border rgba(0, 102, 255, 0.25)
   static const Color cyanBorder        = Color(0x4000F0FF); // 1px cyan border
   static const Color textPrimary       = Color(0xFFF8FAFC); // High Contrast White
   static const Color textSecondary     = Color(0xFF94A3B8); // Slate Secondary
   static const Color cardGlow          = Color(0x590066FF); // 0 0 32px rgba(0, 102, 255, 0.35)
+
+  // Glass fill — dark sapphire surface at 15% alpha (WCAG-safe over dark gradients)
+  static Color get glassFill => const Color(0xFF0F172A).withValues(alpha: 0.15);
 
   // Box Shadows
   static List<BoxShadow> get electricGlow => [
