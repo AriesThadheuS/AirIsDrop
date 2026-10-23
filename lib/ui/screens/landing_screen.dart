@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'dart:ui';
+import 'package:air_is_drop/core/services/flutter_bridge_init.dart';
 
 class LandingScreen extends StatelessWidget {
   const LandingScreen({super.key});
@@ -89,7 +90,28 @@ class LandingScreen extends StatelessWidget {
                   const SizedBox(height: 36),
                   // Magnetic CTA
                   ElevatedButton(
-                    onPressed: () {},
+                    onPressed: () async {
+                  try {
+                    // Initialize Web Bridge / Auth in non-blocking background task
+                    // Use BridgeMode.sender as default; provide fallback userId/sessionId
+                    await FlutterBridgeInit.initialize(
+                      mode: BridgeMode.sender,
+                      userId: 'guest-${DateTime.now().millisecondsSinceEpoch}',
+                      sessionId: 'session-${DateTime.now().millisecondsSinceEpoch}',
+                    );
+
+                    // Perform seamless navigation to Main / Home screen
+                    if (context.mounted) {
+                      Navigator.of(context).pushReplacementNamed('/home'); // Or push to MainScreen()
+                    }
+                  } catch (e) {
+                    debugPrint('Navigation/bridge error: $e');
+                    // Even if bridge init fails, navigate home
+                    if (context.mounted) {
+                      Navigator.of(context).pushReplacementNamed('/home');
+                    }
+                  }
+                },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF6366F1).withOpacity(0.9),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),

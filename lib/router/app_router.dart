@@ -9,13 +9,13 @@ import '../ui/screens/receiver_screen.dart';
 import '../ui/screens/profile_screen.dart';
 
 final GoRouter appRouter = GoRouter(
-  initialLocation: '/',
+  initialLocation: '/landingpage',
   refreshListenable: authProvider,
   redirect: (BuildContext context, GoRouterState state) {
     if (!authProvider.isHydrated) return null;
     final loc = state.matchedLocation;
     final isLoggingIn = loc == '/login' || loc == '/signup';
-    final isLanding = loc == '/';
+    final isLanding = loc == '/landingpage';
     if (!authProvider.isAuthenticated && !isLoggingIn && !isLanding) {
       authProvider.setRedirectPath(loc);
       return '/login';
@@ -28,7 +28,18 @@ final GoRouter appRouter = GoRouter(
     return null;
   },
   routes: [
-    GoRoute(path: '/', builder: (context, state) => const LandingScreen()),
+    GoRoute(
+      path: '/',
+      redirect: (context, state) => '/landingpage',
+    ),
+    GoRoute(
+      path: '/landingpage',
+      builder: (context, state) => const LandingScreen(),
+    ),
+    GoRoute(
+      path: '/home',
+      builder: (context, state) => const SenderScreen(),
+    ),
     GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
     GoRoute(path: '/signup', builder: (context, state) => const SignupScreen()),
     GoRoute(path: '/sender', builder: (context, state) => const SenderScreen()),
