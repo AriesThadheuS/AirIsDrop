@@ -1,0 +1,351 @@
+/* AirIsDrop - Consolidated Cyberpunk Glassmorphism Theme */
+/* Generated from Stitch HTML export */
+
+/* === Style Block 0 ==================================================== */
+/* Optical Canvas styling and glowing keypoint grid */
+    body {
+      background-color: #0B0D14;
+      background-image: 
+        radial-gradient(circle at 50% 15%, rgba(0, 240, 255, 0.08) 0%, transparent 45%),
+        radial-gradient(circle at 80% 65%, rgba(123, 44, 191, 0.08) 0%, transparent 50%),
+        radial-gradient(circle at 20% 80%, rgba(0, 240, 255, 0.04) 0%, transparent 40%),
+        linear-gradient(rgba(0, 240, 255, 0.02) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 240, 255, 0.02) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 100% 100%, 48px 48px, 48px 48px;
+    }
+    
+    .tactical-glass {
+      background: rgba(255, 255, 255, 0.04);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(0, 240, 255, 0.25);
+      box-shadow: 0 0 25px rgba(0, 240, 255, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+    }
+
+    .tactical-glass:hover {
+      border-color: rgba(0, 240, 255, 0.45);
+      box-shadow: 0 0 32px rgba(0, 240, 255, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    }
+
+    .neon-glow-primary {
+      box-shadow: 0 0 20px rgba(0, 240, 255, 0.4);
+    }
+
+    .neon-glow-success {
+      box-shadow: 0 0 28px rgba(0, 255, 136, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+    }
+
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.85); }
+    }
+
+    .animate-pulse-dot {
+      animation: pulse-dot 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+
+    @keyframes radar-sweep {
+      0% { transform: translateY(-100%); }
+      100% { transform: translateY(200%); }
+    }
+
+    .radar-beam {
+      animation: radar-sweep 3.5s linear infinite;
+    }
+
+/* === Style Block 1 ==================================================== */
+/* Synthetic Grid & Ray Tracing Lines */
+    .cyber-grid {
+      background-size: 40px 40px;
+      background-image: 
+        linear-gradient(to right, rgba(0, 240, 255, 0.035) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(123, 44, 191, 0.035) 1px, transparent 1px);
+    }
+    
+    .tactical-glass {
+      background: rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(0, 240, 255, 0.25);
+      box-shadow: 0 0 25px rgba(0, 240, 255, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+    }
+    
+    .tactical-glass-hover {
+      transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .tactical-glass-hover:hover {
+      transform: scale(1.02);
+      border-color: rgba(0, 240, 255, 0.55);
+      box-shadow: 0 0 35px rgba(0, 240, 255, 0.35), 0 16px 32px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    }
+
+    @keyframes pulse-dot {
+      0%, 100% { transform: scale(1); opacity: 1; filter: drop-shadow(0 0 6px #00FF88); }
+      50% { transform: scale(1.35); opacity: 0.7; filter: drop-shadow(0 0 12px #00FF88); }
+    }
+    .pulse-live {
+      animation: pulse-dot 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+    
+    @keyframes sweep-beam {
+      0% { transform: translateY(-100%); }
+      100% { transform: translateY(300%); }
+    }
+    .scan-beam {
+      animation: sweep-beam 3.5s linear infinite;
+    }
+
+/* === Style Block 2 ==================================================== */
+@keyframes pulseGlow {
+      0%, 100% { opacity: 0.35; transform: scale(1); }
+      50% { opacity: 0.75; transform: scale(1.05); }
+    }
+    @keyframes rippleWave {
+      0% { transform: scale(0.92); opacity: 0.8; }
+      50% { transform: scale(1.15); opacity: 0.25; }
+      100% { transform: scale(1.38); opacity: 0; }
+    }
+    @keyframes blinkCursor {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0; }
+    }
+    @keyframes floatParticle {
+      0%, 100% { transform: translateY(0px) translateX(0px); }
+      50% { transform: translateY(-12px) translateX(8px); }
+    }
+    .neon-cursor {
+      animation: blinkCursor 1s infinite;
+    }
+    .ripple-ring-1 {
+      animation: rippleWave 3.5s cubic-bezier(0.2, 0.8, 0.4, 1) infinite;
+    }
+    .ripple-ring-2 {
+      animation: rippleWave 3.5s cubic-bezier(0.2, 0.8, 0.4, 1) infinite 1.1s;
+    }
+    .ripple-ring-3 {
+      animation: rippleWave 3.5s cubic-bezier(0.2, 0.8, 0.4, 1) infinite 2.2s;
+    }
+    .handshake-glow {
+      filter: drop-shadow(0 0 16px rgba(0, 240, 255, 0.35)) drop-shadow(0 0 35px rgba(107, 19, 175, 0.25));
+    }
+
+/* === Style Block 3 ==================================================== */
+.material-symbols-outlined {
+      font-family: 'Material Symbols Outlined';
+      font-weight: normal;
+      font-style: normal;
+      font-size: 20px;
+      line-height: 1;
+      display: inline-block;
+      text-transform: none;
+      letter-spacing: normal;
+      word-wrap: normal;
+      white-space: nowrap;
+      direction: ltr;
+    }
+    .mesh-ambient-grid {
+      background-image: 
+        linear-gradient(to right, rgba(0, 240, 255, 0.05) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(0, 240, 255, 0.05) 1px, transparent 1px);
+      background-size: 48px 48px;
+    }
+    .pulse-glow {
+      animation: neonPulse 4s ease-in-out infinite alternate;
+    }
+    @keyframes neonPulse {
+      0% {
+        box-shadow: 0 0 25px rgba(0, 240, 255, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+      }
+      100% {
+        box-shadow: 0 0 35px rgba(0, 240, 255, 0.28), 0 0 60px rgba(107, 19, 175, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      }
+    }
+
+/* === Style Block 4 ==================================================== */
+/* Laser grid background pattern & holographic depth */
+    body {
+      background-color: #0B0D14;
+      background-image: 
+        radial-gradient(circle at 50% 0%, rgba(0, 240, 255, 0.08) 0%, transparent 60%),
+        radial-gradient(circle at 85% 30%, rgba(123, 44, 191, 0.07) 0%, transparent 50%),
+        linear-gradient(rgba(0, 240, 255, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 240, 255, 0.03) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 48px 48px, 48px 48px;
+    }
+
+    .optical-glass {
+      background: rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(0, 240, 255, 0.25);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 0 25px rgba(0, 240, 255, 0.15);
+    }
+
+    .sub-glass-node {
+      background: rgba(11, 13, 20, 0.6);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(0, 240, 255, 0.18);
+    }
+
+/* === Style Block 5 ==================================================== */
+body {
+      background-color: #0B0D14;
+      background-image: 
+        radial-gradient(circle at 25% 15%, rgba(0, 240, 255, 0.08) 0%, transparent 55%),
+        radial-gradient(circle at 80% 65%, rgba(107, 19, 175, 0.12) 0%, transparent 60%),
+        linear-gradient(rgba(0, 240, 255, 0.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 240, 255, 0.025) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+    }
+    .hud-scanner {
+      background: linear-gradient(180deg, transparent 0%, rgba(0, 240, 255, 0.04) 50%, transparent 100%);
+      animation: scan 8s linear infinite;
+    }
+    @keyframes scan {
+      0% { transform: translateY(-100%); }
+      100% { transform: translateY(1000%); }
+    }
+    .specular-top {
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15);
+    }
+    @keyframes radar-sweep {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .animate-spin-slow {
+      animation: radar-sweep 3s linear infinite;
+    }
+    @keyframes wave-stream {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(-50%); }
+    }
+    .animate-stream-flow {
+      animation: wave-stream 2.2s linear infinite;
+    }
+    @keyframes chunk-pulse {
+      0%, 100% { opacity: 0.9; box-shadow: 0 0 6px rgba(0, 240, 255, 0.6); }
+      50% { opacity: 0.35; box-shadow: 0 0 2px rgba(0, 240, 255, 0.2); }
+    }
+    .animate-chunk-active {
+      animation: chunk-pulse 1.4s ease-in-out infinite;
+    }
+
+/* === Style Block 6 ==================================================== */
+.grid-cols-28 {
+                  grid-template-columns: repeat(28, minmax(0, 1fr));
+                }
+
+/* === Style Block 7 ==================================================== */
+@keyframes radarSweep {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    @keyframes pulseRing {
+      0% { transform: scale(0.85); opacity: 0.8; }
+      50% { transform: scale(1.03); opacity: 0.3; }
+      100% { transform: scale(0.85); opacity: 0.8; }
+    }
+    @keyframes pingSlow {
+      0% { transform: scale(0.9); opacity: 0.6; }
+      100% { transform: scale(1.4); opacity: 0; }
+    }
+    @keyframes blipFloat {
+      0%, 100% { transform: translateY(0px) scale(1); }
+      50% { transform: translateY(-4px) scale(1.05); }
+    }
+    .animate-radar-sweep {
+      animation: radarSweep 4s linear infinite;
+    }
+    .animate-pulse-ring {
+      animation: pulseRing 6s ease-in-out infinite;
+    }
+    .animate-ping-slow {
+      animation: pingSlow 3s cubic-bezier(0, 0, 0.2, 1) infinite;
+    }
+    .animate-blip {
+      animation: blipFloat 3.5s ease-in-out infinite;
+    }
+    .bg-cyber-radial {
+      background: radial-gradient(circle at center, rgba(0, 240, 255, 0.08) 0%, rgba(123, 44, 191, 0.03) 45%, rgba(11, 13, 20, 0) 75%);
+    }
+    .glass-tier-1 {
+      background: rgba(255, 255, 255, 0.05);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(0, 240, 255, 0.22);
+      box-shadow: 0 0 25px rgba(0, 240, 255, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+    }
+
+/* === Style Block 8 ==================================================== */
+.material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+      display: inline-block;
+      vertical-align: middle;
+      line-height: 1;
+    }
+    .tactical-glass {
+      background: rgba(255, 255, 255, 0.05);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(0, 240, 255, 0.22);
+      box-shadow: 0 0 25px rgba(0, 240, 255, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    }
+    .tactical-glass-elevated {
+      background: rgba(18, 22, 36, 0.78);
+      backdrop-filter: blur(32px);
+      -webkit-backdrop-filter: blur(32px);
+      border: 1px solid rgba(0, 240, 255, 0.35);
+      box-shadow: 0 0 35px rgba(0, 240, 255, 0.18), 0 20px 40px rgba(0, 0, 0, 0.7);
+    }
+    .neon-mesh-bg {
+      background-color: #0B0D14;
+      background-image: 
+        radial-gradient(circle at 18% 20%, rgba(0, 240, 255, 0.08) 0%, transparent 40%),
+        radial-gradient(circle at 82% 75%, rgba(123, 44, 191, 0.12) 0%, transparent 45%),
+        linear-gradient(rgba(0, 240, 255, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 240, 255, 0.03) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 48px 48px, 48px 48px;
+    }
+    @keyframes pulse-ring {
+      0% { transform: scale(0.96); opacity: 0.8; box-shadow: 0 0 0 0 rgba(0, 240, 255, 0.7); }
+      70% { transform: scale(1.03); opacity: 1; box-shadow: 0 0 24px 14px rgba(0, 240, 255, 0); }
+      100% { transform: scale(0.96); opacity: 0.8; box-shadow: 0 0 0 0 rgba(0, 240, 255, 0); }
+    }
+    .animate-pulse-ring {
+      animation: pulse-ring 3s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+    @keyframes scanline {
+      0% { transform: translateY(-100%); }
+      100% { transform: translateY(1000%); }
+    }
+    .scan-beam {
+      animation: scanline 8s linear infinite;
+    }
+
+/* === Style Block 9 ==================================================== */
+body {
+      background-color: #0B0D14;
+      background-image: 
+        radial-gradient(circle at 50% 20%, rgba(0, 240, 255, 0.08) 0%, transparent 45%),
+        radial-gradient(circle at 80% 80%, rgba(123, 44, 191, 0.09) 0%, transparent 50%),
+        radial-gradient(circle at 15% 70%, rgba(0, 249, 133, 0.04) 0%, transparent 40%),
+        linear-gradient(rgba(0, 240, 255, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 240, 255, 0.03) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 100% 100%, 48px 48px, 48px 48px;
+    }
+    .hud-glow {
+      box-shadow: 0 0 25px rgba(0, 240, 255, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+    }
+    .input-glow:focus-within {
+      box-shadow: 0 0 14px rgba(0, 240, 255, 0.35);
+      border-color: #00f0ff;
+    }
+    .btn-gradient {
+      background: linear-gradient(135deg, #00F0FF 0%, #7B2CBF 100%);
+      box-shadow: 0 0 18px rgba(0, 240, 255, 0.35);
+    }
+    .btn-gradient:hover {
+      box-shadow: 0 0 28px rgba(0, 240, 255, 0.6);
+      filter: brightness(1.08);
+    }
+

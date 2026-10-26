@@ -1,0 +1,515 @@
+/**
+ * AirIsDrop - MediaPipe Hand Gesture Recognition
+ * Handles hand landmark detection, biometric hash generation, and gesture recognition
+ */
+
+// Hand Tracking State
+const HandTrackingState = {
+    hands: null,
+    camera: null,
+    canvas: null,
+    ctx: null,
+    isDetecting: false,
+    currentGesture: null,
+    landmarks: null,
+    enrollmentMode: false, // true when enrolling biometrics
+    enrollmentStep: 0, // 0: open hand, 1: closed fist
+    enrolledLandmarks: {
+        openHand: null,
+        closedFist: null
+    }
+};
+
+// MediaPipe Hands configuration
+const HANDS_CONFIG = {
+    locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`,
+    selfieMode: true,
+    maxNumHands: 1,
+    modelComplexity: 1,
+    minDetectionConfidence: 0.7,
+    minTrackingConfidence: 0.7
+};
+
+// Gesture definitions
+const GESTURES = {
+    OPEN_HAND: 'open_hand',
+    CLOSED_FIST: 'closed_fist',
+    POINTING: 'pointing',
+    PEACE: 'peace',
+    THUMBS_UP: 'thumbs_up'
+};
+
+// Initialize hand tracking
+async function initHandTracking(canvasElement) {
+    if (!canvasElement) {
+        console.error('Canvas element required for hand tracking');
+        return false;
+    }
+    
+    HandTrackingState.canvas = canvasElement;
+    HandTrackingState.ctx = canvasElement.getContext('2d');
+    
+    // Load MediaPipe Hands
+    if (typeof Hands === 'undefined') {
+        await loadMediaPipeHands();
+    }
+    
+    HandTrackingState.hands = new Hands(HANDS_CONFIG);
+    
+    HandTrackingState.hands.setOptions({
+        ...HANDS_CONFIG,
+        selfieMode: true
+    });
+    
+    HandTrackingState.hands.onResults(onHandResults);
+    
+    console.log('MediaPipe Hands initialized');
+    return true;
+}
+
+function loadMediaPipeHands() {
+    return new Promise((resolve, reject) => {
+        // Check if already loaded
+        if (typeof Hands !== 'undefined') {
+            resolve();
+            return;
+        }
+        
+        const script = document.createElement('script');
+        script.src = 'https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js';
+        script.onload = resolve;
+        script.onerror = reject;
+        document.head.appendChild(script);
+    });
+}
+
+// Start camera and detection
+async function startHandDetection(videoElement, options = {}) {
+    if (!HandTrackingState.hands) {
+        await initHandTracking(options.canvas);
+    }
+    
+    HandTrackingState.camera = new Camera(videoElement, {
+        onFrame: async () => {
+            if (HandTrackingState.isDetecting && HandTrackingState.hands) {
+                await HandTrackingState.hands.send({ image: videoElement });
+            }
+        },
+        width: options.width || 640,
+        height: options.height || 480
+    });
+    
+    await HandTrackingState.camera.start();
+    HandTrackingState.isDetecting = true;
+    
+    console.log('Hand detection started');
+    return true;
+}
+
+function stopHandDetection() {
+    if (HandTrackingState.camera) {
+        HandTrackingState.camera.stop();
+        HandTrackingState.camera = null;
+    }
+    HandTrackingState.isDetecting = false;
+    HandTrackingState.currentGesture = null;
+    HandTrackingState.landmarks = null;
+    
+    console.log('Hand detection stopped');
+}
+
+// Process hand detection results
+function onHandResults(results) {
+    if (!HandTrackingState.ctx || !HandTrackingState.canvas) return;
+    
+    const ctx = HandTrackingState.ctx;
+    const canvas = HandTrackingState.canvas;
+    
+    // Clear canvas
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    
+    // Draw video frame (mirrored for selfie mode)
+    ctx.save();
+    ctx.translate(canvas.width, 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(results.image, 0, 0, canvas.width, canvas.height);
+    ctx.restore();
+    
+    if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+        const landmarks = results.multiHandLandmarks[0];
+        HandTrackingState.landmarks = landmarks;
+        
+        // Draw landmarks and connections
+        drawLandmarks(landmarks);
+        drawConnections(landmarks);
+        
+        // Classify gesture
+        const gesture = classifyGesture(landmarks);
+        HandTrackingState.currentGesture = gesture;
+        
+        // Draw gesture label
+        drawGestureLabel(gesture);
+        
+        // Handle enrollment mode
+        if (HandTrackingState.enrollmentMode) {
+            handleEnrollment(gesture, landmarks);
+        }
+        
+        // Dispatch gesture event
+        window.dispatchEvent(new CustomEvent('handGesture', {
+            detail: { gesture, landmarks, confidence: results.multiHandedness?.[0]?.score || 0 }
+        }));
+    } else {
+        HandTrackingState.landmarks = null;
+        HandTrackingState.currentGesture = null;
+    }
+}
+
+// Draw hand landmarks
+function drawLandmarks(landmarks) {
+    const ctx = HandTrackingState.ctx;
+    const canvas = HandTrackingState.canvas;
+    
+    ctx.fillStyle = '#00F0FF';
+    ctx.strokeStyle = '#00F0FF';
+    ctx.lineWidth = 2;
+    
+    landmarks.forEach((landmark, index) => {
+        const x = (1 - landmark.x) * canvas.width; // Mirror for selfie
+        const y = landmark.y * canvas.height;
+        
+        // Draw landmark point
+        ctx.beginPath();
+        ctx.arc(x, y, 4, 0, 2 * Math.PI);
+        ctx.fill();
+        
+        // Draw landmark index
+        ctx.font = '10px monospace';
+        ctx.fillStyle = '#DEB7FF';
+        ctx.fillText(index.toString(), x + 6, y - 6);
+    });
+}
+
+// Draw hand connections (skeleton)
+function drawConnections(landmarks) {
+    const ctx = HandTrackingState.ctx;
+    const canvas = HandTrackingState.canvas;
+    
+    const connections = [
+        // Thumb
+        [0, 1], [1, 2], [2, 3], [3, 4],
+        // Index finger
+        [0, 5], [5, 6], [6, 7], [7, 8],
+        // Middle finger
+        [9, 10], [10, 11], [11, 12],
+        // Ring finger
+        [13, 14], [14, 15], [15, 16],
+        // Pinky
+        [17, 18], [18, 19], [19, 20],
+        // Palm connections
+        [0, 5], [5, 9], [9, 13], [13, 17], [0, 17]
+    ];
+    
+    ctx.strokeStyle = '#00F0FF';
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    
+    connections.forEach(([start, end]) => {
+        if (landmarks[start] && landmarks[end]) {
+            const x1 = (1 - landmarks[start].x) * canvas.width;
+            const y1 = landmarks[start].y * canvas.height;
+            const x2 = (1 - landmarks[end].x) * canvas.width;
+            const y2 = landmarks[end].y * canvas.height;
+            
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+            ctx.stroke();
+        }
+    });
+}
+
+// Draw gesture label
+function drawGestureLabel(gesture) {
+    const ctx = HandTrackingState.ctx;
+    const canvas = HandTrackingState.canvas;
+    
+    const labels = {
+        [GESTURES.OPEN_HAND]: 'OPEN HAND ✋',
+        [GESTURES.CLOSED_FIST]: 'CLOSED FIST ✊',
+        [GESTURES.POINTING]: 'POINTING ☝️',
+        [GESTURES.PEACE]: 'PEACE ✌️',
+        [GESTURES.THUMBS_UP]: 'THUMBS UP 👍',
+        null: 'NO HAND DETECTED'
+    };
+    
+    const label = labels[gesture] || 'UNKNOWN';
+    const color = gesture ? '#00FF88' : '#FF6584';
+    
+    ctx.font = 'bold 20px Outfit';
+    ctx.fillStyle = color;
+    ctx.textAlign = 'center';
+    ctx.fillText(label, canvas.width / 2, 40);
+    
+    // Draw confidence bar
+    if (gesture) {
+        ctx.fillStyle = 'rgba(0, 240, 255, 0.2)';
+        ctx.fillRect(50, 50, canvas.width - 100, 8);
+        ctx.fillStyle = '#00F0FF';
+        ctx.fillRect(50, 50, (canvas.width - 100) * 0.8, 8); // placeholder confidence
+    }
+}
+
+// Classify hand gesture from landmarks
+function classifyGesture(landmarks) {
+    // Calculate finger extension states
+    const fingers = {
+        thumb: isFingerExtended(landmarks, [0, 1, 2, 3, 4]),
+        index: isFingerExtended(landmarks, [0, 5, 6, 7, 8]),
+        middle: isFingerExtended(landmarks, [0, 9, 10, 11, 12]),
+        ring: isFingerExtended(landmarks, [0, 13, 14, 15, 16]),
+        pinky: isFingerExtended(landmarks, [0, 17, 18, 19, 20])
+    };
+    
+    const extendedCount = Object.values(fingers).filter(f => f).length;
+    
+    // Open hand: all fingers extended
+    if (extendedCount >= 4) {
+        return GESTURES.OPEN_HAND;
+    }
+    
+    // Closed fist: no fingers extended (or just thumb)
+    if (extendedCount <= 1) {
+        return GESTURES.CLOSED_FIST;
+    }
+    
+    // Pointing: only index extended
+    if (fingers.index && !fingers.middle && !fingers.ring && !fingers.pinky) {
+        return GESTURES.POINTING;
+    }
+    
+    // Peace: index and middle extended
+    if (fingers.index && fingers.middle && !fingers.ring && !fingers.pinky) {
+        return GESTURES.PEACE;
+    }
+    
+    // Thumbs up: only thumb extended
+    if (fingers.thumb && !fingers.index && !fingers.middle && !fingers.ring && !fingers.pinky) {
+        return GESTURES.THUMBS_UP;
+    }
+    
+    return null;
+}
+
+function isFingerExtended(landmarks, indices) {
+    // Check if finger tip is further from wrist than PIP joint
+    const wrist = landmarks[0];
+    const tip = landmarks[indices[4]];
+    const pip = landmarks[indices[3]];
+    
+    // For thumb, use different logic (compare to IP joint)
+    if (indices[0] === 0 && indices[1] === 1) {
+        const ip = landmarks[3];
+        const mcp = landmarks[2];
+        return distance(tip, wrist) > distance(ip, wrist) * 1.2;
+    }
+    
+    return distance(tip, wrist) > distance(pip, wrist) * 1.1;
+}
+
+function distance(a, b) {
+    return Math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2 + (a.z - b.z) ** 2);
+}
+
+// Enrollment handling
+function startEnrollment() {
+    HandTrackingState.enrollmentMode = true;
+    HandTrackingState.enrollmentStep = 0;
+    HandTrackingState.enrolledLandmarks = { openHand: null, closedFist: null };
+    console.log('Biometric enrollment started - Step 1: Open Hand');
+}
+
+function handleEnrollment(gesture, landmarks) {
+    if (HandTrackingState.enrollmentStep === 0 && gesture === GESTURES.OPEN_HAND) {
+        HandTrackingState.enrolledLandmarks.openHand = landmarks;
+        HandTrackingState.enrollmentStep = 1;
+        console.log('Open hand enrolled - Step 2: Closed Fist');
+        window.dispatchEvent(new CustomEvent('enrollmentStep', { detail: { step: 1, gesture: GESTURES.OPEN_HAND } }));
+    } else if (HandTrackingState.enrollmentStep === 1 && gesture === GESTURES.CLOSED_FIST) {
+        HandTrackingState.enrolledLandmarks.closedFist = landmarks;
+        HandTrackingState.enrollmentStep = 2;
+        console.log('Closed fist enrolled - Enrollment complete');
+        window.dispatchEvent(new CustomEvent('enrollmentComplete', { 
+            detail: { landmarks: HandTrackingState.enrolledLandmarks } 
+        }));
+    }
+}
+
+function cancelEnrollment() {
+    HandTrackingState.enrollmentMode = false;
+    HandTrackingState.enrollmentStep = 0;
+    HandTrackingState.enrolledLandmarks = { openHand: null, closedFist: null };
+    console.log('Enrollment cancelled');
+}
+
+// Generate biometric hash from landmarks
+function generateBiometricHash(landmarks) {
+    // Create a deterministic hash from landmark positions
+    const data = landmarks.map(l => 
+        Math.round(l.x * 10000).toString() + 
+        Math.round(l.y * 10000).toString() + 
+        Math.round(l.z * 10000).toString()
+    ).join('');
+    
+    // Simple hash - in production use crypto.subtle.digest('SHA-256', ...)
+    let hash = 0;
+    for (let i = 0; i < data.length; i++) {
+        const char = data.charCodeAt(i);
+        hash = ((hash << 5) - hash) + char;
+        hash = hash & hash; // Convert to 32bit integer
+    }
+    
+    // Convert to hex string
+    return '0x' + Math.abs(hash).toString(16).padStart(8, '0');
+}
+
+// Generate combined biometric hash from both gestures
+function generateCombinedBiometricHash() {
+    if (!HandTrackingState.enrolledLandmarks.openHand || 
+        !HandTrackingState.enrolledLandmarks.closedFist) {
+        return null;
+    }
+    
+    const openHash = generateBiometricHash(HandTrackingState.enrolledLandmarks.openHand);
+    const closedHash = generateBiometricHash(HandTrackingState.enrolledLandmarks.closedFist);
+    
+    // Combine hashes
+    const combined = openHash + closedHash.slice(2);
+    
+    // Final hash
+    let hash = 0;
+    for (let i = 0; i < combined.length; i++) {
+        const char = combined.charCodeAt(i);
+        hash = ((hash << 5) - hash) + char;
+        hash = hash & hash;
+    }
+    
+    return '0x' + Math.abs(hash).toString(16).padStart(16, '0');
+}
+
+// Save biometrics to backend
+async function saveBiometrics() {
+    const hash = generateCombinedBiometricHash();
+    
+    if (!hash) {
+        throw new Error('No biometrics enrolled');
+    }
+    
+    const biometricData = {
+        hash,
+        openHandHash: generateBiometricHash(HandTrackingState.enrolledLandmarks.openHand),
+        closedFistHash: generateBiometricHash(HandTrackingState.enrolledLandmarks.closedFist),
+        timestamp: Date.now(),
+        landmarks: {
+            openHand: HandTrackingState.enrolledLandmarks.openHand,
+            closedFist: HandTrackingState.enrolledLandmarks.closedFist
+        }
+    };
+    
+    try {
+        const response = await fetch('/api/user/hand-biometrics', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${Auth.getAuthToken?.() || ''}`
+            },
+            body: JSON.stringify(biometricData)
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            HandTrackingState.enrollmentMode = false;
+            HandTrackingState.enrollmentStep = 0;
+            console.log('Biometrics saved successfully');
+            return data;
+        }
+        
+        throw new Error(data.message || 'Failed to save biometrics');
+    } catch (error) {
+        console.error('Save biometrics error:', error);
+        throw error;
+    }
+}
+
+// Verify gesture against enrolled biometrics
+function verifyGesture(gesture, landmarks) {
+    if (!HandTrackingState.enrolledLandmarks.openHand || 
+        !HandTrackingState.enrolledLandmarks.closedFist) {
+        return { match: false, reason: 'No biometrics enrolled' };
+    }
+    
+    const enrolled = gesture === GESTURES.OPEN_HAND 
+        ? HandTrackingState.enrolledLandmarks.openHand 
+        : HandTrackingState.enrolledLandmarks.closedFist;
+    
+    if (!enrolled) {
+        return { match: false, reason: `No enrolled data for ${gesture}` };
+    }
+    
+    // Calculate similarity between current and enrolled landmarks
+    const similarity = calculateLandmarkSimilarity(landmarks, enrolled);
+    
+    return {
+        match: similarity > 0.85, // 85% threshold
+        similarity,
+        gesture
+    };
+}
+
+function calculateLandmarkSimilarity(current, enrolled) {
+    if (!current || !enrolled || current.length !== enrolled.length) return 0;
+    
+    let totalDistance = 0;
+    let maxPossibleDistance = 0;
+    
+    for (let i = 0; i < current.length; i++) {
+        const dist = distance(current[i], enrolled[i]);
+        totalDistance += dist;
+        maxPossibleDistance += Math.sqrt(3); // Max distance in normalized coords
+    }
+    
+    const avgDistance = totalDistance / current.length;
+    const maxAvgDistance = maxPossibleDistance / current.length;
+    
+    return 1 - (avgDistance / maxAvgDistance);
+}
+
+// Get current state
+function getState() {
+    return {
+        isDetecting: HandTrackingState.isDetecting,
+        currentGesture: HandTrackingState.currentGesture,
+        hasLandmarks: !!HandTrackingState.landmarks,
+        enrollmentMode: HandTrackingState.enrollmentMode,
+        enrollmentStep: HandTrackingState.enrollmentStep,
+        enrolled: !!HandTrackingState.enrolledLandmarks.openHand && 
+                  !!HandTrackingState.enrolledLandmarks.closedFist
+    };
+}
+
+// Export
+window.HandTracking = {
+    initHandTracking,
+    startHandDetection,
+    stopHandDetection,
+    startEnrollment,
+    cancelEnrollment,
+    saveBiometrics,
+    verifyGesture,
+    generateBiometricHash,
+    generateCombinedBiometricHash,
+    getState,
+    GESTURES
+};

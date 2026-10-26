@@ -1,1 +1,26 @@
-{"hosting":{"site":"airisdrop","public":"build/web","ignore":["firebase.json","**/.*","**/node_modules/**"],"rewrites":[{"source":"**","destination":"/index.html"}]},"flutter":{"platforms":{"android":{"default":{"projectId":"airdrop-e819e","appId":"1:253583993856:android:f2730fe4582bda35817ce5","fileOutput":"android/app/google-services.json"}},"dart":{"lib/firebase_options.dart":{"projectId":"airdrop-e819e","configurations":{"android":"1:253583993856:android:f2730fe4582bda35817ce5","web":"1:253583993856:web:0a8766abd30e91bd817ce5"}}}}}}
+{
+  "hosting": [
+    {
+      "target": "airisdrop",
+      "public": "public",
+      "ignore": [
+        "firebase.json",
+        "**/.*",
+        "**/node_modules/**"
+      ],
+      "headers": [
+        {
+          "source": "**/*.@(html|js|css)",
+          "headers": [
+            {"key": "Cache-Control", "value": "no-cache, no-store, must-revalidate"},
+            {"key": "Pragma", "value": "no-cache"},
+            {"key": "Expires", "value": "0"}
+          ]
+        }
+      ],
+      "rewrites": [
+        {"source": "**", "destination": "/index.html"}
+      ]
+    }
+  ]
+}
