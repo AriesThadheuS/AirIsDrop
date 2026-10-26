@@ -1,0 +1,36 @@
+name: AirIsDrop Full-Stack and UI Audit
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v3
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: 18
+
+      - name: Install Playwright and Dependencies
+        run: |
+          npm ci || npm install playwright
+          npx playwright install --with-deps chromium
+
+      - name: Run E2E Playwright Audit and DOM Verification
+        run: |
+          node playwright_audit.js
+
+      - name: Upload Audit Screenshots on Failure
+        if: failure()
+        uses: actions/upload-artifact@v3
+        with:
+          name: audit-screenshots
+          path: audit_screenshots/
