@@ -128,7 +128,8 @@
         }
       })();
     </script>
-  </head>
+    <script type="module" src="js/config.js"></script>
+</head>
 <body class="bg-[#0B0D14] text-on-surface antialiased overflow-x-hidden min-h-screen relative selection:bg-primary-container selection:text-surface-container-lowest">
 <!-- Ambient Backdrop Atmosphere & Particle Grid -->
 <div class="fixed inset-0 pointer-events-none z-0 overflow-hidden">
@@ -164,7 +165,7 @@
 <div class="flex justify-between items-center w-full px-gutter-desktop py-space-sm max-w-[1600px] mx-auto">
 <!-- Left: Logo & Telemetry Status -->
 <div class="flex items-center gap-space-md">
-<a class="flex items-center gap-space-xs group" href="home.html">
+<a class="flex items-center gap-space-xs group" data-nav="home.html" href="home.html">
 <span class="text-headline-md font-headline-md font-bold tracking-tight text-primary-container dark:text-primary-container drop-shadow-[0_0_12px_rgba(0,240,255,0.4)]">
             AirIsDrop
           </span>
@@ -192,7 +193,7 @@
           Login
         </a>
 <!-- START DISPATCH / Signup Button -->
-<a class="px-4 py-1.5 rounded-lg font-label-md text-label-md tracking-wider text-surface-container-lowest font-bold bg-primary-container hover:bg-white hover:text-surface-container-lowest border border-primary-container shadow-[0_0_16px_rgba(0,240,255,0.35)] hover:shadow-[0_0_24px_rgba(0,240,255,0.6)] transition-all duration-200 active:scale-95" href="signup.html">Sign Up</a><a class="relative group px-5 py-1.5 rounded-lg font-label-md text-label-md tracking-wider text-white font-bold bg-gradient-to-r from-primary-container to-[#7B2CBF] border border-white/35 shadow-[0_0_16px_rgba(0,240,255,0.35)] hover:shadow-[0_0_24px_rgba(0,240,255,0.6)] hover:brightness-110 active:scale-95 transition-all duration-200" href="home.html">
+<a class="px-4 py-1.5 rounded-lg font-label-md text-label-md tracking-wider text-surface-container-lowest font-bold bg-primary-container hover:bg-white hover:text-surface-container-lowest border border-primary-container shadow-[0_0_16px_rgba(0,240,255,0.35)] hover:shadow-[0_0_24px_rgba(0,240,255,0.6)] transition-all duration-200 active:scale-95" href="signup.html">Sign Up</a><a class="relative group px-5 py-1.5 rounded-lg font-label-md text-label-md tracking-wider text-white font-bold bg-gradient-to-r from-primary-container to-[#7B2CBF] border border-white/35 shadow-[0_0_16px_rgba(0,240,255,0.35)] hover:shadow-[0_0_24px_rgba(0,240,255,0.6)] hover:brightness-110 active:scale-95 transition-all duration-200" data-nav="home.html" href="home.html">
 <span class="relative z-10 flex items-center gap-1.5">
 <span class="">START DISPATCH</span>
 <span class="material-symbols-outlined text-[15px]">arrow_forward</span>
@@ -278,7 +279,7 @@
 <!-- Ripple Ring 3 -->
 <div class="absolute w-[520px] h-[180px] rounded-full border border-primary-container/20 pointer-events-none ripple-ring-3"></div>
 <!-- Core Interactive CTA Button -->
-<a class="relative z-20 group flex items-center justify-center gap-3 px-10 py-5 rounded-2xl bg-gradient-to-r from-[#00F0FF] via-[#3B82F6] to-[#7B2CBF] text-white font-headline-sm text-headline-sm font-bold tracking-[0.08em] uppercase border border-white/40 shadow-[0_0_30px_rgba(0,240,255,0.5),inset_0_1px_0_rgba(255,255,255,0.4)] hover:shadow-[0_0_50px_rgba(0,240,255,0.8)] hover:scale-105 active:scale-95 transition-all duration-300" href="home.html">
+<a class="relative z-20 group flex items-center justify-center gap-3 px-10 py-5 rounded-2xl bg-gradient-to-r from-[#00F0FF] via-[#3B82F6] to-[#7B2CBF] text-white font-headline-sm text-headline-sm font-bold tracking-[0.08em] uppercase border border-white/40 shadow-[0_0_30px_rgba(0,240,255,0.5),inset_0_1px_0_rgba(255,255,255,0.4)] hover:shadow-[0_0_50px_rgba(0,240,255,0.8)] hover:scale-105 active:scale-95 transition-all duration-300" data-nav="home.html" href="home.html">
 <span class="material-symbols-outlined text-[24px] text-white drop-shadow-[0_0_8px_rgba(255,255,255,0.8)]">fingerprint</span>
 <span class="drop-shadow-[0_2px_4px_rgba(0,0,0,0.5)]">EXPLORE SECURE SPACE</span>
 <span class="material-symbols-outlined text-[24px] group-hover:translate-x-1.5 transition-transform duration-200">arrow forward ios</span>
@@ -389,7 +390,7 @@
 <header class="docked full-width top-0 sticky z-50 bg-surface-container-lowest/80 dark:bg-surface-container-lowest/80 backdrop-blur-xl border-b border-outline-variant/40 shadow-[0_0_25px_rgba(0,240,255,0.08)]">
 <div class="flex justify-between items-center w-full px-gutter-desktop py-space-sm max-w-[1600px] mx-auto">
 <!-- Brand Anchor Logo -->
-<a class="flex items-center gap-space-sm group" href="home.html">
+<a class="flex items-center gap-space-sm group" data-nav="home.html" href="home.html">
 <div class="w-8 h-8 rounded-lg bg-surface-container border border-primary-container/40 flex items-center justify-center shadow-[0_0_12px_rgba(0,240,255,0.3)] group-hover:border-primary-container transition-all">
 <span class="material-symbols-outlined text-primary-container text-[20px]" data-icon="sensors">sensors</span>
 </div>
@@ -1005,5 +1006,16 @@ SUBSCRIPTION &amp; ACCESS
 </footer>
 
 
+
+
+  <!-- Skeleton Loading States (visible when backend syncing) -->
+  <div class="skeleton-screen fixed inset-0 z-[100] bg-[#0B0D14]/70 backdrop-blur-xl flex items-center justify-center" id="skeleton-loader" style="display: none;">
+    <div class="flex flex-col items-center gap-4">
+      <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-primary-container/20 to-secondary-container/20 border border-primary-container/30 animate-pulse flex items-center justify-center">
+        <span class="material-symbols-outlined text-[32px] text-primary-container animate-spin">sync</span>
+      </div>
+      <span class="text-label-lg font-label-lg uppercase tracking-[0.15em] text-primary-container font-bold">Synchronizing Node State</span>
+    </div>
+  </div>
 
 </body></html>

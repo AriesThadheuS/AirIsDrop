@@ -129,7 +129,8 @@
         }
       })();
     </script>
-  </head>
+    <script type="module" src="js/config.js"></script>
+</head>
 <body class="bg-[#0B0D14] text-on-surface font-body-md antialiased min-h-screen relative overflow-x-hidden selection:bg-primary-container selection:text-surface-container-lowest">
 <!-- Subtle Cyberpunk Background Glows & Particle Mesh Simulation -->
 <div class="fixed inset-0 pointer-events-none z-0">
@@ -528,4 +529,5 @@
 
 
 
+<div class="skeleton-screen fixed inset-0 z-[100] bg-[#0B0D14]/70 backdrop-blur-xl flex items-center justify-center" id="skeleton-loader" style="display: none;"><div class="flex flex-col items-center gap-4"><span class="text-label-lg text-primary-container">Loading Secure Space...</span></div></div>
 </body></html>

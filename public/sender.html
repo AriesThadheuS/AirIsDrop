@@ -126,7 +126,8 @@
         }
       })();
     </script>
-  </head>
+    <script type="module" src="js/config.js"></script>
+</head>
 <body class="neon-mesh-bg text-on-surface min-h-screen flex flex-col font-body-md overflow-x-hidden selection:bg-primary-container selection:text-on-primary-fixed">
 <!-- Top Navigation Anchor (Shared Component: TopNavBar) -->
 <header class="bg-surface-container-lowest/80 dark:bg-surface-container-lowest/80 backdrop-blur-xl docked full-width top-0 sticky z-50 shadow-[0_0_25px_rgba(0,240,255,0.08)]">
@@ -433,4 +434,5 @@
 
 
 
+<div class="skeleton-screen fixed inset-0 z-[100] bg-[#0B0D14]/70 backdrop-blur-xl flex items-center justify-center" id="skeleton-loader" style="display: none;"><div class="flex flex-col items-center gap-4"><span class="text-label-lg text-primary-container">Loading Secure Space...</span></div></div>
 </body></html>
