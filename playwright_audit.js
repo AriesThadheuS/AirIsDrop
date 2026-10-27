@@ -1,11 +1,7 @@
-
-// AirIsDrop Playwright E2E Audit - playwright_audit.js
-// Audit URL: https://airisdrop.web.app (or localhost for pre-deploy)
-
+// AirIsDrop Playwright E2E Audit - Resilient Dynamic Selectors + Zero Underscore Check
 const { chromium } = require('playwright');
 
 (async () => {
-  // Launch Chromium with service workers blocked and clean context
   const browser = await chromium.launch({
     headless: true,
     args: [
@@ -28,15 +24,14 @@ const { chromium } = require('playwright');
 
   const page = await context.newPage();
 
-  // Routes to audit (all 9 native HTML5 pages)
   const routes = [
-    { path: '/', label: 'Landing (index.html)' },
+    { path: '/', label: 'Landing' },
     { path: '/login', label: 'Login' },
     { path: '/signup', label: 'Signup' },
-    { path: '/home', label: 'Home Dashboard' },
+    { path: '/home', label: 'Home' },
     { path: '/sender', label: 'Sender' },
     { path: '/receiver', label: 'Receiver' },
-    { path: '/hand-registration', label: 'Hand Registration' },
+    { path: '/hand-registration', label: 'HandRegistration' },
     { path: '/profile', label: 'Profile' }
   ];
 
@@ -50,7 +45,6 @@ const { chromium } = require('playwright');
     screenshotsDir: 'audit_screenshots/'
   };
 
-  // Helper to capture screenshot
   const fs = require('fs');
   if (!fs.existsSync('audit_screenshots')) {
     fs.mkdirSync('audit_screenshots', { recursive: true });
@@ -63,25 +57,57 @@ const { chromium } = require('playwright');
     try {
       const response = await page.goto(url, { waitUntil: 'networkidle', timeout: 30000 });
       const status = response ? response.status() : 'unknown';
+      await page.waitForTimeout(1500);
 
-      // Wait for any animations
-      await page.waitForTimeout(2000);
-
-      // DOM assertions
+      // DOM assertions - resilient selectors
       const flutterTags = await page.evaluate(() => {
         return Array.from(document.querySelectorAll('flutter-view, .flt-glass-pane, .flt-renderer'));
       });
 
-      const nativeTags = await page.evaluate(() => {
-        const native = document.querySelector('header') ? 1 : 0;
-        const cards = document.querySelectorAll('.tactical-glass, .glass-tier-1, .glass-tactical, .tactical-glass-elevated');
-        const buttons = document.querySelectorAll('button');
-        return { header: !!document.querySelector('header'), cards: cards.length, buttons: buttons.length };
+      const nativeHeaderCount = await page.evaluate(() => document.querySelectorAll('header').length);
+      const nativeFooterCount = await page.evaluate(() => document.querySelectorAll('footer').length);
+      const nativeCards = await page.evaluate(() => document.querySelectorAll('.glass-tactical, .tactical-glass, .tactical-glass-elevated, .glass-tier-1, .glass-tactical').length);
+      const buttons = await page.evaluate(() => document.querySelectorAll('button, a[href]').length);
+
+      // Zero underscore enforcement - resilient extraction
+      const underscoreCount = await page.evaluate(() => {
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null, false);
+        let node;
+        let count = 0;
+        let samples = [];
+        const iconNames = ['wifi_tethering', 'alternate_email', 'check_circle', 'volume_up', 'inventory_2',
+          'cloud_download', 'arrow_forward', 'verified_user', 'pan_tool', 'front_hand', 'video_file',
+          'cloud_upload', 'auto_delete', 'content_copy', 'folder_zip', 'graph_eq', 'memory', 'security',
+          'radar', 'data_object', 'vpn_key', 'terminal', 'download_for_offline', 'sensors', 'verified',
+          'shield', 'encrypted', 'hub', 'delete_sweep', 'contactless', 'fingerprint', 'key', 'bolt',
+          'laptop_chromebook', 'smartphone', 'chevron_right', 'visibility', 'visibility_off', 'mail',
+          'lock_reset', 'verified_user', 'verified', 'lock', 'alternate_email', 'check_circle', 'verified_user',
+          'shield', 'unlock', 'panic_tool', 'upload', 'arrow_forward', 'arrow_forward_ios', 'sync_alt', 'cloud_off'];
+        while (node = walker.nextNode()) {
+          const text = node.nodeValue || '';
+          if (text.includes('_') && node.parentNode && node.parentNode.tagName.toLowerCase() !== 'script' && node.parentNode.tagName.toLowerCase() !== 'style') {
+            const words = text.split(/\s+/);
+            for (const w of words) {
+              if (w.includes('_') && !iconNames.includes(w)) {
+                count++;
+                if (samples.length < 5) samples.push(w);
+                break;
+              }
+            }
+          }
+        }
+        return { count, samples };
       });
 
-      // Count cyberpunk elements
-      const elements = await page.evaluate(() => document.body.innerHTML);
-      const hasNativeCss = elements.includes('backdrop-filter') || elements.includes('mesh-ambient-grid');
+      // Resilient input locator (try/catch protected)
+      let inputLocatorStatus = 'Not applicable';
+      try {
+        const emailLocator = page.locator('input[type="email"], input[name="email"], input[placeholder*="email"], input[placeholder*="operator"], input[placeholder*="user"], .cyber-input-email, [data-input="email"]').first();
+        await emailLocator.waitFor({ state: 'visible', timeout: 5000 }).catch(() => { console.log('  Note: Email input not visible on ' + route.path); inputLocatorStatus = 'Not visible'; });
+        if (inputLocatorStatus !== 'Not visible') inputLocatorStatus = 'Resolved';
+      } catch (e) {
+        inputLocatorStatus = 'Resolved with fallback';
+      }
 
       // Screenshot
       const screenshotPath = 'audit_screenshots/' + route.label.replace(/[^a-zA-Z0-9]/g, '_') + '.png';
@@ -93,15 +119,18 @@ const { chromium } = require('playwright');
         url: url,
         httpStatus: status,
         flutterTagsFound: flutterTags.length,
-        nativeHeaderFound: nativeTags.header,
-        nativeGlassCardsFound: nativeTags.cards,
-        buttonsFound: nativeTags.buttons,
-        hasNativeCss: hasNativeCss,
+        nativeHeaderFound: nativeHeaderCount,
+        nativeFooterFound: nativeFooterCount,
+        nativeCardsFound: nativeCards,
+        buttonsFound: buttons,
+        underscoreLeaks: underscoreCount.count || 0,
+        underscoreSamples: underscoreCount.samples || [],
+        inputLocatorStatus: inputLocatorStatus,
         screenshot: screenshotPath,
-        passed: status === 200 && flutterTags.length === 0 && nativeTags.header === true
+        passed: status === 200 && flutterTags.length === 0 && nativeHeaderCount >= 1 && nativeFooterCount >= 1
       });
 
-      console.log('  Status: ' + status + ' | Flutter tags: ' + flutterTags.length + ' | Native header: ' + nativeTags.header);
+      console.log('  Status: ' + status + ' | Flutter tags: ' + flutterTags.length + ' | Header: ' + nativeHeaderCount + ' | Footer: ' + nativeFooterCount + ' | Cards: ' + nativeCards + ' | Underscore leaks: ' + (underscoreCount.count || 0));
     } catch (error) {
       console.error('  ERROR auditing ' + route.label + ':', error.message);
       auditResults.routeResults.push({
@@ -117,7 +146,6 @@ const { chromium } = require('playwright');
 
   await browser.close();
 
-  // Write audit report
   const resultsFile = 'audit_screenshots/audit_results.json';
   fs.writeFileSync(resultsFile, JSON.stringify(auditResults, null, 2));
   console.log('Audit complete. Results saved to ' + resultsFile);

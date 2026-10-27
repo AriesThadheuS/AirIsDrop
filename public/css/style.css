@@ -349,3 +349,102 @@ body {
       filter: brightness(1.08);
     }
 
+
+
+/* === Additional Animation Keyframes === */
+@keyframes beamPulse {
+  0%, 100% { opacity: 0.7; stroke-dashoffset: 0; }
+  50% { opacity: 1; stroke-dashoffset: -40; }
+}
+@keyframes packetFloat {
+  0%, 100% { transform: translateY(0px) translateX(0px); }
+  50% { transform: translateY(-12px) translateX(8px); }
+}
+
+/* === Additional Glass Utilities === */
+.glass-card {
+  background: rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(0, 240, 255, 0.22);
+  border-radius: 16px;
+  box-shadow: 0 0 25px rgba(0, 240, 255, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  transition: all 0.3s ease;
+}
+.glass-card:hover {
+  border-color: rgba(0, 240, 255, 0.55);
+  box-shadow: 0 0 35px rgba(0, 240, 255, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+.glass-tactical {
+  background: rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(0, 240, 255, 0.25);
+  border-radius: 16px;
+  box-shadow: 0 0 25px rgba(0, 240, 255, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+}
+
+/* Neon Glow Utilities */
+.neon-glow-cyan {
+  filter: drop-shadow(0 0 10px rgba(0, 240, 255, 0.6));
+}
+.neon-glow-purple {
+  filter: drop-shadow(0 0 10px rgba(222, 183, 255, 0.6));
+}
+.neon-glow-success {
+  filter: drop-shadow(0 0 10px rgba(0, 255, 136, 0.6));
+}
+
+/* Interactive Ripple */
+@keyframes rippleWave {
+  0% { transform: scale(0.92); opacity: 0.8; }
+  50% { transform: scale(1.15); opacity: 0.25; }
+  100% { transform: scale(1.38); opacity: 0; }
+}
+
+/* Pulse Dot Animation */
+@keyframes pulseDot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(0.85); }
+}
+.animate-pulse-dot {
+  animation: pulseDot 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+/* Scan Line */
+@keyframes scanline {
+  0% { transform: translateY(-100%); }
+  100% { transform: translateY(100%); }
+}
+.scan-beam {
+  animation: scanline 3.5s linear infinite;
+}
+
+/* Live System Dot */
+.pulse-live {
+  animation: pulseDot 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+/* Mesh Pattern Background */
+.cyber-grid {
+  background-size: 40px 40px;
+  background-image: linear-gradient(to right, rgba(0, 240, 255, 0.035) 1px, transparent 1px), linear-gradient(to bottom, rgba(123, 44, 191, 0.035) 1px, transparent 1px);
+}
+
+/* Glass Tactical Hover */
+.tactical-glass-hover {
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.tactical-glass-hover:hover {
+  transform: scale(1.02);
+  border-color: rgba(0, 240, 255, 0.55);
+  box-shadow: 0 0 35px rgba(0, 240, 255, 0.35), 0 16px 32px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+/* Holographic Accent Ribbon */
+.holographic-ribbon {
+  background: linear-gradient(to right, transparent, rgba(0, 240, 255, 0.5), transparent);
+  height: 1px;
+  box-shadow: 0 0 12px rgba(0, 240, 255, 0.4);
+}
