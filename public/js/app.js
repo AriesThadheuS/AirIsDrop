@@ -135,6 +135,16 @@ function clearAuth() {
     AppState.user = null;
     AppState.isAuthenticated = false;
     AppState.biometricsEnrolled = false;
+    // Defensive observer disconnect to prevent memory leaks during chaos/stress testing
+    if (window.__globalObserver) {
+        window.__globalObserver.disconnect();
+        window.__globalObserver = null;
+    }
+    // Disconnect mutation observer to prevent memory leaks during stress
+    if (window.__globalObserver) {
+        window.__globalObserver.disconnect();
+        window.__globalObserver = null;
+    }
 }
 
 // Page-specific initialization functions
@@ -227,11 +237,12 @@ export function sanitizeDOM(rootElement) {
   }
 }
 
-// Auto-sanitize DOM and observe mutations
+// Auto-sanitize DOM and observe mutations (defensive observer with disconnect for chaos/stress cleanup)
 if (typeof document !== 'undefined') {
   document.addEventListener('DOMContentLoaded', function() {
     sanitizeDOM();
     const observer = new MutationObserver(function() { sanitizeDOM(); });
+    window.__globalObserver = observer;
     observer.observe(document.body, { childList: true, subtree: true, characterData: true });
   });
 }
@@ -383,6 +394,11 @@ async function handleSignup(e) {
             AppState.user = data.user;
             AppState.isAuthenticated = true;
             AppState.biometricsEnrolled = false;
+    // Disconnect mutation observer to prevent memory leaks during stress
+    if (window.__globalObserver) {
+        window.__globalObserver.disconnect();
+        window.__globalObserver = null;
+    }
             
             window.location.href = 'hand-registration.html';
         } else {
