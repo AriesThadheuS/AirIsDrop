@@ -1,0 +1,774 @@
+{
+  "index.html": {
+    "route": "index.html",
+    "label": "Landing",
+    "inputs": [],
+    "buttons": [
+      {
+        "selector": "button",
+        "preview": "<button class=\"w-full min-h-[44px] px-space-md py-space-sm rounded border border-primary-container/60 text-primary-container hover:bg-primary-containe"
+      },
+      {
+        "selector": "button",
+        "preview": "<button class=\"w-full min-h-[44px] px-space-md py-space-sm rounded bg-gradient-to-r from-primary-container to-secondary text-surface-container-lowest "
+      },
+      {
+        "selector": "button",
+        "preview": "<button class=\"w-full min-h-[44px] px-space-md py-space-sm rounded border border-secondary/80 text-secondary bg-surface-container/60 hover:bg-secondar"
+      }
+    ],
+    "links": [
+      {
+        "url": "home.html",
+        "selector": "a[href=\"home.html\"]"
+      },
+      {
+        "url": "index.html#features",
+        "selector": "a[href=\"index.html#features\"]"
+      },
+      {
+        "url": "index.html#how-it-works",
+        "selector": "a[href=\"index.html#how-it-works\"]"
+      },
+      {
+        "url": "index.html#how-to-use",
+        "selector": "a[href=\"index.html#how-to-use\"]"
+      },
+      {
+        "url": "index.html#pricing",
+        "selector": "a[href=\"index.html#pricing\"]"
+      },
+      {
+        "url": "login.html",
+        "selector": "a[href=\"login.html\"]"
+      },
+      {
+        "url": "signup.html",
+        "selector": "a[href=\"signup.html\"]"
+      },
+      {
+        "url": "home.html",
+        "selector": "a[href=\"home.html\"]"
+      },
+      {
+        "url": "home.html",
+        "selector": "a[href=\"home.html\"]"
+      },
+      {
+        "url": "index.html#telemetry",
+        "selector": "a[href=\"index.html#telemetry\"]"
+      },
+      {
+        "url": "index.html#security-spec",
+        "selector": "a[href=\"index.html#security-spec\"]"
+      },
+      {
+        "url": "index.html#consensus-matrix",
+        "selector": "a[href=\"index.html#consensus-matrix\"]"
+      },
+      {
+        "url": "index.html#zk-proofs",
+        "selector": "a[href=\"index.html#zk-proofs\"]"
+      },
+      {
+        "url": "index.html#terms",
+        "selector": "a[href=\"index.html#terms\"]"
+      },
+      {
+        "url": "index.html#telemetry",
+        "selector": "a[href=\"index.html#telemetry\"]"
+      },
+      {
+        "url": "index.html#security-spec",
+        "selector": "a[href=\"index.html#security-spec\"]"
+      },
+      {
+        "url": "index.html#consensus-matrix",
+        "selector": "a[href=\"index.html#consensus-matrix\"]"
+      },
+      {
+        "url": "index.html#zk-proofs",
+        "selector": "a[href=\"index.html#zk-proofs\"]"
+      },
+      {
+        "url": "index.html#terms",
+        "selector": "a[href=\"index.html#terms\"]"
+      }
+    ],
+    "forms": [
+      {
+        "count": 0
+      }
+    ],
+    "canvas_elements": [
+      {
+        "selector": "canvas#hero-canvas",
+        "tag_preview": "<canvas id=\"hero-canvas\" style=\"position: fixed; top: 0; left: 0; z-index: -1; pointer-events: none; width: 100%; height: 100%;\">"
+      },
+      {
+        "selector": "canvas#hero-canvas",
+        "tag_preview": "<canvas id=\"hero-canvas\" style=\"position: fixed; top: 0; left: 0; z-index: -1; pointer-events: none; width: 100%; height: 100%;\">"
+      }
+    ],
+    "audio_video_elements": [],
+    "button_tags": 3,
+    "input_count": 0
+  },
+  "login.html": {
+    "route": "login.html",
+    "label": "Login",
+    "inputs": [
+      {
+        "selector": "input",
+        "type": "email",
+        "name": "email",
+        "placeholder": "operator@airisdrop.io",
+        "raw_tag_preview": "<input autocomplete=\"email\" class=\"w-full pl-10 pr-3 py-2.5 bg-[#0B0D14]/60 backdrop-blur-[10px] border border-white/[0.15] rounded-lg text-white font"
+      },
+      {
+        "selector": "input",
+        "type": "password",
+        "name": "password",
+        "placeholder": "••••••••••••",
+        "raw_tag_preview": "<input autocomplete=\"current-password\" class=\"w-full pl-10 pr-10 py-2.5 bg-[#0B0D14]/60 backdrop-blur-[10px] border border-white/[0.15] rounded-lg tex"
+      },
+      {
+        "selector": "input",
+        "type": "checkbox",
+        "name": null,
+        "placeholder": null,
+        "raw_tag_preview": "<input checked=\"\" class=\"w-4 h-4 rounded bg-[#0B0D14]/80 border-[1.5px] border-primary-container/40 text-primary-container focus:ring-0 focus:ring-off"
+      }
+    ],
+    "buttons": [
+      {
+        "selector": "button",
+        "preview": "<button class=\"p-1.5 hover:text-primary-container transition-colors\" title=\"Sensors Mesh Active\"> <span class=\"material-symbols-outlined\">sensors</spa"
+      },
+      {
+        "selector": "button",
+        "preview": "<button class=\"p-1.5 hover:text-primary-container transition-colors\" title=\"P2P Tethering Active\"> <span class=\"material-symbols-outlined\">wifi_tether"
+      },
+      {
+        "selector": "button",
+        "preview": "<button aria-label=\"Toggle password visibility\" class=\"absolute inset-y-0 right-0 pr-3 flex items-center text-outline-variant hover:text-primary-conta"
+      },
+      {
+        "selector": "button",
+        "preview": "<button class=\"w-full py-3 px-4 rounded-lg bg-gradient-to-r from-primary-container via-[#3388ff] to-[#7B2CBF] text-white font-label-lg text-label-lg t"
+      }
+    ],
+    "links": [
+      {
+        "url": "index.html",
+        "selector": "a[href=\"index.html\"]"
+      },
+      {
+        "url": "index.html",
+        "selector": "a[href=\"index.html\"]"
+      },
+      {
+        "url": "index.html",
+        "selector": "a[href=\"index.html\"]"
+      },
+      {
+        "url": "index.html",
+        "selector": "a[href=\"index.html\"]"
+      },
+      {
+        "url": "index.html",
+        "selector": "a[href=\"index.html\"]"
+      },
+      {
+        "url": "index.html",
+        "selector": "a[href=\"index.html\"]"
+      },
+      {
+        "url": "index.html",
+        "selector": "a[href=\"index.html\"]"
+      },
+      {
+        "url": "index.html",
+        "selector": "a[href=\"index.html\"]"
+      },
+      {
+        "url": "index.html",
+        "selector": "a[href=\"index.html\"]"
+      },
+      {
+        "url": "index.html",
+        "selector": "a[href=\"index.html\"]"
+      },
+      {
+        "url": "index.html",
+        "selector": "a[href=\"index.html\"]"
+      },
+      {
+        "url": "index.html",
+        "selector": "a[href=\"index.html\"]"
+      },
+      {
+        "url": "index.html",
+        "selector": "a[href=\"index.html\"]"
+      },
+      {
+        "url": "index.html",
+        "selector": "a[href=\"index.html\"]"
+      }
+    ],
+    "forms": [
+      {
+        "count": 1
+      }
+    ],
+    "canvas_elements": [],
+    "audio_video_elements": [],
+    "button_tags": 4,
+    "input_count": 3
+  },
+  "signup.html": {
+    "route": "signup.html",
+    "label": "Signup",
+    "inputs": [
+      {
+        "selector": "input",
+        "type": "text",
+        "name": null,
+        "placeholder": "Enter unique alias",
+        "raw_tag_preview": "<input class=\"w-full bg-transparent border-0 px-3 py-2 text-white font-body-md text-body-md focus:ring-0 focus:outline-none placeholder-white/30\" plac"
+      },
+      {
+        "selector": "input",
+        "type": "email",
+        "name": null,
+        "placeholder": "user@network.io",
+        "raw_tag_preview": "<input class=\"w-full bg-transparent border-0 px-3 py-2 text-white font-body-md text-body-md focus:ring-0 focus:outline-none placeholder-white/30\" plac"
+      },
+      {
+        "selector": "input",
+        "type": "password",
+        "name": null,
+        "placeholder": "Create Master Passcode",
+        "raw_tag_preview": "<input class=\"w-full bg-transparent border-0 px-3 py-2 text-white font-body-md text-body-md tracking-wider focus:ring-0 focus:outline-none placeholder"
+      },
+      {
+        "selector": "input",
+        "type": "password",
+        "name": null,
+        "placeholder": "Re-enter Master Passcode",
+        "raw_tag_preview": "<input class=\"w-full bg-transparent border-0 px-3 py-2 text-white font-body-md text-body-md tracking-wider focus:ring-0 focus:outline-none\" placeholde"
+      }
+    ],
+    "buttons": [
+      {
+        "selector": "button",
+        "preview": "<button class=\"material-symbols-outlined text-on-surface-variant hover:text-primary-container transition-colors text-[20px] p-1.5\" data-icon=\"wifi_tet"
+      },
+      {
+        "selector": "button",
+        "preview": "<button class=\"text-label-md font-label-md font-bold text-on-primary bg-primary-container hover:bg-primary px-4 py-1.5 rounded transition-all duration"
+      },
+      {
+        "selector": "button",
+        "preview": "<button class=\"pr-3 text-outline hover:text-primary-container transition-colors focus:outline-none\" type=\"button\"> <span class=\"material-symbols-outli"
+      },
+      {
+        "selector": "button",
+        "preview": "<button class=\"w-full py-3 px-space-md rounded-lg text-white font-label-lg text-label-lg tracking-[0.08em] btn-gradient border border-white/35 active:"
+      }
+    ],
+    "links": [
+      {
+        "url": "index.html",
+        "selector": "a[href=\"index.html\"]"
+      },
+      {
+        "url": "index.html",
+        "selector": "a[href=\"index.html\"]"
+      },
+      {
+        "url": "index.html",
+        "selector": "a[href=\"index.html\"]"
+      },
+      {
+        "url": "index.html",
+        "selector": "a[href=\"index.html\"]"
+      },
+      {
+        "url": "index.html",
+        "selector": "a[href=\"index.html\"]"
+      },
+      {
+        "url": "index.html",
+        "selector": "a[href=\"index.html\"]"
+      },
+      {
+        "url": "index.html",
+        "selector": "a[href=\"index.html\"]"
+      },
+      {
+        "url": "index.html",
+        "selector": "a[href=\"index.html\"]"
+      },
+      {
+        "url": "index.html",
+        "selector": "a[href=\"index.html\"]"
+      },
+      {
+        "url": "index.html",
+        "selector": "a[href=\"index.html\"]"
+      },
+      {
+        "url": "index.html",
+        "selector": "a[href=\"index.html\"]"
+      },
+      {
+        "url": "index.html",
+        "selector": "a[href=\"index.html\"]"
+      }
+    ],
+    "forms": [
+      {
+        "count": 1
+      }
+    ],
+    "canvas_elements": [],
+    "audio_video_elements": [],
+    "button_tags": 4,
+    "input_count": 4
+  },
+  "home.html": {
+    "route": "home.html",
+    "label": "Home Dashboard",
+    "inputs": [],
+    "buttons": [
+      {
+        "selector": "button",
+        "preview": "<button class=\"px-5 py-2.5 rounded-lg bg-[rgba(255,255,255,0.04)] backdrop-blur-md border border-[rgba(0,240,255,0.35)] text-primary-container font-la"
+      },
+      {
+        "selector": "button",
+        "preview": "<button class=\"px-6 py-2.5 rounded-lg bg-gradient-to-r from-primary-container to-secondary-container text-surface-container-lowest font-label-lg text-"
+      }
+    ],
+    "links": [
+      {
+        "url": "home.html",
+        "selector": "a[href=\"home.html\"]"
+      },
+      {
+        "url": "home.html",
+        "selector": "a[href=\"home.html\"]"
+      },
+      {
+        "url": "sender.html",
+        "selector": "a[href=\"sender.html\"]"
+      },
+      {
+        "url": "receiver.html",
+        "selector": "a[href=\"receiver.html\"]"
+      },
+      {
+        "url": "hand-registration.html",
+        "selector": "a[href=\"hand-registration.html\"]"
+      },
+      {
+        "url": "profile.html",
+        "selector": "a[href=\"profile.html\"]"
+      },
+      {
+        "url": "profile.html",
+        "selector": "a[href=\"profile.html\"]"
+      },
+      {
+        "url": "sender.html",
+        "selector": "a[href=\"sender.html\"]"
+      },
+      {
+        "url": "receiver.html",
+        "selector": "a[href=\"receiver.html\"]"
+      },
+      {
+        "url": "hand-registration.html",
+        "selector": "a[href=\"hand-registration.html\"]"
+      },
+      {
+        "url": "profile.html",
+        "selector": "a[href=\"profile.html\"]"
+      },
+      {
+        "url": "index.html#telemetry",
+        "selector": "a[href=\"index.html#telemetry\"]"
+      },
+      {
+        "url": "index.html#security-spec",
+        "selector": "a[href=\"index.html#security-spec\"]"
+      },
+      {
+        "url": "index.html#consensus-matrix",
+        "selector": "a[href=\"index.html#consensus-matrix\"]"
+      },
+      {
+        "url": "index.html#zk-proofs",
+        "selector": "a[href=\"index.html#zk-proofs\"]"
+      },
+      {
+        "url": "index.html#terms",
+        "selector": "a[href=\"index.html#terms\"]"
+      }
+    ],
+    "forms": [
+      {
+        "count": 0
+      }
+    ],
+    "canvas_elements": [],
+    "audio_video_elements": [],
+    "button_tags": 2,
+    "input_count": 0
+  },
+  "sender.html": {
+    "route": "sender.html",
+    "label": "Sender",
+    "inputs": [],
+    "buttons": [
+      {
+        "selector": "button",
+        "preview": "<button class=\"p-2 rounded-lg bg-surface-container/60 hover:text-primary-container hover:border-primary-container/60 border border-outline-variant/40 "
+      },
+      {
+        "selector": "button",
+        "preview": "<button class=\"p-2 rounded-lg bg-surface-container/60 hover:text-primary-container hover:border-primary-container/60 border border-outline-variant/40 "
+      },
+      {
+        "selector": "button",
+        "preview": "<button class=\"text-label-sm font-label-sm text-primary hover:text-primary-container transition-colors uppercase tracking-wider\">               Load G"
+      },
+      {
+        "selector": "button",
+        "preview": "<button class=\"p-2.5 rounded-lg bg-surface-container-high border border-primary-container/40 hover:border-primary-container text-primary-container hov"
+      },
+      {
+        "selector": "button",
+        "preview": "<button class=\"relative px-8 py-4 rounded-xl bg-gradient-to-r from-primary-container via-primary-fixed-dim to-secondary-container text-surface-contain"
+      }
+    ],
+    "links": [
+      {
+        "url": "home.html",
+        "selector": "a[href=\"home.html\"]"
+      },
+      {
+        "url": "home.html",
+        "selector": "a[href=\"home.html\"]"
+      },
+      {
+        "url": "sender.html",
+        "selector": "a[href=\"sender.html\"]"
+      },
+      {
+        "url": "receiver.html",
+        "selector": "a[href=\"receiver.html\"]"
+      },
+      {
+        "url": "hand-registration.html",
+        "selector": "a[href=\"hand-registration.html\"]"
+      },
+      {
+        "url": "profile.html",
+        "selector": "a[href=\"profile.html\"]"
+      },
+      {
+        "url": "profile.html",
+        "selector": "a[href=\"profile.html\"]"
+      },
+      {
+        "url": "index.html#telemetry",
+        "selector": "a[href=\"index.html#telemetry\"]"
+      },
+      {
+        "url": "index.html#security-spec",
+        "selector": "a[href=\"index.html#security-spec\"]"
+      },
+      {
+        "url": "index.html#consensus-matrix",
+        "selector": "a[href=\"index.html#consensus-matrix\"]"
+      },
+      {
+        "url": "index.html#zk-proofs",
+        "selector": "a[href=\"index.html#zk-proofs\"]"
+      },
+      {
+        "url": "index.html#terms",
+        "selector": "a[href=\"index.html#terms\"]"
+      }
+    ],
+    "forms": [
+      {
+        "count": 0
+      }
+    ],
+    "canvas_elements": [],
+    "audio_video_elements": [],
+    "button_tags": 5,
+    "input_count": 0
+  },
+  "receiver.html": {
+    "route": "receiver.html",
+    "label": "Receiver",
+    "inputs": [],
+    "buttons": [
+      {
+        "selector": "button",
+        "preview": "<button class=\"p-space-xs hover:text-primary-container transition-colors rounded hover:bg-surface-container-high/40 active:scale-95\" title=\"Sensors Me"
+      },
+      {
+        "selector": "button",
+        "preview": "<button class=\"p-space-xs hover:text-primary-container transition-colors rounded hover:bg-surface-container-high/40 active:scale-95\" title=\"P2P Tether"
+      },
+      {
+        "selector": "button",
+        "preview": "<button class=\"group inline-flex items-center gap-space-xs px-space-md py-space-sm rounded-lg text-primary-container hover:text-white font-label-md te"
+      }
+    ],
+    "links": [
+      {
+        "url": "home.html",
+        "selector": "a[href=\"home.html\"]"
+      },
+      {
+        "url": "home.html",
+        "selector": "a[href=\"home.html\"]"
+      },
+      {
+        "url": "sender.html",
+        "selector": "a[href=\"sender.html\"]"
+      },
+      {
+        "url": "receiver.html",
+        "selector": "a[href=\"receiver.html\"]"
+      },
+      {
+        "url": "hand-registration.html",
+        "selector": "a[href=\"hand-registration.html\"]"
+      },
+      {
+        "url": "profile.html",
+        "selector": "a[href=\"profile.html\"]"
+      },
+      {
+        "url": "profile.html",
+        "selector": "a[href=\"profile.html\"]"
+      },
+      {
+        "url": "index.html#telemetry",
+        "selector": "a[href=\"index.html#telemetry\"]"
+      },
+      {
+        "url": "index.html#security-spec",
+        "selector": "a[href=\"index.html#security-spec\"]"
+      },
+      {
+        "url": "index.html#consensus-matrix",
+        "selector": "a[href=\"index.html#consensus-matrix\"]"
+      },
+      {
+        "url": "index.html#zk-proofs",
+        "selector": "a[href=\"index.html#zk-proofs\"]"
+      },
+      {
+        "url": "index.html#terms",
+        "selector": "a[href=\"index.html#terms\"]"
+      }
+    ],
+    "forms": [
+      {
+        "count": 0
+      }
+    ],
+    "canvas_elements": [],
+    "audio_video_elements": [],
+    "button_tags": 3,
+    "input_count": 0
+  },
+  "profile.html": {
+    "route": "profile.html",
+    "label": "Profile",
+    "inputs": [],
+    "buttons": [
+      {
+        "selector": "button",
+        "preview": "<button class=\"p-2 rounded-lg hover:text-primary-container hover:bg-surface-variant/40 transition-colors\" title=\"Sensors Array\"> <span class=\"material"
+      },
+      {
+        "selector": "button",
+        "preview": "<button class=\"p-2 rounded-lg hover:text-primary-container hover:bg-surface-variant/40 transition-colors\" title=\"Mesh Broadcast\"> <span class=\"materia"
+      },
+      {
+        "selector": "button",
+        "preview": "<button class=\"w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl border border-primary-container/40 bg-white/[0.04] backdrop-blur-[12"
+      },
+      {
+        "selector": "button",
+        "preview": "<button class=\"w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl border border-red-500/80 text-red-400 bg-red-500/10 hover:bg-red-500"
+      }
+    ],
+    "links": [
+      {
+        "url": "home.html",
+        "selector": "a[href=\"home.html\"]"
+      },
+      {
+        "url": "home.html",
+        "selector": "a[href=\"home.html\"]"
+      },
+      {
+        "url": "sender.html",
+        "selector": "a[href=\"sender.html\"]"
+      },
+      {
+        "url": "receiver.html",
+        "selector": "a[href=\"receiver.html\"]"
+      },
+      {
+        "url": "hand-registration.html",
+        "selector": "a[href=\"hand-registration.html\"]"
+      },
+      {
+        "url": "profile.html",
+        "selector": "a[href=\"profile.html\"]"
+      },
+      {
+        "url": "profile.html",
+        "selector": "a[href=\"profile.html\"]"
+      },
+      {
+        "url": "index.html#telemetry",
+        "selector": "a[href=\"index.html#telemetry\"]"
+      },
+      {
+        "url": "index.html#security-spec",
+        "selector": "a[href=\"index.html#security-spec\"]"
+      },
+      {
+        "url": "index.html#consensus-matrix",
+        "selector": "a[href=\"index.html#consensus-matrix\"]"
+      },
+      {
+        "url": "index.html#zk-proofs",
+        "selector": "a[href=\"index.html#zk-proofs\"]"
+      },
+      {
+        "url": "index.html#terms",
+        "selector": "a[href=\"index.html#terms\"]"
+      }
+    ],
+    "forms": [
+      {
+        "count": 0
+      }
+    ],
+    "canvas_elements": [],
+    "audio_video_elements": [],
+    "button_tags": 4,
+    "input_count": 0
+  },
+  "hand-registration.html": {
+    "route": "hand-registration.html",
+    "label": "Hand Registration",
+    "inputs": [],
+    "buttons": [
+      {
+        "selector": "button",
+        "preview": "<button class=\"p-1.5 hover:text-primary-container hover:bg-surface-variant/40 rounded-lg transition-colors\" title=\"Sensors Telemetry\"> <span class=\"ma"
+      },
+      {
+        "selector": "button",
+        "preview": "<button class=\"p-1.5 hover:text-primary-container hover:bg-surface-variant/40 rounded-lg transition-colors\" title=\"Airgap Mesh Nodes\"> <span class=\"ma"
+      },
+      {
+        "selector": "button",
+        "preview": "<button class=\"text-outline-variant hover:text-on-surface transition-colors\"> <span class=\"material-symbols-outlined text-[18px]\">close</span> </butto"
+      },
+      {
+        "selector": "button",
+        "preview": "<button class=\"flex items-center gap-2 px-6 py-2.5 rounded-lg bg-primary-container/15 text-primary-container border border-primary-container/60 shadow"
+      },
+      {
+        "selector": "button",
+        "preview": "<button class=\"flex items-center gap-2 px-6 py-2.5 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high/40 transit"
+      },
+      {
+        "selector": "button",
+        "preview": "<button class=\"flex items-center gap-2 px-4 py-2 rounded-lg bg-surface-container-highest/60 hover:bg-surface-container-highest text-on-surface border "
+      },
+      {
+        "selector": "button",
+        "preview": "<button class=\"flex items-center gap-2 px-4 py-2 rounded-lg bg-[rgba(255,0,85,0.08)] hover:bg-[rgba(255,0,85,0.15)] text-[#FF6584] border border-[rgba"
+      },
+      {
+        "selector": "button",
+        "preview": "<button class=\"w-full max-w-xl py-4 rounded-xl bg-gradient-to-r from-primary-container via-[#00dbe9] to-[#7B2CBF] text-white text-headline-sm font-hea"
+      }
+    ],
+    "links": [
+      {
+        "url": "profile.html",
+        "selector": "a[href=\"profile.html\"]"
+      },
+      {
+        "url": "home.html",
+        "selector": "a[href=\"home.html\"]"
+      },
+      {
+        "url": "sender.html",
+        "selector": "a[href=\"sender.html\"]"
+      },
+      {
+        "url": "receiver.html",
+        "selector": "a[href=\"receiver.html\"]"
+      },
+      {
+        "url": "hand-registration.html",
+        "selector": "a[href=\"hand-registration.html\"]"
+      },
+      {
+        "url": "profile.html",
+        "selector": "a[href=\"profile.html\"]"
+      },
+      {
+        "url": "profile.html",
+        "selector": "a[href=\"profile.html\"]"
+      },
+      {
+        "url": "index.html#telemetry",
+        "selector": "a[href=\"index.html#telemetry\"]"
+      },
+      {
+        "url": "index.html#security-spec",
+        "selector": "a[href=\"index.html#security-spec\"]"
+      },
+      {
+        "url": "index.html#consensus-matrix",
+        "selector": "a[href=\"index.html#consensus-matrix\"]"
+      },
+      {
+        "url": "index.html#zk-proofs",
+        "selector": "a[href=\"index.html#zk-proofs\"]"
+      },
+      {
+        "url": "index.html#terms",
+        "selector": "a[href=\"index.html#terms\"]"
+      }
+    ],
+    "forms": [
+      {
+        "count": 0
+      }
+    ],
+    "canvas_elements": [],
+    "audio_video_elements": [],
+    "button_tags": 8,
+    "input_count": 0
+  }
+}
