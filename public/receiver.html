@@ -1,356 +1,153 @@
-<!-- AirIsDrop - Receiver Page -->
-<!DOCTYPE html><html class="dark" lang="en"><head>
-<meta charset="utf-8">
-<meta content="width=device-width, initial-scale=1.0" name="viewport">
-<title>AirIsDrop - Terminal Receiver</title>
-<!-- Fonts -->
-<link href="https://fonts.googleapis.com" rel="preconnect">
-<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&amp;family=Outfit:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
-<!-- Material Symbols -->
-<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
-<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
-<!-- Tailwind CSS -->
-<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
-<script id="tailwind-config">
-    tailwind.config = {
-      darkMode: "class",
-      theme: {
-        extend: {
-          "colors": {
-            "outline": "#849495",
-            "surface-variant": "#33343c",
-            "on-error-container": "#ffdad6",
-            "on-tertiary-fixed": "#00210c",
-            "on-tertiary": "#003919",
-            "on-surface": "#e2e2ec",
-            "surface-container-high": "#282a31",
-            "outline-variant": "#3b494b",
-            "secondary-container": "#6b13af",
-            "inverse-on-surface": "#2e3038",
-            "primary-fixed-dim": "#00dbe9",
-            "secondary-fixed": "#f1dbff",
-            "tertiary-fixed-dim": "#00e479",
-            "on-tertiary-container": "#006d37",
-            "surface": "#11131a",
-            "surface-container-highest": "#33343c",
-            "surface-tint": "#00dbe9",
-            "on-primary-fixed": "#002022",
-            "tertiary-fixed": "#60ff99",
-            "secondary-fixed-dim": "#deb7ff",
-            "primary-container": "#00f0ff",
-            "on-secondary-container": "#d4a5ff",
-            "on-primary-fixed-variant": "#004f54",
-            "on-error": "#690005",
-            "secondary": "#deb7ff",
-            "tertiary-container": "#00f985",
-            "primary-fixed": "#7df4ff",
-            "surface-container-lowest": "#0c0e15",
-            "background": "#11131a",
-            "error-container": "#93000a",
-            "on-surface-variant": "#b9cacb",
-            "on-primary": "#00363a",
-            "primary": "#dbfcff",
-            "on-secondary-fixed": "#2d0050",
-            "surface-container": "#1d1f27",
-            "surface-dim": "#11131a",
-            "on-background": "#e2e2ec",
-            "on-secondary": "#4a007f",
-            "on-tertiary-fixed-variant": "#005228",
-            "on-primary-container": "#006970",
-            "surface-container-low": "#191b23",
-            "on-secondary-fixed-variant": "#680eac",
-            "inverse-surface": "#e2e2ec",
-            "tertiary": "#daffde",
-            "surface-bright": "#373941",
-            "error": "#ffb4ab",
-            "inverse-primary": "#006970"
-          },
-          "borderRadius": {
-            "DEFAULT": "0.25rem",
-            "lg": "0.5rem",
-            "xl": "0.75rem",
-            "full": "9999px"
-          },
-          "spacing": {
-            "gutter-desktop": "1.5rem",
-            "margin-desktop": "2.5rem",
-            "space-xl": "2rem",
-            "gutter": "1.5rem",
-            "space-xs": "0.25rem",
-            "space-sm": "0.5rem",
-            "margin": "2rem",
-            "space-md": "1rem",
-            "space-lg": "1.5rem"
-          },
-          "fontFamily": {
-            "label-lg": ["Outfit"],
-            "headline-lg": ["Outfit"],
-            "headline-xl": ["Outfit"],
-            "headline-sm": ["Outfit"],
-            "headline-md": ["Outfit"],
-            "label-md": ["Outfit"],
-            "label-sm": ["Outfit"],
-            "body-md": ["Inter"],
-            "body-sm": ["Inter"],
-            "body-lg": ["Inter"]
-          },
-          "fontSize": {
-            "label-lg": ["14px", { "lineHeight": "20px", "letterSpacing": "0.08em", "fontWeight": "700" }],
-            "headline-lg": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.01em", "fontWeight": "700" }],
-            "headline-xl": ["48px", { "lineHeight": "56px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
-            "headline-sm": ["20px", { "lineHeight": "28px", "letterSpacing": "0.01em", "fontWeight": "600" }],
-            "headline-md": ["24px", { "lineHeight": "32px", "letterSpacing": "0em", "fontWeight": "600" }],
-            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.06em", "fontWeight": "600" }],
-            "label-sm": ["10px", { "lineHeight": "14px", "letterSpacing": "0.1em", "fontWeight": "600" }],
-            "body-md": ["14px", { "lineHeight": "20px", "letterSpacing": "0em", "fontWeight": "400" }],
-            "body-sm": ["12px", { "lineHeight": "16px", "letterSpacing": "0.01em", "fontWeight": "400" }],
-            "body-lg": ["16px", { "lineHeight": "24px", "letterSpacing": "0em", "fontWeight": "400" }]
-          }
-        }
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Receive File - AirIsDrop</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .container {
+      background: white;
+      border-radius: 8px;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+      width: 100%;
+      max-width: 600px;
+      padding: 40px;
+      text-align: center;
+    }
+
+    h1 {
+      font-size: 36px;
+      margin-bottom: 20px;
+    }
+
+    p {
+      color: #666;
+      margin-bottom: 30px;
+      line-height: 1.6;
+    }
+
+    .status-box {
+      background: #dbeafe;
+      border: 1px solid #0284c7;
+      padding: 20px;
+      border-radius: 4px;
+      margin-bottom: 30px;
+      color: #0c4a6e;
+    }
+
+    .status-indicator {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #0284c7;
+      margin-right: 8px;
+      animation: pulse 1s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+
+    .button-group {
+      display: flex;
+      gap: 10px;
+    }
+
+    button {
+      flex: 1;
+      padding: 12px;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      font-weight: 600;
+      transition: all 0.3s;
+    }
+
+    .btn-primary {
+      background: #667eea;
+      color: white;
+    }
+
+    .btn-primary:hover {
+      background: #764ba2;
+    }
+
+    .btn-secondary {
+      background: #f3f4f6;
+      color: #333;
+    }
+
+    .btn-secondary:hover {
+      background: #e5e7eb;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <h1>📥 Receive File</h1>
+    <p>Listen for incoming transfers and perform the hand gesture to receive files.</p>
+
+    <div class="status-box">
+      <p>
+        <span class="status-indicator"></span>
+        <strong>Status:</strong> Listening for transfers...
+      </p>
+    </div>
+
+    <p style="font-size: 14px; color: #999;">
+      TODO: Integrate ultrasonic listener, hand gesture FSM, transfer download, and decryption.
+    </p>
+
+    <div class="button-group">
+      <button class="btn-secondary" onclick="goHome()">Back to Home</button>
+      <button class="btn-primary" disabled>Coming Soon...</button>
+    </div>
+  </div>
+
+  <script src="auth.js"></script>
+  <script src="guard.js"></script>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', async function () {
+      await window.auth.initializeFirebase();
+      
+      if (!window.auth.isAuthenticated()) {
+        window.location.href = '/login';
+        return;
       }
+
+      if (!window.guard.isHandRegistered()) {
+        window.location.href = '/home';
+        return;
+      }
+
+      console.log('[Receiver Page] ✅ Ready (stub)');
+    });
+
+    function goHome() {
+      window.location.href = '/home';
     }
   </script>
+</body>
 
-    <link rel="stylesheet" href="css/style.css">
-    <script>
-      // AirIsDrop Cache Invalidation & Flutter Service Worker Kill
-      (function() {
-        if ('serviceWorker' in navigator) {
-          navigator.serviceWorker.getRegistrations().then(function(registrations) {
-            for (let r of registrations) r.unregister();
-            console.log('[AirIsDrop] Unregistered ' + registrations.length + ' service worker(s)');
-          });
-        }
-        if ('caches' in window) {
-          caches.keys().then(function(names) {
-            return Promise.all(names.map(function(n) { return caches.delete(n); }));
-          }).then(function() { console.log('[AirIsDrop] All caches cleared'); });
-        }
-      })();
-    </script>
-    <script type="module" src="js/config.js"></script>
-</head>
-<body class="bg-surface-container-lowest text-on-surface antialiased min-h-screen flex flex-col justify-between selection:bg-primary-container selection:text-surface-container-lowest overflow-x-hidden relative">
-<!-- Background Cyber Particle Grid and Ambient Light Fields -->
-<div class="fixed inset-0 pointer-events-none z-0">
-<div class="absolute inset-0 bg-cyber-radial"></div>
-<div class="absolute top-1/4 left-1/2 -translate-x-1/2 w-[700px] h-[700px] bg-primary-container/5 rounded-full blur-[140px]"></div>
-<div class="absolute bottom-1/3 left-1/4 w-[500px] h-[500px] bg-secondary-container/10 rounded-full blur-[120px]"></div>
-<!-- Fine tactical laser coordinate lines -->
-<div class="absolute inset-0 opacity-[0.03] bg-[linear-gradient(to_right,#00f0ff_1px,transparent_1px),linear-gradient(to_bottom,#00f0ff_1px,transparent_1px)] bg-[size:4rem_4rem]"></div>
-</div>
-<!-- Shared Component: TopNavBar -->
-<header class="bg-surface-container-lowest/80 dark:bg-surface-container-lowest/80 backdrop-blur-xl docked full-width top-0 sticky z-50 border-b border-outline-variant/40 shadow-[0_0_25px_rgba(0,240,255,0.08)]">
-<div class="flex justify-between items-center w-full px-gutter-desktop py-space-sm max-w-[1600px] mx-auto">
-<!-- Left: Logo & System Indicator -->
-<div class="flex items-center gap-space-lg">
-<a class="text-headline-md font-headline-md font-bold tracking-tight text-primary-container dark:text-primary-container drop-shadow-[0_0_12px_rgba(0,240,255,0.4)] flex items-center gap-space-xs" href="home.html">
-<span class="material-symbols-outlined text-primary-container text-[26px]">sensors</span>
-<span class="">AirIsDrop</span>
-</a>
-<!-- System Live Pill -->
-<div class="hidden sm:flex items-center gap-space-xs px-space-sm py-[2px] rounded-full border border-tertiary-container/40 bg-tertiary-container/10">
-<span class="relative flex h-2 w-2">
-<span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-tertiary-container opacity-75"></span>
-<span class="relative inline-flex rounded-full h-2 w-2 bg-tertiary-container"></span>
-</span>
-<span class="font-label-sm text-label-sm uppercase tracking-wider text-tertiary-container">System Live</span>
-</div>
-</div>
-<!-- Center: Navigation Links -->
-<nav class="hidden md:flex items-center gap-space-lg"><a class="text-on-surface-variant hover:text-primary-container transition-all duration-200 text-label-md font-label-md" href="home.html">Home</a><a class="text-on-surface-variant hover:text-primary-container transition-all duration-200 text-label-md font-label-md" href="sender.html">Sender</a><a class="text-primary font-bold border-b-2 border-primary-container pb-1 text-label-md font-label-md drop-shadow-[0_0_12px_rgba(0,240,255,0.4)]" href="receiver.html">Receiver</a><a class="text-on-surface-variant hover:text-primary-container transition-all duration-200 text-label-md font-label-md" href="hand-registration.html">Hand Registration</a><a class="text-on-surface-variant hover:text-primary-container transition-all duration-200 text-label-md font-label-md" href="profile.html">Profile</a></nav>
-<!-- Right: Action Buttons & Tactical Icons -->
-<div class="flex items-center gap-space-md">
-<div class="flex items-center gap-space-xs text-on-surface-variant">
-<button class="p-space-xs hover:text-primary-container transition-colors rounded hover:bg-surface-container-high/40 active:scale-95" title="Sensors Mesh Status">
-<span class="material-symbols-outlined text-[20px]">sensors</span>
-</button>
-<button class="p-space-xs hover:text-primary-container transition-colors rounded hover:bg-surface-container-high/40 active:scale-95" title="P2P Tethering Active">
-<span class="material-symbols-outlined text-[20px]">wifi_tethering</span>
-</button>
-</div>
-<div class="h-4 w-px bg-outline-variant/40"></div>
-<div class="flex items-center gap-3">
-  <div class="hidden sm:flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-950/40 border border-cyan-500/30 text-cyan-400 text-xs font-mono">
-    <span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
-    <span class="">22.4 kHz</span>
-  </div>
-  <a href="profile.html" class="flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-slate-900/80 hover:bg-slate-800/80 border border-cyan-500/30 hover:border-cyan-400/60 transition-all shadow-[0_0_15px_rgba(0,240,255,0.15)] group">
-    <div class="relative w-8 h-8 rounded-full border border-cyan-400/50 p-0.5 overflow-hidden bg-slate-950">
-      <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&amp;fit=crop&amp;w=120&amp;q=80" alt="Aries" class="w-full h-full object-cover rounded-full">
-      <span class="absolute bottom-0 right-0 w-2 h-2 bg-emerald-400 rounded-full ring-2 ring-slate-950"></span>
-    </div>
-    <div class="text-left hidden md:block">
-      <div class="text-xs font-bold text-slate-100 flex items-center gap-1">Aries</div>
-      <div class="text-[10px] text-cyan-400 font-mono tracking-wider">ZK-Enrolled</div>
-    </div>
-  </a>
-</div>
-
-</div>
-</div>
-</header>
-<!-- Main Receiver Display Canvas -->
-<main class="relative z-10 flex-1 flex flex-col items-center justify-center px-gutter-desktop py-space-xl max-w-[1400px] w-full mx-auto">
-<!-- Top HUD Coordinates & Frequency Channel Header -->
-<div class="w-full max-w-4xl flex items-center justify-between mb-space-lg text-outline font-label-sm tracking-widest uppercase opacity-80 border-b border-outline-variant/20 pb-space-xs">
-<div class="flex items-center gap-space-sm">
-<span class="inline-block w-1.5 h-1.5 bg-primary-container rounded-full shadow-[0_0_8px_#00f0ff]"></span>
-<span class="">CHANNEL: OMNI-ULTRASONIC 19.2 KHZ</span>
-</div>
-<div class="flex items-center gap-space-md">
-<span class="">PEER PROTOCOL: WEBRTC-STUN/MESH</span>
-<span class="">NODE: RX-8891-B</span>
-</div>
-</div>
-<!-- Center Stage: Holographic Acoustic & P2P Radar Container -->
-<div class="relative w-full max-w-[620px] aspect-square flex items-center justify-center my-space-md">
-<!-- Outer Concentric Orbit Rings with Tactical Markers -->
-<div class="absolute inset-0 rounded-full border border-primary-container/15 animate-pulse-ring"></div>
-<div class="absolute inset-6 rounded-full border border-outline-variant/30"></div>
-<div class="absolute inset-16 rounded-full border border-primary-container/25 shadow-[0_0_30px_rgba(0,240,255,0.06)]"></div>
-<div class="absolute inset-28 rounded-full border border-dashed border-outline-variant/50"></div>
-<div class="absolute inset-40 rounded-full border border-primary-container/30 bg-primary-container/[0.015]"></div>
-<!-- Continuous Expanding Ping Waveform Echoes -->
-<div class="absolute inset-20 rounded-full border border-primary-container/40 animate-ping-slow"></div>
-<!-- Crosshairs Axes & Calibration Compass -->
-<div class="absolute inset-0 flex items-center justify-center pointer-events-none">
-<div class="w-full h-px bg-gradient-to-r from-transparent via-primary-container/25 to-transparent"></div>
-<div class="h-full w-px bg-gradient-to-b from-transparent via-primary-container/25 to-transparent absolute"></div>
-<!-- Radar Perimeter Degree Ticks -->
-<div class="absolute top-2 font-label-sm text-outline-variant text-[9px] tracking-widest">000° REL</div>
-<div class="absolute bottom-2 font-label-sm text-outline-variant text-[9px] tracking-widest">180° REL</div>
-<div class="absolute left-2 font-label-sm text-outline-variant text-[9px] tracking-widest">270° W</div>
-<div class="absolute right-2 font-label-sm text-outline-variant text-[9px] tracking-widest">090° E</div>
-</div>
-<!-- High-Tech Rotating Holographic Radar Sweep Beam -->
-<div class="absolute inset-0 rounded-full overflow-hidden pointer-events-none">
-<div class="w-full h-full animate-radar-sweep origin-center" style="background: conic-gradient(from 0deg at 50% 50%, rgba(0, 240, 255, 0.28) 0deg, rgba(0, 240, 255, 0.08) 35deg, transparent 65deg, transparent 360deg);"></div>
-</div>
-<!-- Detected Ambient WebRTC / Acoustic Handshake Target Markers -->
-<!-- Blip 1: Proximity Beacon -->
-<div class="absolute top-24 right-28 animate-blip flex items-center gap-space-xs group cursor-pointer z-20">
-<div class="relative flex items-center justify-center">
-<span class="absolute w-6 h-6 rounded-full bg-primary-container/20 animate-ping"></span>
-<span class="w-2.5 h-2.5 rounded-full bg-primary-container shadow-[0_0_12px_#00f0ff] border border-white"></span>
-</div>
-<div class="hidden group-hover:flex flex-col bg-surface-container-lowest/90 border border-primary-container/40 px-2 py-1 rounded text-[10px] text-primary backdrop-blur-md">
-<span class="font-label-sm text-[9px]">BEACON DETECTED</span>
-<span class="text-outline font-mono text-[8px]">-42 dBm • 19.14 kHz</span>
-</div>
-</div>
-<!-- Blip 2: Nearby Peer Candidate Handshake -->
-<div class="absolute bottom-28 left-24 animate-blip [animation-delay:1.2s] flex items-center gap-space-xs group cursor-pointer z-20">
-<div class="relative flex items-center justify-center">
-<span class="w-2 h-2 rounded-full bg-secondary shadow-[0_0_10px_#deb7ff]"></span>
-</div>
-<div class="hidden group-hover:flex flex-col bg-surface-container-lowest/90 border border-secondary/40 px-2 py-1 rounded text-[10px] text-secondary backdrop-blur-md">
-<span class="font-label-sm text-[9px]">CANDIDATE P2P</span>
-<span class="text-outline font-mono text-[8px]">RTT ~14ms • SDP OFFER</span>
-</div>
-</div>
-<!-- Blip 3: Ultrasonic Chirp Echo -->
-<div class="absolute bottom-36 right-32 animate-blip [animation-delay:2.4s] flex items-center gap-space-xs z-20">
-<span class="w-1.5 h-1.5 rounded-full bg-tertiary-container shadow-[0_0_8px_#00f985]"></span>
-</div>
-<!-- Central Core Radar Hub: 'LISTENING FOR SENDER SIGNAL' -->
-<div class="relative z-30 flex flex-col items-center justify-center w-52 h-52 rounded-full glass-tier-1 text-center p-space-md border border-primary-container/40 shadow-[0_0_35px_rgba(0,240,255,0.22)]">
-<!-- Animated Wave Pulse Center Icon -->
-<div class="relative mb-space-xs">
-<div class="w-10 h-10 rounded-full bg-primary-container/10 border border-primary-container/30 flex items-center justify-center">
-<span class="material-symbols-outlined text-primary-container text-[24px] animate-pulse">radar</span>
-</div>
-</div>
-<!-- Centered Bold Text Required -->
-<h2 class="font-headline-sm text-[13px] sm:text-headline-sm font-bold tracking-wider text-primary drop-shadow-[0_0_14px_rgba(0,240,255,0.7)] leading-tight uppercase">
-          LISTENING FOR SENDER SIGNAL
-        </h2>
-<!-- Fine Frequency Telemetry readout -->
-<div class="mt-space-xs flex items-center gap-1 font-mono text-[10px] text-primary-fixed-dim tracking-tight">
-<span class="inline-block w-1.5 h-1.5 rounded-full bg-primary-container animate-pulse"></span>
-<span class="">19,450 Hz ACTIVE</span>
-</div>
-</div>
-</div>
-<!-- Below the Radar: Two Prominent Frosted Glass Status Chip Pills -->
-<div class="flex flex-wrap items-center justify-center gap-space-md mt-space-md w-full">
-<!-- Status Chip 1: Ultrasonic Signal -->
-<div class="glass-tier-1 rounded-full px-space-lg py-space-sm flex items-center gap-space-sm border border-primary-container/30 transition-transform hover:scale-[1.02] shadow-[0_0_18px_rgba(0,240,255,0.1)]">
-<span class="relative flex h-2.5 w-2.5">
-<span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary-container opacity-80"></span>
-<span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-primary-container shadow-[0_0_10px_#00f0ff]"></span>
-</span>
-<span class="font-label-md text-label-md text-on-surface font-semibold tracking-wide flex items-center gap-1.5">
-<span class="text-on-surface-variant font-normal">Ultrasonic Signal:</span>
-<span class="text-primary-container">Listening</span>
-</span>
-<span class="material-symbols-outlined text-primary-container text-[16px] ml-0.5">graphic equalizer</span>
-</div>
-<!-- Status Chip 2: Signaling Server -->
-<div class="glass-tier-1 rounded-full px-space-lg py-space-sm flex items-center gap-space-sm border border-tertiary-container/30 transition-transform hover:scale-[1.02] shadow-[0_0_18px_rgba(0,255,136,0.08)]">
-<span class="relative flex h-2.5 w-2.5">
-<span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-tertiary-container opacity-75"></span>
-<span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-tertiary-container shadow-[0_0_10px_#00f985]"></span>
-</span>
-<span class="font-label-md text-label-md text-on-surface font-semibold tracking-wide flex items-center gap-1.5">
-<span class="text-on-surface-variant font-normal">Signaling Server:</span>
-<span class="text-tertiary-container">Connected</span>
-</span>
-<span class="material-symbols-outlined text-tertiary-container text-[16px] ml-0.5">hub</span>
-</div>
-</div>
-<!-- Bottom Helper Information Card & Manual PIN Entry -->
-<div class="w-full max-w-2xl mt-space-lg flex flex-col items-center gap-space-md">
-<!-- Frosted Glass Info Helper Card -->
-<div class="glass-tier-1 w-full rounded-xl p-space-md border border-outline-variant/40 flex items-start gap-space-md relative overflow-hidden">
-<div class="p-space-xs rounded-lg bg-primary-container/10 border border-primary-container/20 text-primary-container shrink-0 mt-0.5">
-<span class="material-symbols-outlined text-[20px]">info</span>
-</div>
-<div class="flex-1">
-<p class="font-body-md text-body-md text-on-surface-variant leading-relaxed">
-            AirIsDrop is monitoring local acoustic range (18.5kHz–20kHz) and local browser peer mesh. Keep this tab open while the sender initiates transfer.
-          </p>
-</div>
-</div>
-<!-- Alternate Manual Action -->
-<button class="group inline-flex items-center gap-space-xs px-space-md py-space-sm rounded-lg text-primary-container hover:text-white font-label-md text-label-md tracking-wide transition-all duration-200 hover:bg-surface-container-high/40 active:scale-95">
-<span class="">Or enter 6-digit sender PIN manually</span>
-<span class="transition-transform group-hover:translate-x-1 duration-150">→</span>
-</button>
-</div>
-</main>
-<!-- Shared Component: Footer -->
-<footer class="bg-surface-container-lowest/90 dark:bg-surface-container-lowest/90 backdrop-blur-2xl docked full-width bottom w-full border-t border-outline-variant/30 shadow-[0_-4px_24px_rgba(0,0,0,0.7)] z-40">
-<div class="flex flex-col md:flex-row justify-between items-center w-full px-gutter-desktop py-space-lg max-w-[1600px] mx-auto gap-space-md">
-<!-- Brand & Copyright -->
-<div class="flex flex-col sm:flex-row items-center gap-space-sm text-center sm:text-left">
-<span class="text-headline-sm font-headline-sm font-bold text-primary-container dark:text-primary-container flex items-center gap-1">
-<span class="material-symbols-outlined text-[18px]">security</span>
-          AirIsDrop
-        </span>
-<span class="hidden sm:inline text-outline-variant">|</span>
-<p class="text-body-sm font-body-sm text-on-surface-variant">
-          © 2025 AirIsDrop Protocol. Zero Knowledge Cryptographic Infrastructure. All rights reserved.
-        </p>
-</div>
-<!-- Footer Navigation Links -->
-<div class="flex flex-wrap items-center justify-center gap-x-space-md gap-y-space-xs text-on-surface-variant font-label-sm">
-<a class="text-on-surface-variant hover:text-primary font-label-sm transition-colors hover:text-primary-container" href="index.html#telemetry">Telemetry</a>
-<a class="text-on-surface-variant hover:text-primary font-label-sm transition-colors hover:text-primary-container" href="index.html#security-spec">Security Specification</a>
-<a class="text-on-surface-variant hover:text-primary font-label-sm transition-colors hover:text-primary-container" href="index.html#consensus-matrix">Consensus Matrix</a>
-<a class="text-on-surface-variant hover:text-primary font-label-sm transition-colors hover:text-primary-container" href="index.html#zk-proofs">Zero Knowledge Proofs</a>
-<a class="text-on-surface-variant hover:text-primary font-label-sm transition-colors hover:text-primary-container" href="index.html#terms">Terms of Mesh</a>
-<span class="text-primary-container font-semibold flex items-center gap-1">
-<span class="inline-block w-1.5 h-1.5 rounded-full bg-primary-container shadow-[0_0_6px_#00f0ff]"></span>
-          Status Operational
-        </span>
-</div>
-</div>
-</footer>
-
-
-
-
-<div class="skeleton-screen fixed inset-0 z-[100] bg-[#0B0D14]/70 backdrop-blur-xl flex items-center justify-center" id="skeleton-loader" style="display: none;"><div class="flex flex-col items-center gap-4"><span class="text-label-lg text-primary-container">Loading Secure Space...</span></div></div>
-</body></html>
+</html>

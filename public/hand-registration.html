@@ -1,445 +1,496 @@
-<!-- AirIsDrop - Hand Biometric Registration -->
-<!DOCTYPE html><html class="dark" lang="en"><head>
-<meta charset="utf-8">
-<meta content="width=device-width, initial-scale=1.0" name="viewport">
-<title>AirIsDrop - Hand Biometric Registration</title>
-<!-- Material Symbols Outlined -->
-<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
-<!-- Google Fonts: Outfit & Inter -->
-<link href="https://fonts.googleapis.com" rel="preconnect">
-<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&amp;family=Outfit:wght@400;500;600;700;800;900&amp;display=swap" rel="stylesheet">
-<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
-<!-- Tailwind CSS -->
-<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
-<script id="tailwind-config">
-    tailwind.config = {
-      darkMode: "class",
-      theme: {
-        extend: {
-          "colors": {
-            "outline": "#849495",
-            "surface-variant": "#33343c",
-            "on-error-container": "#ffdad6",
-            "on-tertiary-fixed": "#00210c",
-            "on-tertiary": "#003919",
-            "on-surface": "#e2e2ec",
-            "surface-container-high": "#282a31",
-            "outline-variant": "#3b494b",
-            "secondary-container": "#6b13af",
-            "inverse-on-surface": "#2e3038",
-            "primary-fixed-dim": "#00dbe9",
-            "secondary-fixed": "#f1dbff",
-            "tertiary-fixed-dim": "#00e479",
-            "on-tertiary-container": "#006d37",
-            "surface": "#11131a",
-            "surface-container-highest": "#33343c",
-            "surface-tint": "#00dbe9",
-            "on-primary-fixed": "#002022",
-            "tertiary-fixed": "#60ff99",
-            "secondary-fixed-dim": "#deb7ff",
-            "primary-container": "#00f0ff",
-            "on-secondary-container": "#d4a5ff",
-            "on-primary-fixed-variant": "#004f54",
-            "on-error": "#690005",
-            "secondary": "#deb7ff",
-            "tertiary-container": "#00f985",
-            "primary-fixed": "#7df4ff",
-            "surface-container-lowest": "#0c0e15",
-            "background": "#11131a",
-            "error-container": "#93000a",
-            "on-surface-variant": "#b9cacb",
-            "on-primary": "#00363a",
-            "primary": "#dbfcff",
-            "on-secondary-fixed": "#2d0050",
-            "surface-container": "#1d1f27",
-            "surface-dim": "#11131a",
-            "on-background": "#e2e2ec",
-            "on-secondary": "#4a007f",
-            "on-tertiary-fixed-variant": "#005228",
-            "on-primary-container": "#006970",
-            "surface-container-low": "#191b23",
-            "on-secondary-fixed-variant": "#680eac",
-            "inverse-surface": "#e2e2ec",
-            "tertiary": "#daffde",
-            "surface-bright": "#373941",
-            "error": "#ffb4ab",
-            "inverse-primary": "#006970"
-          },
-          "borderRadius": {
-            "DEFAULT": "0.25rem",
-            "lg": "0.5rem",
-            "xl": "0.75rem",
-            "full": "9999px"
-          },
-          "spacing": {
-            "gutter-desktop": "1.5rem",
-            "margin-desktop": "2.5rem",
-            "space-xl": "2rem",
-            "gutter": "1.5rem",
-            "space-xs": "0.25rem",
-            "space-sm": "0.5rem",
-            "margin": "2rem",
-            "space-md": "1rem",
-            "space-lg": "1.5rem"
-          },
-          "fontFamily": {
-            "label-lg": ["Outfit"],
-            "headline-lg": ["Outfit"],
-            "headline-xl": ["Outfit"],
-            "headline-sm": ["Outfit"],
-            "headline-md": ["Outfit"],
-            "label-md": ["Outfit"],
-            "label-sm": ["Outfit"],
-            "body-md": ["Inter"],
-            "body-sm": ["Inter"],
-            "body-lg": ["Inter"]
-          },
-          "fontSize": {
-            "label-lg": ["14px", { "lineHeight": "20px", "letterSpacing": "0.08em", "fontWeight": "700" }],
-            "headline-lg": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.01em", "fontWeight": "700" }],
-            "headline-xl": ["48px", { "lineHeight": "56px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
-            "headline-sm": ["20px", { "lineHeight": "28px", "letterSpacing": "0.01em", "fontWeight": "600" }],
-            "headline-md": ["24px", { "lineHeight": "32px", "letterSpacing": "0em", "fontWeight": "600" }],
-            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.06em", "fontWeight": "600" }],
-            "label-sm": ["10px", { "lineHeight": "14px", "letterSpacing": "0.1em", "fontWeight": "600" }],
-            "body-md": ["14px", { "lineHeight": "20px", "letterSpacing": "0em", "fontWeight": "400" }],
-            "body-sm": ["12px", { "lineHeight": "16px", "letterSpacing": "0.01em", "fontWeight": "400" }],
-            "body-lg": ["16px", { "lineHeight": "24px", "letterSpacing": "0em", "fontWeight": "400" }]
-          }
-        }
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="AirIsDrop - Hand Registration">
+  <title>Hand Registration - AirIsDrop</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      color: #333;
+    }
+
+    header {
+      background: white;
+      padding: 20px 40px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    }
+
+    header .logo {
+      font-size: 24px;
+      font-weight: 700;
+      color: #667eea;
+    }
+
+    main {
+      padding: 40px;
+      max-width: 1000px;
+      margin: 0 auto;
+    }
+
+    .page-title {
+      color: white;
+      font-size: 36px;
+      margin-bottom: 30px;
+    }
+
+    .sections-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+      gap: 30px;
+    }
+
+    .section-card {
+      background: white;
+      border-radius: 8px;
+      padding: 30px;
+      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+    }
+
+    .section-card h2 {
+      font-size: 24px;
+      margin-bottom: 20px;
+      color: #333;
+    }
+
+    .section-card p {
+      color: #666;
+      margin-bottom: 20px;
+      line-height: 1.6;
+    }
+
+    .section-card .instruction {
+      background: #f3f4f6;
+      padding: 15px;
+      border-radius: 4px;
+      margin: 15px 0;
+      font-size: 14px;
+      color: #333;
+    }
+
+    .file-upload {
+      display: flex;
+      gap: 10px;
+      margin: 20px 0;
+    }
+
+    .file-upload input[type="file"] {
+      display: none;
+    }
+
+    .file-upload .btn-upload {
+      flex: 1;
+      padding: 12px;
+      background: #667eea;
+      color: white;
+      border: 2px dashed transparent;
+      border-radius: 4px;
+      cursor: pointer;
+      font-weight: 600;
+      transition: all 0.3s;
+    }
+
+    .file-upload .btn-upload:hover {
+      background: #764ba2;
+    }
+
+    .file-upload .btn-upload.dragover {
+      border-color: #667eea;
+      background: rgba(102, 126, 234, 0.1);
+      color: #667eea;
+    }
+
+    .camera-section {
+      margin: 20px 0;
+    }
+
+    .camera-section video {
+      width: 100%;
+      max-height: 400px;
+      background: #000;
+      border-radius: 4px;
+      display: none;
+    }
+
+    .camera-section .btn-camera {
+      width: 100%;
+      padding: 12px;
+      background: #667eea;
+      color: white;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      font-weight: 600;
+      transition: all 0.3s;
+    }
+
+    .camera-section .btn-camera:hover {
+      background: #764ba2;
+    }
+
+    .camera-section .btn-camera:disabled {
+      background: #ccc;
+      cursor: not-allowed;
+    }
+
+    .canvas-display {
+      width: 100%;
+      max-height: 300px;
+      background: #f3f4f6;
+      border-radius: 4px;
+      margin: 15px 0;
+      display: none;
+    }
+
+    .button-group {
+      display: flex;
+      gap: 10px;
+      margin-top: 20px;
+    }
+
+    .button-group button {
+      flex: 1;
+      padding: 12px;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      font-weight: 600;
+      transition: all 0.3s;
+    }
+
+    .button-group .btn-back {
+      background: #f3f4f6;
+      color: #333;
+    }
+
+    .button-group .btn-back:hover {
+      background: #e5e7eb;
+    }
+
+    .button-group .btn-save {
+      background: #16a34a;
+      color: white;
+    }
+
+    .button-group .btn-save:hover {
+      background: #15803d;
+    }
+
+    .button-group .btn-save:disabled {
+      background: #ccc;
+      cursor: not-allowed;
+    }
+
+    .status-indicator {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #ccc;
+      margin-right: 8px;
+    }
+
+    .status-indicator.ready {
+      background: #16a34a;
+    }
+
+    .status-indicator.active {
+      background: #eab308;
+      animation: pulse 1s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+
+    .error-message {
+      display: none;
+      padding: 12px;
+      background: #fee2e2;
+      border: 1px solid #dc2626;
+      border-radius: 4px;
+      color: #991b1b;
+      margin-bottom: 20px;
+    }
+
+    @media (max-width: 768px) {
+      main {
+        padding: 20px;
+      }
+
+      .page-title {
+        font-size: 28px;
+      }
+
+      .sections-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <!-- Header -->
+  <header>
+    <div class="logo">AirIsDrop</div>
+  </header>
+
+  <!-- Main Content -->
+  <main>
+    <h1 class="page-title">🤚 Register Your Hand</h1>
+
+    <div class="sections-grid">
+      <!-- Upload Section -->
+      <div class="section-card">
+        <h2>Section 1: Upload Images</h2>
+        <p>Upload photos of your hand in different positions to create your biometric profile.</p>
+
+        <div id="uploadError" class="error-message"></div>
+
+        <div class="instruction">
+          📸 <strong>Step 1:</strong> Open hand image (palm facing camera)
+        </div>
+        <div class="file-upload">
+          <input type="file" id="fileOpenHand" accept="image/*" onchange="handleFileUpload(this, 'open')">
+          <button class="btn-upload" onclick="document.getElementById('fileOpenHand').click()">
+            Choose Open Hand Image
+          </button>
+        </div>
+
+        <div class="instruction">
+          📸 <strong>Step 2:</strong> Closed fist image (fist facing camera)
+        </div>
+        <div class="file-upload">
+          <input type="file" id="fileClosedHand" accept="image/*" onchange="handleFileUpload(this, 'closed')">
+          <button class="btn-upload" onclick="document.getElementById('fileClosedHand').click()">
+            Choose Closed Hand Image
+          </button>
+        </div>
+
+        <div class="button-group" style="margin-top: 30px;">
+          <button class="btn-back" onclick="goBack()">Back</button>
+          <button class="btn-save" id="uploadSaveBtn" disabled onclick="saveUploadedImages()">Save Images</button>
+        </div>
+      </div>
+
+      <!-- Camera Section -->
+      <div class="section-card">
+        <h2>Section 2: Live Camera</h2>
+        <p>Alternatively, use your camera to capture hand gestures in real-time.</p>
+
+        <div id="cameraError" class="error-message"></div>
+
+        <div class="instruction">
+          🎥 <strong>Important:</strong> Ensure good lighting and keep your hand fully visible
+        </div>
+
+        <div class="camera-section">
+          <video id="cameraVideo"></video>
+          <canvas id="cameraCanvas" class="canvas-display"></canvas>
+          <button class="btn-camera" id="cameraStartBtn" onclick="startCamera()">Start Camera</button>
+          <button class="btn-camera" id="cameraStopBtn" style="display: none;" onclick="stopCamera()">Stop Camera</button>
+        </div>
+
+        <div class="instruction" id="cameraStatus">
+          <span class="status-indicator"></span> Ready to start
+        </div>
+
+        <div class="button-group">
+          <button class="btn-back" onclick="goBack()">Back</button>
+          <button class="btn-save" id="cameraSaveBtn" disabled onclick="saveCameraCapture()">Save Capture</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Load global modules -->
+  <script src="api.js"></script>
+  <script src="auth.js"></script>
+  <script src="toast.js"></script>
+  <script src="guard.js"></script>
+
+  <script>
+    let openHandFile = null;
+    let closedHandFile = null;
+    let cameraStream = null;
+    let cameraActive = false;
+
+    document.addEventListener('DOMContentLoaded', async function () {
+      // Initialize auth
+      await window.auth.initializeFirebase();
+      
+      // Check authentication
+      if (!window.auth.isAuthenticated()) {
+        window.location.href = '/login';
+        return;
+      }
+
+      console.log('[Hand Registration Page] ✅ Ready');
+    });
+
+    function handleFileUpload(input, type) {
+      if (!input.files || input.files.length === 0) return;
+
+      const file = input.files[0];
+      if (!file.type.startsWith('image/')) {
+        window.toast.error('Please select an image file');
+        return;
+      }
+
+      if (type === 'open') {
+        openHandFile = file;
+        window.toast.success('Open hand image selected');
+      } else if (type === 'closed') {
+        closedHandFile = file;
+        window.toast.success('Closed hand image selected');
+      }
+
+      updateUploadSaveButton();
+    }
+
+    function updateUploadSaveButton() {
+      const btn = document.getElementById('uploadSaveBtn');
+      btn.disabled = !(openHandFile && closedHandFile);
+    }
+
+    async function saveUploadedImages() {
+      if (!openHandFile || !closedHandFile) {
+        window.toast.error('Please select both images');
+        return;
+      }
+
+      const btn = document.getElementById('uploadSaveBtn');
+      btn.disabled = true;
+
+      try {
+        window.toast.info('Processing images... This may take a moment');
+        
+        // TODO: Extract MediaPipe landmarks from uploaded images
+        // For now, simulate the process
+        await simulateHandRegistration();
+        
+        window.guard.markHandRegistered();
+        window.dispatchEvent(new CustomEvent('airisdrop_hand_registered'));
+        window.toast.success('Hand registration complete!');
+        
+        setTimeout(() => {
+          window.location.href = '/home';
+        }, 1000);
+      } catch (err) {
+        window.toast.error(err.message || 'Failed to save images');
+        btn.disabled = false;
+      }
+    }
+
+    async function startCamera() {
+      try {
+        cameraStream = await navigator.mediaDevices.getUserMedia({ 
+          video: { facingMode: 'user' } 
+        });
+        const video = document.getElementById('cameraVideo');
+        video.srcObject = cameraStream;
+        video.style.display = 'block';
+        video.onloadedmetadata = () => video.play();
+
+        document.getElementById('cameraStartBtn').style.display = 'none';
+        document.getElementById('cameraStopBtn').style.display = 'block';
+        
+        const status = document.getElementById('cameraStatus');
+        status.innerHTML = '<span class="status-indicator active"></span> Camera active';
+        
+        cameraActive = true;
+        window.toast.success('Camera started');
+
+        // TODO: Start MediaPipe hand detection
+      } catch (err) {
+        const errorDiv = document.getElementById('cameraError');
+        errorDiv.textContent = `Camera error: ${err.message}`;
+        errorDiv.style.display = 'block';
+        window.toast.error('Failed to access camera');
+      }
+    }
+
+    function stopCamera() {
+      if (cameraStream) {
+        cameraStream.getTracks().forEach(track => track.stop());
+        cameraStream = null;
+      }
+
+      const video = document.getElementById('cameraVideo');
+      video.style.display = 'none';
+      
+      document.getElementById('cameraStartBtn').style.display = 'block';
+      document.getElementById('cameraStopBtn').style.display = 'none';
+      
+      const status = document.getElementById('cameraStatus');
+      status.innerHTML = '<span class="status-indicator"></span> Ready to start';
+      
+      cameraActive = false;
+      window.toast.info('Camera stopped');
+    }
+
+    async function saveCameraCapture() {
+      if (!cameraActive) {
+        window.toast.error('Camera is not active');
+        return;
+      }
+
+      const btn = document.getElementById('cameraSaveBtn');
+      btn.disabled = true;
+
+      try {
+        window.toast.info('Processing capture... This may take a moment');
+        
+        // TODO: Extract MediaPipe landmarks from camera frame
+        // For now, simulate the process
+        await simulateHandRegistration();
+        
+        window.guard.markHandRegistered();
+        window.dispatchEvent(new CustomEvent('airisdrop_hand_registered'));
+        window.toast.success('Hand registration complete!');
+        
+        stopCamera();
+        
+        setTimeout(() => {
+          window.location.href = '/home';
+        }, 1000);
+      } catch (err) {
+        window.toast.error(err.message || 'Failed to save capture');
+        btn.disabled = false;
+      }
+    }
+
+    async function simulateHandRegistration() {
+      // Simulate the hand registration process
+      // In real implementation, this would:
+      // 1. Send landmarks to Python backend via /api/v1/biometrics/
+      // 2. Get biometric hash back
+      // 3. Store in MySQL
+
+      return new Promise(resolve => {
+        setTimeout(() => {
+          resolve();
+        }, 2000);
+      });
+    }
+
+    function goBack() {
+      if (confirm('Are you sure you want to go back? Your progress will be lost.')) {
+        window.location.href = '/home';
       }
     }
   </script>
+</body>
 
-    <link rel="stylesheet" href="css/style.css">
-    <script>
-      // AirIsDrop Cache Invalidation & Flutter Service Worker Kill
-      (function() {
-        if ('serviceWorker' in navigator) {
-          navigator.serviceWorker.getRegistrations().then(function(registrations) {
-            for (let r of registrations) r.unregister();
-            console.log('[AirIsDrop] Unregistered ' + registrations.length + ' service worker(s)');
-          });
-        }
-        if ('caches' in window) {
-          caches.keys().then(function(names) {
-            return Promise.all(names.map(function(n) { return caches.delete(n); }));
-          }).then(function() { console.log('[AirIsDrop] All caches cleared'); });
-        }
-      })();
-    </script>
-    <script type="module" src="js/config.js"></script>
-</head>
-<body class="min-h-screen text-on-surface font-body-md selection:bg-primary-container selection:text-surface-container-lowest flex flex-col justify-between overflow-x-hidden">
-<!-- ================= TOP APP BAR ================= -->
-<header class="bg-surface-container-lowest/80 backdrop-blur-xl border-b border-outline-variant/40 shadow-[0_0_25px_rgba(0,240,255,0.08)] docked full-width top-0 sticky z-50">
-<div class="flex justify-between items-center w-full px-gutter-desktop py-space-sm max-w-[1600px] mx-auto">
-<!-- Brand Logo & Live Badge Cluster -->
-<div class="flex items-center gap-space-md">
-<div class="flex items-center gap-3">
-  <div class="hidden sm:flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-950/40 border border-cyan-500/30 text-cyan-400 text-xs font-mono">
-    <span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
-    <span class="">22.4 kHz</span>
-  </div>
-  <a href="profile.html" class="flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-slate-900/80 hover:bg-slate-800/80 border border-cyan-500/30 hover:border-cyan-400/60 transition-all shadow-[0_0_15px_rgba(0,240,255,0.15)] group">
-    <div class="relative w-8 h-8 rounded-full border border-cyan-400/50 p-0.5 overflow-hidden bg-slate-950">
-      <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&amp;fit=crop&amp;w=120&amp;q=80" alt="Aries" class="w-full h-full object-cover rounded-full">
-      <span class="absolute bottom-0 right-0 w-2 h-2 bg-emerald-400 rounded-full ring-2 ring-slate-950"></span>
-    </div>
-    <div class="text-left hidden md:block">
-      <div class="text-xs font-bold text-slate-100 flex items-center gap-1">Aries</div>
-      <div class="text-[10px] text-cyan-400 font-mono tracking-wider">ZK-Enrolled</div>
-    </div>
-  </a>
-</div>
-<div class="hidden sm:flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-[rgba(0,255,136,0.08)] border border-[rgba(0,255,136,0.4)] text-[#00FF88] text-label-sm font-label-sm">
-<span class="w-1.5 h-1.5 rounded-full bg-[#00FF88] animate-pulse-dot shadow-[0_0_8px_#00FF88]"></span>
-<span class="">SYSTEM LIVE</span>
-</div>
-</div>
-<!-- Center Navigation Links (Features, Architecture, Security, Network) -->
-<nav class="hidden md:flex items-center gap-6"><a class="text-on-surface-variant hover:text-primary transition-colors text-label-md font-label-md" href="home.html">Home</a>
-<a class="text-on-surface-variant hover:text-primary transition-colors text-label-md font-label-md" href="sender.html">Sender</a>
-<a class="text-on-surface-variant hover:text-primary transition-colors text-label-md font-label-md" href="receiver.html">Receiver</a>
-<a class="text-primary font-bold border-b-2 border-primary-container pb-1 text-label-md font-label-md drop-shadow-[0_0_8px_rgba(0,240,255,0.4)]" href="hand-registration.html">Hand Registration</a>
-<a class="text-on-surface-variant hover:text-primary transition-colors text-label-md font-label-md" href="profile.html">Profile</a></nav>
-<!-- Trailing Hardware & Identity Actions -->
-<div class="flex items-center gap-space-md">
-<!-- Sensor & Radio Icon Telemetry -->
-<div class="hidden lg:flex items-center gap-2 text-on-surface-variant pr-2 border-r border-outline-variant/40">
-<button class="p-1.5 hover:text-primary-container hover:bg-surface-variant/40 rounded-lg transition-colors" title="Sensors Telemetry">
-<span class="material-symbols-outlined text-[18px]">sensors</span>
-</button>
-<button class="p-1.5 hover:text-primary-container hover:bg-surface-variant/40 rounded-lg transition-colors" title="Airgap Mesh Nodes">
-<span class="material-symbols-outlined text-[18px]">wifi_tethering</span>
-</button>
-</div>
-<div class="flex items-center gap-3">
-  <div class="hidden sm:flex items-center gap-1.5 px-3 py-1 rounded-full bg-cyan-950/40 border border-cyan-500/30 text-cyan-400 text-xs font-mono">
-    <span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
-    <span class="">22.4 kHz</span>
-  </div>
-  <a href="profile.html" class="flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-slate-900/80 hover:bg-slate-800/80 border border-cyan-500/30 hover:border-cyan-400/60 transition-all shadow-[0_0_15px_rgba(0,240,255,0.15)] group">
-    <div class="relative w-8 h-8 rounded-full border border-cyan-400/50 p-0.5 overflow-hidden bg-slate-950">
-      <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&amp;fit=crop&amp;w=120&amp;q=80" alt="Aries" class="w-full h-full object-cover rounded-full">
-      <span class="absolute bottom-0 right-0 w-2 h-2 bg-emerald-400 rounded-full ring-2 ring-slate-950"></span>
-    </div>
-    <div class="text-left hidden md:block">
-      <div class="text-xs font-bold text-slate-100 flex items-center gap-1">Aries</div>
-      <div class="text-[10px] text-cyan-400 font-mono tracking-wider">ZK-Enrolled</div>
-    </div>
-  </a>
-</div>
-
-<!-- User Profile Avatar with Cybernetic Ring -->
-
-</div>
-</div>
-</header>
-<!-- ================= FLOATING NOTIFICATION TOAST ================= -->
-<div class="fixed top-20 right-6 z-50 max-w-md w-full animate-bounce-short pointer-events-auto">
-<div class="tactical-glass neon-glow-success bg-[rgba(17,19,26,0.85)] border border-[rgba(0,255,136,0.5)] rounded-xl p-4 flex items-start gap-3 backdrop-blur-2xl">
-<div class="w-8 h-8 rounded-lg bg-[rgba(0,255,136,0.15)] border border-[rgba(0,255,136,0.6)] flex items-center justify-center shrink-0 shadow-[0_0_12px_rgba(0,255,136,0.4)]">
-<span class="material-symbols-outlined text-[#00FF88] text-[20px]" style="font-variation-settings: 'FILL' 1;">check_circle</span>
-</div>
-<div class="flex-1">
-<div class="flex items-center justify-between">
-<h4 class="text-label-lg font-headline-sm text-tertiary font-bold tracking-wide">✓ Hand biometrics saved</h4>
-<span class="text-[10px] text-outline font-label-sm uppercase tracking-widest">Enclave Ack</span>
-</div>
-<p class="text-body-sm font-body-sm text-on-surface-variant mt-0.5 font-mono">
-          ZK-Signet hash <span class="text-primary-container font-semibold">0x8F3...4A</span> committed to local secure enclave
-        </p>
-</div>
-<button class="text-outline-variant hover:text-on-surface transition-colors">
-<span class="material-symbols-outlined text-[18px]">close</span>
-</button>
-</div>
-</div>
-<!-- ================= MAIN CONTENT CANVAS ================= -->
-<main class="w-full max-w-[1440px] mx-auto px-gutter-desktop py-space-xl flex-1 flex flex-col items-center">
-<!-- Header Section -->
-<div class="text-center max-w-3xl mb-space-lg">
-<div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-surface-container/60 border border-primary-container/30 mb-space-sm shadow-[0_0_14px_rgba(0,240,255,0.15)]">
-<span class="material-symbols-outlined text-primary-container text-body-sm">encrypted</span>
-<span class="text-label-sm font-label-sm uppercase text-primary tracking-widest">Hardware-Isolated Biometric Hash</span>
-</div>
-<h1 class="text-headline-xl font-headline-xl font-bold tracking-tight bg-gradient-to-r from-primary via-primary-container to-secondary bg-clip-text text-transparent drop-shadow-[0_0_24px_rgba(0,240,255,0.35)]">
-        Hand Biometric Registration
-      </h1>
-<p class="text-body-lg font-body-lg text-on-surface-variant mt-2 max-w-2xl mx-auto">
-        Enroll your zero-knowledge optical hand gesture signets for airgap stream authorization
-      </p>
-</div>
-<!-- Mode Switcher Toggle (Centered segmented control) -->
-<div class="flex items-center justify-center mb-space-xl">
-<div class="p-1 rounded-xl bg-surface-container-lowest/80 border border-outline-variant/60 backdrop-blur-xl flex gap-1 shadow-[0_0_20px_rgba(0,0,0,0.5)]">
-<!-- Active: Image Upload -->
-<button class="flex items-center gap-2 px-6 py-2.5 rounded-lg bg-primary-container/15 text-primary-container border border-primary-container/60 shadow-[0_0_18px_rgba(0,240,255,0.3)] text-label-md font-label-lg transition-all">
-<span class="material-symbols-outlined text-[18px]">image</span>
-<span class="">Image Upload</span>
-</button>
-<!-- Inactive: Video Upload -->
-<button class="flex items-center gap-2 px-6 py-2.5 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high/40 transition-all text-label-md font-label-lg">
-<span class="material-symbols-outlined text-[18px]">videocam</span>
-<span class="">Video Upload</span>
-</button>
-</div>
-</div>
-<!-- Upload Content Area: Two Side-by-Side Cards -->
-<div class="w-full grid grid-cols-1 lg:grid-cols-2 gap-space-lg mb-space-lg">
-<!-- Upload Image 1: Open Hand -->
-<div class="tactical-glass rounded-2xl p-space-lg flex flex-col justify-between relative overflow-hidden group">
-<!-- Top decorative optical telemetry markers -->
-<div class="flex items-center justify-between border-b border-outline-variant/30 pb-space-sm mb-space-md">
-<div class="flex items-center gap-2">
-<span class="w-2 h-2 rounded-sm bg-primary-container shadow-[0_0_8px_#00F0FF]"></span>
-<span class="text-label-md font-label-lg text-primary uppercase tracking-wider">Channel A // Primary Enclave</span>
-</div>
-<span class="text-label-sm font-label-sm text-outline font-mono">POSE ID OPEN PALM 01</span>
-</div>
-<!-- Title -->
-<h3 class="text-headline-sm font-headline-sm text-on-surface font-semibold mb-space-xs flex items-center justify-between">
-<span class="">Upload Image 1: Open Hand</span>
-<span class="material-symbols-outlined text-primary-container">pan_tool</span>
-</h3>
-<p class="text-body-sm font-body-sm text-on-surface-variant mb-space-md">
-          Capture high-fidelity extensor telemetry. Ensure all five metacarpophalangeal joints are clear.
-        </p>
-<!-- Dropzone Area -->
-<div class="border-2 border-dashed border-primary-container/40 hover:border-primary-container rounded-xl p-8 flex flex-col items-center justify-center text-center bg-surface-container-lowest/50 hover:bg-primary-container/5 transition-all cursor-pointer relative overflow-hidden min-h-[260px]">
-<!-- Scanning Laser Effect -->
-<div class="absolute inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-primary-container to-transparent opacity-40 radar-beam pointer-events-none"></div>
-<!-- Hand Biometric Skeleton Overlay Graphic -->
-<div class="relative w-32 h-32 mb-4 flex items-center justify-center">
-<!-- Glowing Outline Icon with simulated keypoints -->
-<svg class="w-28 h-28 text-primary-container drop-shadow-[0_0_15px_rgba(0,240,255,0.7)]" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 100 100">
-<!-- Open Hand Vector Path -->
-<path d="M50 88 C40 88 35 78 35 70 L35 48 C35 45 38 43 41 43 C44 43 47 45 47 48 L47 32 C47 29 50 27 53 27 C56 27 59 29 59 32 L59 35 C59 32 62 30 65 30 C68 30 71 32 71 35 L71 42 C71 39 74 37 77 37 C80 37 83 40 83 43 L83 62 C83 75 75 88 50 88 Z" fill="rgba(0, 240, 255, 0.05)" stroke="rgba(0, 240, 255, 0.7)" stroke-width="1.8"></path>
-<path d="M35 55 L25 50 C22 48 20 51 22 54 L32 70" stroke="rgba(0, 240, 255, 0.6)" stroke-width="1.5"></path>
-<!-- Biometric Coordinates Keypoints (21 points) -->
-<circle class="animate-pulse" cx="50" cy="84" fill="#00F0FF" r="2.5"></circle>
-<circle cx="36" cy="72" fill="#00F0FF" r="2"></circle>
-<circle cx="28" cy="60" fill="#00F0FF" r="2"></circle>
-<circle cx="24" cy="51" fill="#00F0FF" r="2"></circle>
-<circle cx="41" cy="45" fill="#00F0FF" r="2"></circle>
-<circle cx="41" cy="35" fill="#00F0FF" r="2"></circle>
-<circle cx="53" cy="29" fill="#00F0FF" r="2"></circle>
-<circle cx="53" cy="40" fill="#00F0FF" r="2"></circle>
-<circle cx="65" cy="32" fill="#00F0FF" r="2"></circle>
-<circle cx="65" cy="42" fill="#00F0FF" r="2"></circle>
-<circle cx="77" cy="39" fill="#00F0FF" r="2"></circle>
-<circle cx="77" cy="50" fill="#00F0FF" r="2"></circle>
-<circle cx="50" cy="62" fill="#7B2CBF" r="2.5"></circle>
-<circle cx="60" cy="62" fill="#7B2CBF" r="2"></circle>
-<circle cx="42" cy="60" fill="#7B2CBF" r="2"></circle>
-</svg>
-<div class="absolute inset-0 flex items-center justify-center pointer-events-none">
-<span class="w-24 h-24 rounded-full border border-primary-container/20 animate-ping opacity-25"></span>
-</div>
-</div>
-<p class="text-body-md font-body-md text-on-surface font-medium">
-            Drag &amp; drop high-resolution open palm image or <span class="text-primary-container underline underline-offset-4 font-semibold">browse</span>
-</p>
-<span class="text-label-sm font-label-sm text-outline mt-1 font-mono">PNG, JPG, RAW (MAX 25MB // 4096x4096px)</span>
-</div>
-<!-- Detection Status Badge -->
-<div class="mt-space-md pt-space-sm border-t border-outline-variant/30 flex items-center justify-between">
-<div class="flex items-center gap-2 px-3 py-1 rounded-md bg-[rgba(0,255,136,0.08)] border border-[rgba(0,255,136,0.35)] text-[#00FF88]">
-<span class="w-1.5 h-1.5 rounded-full bg-[#00FF88] animate-pulse-dot"></span>
-<span class="text-label-sm font-label-sm uppercase font-bold tracking-wider">Keypoint landmarks detected (21 points)</span>
-</div>
-<span class="text-label-sm font-label-sm text-outline font-mono">CONF: 99.4%</span>
-</div>
-</div>
-<!-- Upload Image 2: Closed Hand -->
-<div class="tactical-glass rounded-2xl p-space-lg flex flex-col justify-between relative overflow-hidden group">
-<!-- Top decorative optical telemetry markers -->
-<div class="flex items-center justify-between border-b border-outline-variant/30 pb-space-sm mb-space-md">
-<div class="flex items-center gap-2">
-<span class="w-2 h-2 rounded-sm bg-secondary shadow-[0_0_8px_#DEB7FF]"></span>
-<span class="text-label-md font-label-lg text-secondary uppercase tracking-wider">Channel B // Gesture Bound</span>
-</div>
-<span class="text-label-sm font-label-sm text-outline font-mono">POSE ID FIST CONTRACT 02</span>
-</div>
-<!-- Title -->
-<h3 class="text-headline-sm font-headline-sm text-on-surface font-semibold mb-space-xs flex items-center justify-between">
-<span class="">Upload Image 2: Closed Hand</span>
-<span class="material-symbols-outlined text-secondary">front_hand</span>
-</h3>
-<p class="text-body-sm font-body-sm text-on-surface-variant mb-space-md">
-          Record tense grip signet vectors. Flexor digitorum muscle contract coordinates analyzed.
-        </p>
-<!-- Dropzone Area -->
-<div class="border-2 border-dashed border-secondary/40 hover:border-secondary rounded-xl p-8 flex flex-col items-center justify-center text-center bg-surface-container-lowest/50 hover:bg-secondary-container/10 transition-all cursor-pointer relative overflow-hidden min-h-[260px]">
-<!-- Scanning Laser Effect -->
-<div class="absolute inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-secondary to-transparent opacity-40 radar-beam pointer-events-none" style="animation-delay: 1.5s;"></div>
-<!-- Closed Fist Gesture Vector Graphic -->
-<div class="relative w-32 h-32 mb-4 flex items-center justify-center">
-<svg class="w-28 h-28 text-secondary drop-shadow-[0_0_15px_rgba(222,183,255,0.7)]" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 100 100">
-<!-- Closed Fist Vector Path -->
-<path d="M42 85 C32 85 28 75 28 65 L28 45 C28 42 32 40 36 40 L64 40 C68 40 72 42 72 45 L72 65 C72 75 68 85 42 85 Z" fill="rgba(107, 19, 175, 0.1)" stroke="rgba(222, 183, 255, 0.7)" stroke-width="1.8"></path>
-<path d="M32 46 C32 40 36 36 42 36 L60 36 C66 36 70 40 70 46" stroke="rgba(0, 240, 255, 0.6)" stroke-width="1.5"></path>
-<!-- Knuckle & Fist Vectors -->
-<line stroke="#00F0FF" stroke-dasharray="2 2" stroke-width="1.5" x1="38" x2="38" y1="48" y2="60"></line>
-<line stroke="#00F0FF" stroke-dasharray="2 2" stroke-width="1.5" x1="48" x2="48" y1="46" y2="62"></line>
-<line stroke="#00F0FF" stroke-dasharray="2 2" stroke-width="1.5" x1="58" x2="58" y1="46" y2="62"></line>
-<line stroke="#00F0FF" stroke-dasharray="2 2" stroke-width="1.5" x1="68" x2="68" y1="48" y2="60"></line>
-<!-- Fist Bounding Box Indicators -->
-<rect fill="none" height="56" rx="4" stroke="rgba(0, 240, 255, 0.4)" stroke-dasharray="4 4" stroke-width="1" width="54" x="24" y="32"></rect>
-<circle cx="24" cy="32" fill="#00F0FF" r="2.5"></circle>
-<circle cx="78" cy="32" fill="#00F0FF" r="2.5"></circle>
-<circle cx="24" cy="88" fill="#00F0FF" r="2.5"></circle>
-<circle cx="78" cy="88" fill="#00F0FF" r="2.5"></circle>
-</svg>
-</div>
-<p class="text-body-md font-body-md text-on-surface font-medium">
-            Drag &amp; drop closed fist gesture image or <span class="text-secondary underline underline-offset-4 font-semibold">browse</span>
-</p>
-<span class="text-label-sm font-label-sm text-outline mt-1 font-mono">PNG, JPG, RAW (MAX 25MB // 4096x4096px)</span>
-</div>
-<!-- Detection Status Badge -->
-<div class="mt-space-md pt-space-sm border-t border-outline-variant/30 flex items-center justify-between">
-<div class="flex items-center gap-2 px-3 py-1 rounded-md bg-[rgba(0,255,136,0.08)] border border-[rgba(0,255,136,0.35)] text-[#00FF88]">
-<span class="w-1.5 h-1.5 rounded-full bg-[#00FF88] animate-pulse-dot"></span>
-<span class="text-label-sm font-label-sm uppercase font-bold tracking-wider">Fist grab bounding box confirmed</span>
-</div>
-<span class="text-label-sm font-label-sm text-outline font-mono">TENSOR: 100% LOCK</span>
-</div>
-</div>
-</div>
-<!-- Secondary Video Mode Preview Panel (Collapsed / Preview) -->
-<div class="w-full tactical-glass rounded-2xl p-space-md mb-space-xl border border-primary-container/20 bg-surface-container-low/40">
-<div class="flex flex-col md:flex-row items-center justify-between gap-4">
-<div class="flex items-center gap-4">
-<div class="w-12 h-12 rounded-xl bg-surface-container-high/80 border border-primary-container/30 flex items-center justify-center text-primary-container shadow-[0_0_15px_rgba(0,240,255,0.2)] shrink-0">
-<span class="material-symbols-outlined text-[26px]">video_file</span>
-</div>
-<div>
-<div class="flex items-center gap-2">
-<span class="text-label-md font-label-lg text-primary font-bold">Video Upload Mode</span>
-<span class="px-2 py-0.5 rounded text-[10px] bg-secondary-container/30 border border-secondary/30 text-secondary uppercase tracking-widest font-mono">Optional Continuous Signet</span>
-</div>
-<p class="text-body-sm font-body-sm text-on-surface-variant mt-0.5">
-              Upload open-to-close hand gesture video (MP4/WebM, 3-5 seconds)
-            </p>
-</div>
-</div>
-<!-- Webcam Record Button Option -->
-<div class="flex items-center gap-3 w-full md:w-auto justify-end">
-<button class="flex items-center gap-2 px-4 py-2 rounded-lg bg-surface-container-highest/60 hover:bg-surface-container-highest text-on-surface border border-outline-variant/60 text-label-md font-label-md transition-all">
-<span class="material-symbols-outlined text-outline text-[18px]">cloud_upload</span>
-<span class="">Upload Clip</span>
-</button>
-<button class="flex items-center gap-2 px-4 py-2 rounded-lg bg-[rgba(255,0,85,0.08)] hover:bg-[rgba(255,0,85,0.15)] text-[#FF6584] border border-[rgba(255,0,85,0.4)] text-label-md font-label-md transition-all shadow-[0_0_12px_rgba(255,0,85,0.2)]">
-<span class="w-2.5 h-2.5 rounded-full bg-[#FF0055] animate-ping"></span>
-<span class="material-symbols-outlined text-[18px]">videocam</span>
-<span class="">Record Live via Webcam</span>
-</button>
-</div>
-</div>
-</div>
-<!-- Main CTA Button -->
-<div class="w-full flex flex-col items-center justify-center gap-space-sm mb-space-xl">
-<button class="w-full max-w-xl py-4 rounded-xl bg-gradient-to-r from-primary-container via-[#00dbe9] to-[#7B2CBF] text-white text-headline-sm font-headline-sm font-bold tracking-[0.08em] uppercase border border-white/40 shadow-[0_0_24px_rgba(0,240,255,0.4)] hover:shadow-[0_0_36px_rgba(0,240,255,0.65)] hover:scale-[1.01] active:scale-[0.99] transition-all flex items-center justify-center gap-3">
-<span class="material-symbols-outlined text-[24px]">verified_user</span>
-<span class="">SAVE HAND BIOMETRICS</span>
-</button>
-<div class="flex items-center gap-2 text-label-sm font-label-sm text-outline">
-<span class="material-symbols-outlined text-[14px]">lock</span>
-<span class="">Biometric data is instantly zeroized into polynomial commitment hashes. Raw images are never retained.</span>
-</div>
-</div>
-</main>
-<!-- ================= FOOTER ================= -->
-<footer class="bg-surface-container-lowest/90 backdrop-blur-2xl border-t border-outline-variant/30 shadow-[0_-4px_24px_rgba(0,0,0,0.7)] docked full-width bottom w-full">
-<div class="flex flex-col md:flex-row justify-between items-center w-full px-gutter-desktop py-space-lg max-w-[1600px] mx-auto gap-space-md">
-<!-- Identity & Copyright -->
-<div class="flex flex-col sm:flex-row items-center gap-3">
-<span class="text-headline-sm font-headline-sm font-bold text-primary-container drop-shadow-[0_0_8px_rgba(0,240,255,0.3)]">AirIsDrop</span>
-<span class="hidden sm:inline text-outline-variant">|</span>
-<span class="text-body-sm font-body-sm text-on-surface-variant text-center sm:text-left">
-          © 2025 AirIsDrop Protocol. Zero Knowledge Cryptographic Infrastructure. All rights reserved.
-        </span>
-</div>
-<!-- Footer Navigation Links -->
-<div class="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
-<a class="text-on-surface-variant hover:text-primary font-label-sm transition-colors" href="index.html#telemetry">Telemetry</a>
-<a class="text-on-surface-variant hover:text-primary font-label-sm transition-colors" href="index.html#security-spec">Security Specification</a>
-<a class="text-on-surface-variant hover:text-primary font-label-sm transition-colors" href="index.html#consensus-matrix">Consensus Matrix</a>
-<a class="text-on-surface-variant hover:text-primary font-label-sm transition-colors" href="index.html#zk-proofs">Zero Knowledge Proofs</a>
-<a class="text-on-surface-variant hover:text-primary font-label-sm transition-colors" href="index.html#terms">Terms of Mesh</a>
-<div class="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[rgba(0,255,136,0.08)] border border-[rgba(0,255,136,0.3)]">
-<span class="w-1.5 h-1.5 rounded-full bg-[#00FF88] shadow-[0_0_6px_#00FF88]"></span>
-<span class="text-[11px] font-label-sm text-[#00FF88] font-bold">Status Operational</span>
-</div>
-</div>
-</div>
-</footer>
-
-
-
-
-<div class="skeleton-screen fixed inset-0 z-[100] bg-[#0B0D14]/70 backdrop-blur-xl flex items-center justify-center" id="skeleton-loader" style="display: none;"><div class="flex flex-col items-center gap-4"><span class="text-label-lg text-primary-container">Loading Secure Space...</span></div></div>
-</body></html>
+</html>

@@ -1,5 +1,20 @@
 /**
  * AirIsDrop - Core Application State & Routing Logic
+
+// Cache-busting & Service Worker purge (production-ready)
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.getRegistrations().then(registrations => {
+    for (const reg of registrations) {
+      reg.unregister();
+    }
+  });
+}
+if ('caches' in window) {
+  caches.keys().then(cacheNames => {
+    cacheNames.forEach(cacheName => caches.delete(cacheName));
+  });
+}
+
  * Cyberpunk Glassmorphism P2P AirGap Transfer Platform
  */
 

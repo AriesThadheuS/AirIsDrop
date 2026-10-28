@@ -144,18 +144,20 @@
   <script src="https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js"></script>
   <script>
     // Firebase configuration (from Firebase console project settings)
+    // Updated: 2026-10-28 with real credentials for airdrop-e819e
     const firebaseConfig = {
-      apiKey: "AIzaSyBfVmOXX3xW_XxXxXxXxXxXxXxXxXxXxXx",
+      apiKey: "AIzaSyDEmmWYYVZI7pv9RiOXA9ZXWguOEb1SA4s",
       authDomain: "airdrop-e819e.firebaseapp.com",
       projectId: "airdrop-e819e",
-      storageBucket: "airdrop-e819e.appspot.com",
-      messagingSenderId: "123456789012",
-      appId: "1:123456789012:web:abcdefg1234567890"
+      storageBucket: "airdrop-e819e.firebasestorage.app",
+      messagingSenderId: "253583993856",
+      appId: "1:253583993856:web:0a8766abd30e91bd817ce5",
+      measurementId: "G-0R8YJR2ZKV"
     };
     
     // Initialize Firebase
     firebase.initializeApp(firebaseConfig);
-    console.log('[AirIsDrop] Firebase initialized');
+    console.log('[AirIsDrop] Firebase initialized with real credentials');
   </script>
 
   <!-- AirIsDrop Global Modules (load in order: crypto → api → auth → toast → guard) -->
