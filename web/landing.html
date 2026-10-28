@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="AirIsDrop - Zero-Knowledge Ephemeral Biometric P2P File Sharing">
+  <title>AirIsDrop - Ephemeral Biometric Sharing</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      color: #333;
+    }
+
+    header {
+      padding: 20px 40px;
+      background: rgba(255, 255, 255, 0.98);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    }
+
+    header .logo {
+      font-size: 24px;
+      font-weight: 700;
+      color: #667eea;
+    }
+
+    header .nav {
+      float: right;
+      display: flex;
+      gap: 20px;
+      align-items: center;
+    }
+
+    header .nav button {
+      padding: 10px 20px;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      font-weight: 600;
+      transition: all 0.3s;
+    }
+
+    header .nav .btn-login {
+      background: transparent;
+      color: #667eea;
+      border: 2px solid #667eea;
+    }
+
+    header .nav .btn-login:hover {
+      background: #667eea;
+      color: white;
+    }
+
+    header .nav .btn-signup {
+      background: #667eea;
+      color: white;
+    }
+
+    header .nav .btn-signup:hover {
+      background: #764ba2;
+    }
+
+    .hero {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 60px 40px;
+      text-align: center;
+    }
+
+    .hero-content {
+      max-width: 600px;
+      color: white;
+    }
+
+    .hero-content h1 {
+      font-size: 56px;
+      margin-bottom: 20px;
+      font-weight: 700;
+    }
+
+    .hero-content p {
+      font-size: 18px;
+      margin-bottom: 40px;
+      opacity: 0.95;
+      line-height: 1.6;
+    }
+
+    .hero-content .cta-button {
+      display: inline-block;
+      padding: 16px 40px;
+      background: white;
+      color: #667eea;
+      border: none;
+      border-radius: 4px;
+      font-weight: 700;
+      font-size: 16px;
+      cursor: pointer;
+      transition: all 0.3s;
+      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+    }
+
+    .hero-content .cta-button:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+    }
+
+    .features {
+      background: white;
+      padding: 80px 40px;
+    }
+
+    .features-container {
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+
+    .features h2 {
+      text-align: center;
+      font-size: 36px;
+      margin-bottom: 60px;
+      color: #333;
+    }
+
+    .features-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 40px;
+    }
+
+    .feature-card {
+      text-align: center;
+      padding: 20px;
+    }
+
+    .feature-card .icon {
+      font-size: 48px;
+      margin-bottom: 20px;
+    }
+
+    .feature-card h3 {
+      font-size: 20px;
+      margin-bottom: 12px;
+      color: #333;
+    }
+
+    .feature-card p {
+      color: #666;
+      line-height: 1.6;
+    }
+
+    footer {
+      background: rgba(0, 0, 0, 0.1);
+      color: white;
+      padding: 40px;
+      text-align: center;
+    }
+
+    .clearfix::after {
+      content: "";
+      display: table;
+      clear: both;
+    }
+
+    @media (max-width: 768px) {
+      header .nav {
+        float: none;
+        gap: 10px;
+      }
+
+      .hero-content h1 {
+        font-size: 36px;
+      }
+
+      .hero-content p {
+        font-size: 16px;
+      }
+
+      .features {
+        padding: 40px 20px;
+      }
+
+      .features h2 {
+        font-size: 28px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <!-- Header -->
+  <header class="clearfix">
+    <div class="logo">AirIsDrop</div>
+    <div class="nav">
+      <button class="btn-login" onclick="navigateTo('/login')">Login</button>
+      <button class="btn-signup" onclick="navigateTo('/signup')">Sign Up</button>
+    </div>
+  </header>
+
+  <!-- Hero Section -->
+  <div class="hero">
+    <div class="hero-content">
+      <h1>Share Securely, Instantly</h1>
+      <p>Zero-knowledge, biometric-verified peer-to-peer file sharing. Your data never touches our servers.</p>
+      <button class="cta-button" onclick="navigateTo('/login')">Explore Secure Space</button>
+    </div>
+  </div>
+
+  <!-- Features Section -->
+  <section class="features">
+    <div class="features-container">
+      <h2>Why AirIsDrop?</h2>
+      <div class="features-grid">
+        <div class="feature-card">
+          <div class="icon">🔐</div>
+          <h3>End-to-End Encrypted</h3>
+          <p>AES-256-GCM encryption ensures only you and your recipient can access shared data.</p>
+        </div>
+        <div class="feature-card">
+          <div class="icon">🤚</div>
+          <h3>Hand Gesture Verified</h3>
+          <p>Biometric hand recognition adds a physical authentication layer to every transfer.</p>
+        </div>
+        <div class="feature-card">
+          <div class="icon">🚫</div>
+          <h3>Zero-Trace Privacy</h3>
+          <p>Data is automatically deleted after 60 seconds. No logs, no traces, no recovery.</p>
+        </div>
+        <div class="feature-card">
+          <div class="icon">⚡</div>
+          <h3>Instant P2P</h3>
+          <p>Direct peer-to-peer transfer with fallback to encrypted staging. No middlemen.</p>
+        </div>
+        <div class="feature-card">
+          <div class="icon">📱</div>
+          <h3>Works Everywhere</h3>
+          <p>Mobile, desktop, tablet. Any device with a camera and microphone.</p>
+        </div>
+        <div class="feature-card">
+          <div class="icon">🔊</div>
+          <h3>Ultrasonic Signaling</h3>
+          <p>Proximity-based handshake using inaudible sound frequencies for secure pairing.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer>
+    <p>&copy; 2026 AirIsDrop. All rights reserved.</p>
+  </footer>
+
+  <!-- Navigation Script -->
+  <script>
+    function navigateTo(path) {
+      // Check if already authenticated
+      const user = sessionStorage.getItem('airisdrop_user');
+      const jwt = sessionStorage.getItem('airisdrop_jwt');
+
+      if (user && jwt && (path === '/login' || path === '/signup')) {
+        // Already logged in; redirect to home
+        window.location.href = '/home';
+        return;
+      }
+
+      window.location.href = path;
+    }
+  </script>
+</body>
+
+</html>

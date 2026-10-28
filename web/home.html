@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="AirIsDrop - Home Dashboard">
+  <title>Home - AirIsDrop</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      color: #333;
+    }
+
+    header {
+      background: white;
+      padding: 20px 40px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    header .logo {
+      font-size: 24px;
+      font-weight: 700;
+      color: #667eea;
+    }
+
+    header .user-menu {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+
+    header .username {
+      color: #333;
+      font-weight: 600;
+    }
+
+    header .logout-btn {
+      background: #667eea;
+      color: white;
+      border: none;
+      padding: 10px 20px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-weight: 600;
+      transition: background 0.3s;
+    }
+
+    header .logout-btn:hover {
+      background: #764ba2;
+    }
+
+    main {
+      padding: 40px;
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+
+    .page-title {
+      color: white;
+      font-size: 36px;
+      margin-bottom: 40px;
+    }
+
+    .menu-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 30px;
+    }
+
+    .menu-card {
+      background: white;
+      border-radius: 8px;
+      padding: 40px 30px;
+      text-align: center;
+      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+      cursor: pointer;
+      transition: all 0.3s;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .menu-card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 4px;
+      background: linear-gradient(90deg, #667eea, #764ba2);
+    }
+
+    .menu-card:hover {
+      transform: translateY(-8px);
+      box-shadow: 0 8px 25px rgba(0, 0, 0, 0.15);
+    }
+
+    .menu-card .icon {
+      font-size: 56px;
+      margin-bottom: 20px;
+    }
+
+    .menu-card h3 {
+      font-size: 22px;
+      margin-bottom: 12px;
+      color: #333;
+    }
+
+    .menu-card p {
+      color: #666;
+      font-size: 14px;
+      line-height: 1.6;
+      margin-bottom: 20px;
+    }
+
+    .menu-card .badge {
+      display: inline-block;
+      background: #dcfce7;
+      color: #15803d;
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 15px;
+    }
+
+    .menu-card .badge.warning {
+      background: #fef3c7;
+      color: #92400e;
+    }
+
+    .menu-card .action-btn {
+      background: #667eea;
+      color: white;
+      border: none;
+      padding: 12px 30px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 14px;
+      transition: background 0.3s;
+      width: 100%;
+    }
+
+    .menu-card .action-btn:hover {
+      background: #764ba2;
+    }
+
+    .menu-card .action-btn:disabled {
+      background: #ccc;
+      cursor: not-allowed;
+    }
+
+    /* Modal styles */
+    .modal {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(0, 0, 0, 0.5);
+      z-index: 1000;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .modal.active {
+      display: flex;
+    }
+
+    .modal-content {
+      background: white;
+      border-radius: 8px;
+      padding: 40px;
+      max-width: 500px;
+      width: 90%;
+      text-align: center;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+      animation: slideUp 0.3s ease-out;
+    }
+
+    @keyframes slideUp {
+      from {
+        transform: translateY(30px);
+        opacity: 0;
+      }
+      to {
+        transform: translateY(0);
+        opacity: 1;
+      }
+    }
+
+    .modal-content h2 {
+      font-size: 28px;
+      margin-bottom: 15px;
+      color: #333;
+    }
+
+    .modal-content p {
+      color: #666;
+      margin-bottom: 30px;
+      line-height: 1.6;
+    }
+
+    .modal-buttons {
+      display: flex;
+      gap: 15px;
+      justify-content: center;
+    }
+
+    .modal-buttons button {
+      padding: 12px 30px;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 14px;
+      transition: all 0.3s;
+    }
+
+    .modal-buttons .btn-cancel {
+      background: #f3f4f6;
+      color: #333;
+    }
+
+    .modal-buttons .btn-cancel:hover {
+      background: #e5e7eb;
+    }
+
+    .modal-buttons .btn-proceed {
+      background: #667eea;
+      color: white;
+    }
+
+    .modal-buttons .btn-proceed:hover {
+      background: #764ba2;
+    }
+
+    @media (max-width: 768px) {
+      header {
+        flex-direction: column;
+        gap: 20px;
+      }
+
+      header .user-menu {
+        width: 100%;
+        justify-content: space-between;
+      }
+
+      main {
+        padding: 20px;
+      }
+
+      .page-title {
+        font-size: 28px;
+        margin-bottom: 30px;
+      }
+
+      .menu-grid {
+        grid-template-columns: 1fr;
+        gap: 20px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <!-- Header -->
+  <header>
+    <div class="logo">AirIsDrop</div>
+    <div class="user-menu">
+      <span class="username" id="username">User</span>
+      <button class="logout-btn" onclick="handleLogout()">Logout</button>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main>
+    <h1 class="page-title">Welcome to AirIsDrop</h1>
+
+    <div class="menu-grid">
+      <!-- Sender Card -->
+      <div class="menu-card">
+        <div class="icon">📤</div>
+        <h3>Send File</h3>
+        <p>Share files securely with hand gesture verification</p>
+        <div id="senderStatus"></div>
+        <button class="action-btn" onclick="handleMenuClick('sender')">Send</button>
+      </div>
+
+      <!-- Receiver Card -->
+      <div class="menu-card">
+        <div class="icon">📥</div>
+        <h3>Receive File</h3>
+        <p>Accept secure transfers with hand gesture verification</p>
+        <div id="receiverStatus"></div>
+        <button class="action-btn" onclick="handleMenuClick('receiver')">Receive</button>
+      </div>
+
+      <!-- Hand Registration Card -->
+      <div class="menu-card">
+        <div class="icon">🤚</div>
+        <h3>Hand Registration</h3>
+        <p>Register your hand biometrics for secure transfers</p>
+        <div id="handRegStatus"></div>
+        <button class="action-btn" id="handRegBtn" onclick="navigateToHandReg()">Register</button>
+      </div>
+
+      <!-- Profile Card -->
+      <div class="menu-card">
+        <div class="icon">👤</div>
+        <h3>My Profile</h3>
+        <p>View transfer history and account settings</p>
+        <button class="action-btn" onclick="navigateTo('/profile')">View Profile</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- Hand Registration Modal -->
+  <div class="modal" id="handRegModal">
+    <div class="modal-content">
+      <h2>🤚 Hand Registration Required</h2>
+      <p>You need to register your hand biometrics before you can send or receive files.</p>
+      <p>This is a one-time process that takes less than 2 minutes.</p>
+      <div class="modal-buttons">
+        <button class="btn-cancel" onclick="closeModal()">Not Now</button>
+        <button class="btn-proceed" onclick="handleHandRegModal()">Register Hand</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Load global modules -->
+  <script src="api.js"></script>
+  <script src="auth.js"></script>
+  <script src="toast.js"></script>
+  <script src="guard.js"></script>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', async function () {
+      // Initialize auth
+      await window.auth.initializeFirebase();
+      window.auth.setupAuthStateListener();
+
+      // Check authentication
+      if (!window.auth.isAuthenticated()) {
+        window.location.href = '/login';
+        return;
+      }
+
+      // Display username
+      const user = window.auth.getCurrentUser();
+      document.getElementById('username').textContent = user?.username || user?.email || 'User';
+
+      // Check hand registration status
+      updateHandRegistrationStatus();
+
+      console.log('[Home Page] ✅ Ready');
+    });
+
+    function updateHandRegistrationStatus() {
+      const isRegistered = window.guard.isHandRegistered();
+      const statusDiv = document.getElementById('handRegStatus');
+      const handRegBtn = document.getElementById('handRegBtn');
+      const senderStatusDiv = document.getElementById('senderStatus');
+      const receiverStatusDiv = document.getElementById('receiverStatus');
+
+      if (isRegistered) {
+        statusDiv.innerHTML = '<div class="badge">✅ Registered</div>';
+        handRegBtn.textContent = 'Update Registration';
+        handRegBtn.style.background = '#16a34a';
+        senderStatusDiv.innerHTML = '<div class="badge">✅ Ready</div>';
+        receiverStatusDiv.innerHTML = '<div class="badge">✅ Ready</div>';
+      } else {
+        statusDiv.innerHTML = '<div class="badge warning">⚠️ Not Registered</div>';
+        handRegBtn.textContent = 'Register';
+        senderStatusDiv.innerHTML = '<div class="badge warning">⚠️ Registration Required</div>';
+        receiverStatusDiv.innerHTML = '<div class="badge warning">⚠️ Registration Required</div>';
+      }
+    }
+
+    function handleMenuClick(menuType) {
+      const isHandRegistered = window.guard.isHandRegistered();
+
+      if (!isHandRegistered) {
+        // Show modal
+        document.getElementById('handRegModal').classList.add('active');
+        return;
+      }
+
+      // Navigate to the requested page
+      if (menuType === 'sender') {
+        navigateTo('/sender');
+      } else if (menuType === 'receiver') {
+        navigateTo('/receiver');
+      }
+    }
+
+    function navigateToHandReg() {
+      navigateTo('/hand-registration');
+    }
+
+    function handleHandRegModal() {
+      closeModal();
+      navigateTo('/hand-registration');
+    }
+
+    function closeModal() {
+      document.getElementById('handRegModal').classList.remove('active');
+    }
+
+    function navigateTo(path) {
+      window.location.href = path;
+    }
+
+    async function handleLogout() {
+      if (confirm('Are you sure you want to log out?')) {
+        await window.auth.logout();
+        window.toast.success('Logged out successfully');
+        setTimeout(() => {
+          window.location.href = '/landing';
+        }, 500);
+      }
+    }
+
+    // Listen for hand registration completion
+    window.addEventListener('airisdrop_hand_registered', function () {
+      updateHandRegistrationStatus();
+      window.toast.success('Hand registration complete!');
+    });
+  </script>
+</body>
+
+</html>
