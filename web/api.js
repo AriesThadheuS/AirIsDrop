@@ -25,6 +25,7 @@ window.api = (function () {
     // Configuration
     const DEFAULT_TIMEOUT = 5000;
     const DEFAULT_BASE_URL = `${window.location.protocol}//${window.location.host}`;
+    const MCP_API_KEY = '[REDACTED_MCP_KEY]';
 
     let baseUrl = window.API_BASE_URL || DEFAULT_BASE_URL;
     let lastTraceId = '';
@@ -41,6 +42,7 @@ window.api = (function () {
         const timeout = options.timeout || DEFAULT_TIMEOUT;
         const headers = {
             'Content-Type': 'application/json',
+            'X-MCP-API-Key': MCP_API_KEY,  // Inject MCP API key
             ...options.headers,
         };
 
@@ -214,6 +216,10 @@ window.api = (function () {
 
         getLastTraceId() {
             return lastTraceId;
+        },
+
+        getMcpApiKey() {
+            return MCP_API_KEY;
         },
 
         async get(path, options = {}) {
