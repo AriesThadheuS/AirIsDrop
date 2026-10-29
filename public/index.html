@@ -185,7 +185,15 @@
 </head>
 
 <body>
-  <!-- AirIsDrop runs as pure HTML5/JS SPA (no Flutter bootstrap) -->
+  <!-- AirIsDrop runs as pure HTML5/JS SPA - redirect to landing page -->
+  <script>
+    // Redirect to landing page
+    window.location.href = 'landing.html';
+  </script>
+  <noscript>
+    <meta http-equiv="refresh" content="0; url=landing.html">
+    <p>Redirecting to <a href="landing.html">AirIsDrop Landing Page</a>...</p>
+  </noscript>
 </body>
 
 </html>
