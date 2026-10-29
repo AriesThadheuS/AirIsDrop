@@ -139,12 +139,13 @@
     console.log('[AirIsDrop] MediaPipe & 18D Biometrics Engine Ready');
   </script>
 
-  <!-- Firebase SDK (Web) -->
-  <script src="https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js"></script>
-  <script>
-    // Firebase configuration (from Firebase console project settings)
-    // Updated: 2026-10-28 with real credentials for airdrop-e819e
+  <!-- Firebase SDK v11 (Modular) -->
+  <script type="module">
+    // Import Firebase modules
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js';
+    import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js';
+    
+    // Firebase configuration
     const firebaseConfig = {
       apiKey: "AIzaSyDEmmWYYVZI7pv9RiOXA9ZXWguOEb1SA4s",
       authDomain: "airdrop-e819e.firebaseapp.com",
@@ -156,8 +157,14 @@
     };
     
     // Initialize Firebase
-    firebase.initializeApp(firebaseConfig);
-    console.log('[AirIsDrop] Firebase initialized with real credentials');
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    
+    // Expose to global window for backward compatibility
+    window.firebaseApp = app;
+    window.firebaseAuth = auth;
+    
+    console.log('[AirIsDrop] Firebase v11 initialized (modular SDK)');
   </script>
 
   <!-- AirIsDrop Global Modules (load in order: crypto → api → auth → toast → guard) -->

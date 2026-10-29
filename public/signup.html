@@ -20,9 +20,30 @@
   <!-- Stitch UI Glassmorphic Theme -->
   <link rel="stylesheet" href="css/style.css?v=2026_v4">
   
-  <!-- Firebase SDK -->
-  <script src="https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js"></script>
+  <!-- Firebase SDK v11 (Modular) -->
+  <script type="module">
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js';
+    import { getAuth } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js';
+    
+    const firebaseConfig = {
+      apiKey: "AIzaSyDEmmWYYVZI7pv9RiOXA9ZXWguOEb1SA4s",
+      authDomain: "airdrop-e819e.firebaseapp.com",
+      projectId: "airdrop-e819e",
+      storageBucket: "airdrop-e819e.firebasestorage.app",
+      messagingSenderId: "253583993856",
+      appId: "1:253583993856:web:0a8766abd30e91bd817ce5"
+    };
+    
+    const app = initializeApp(firebaseConfig);
+    window.firebaseAuth = getAuth(app);
+  </script>
+  <script src="https://www.gstatic.com/firebasejs/11.0.0/firebase-auth-compat.js"></script>
+  <script>
+    // Compat layer for legacy firebase.auth() calls
+    if (typeof firebase === 'undefined') {
+      window.firebase = { auth: () => window.firebaseAuth };
+    }
+  </script>
 </head>
 
 <body class="bg-surface-container-lowest text-on-surface font-body-md antialiased min-h-screen flex flex-col relative overflow-x-hidden">
