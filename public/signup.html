@@ -1,276 +1,269 @@
+<!-- AirIsDrop - Signup Page (Stitch UI Glassmorphic Design) -->
 <!DOCTYPE html>
-<html lang="en">
-
+<html class="dark" lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="AirIsDrop - Sign Up">
-  <title>Sign Up - AirIsDrop</title>
-  <style>
-    * {
-      margin: 0;
-      padding: 0;
-      box-sizing: border-box;
-    }
-
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 20px;
-    }
-
-    .signup-container {
-      background: white;
-      border-radius: 8px;
-      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
-      width: 100%;
-      max-width: 400px;
-      padding: 40px;
-    }
-
-    .signup-container h1 {
-      font-size: 28px;
-      margin-bottom: 10px;
-      color: #333;
-    }
-
-    .signup-container .subtitle {
-      color: #666;
-      margin-bottom: 30px;
-      font-size: 14px;
-    }
-
-    .form-group {
-      margin-bottom: 20px;
-    }
-
-    .form-group label {
-      display: block;
-      margin-bottom: 8px;
-      color: #333;
-      font-weight: 600;
-      font-size: 14px;
-    }
-
-    .form-group input {
-      width: 100%;
-      padding: 12px;
-      border: 1px solid #ddd;
-      border-radius: 4px;
-      font-size: 14px;
-      transition: border-color 0.3s;
-    }
-
-    .form-group input:focus {
-      outline: none;
-      border-color: #667eea;
-      box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
-    }
-
-    .form-group .hint {
-      font-size: 12px;
-      color: #666;
-      margin-top: 4px;
-    }
-
-    .submit-btn {
-      width: 100%;
-      padding: 12px;
-      background: #667eea;
-      color: white;
-      border: none;
-      border-radius: 4px;
-      font-weight: 700;
-      font-size: 16px;
-      cursor: pointer;
-      transition: background 0.3s;
-    }
-
-    .submit-btn:hover {
-      background: #764ba2;
-    }
-
-    .submit-btn:disabled {
-      background: #ccc;
-      cursor: not-allowed;
-    }
-
-    .login-link {
-      text-align: center;
-      margin-top: 20px;
-      font-size: 14px;
-      color: #666;
-    }
-
-    .login-link a {
-      color: #667eea;
-      text-decoration: none;
-      font-weight: 600;
-    }
-
-    .login-link a:hover {
-      text-decoration: underline;
-    }
-
-    .error-message {
-      display: none;
-      padding: 12px;
-      background: #fee2e2;
-      border: 1px solid #dc2626;
-      border-radius: 4px;
-      color: #991b1b;
-      margin-bottom: 20px;
-      font-size: 14px;
-    }
-
-    .loading {
-      display: none;
-      text-align: center;
-      color: #667eea;
-      font-size: 14px;
-      margin-top: 10px;
-    }
-  </style>
+  <meta charset="utf-8">
+  <meta content="width=device-width, initial-scale=1.0" name="viewport">
+  <title>AirIsDrop - Create Account</title>
+  
+  <!-- Material Symbols -->
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols_Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
+  
+  <!-- Fonts -->
+  <link href="https://fonts.googleapis.com" rel="preconnect">
+  <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@400;600;700;800&display=swap" rel="stylesheet">
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  
+  <!-- Stitch UI Glassmorphic Theme -->
+  <link rel="stylesheet" href="css/style.css?v=2026_v4">
+  
+  <!-- Firebase SDK -->
+  <script src="https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js"></script>
 </head>
 
-<body>
-  <div class="signup-container">
-    <h1>Create Account</h1>
-    <p class="subtitle">Join AirIsDrop to start sharing securely</p>
-
-    <div id="errorMessage" class="error-message"></div>
-
-    <form id="signupForm">
-      <div class="form-group">
-        <label for="username">Username</label>
-        <input type="text" id="username" name="username" required placeholder="Your username" minlength="3" maxlength="50">
-        <div class="hint">3-50 characters</div>
+<body class="bg-surface-container-lowest text-on-surface font-body-md antialiased min-h-screen flex flex-col relative overflow-x-hidden">
+  
+  <!-- Ambient Optic Visor Overlay -->
+  <div class="fixed inset-0 pointer-events-none z-0" style="background: radial-gradient(circle at 50% 15%, rgba(0, 240, 255, 0.08) 0%, transparent 45%), radial-gradient(circle at 80% 65%, rgba(123, 44, 191, 0.08) 0%, transparent 50%);"></div>
+  
+  <!-- Top Navigation Bar -->
+  <header class="bg-surface-container-lowest/80 backdrop-blur-xl sticky top-0 z-50 border-b border-outline-variant/40">
+    <div class="flex justify-between items-center w-full px-8 py-4 max-w-[1600px] mx-auto">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-lg bg-surface-container-low border border-primary-container/40 flex items-center justify-center shadow-[0_0_15px_rgba(0,240,255,0.3)]">
+          <span class="material-symbols-outlined text-primary-container text-[24px]" style="font-variation-settings: 'FILL' 1;">wifi_tethering</span>
+        </div>
+        <a href="landing.html" class="text-2xl font-bold tracking-tight text-primary-container drop-shadow-[0_0_12px_rgba(0,240,255,0.4)]">AirIsDrop</a>
       </div>
-
-      <div class="form-group">
-        <label for="email">Email</label>
-        <input type="email" id="email" name="email" required placeholder="your@email.com">
+      <nav class="flex items-center gap-4">
+        <a href="landing.html" class="text-on-surface-variant hover:text-primary-container transition-colors">Back</a>
+      </nav>
+    </div>
+  </header>
+  
+  <!-- Signup Form -->
+  <main class="flex-1 flex items-center justify-center px-8 py-12">
+    <div class="w-full max-w-md">
+      <div class="tactical-glass p-10 rounded-2xl shadow-[0_0_40px_rgba(0,240,255,0.15)]">
+        <div class="text-center mb-8">
+          <h1 class="text-3xl font-bold text-primary-container mb-2">Create Account</h1>
+          <p class="text-on-surface-variant">Join AirIsDrop secure network</p>
+        </div>
+        
+        <form id="signup-form" class="space-y-6">
+          <!-- Username Input -->
+          <div>
+            <label for="username" class="block text-sm font-semibold text-primary-container mb-2">Username</label>
+            <div class="relative">
+              <span class="absolute left-4 top-1/2 -translate-y-1/2 material-symbols-outlined text-primary-container/60">person</span>
+              <input 
+                type="text" 
+                id="username" 
+                name="username"
+                required
+                minlength="3"
+                class="w-full pl-12 pr-4 py-3 bg-surface-container border border-outline-variant/40 rounded-lg text-on-surface placeholder-on-surface-variant/50 focus:border-primary-container focus:ring-2 focus:ring-primary-container/20 transition-all"
+                placeholder="Choose a username"
+              />
+            </div>
+          </div>
+          
+          <!-- Email Input -->
+          <div>
+            <label for="email" class="block text-sm font-semibold text-primary-container mb-2">Email Address</label>
+            <div class="relative">
+              <span class="absolute left-4 top-1/2 -translate-y-1/2 material-symbols-outlined text-primary-container/60">mail</span>
+              <input 
+                type="email" 
+                id="email" 
+                name="email"
+                required
+                class="w-full pl-12 pr-4 py-3 bg-surface-container border border-outline-variant/40 rounded-lg text-on-surface placeholder-on-surface-variant/50 focus:border-primary-container focus:ring-2 focus:ring-primary-container/20 transition-all"
+                placeholder="you@example.com"
+              />
+            </div>
+          </div>
+          
+          <!-- Password Input -->
+          <div>
+            <label for="password" class="block text-sm font-semibold text-primary-container mb-2">Password</label>
+            <div class="relative">
+              <span class="absolute left-4 top-1/2 -translate-y-1/2 material-symbols-outlined text-primary-container/60">lock</span>
+              <input 
+                type="password" 
+                id="password" 
+                name="password"
+                required
+                minlength="8"
+                class="w-full pl-12 pr-4 py-3 bg-surface-container border border-outline-variant/40 rounded-lg text-on-surface placeholder-on-surface-variant/50 focus:border-primary-container focus:ring-2 focus:ring-primary-container/20 transition-all"
+                placeholder="Min. 8 characters, mixed case + number + symbol"
+              />
+            </div>
+            <p class="text-xs text-on-surface-variant mt-1">Must contain uppercase, lowercase, number, and special character</p>
+          </div>
+          
+          <!-- Confirm Password Input -->
+          <div>
+            <label for="confirmPassword" class="block text-sm font-semibold text-primary-container mb-2">Confirm Password</label>
+            <div class="relative">
+              <span class="absolute left-4 top-1/2 -translate-y-1/2 material-symbols-outlined text-primary-container/60">lock_check</span>
+              <input 
+                type="password" 
+                id="confirmPassword" 
+                name="confirmPassword"
+                required
+                class="w-full pl-12 pr-4 py-3 bg-surface-container border border-outline-variant/40 rounded-lg text-on-surface placeholder-on-surface-variant/50 focus:border-primary-container focus:ring-2 focus:ring-primary-container/20 transition-all"
+                placeholder="Re-enter password"
+              />
+            </div>
+          </div>
+          
+          <!-- Error Message -->
+          <div id="error-message" class="hidden p-4 bg-error-container/10 border border-error/40 rounded-lg text-error text-sm"></div>
+          
+          <!-- Loading Indicator -->
+          <div id="loading" class="hidden flex items-center justify-center gap-2 text-primary-container">
+            <div class="w-5 h-5 border-2 border-primary-container border-t-transparent rounded-full animate-spin"></div>
+            <span>Creating account...</span>
+          </div>
+          
+          <!-- Submit Button -->
+          <button 
+            type="submit" 
+            id="signup-btn"
+            class="w-full tactical-glass bg-primary-container/15 text-primary-container font-bold py-3 rounded-lg hover:shadow-[0_0_25px_rgba(0,240,255,0.5)] transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            Create Account
+          </button>
+        </form>
+        
+        <!-- Login Link -->
+        <div class="mt-6 text-center text-sm text-on-surface-variant">
+          Already have an account? 
+          <a href="login.html" class="text-primary-container font-semibold hover:underline">Log in here</a>
+        </div>
       </div>
-
-      <div class="form-group">
-        <label for="password">Password</label>
-        <input type="password" id="password" name="password" required placeholder="••••••••" minlength="8">
-        <div class="hint">Min 8 characters, mix of uppercase, lowercase, number, and symbol</div>
-      </div>
-
-      <div class="form-group">
-        <label for="confirmPassword">Confirm Password</label>
-        <input type="password" id="confirmPassword" name="confirmPassword" required placeholder="••••••••">
-      </div>
-
-      <button type="submit" class="submit-btn" id="submitBtn">Create Account</button>
-
-      <div class="loading" id="loading">Creating account...</div>
-    </form>
-
-    <p class="login-link">
-      Already have an account? <a href="/login">Sign in here</a>
-    </p>
-  </div>
-
-  <!-- Load global modules -->
+    </div>
+  </main>
+  
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed top-20 right-8 z-50 flex flex-col gap-3"></div>
+  
+  <!-- Load JS Modules -->
   <script src="api.js"></script>
   <script src="auth.js"></script>
   <script src="toast.js"></script>
-  <script src="guard.js"></script>
-
+  
   <script>
-    document.addEventListener('DOMContentLoaded', async function () {
-      // Initialize Firebase and auth
-      await window.auth.initializeFirebase();
-      window.auth.setupAuthStateListener();
-
-      // If already logged in, redirect to home
-      if (window.auth.isAuthenticated()) {
-        window.location.href = '/home';
+    // Password validation regex
+    const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/;
+    
+    // Signup form handler
+    document.getElementById('signup-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      
+      const username = document.getElementById('username').value.trim();
+      const email = document.getElementById('email').value.trim();
+      const password = document.getElementById('password').value;
+      const confirmPassword = document.getElementById('confirmPassword').value;
+      const submitBtn = document.getElementById('signup-btn');
+      const loading = document.getElementById('loading');
+      const errorMsg = document.getElementById('error-message');
+      
+      // Clear previous errors
+      errorMsg.classList.add('hidden');
+      
+      // Validation
+      if (!username || !email || !password || !confirmPassword) {
+        showError('Please fill in all fields');
         return;
       }
-
-      // Handle form submission
-      document.getElementById('signupForm').addEventListener('submit', async function (e) {
-        e.preventDefault();
-
-        const username = document.getElementById('username').value.trim();
-        const email = document.getElementById('email').value.trim();
-        const password = document.getElementById('password').value;
-        const confirmPassword = document.getElementById('confirmPassword').value;
-        const errorDiv = document.getElementById('errorMessage');
-        const submitBtn = document.getElementById('submitBtn');
-        const loading = document.getElementById('loading');
-
-        // Clear previous error
-        errorDiv.style.display = 'none';
-        errorDiv.textContent = '';
-
-        // Validate inputs
-        if (!username || !email || !password || !confirmPassword) {
-          errorDiv.textContent = 'Please fill in all fields.';
-          errorDiv.style.display = 'block';
-          return;
+      
+      if (username.length < 3) {
+        showError('Username must be at least 3 characters');
+        return;
+      }
+      
+      if (!passwordRegex.test(password)) {
+        showError('Password must be 8+ characters with uppercase, lowercase, number, and special character');
+        return;
+      }
+      
+      if (password !== confirmPassword) {
+        showError('Passwords do not match');
+        return;
+      }
+      
+      // Disable form during submission
+      submitBtn.disabled = true;
+      loading.classList.remove('hidden');
+      
+      try {
+        // Firebase create user
+        const userCredential = await firebase.auth().createUserWithEmailAndPassword(email, password);
+        const firebaseUser = userCredential.user;
+        
+        // Update display name
+        await firebaseUser.updateProfile({ displayName: username });
+        
+        // Get Firebase ID token
+        const idToken = await firebaseUser.getIdToken();
+        
+        // Sync with backend
+        const response = await fetch('http://localhost:5000/api/auth/sync-user', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: firebaseUser.email,
+            username: username,
+            firebaseUid: firebaseUser.uid
+          })
+        });
+        
+        if (!response.ok) {
+          throw new Error('Backend sync failed');
         }
-
-        if (password !== confirmPassword) {
-          errorDiv.textContent = 'Passwords do not match.';
-          errorDiv.style.display = 'block';
-          return;
+        
+        // Show success and redirect to login
+        if (window.showToast) {
+          showToast('Account created successfully! Please log in.', 'success');
         }
-
-        if (username.length < 3 || username.length > 50) {
-          errorDiv.textContent = 'Username must be 3-50 characters.';
-          errorDiv.style.display = 'block';
-          return;
+        
+        setTimeout(() => {
+          window.location.href = 'login.html';
+        }, 1500);
+        
+      } catch (error) {
+        console.error('Signup error:', error);
+        let errorMessage = 'Signup failed. Please try again.';
+        
+        if (error.code === 'auth/email-already-in-use') {
+          errorMessage = 'Email already in use';
+        } else if (error.code === 'auth/weak-password') {
+          errorMessage = 'Password is too weak';
+        } else if (error.code === 'auth/invalid-email') {
+          errorMessage = 'Invalid email address';
         }
-
-        if (password.length < 8) {
-          errorDiv.textContent = 'Password must be at least 8 characters.';
-          errorDiv.style.display = 'block';
-          return;
-        }
-
-        // Check password strength
-        const hasUpper = /[A-Z]/.test(password);
-        const hasLower = /[a-z]/.test(password);
-        const hasNumber = /[0-9]/.test(password);
-        const hasSymbol = /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(password);
-
-        if (!hasUpper || !hasLower || !hasNumber || !hasSymbol) {
-          errorDiv.textContent = 'Password must contain uppercase, lowercase, number, and symbol.';
-          errorDiv.style.display = 'block';
-          return;
-        }
-
-        // Show loading
-        submitBtn.disabled = true;
-        loading.style.display = 'block';
-
-        // Attempt signup
-        const result = await window.auth.signUp({ email, password, username });
-
-        if (result.ok) {
-          window.toast.success('Account created! Redirecting to login...');
-          setTimeout(() => {
-            window.location.href = '/login';
-          }, 500);
-        } else {
-          errorDiv.textContent = result.error || 'Signup failed. Please try again.';
-          errorDiv.style.display = 'block';
-          submitBtn.disabled = false;
-          loading.style.display = 'none';
-        }
-      });
-
-      console.log('[Signup Page] ✅ Ready');
+        
+        showError(errorMessage);
+        submitBtn.disabled = false;
+        loading.classList.add('hidden');
+      }
     });
+    
+    function showError(message) {
+      const errorMsg = document.getElementById('error-message');
+      errorMsg.textContent = message;
+      errorMsg.classList.remove('hidden');
+      
+      if (window.showToast) {
+        showToast(message, 'error');
+      }
+    }
   </script>
 </body>
-
 </html>

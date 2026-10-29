@@ -1,282 +1,130 @@
+<!-- AirIsDrop - Landing Page (Stitch UI Glassmorphic Design) -->
 <!DOCTYPE html>
-<html lang="en">
-
+<html class="dark" lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="AirIsDrop - Zero-Knowledge Ephemeral Biometric P2P File Sharing">
-  <title>AirIsDrop - Ephemeral Biometric Sharing</title>
-  <style>
-    * {
-      margin: 0;
-      padding: 0;
-      box-sizing: border-box;
+  <meta charset="utf-8">
+  <meta content="width=device-width, initial-scale=1.0" name="viewport">
+  <title>AirIsDrop - Zero-Knowledge Ephemeral Biometric P2P File Sharing</title>
+  
+  <!-- Material Symbols -->
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
+  
+  <!-- Fonts -->
+  <link href="https://fonts.googleapis.com" rel="preconnect">
+  <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@400;600;700;800&display=swap" rel="stylesheet">
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  
+  <!-- Stitch UI Glassmorphic Theme -->
+  <link rel="stylesheet" href="css/style.css?v=2026_v4">
+  
+  <script>
+    // Cache invalidation
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations().then(regs => regs.forEach(r => r.unregister()));
     }
-
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-      color: #333;
-    }
-
-    header {
-      padding: 20px 40px;
-      background: rgba(255, 255, 255, 0.98);
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-    }
-
-    header .logo {
-      font-size: 24px;
-      font-weight: 700;
-      color: #667eea;
-    }
-
-    header .nav {
-      float: right;
-      display: flex;
-      gap: 20px;
-      align-items: center;
-    }
-
-    header .nav button {
-      padding: 10px 20px;
-      border: none;
-      border-radius: 4px;
-      cursor: pointer;
-      font-weight: 600;
-      transition: all 0.3s;
-    }
-
-    header .nav .btn-login {
-      background: transparent;
-      color: #667eea;
-      border: 2px solid #667eea;
-    }
-
-    header .nav .btn-login:hover {
-      background: #667eea;
-      color: white;
-    }
-
-    header .nav .btn-signup {
-      background: #667eea;
-      color: white;
-    }
-
-    header .nav .btn-signup:hover {
-      background: #764ba2;
-    }
-
-    .hero {
-      flex: 1;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 60px 40px;
-      text-align: center;
-    }
-
-    .hero-content {
-      max-width: 600px;
-      color: white;
-    }
-
-    .hero-content h1 {
-      font-size: 56px;
-      margin-bottom: 20px;
-      font-weight: 700;
-    }
-
-    .hero-content p {
-      font-size: 18px;
-      margin-bottom: 40px;
-      opacity: 0.95;
-      line-height: 1.6;
-    }
-
-    .hero-content .cta-button {
-      display: inline-block;
-      padding: 16px 40px;
-      background: white;
-      color: #667eea;
-      border: none;
-      border-radius: 4px;
-      font-weight: 700;
-      font-size: 16px;
-      cursor: pointer;
-      transition: all 0.3s;
-      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
-    }
-
-    .hero-content .cta-button:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
-    }
-
-    .features {
-      background: white;
-      padding: 80px 40px;
-    }
-
-    .features-container {
-      max-width: 1200px;
-      margin: 0 auto;
-    }
-
-    .features h2 {
-      text-align: center;
-      font-size: 36px;
-      margin-bottom: 60px;
-      color: #333;
-    }
-
-    .features-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-      gap: 40px;
-    }
-
-    .feature-card {
-      text-align: center;
-      padding: 20px;
-    }
-
-    .feature-card .icon {
-      font-size: 48px;
-      margin-bottom: 20px;
-    }
-
-    .feature-card h3 {
-      font-size: 20px;
-      margin-bottom: 12px;
-      color: #333;
-    }
-
-    .feature-card p {
-      color: #666;
-      line-height: 1.6;
-    }
-
-    footer {
-      background: rgba(0, 0, 0, 0.1);
-      color: white;
-      padding: 40px;
-      text-align: center;
-    }
-
-    .clearfix::after {
-      content: "";
-      display: table;
-      clear: both;
-    }
-
-    @media (max-width: 768px) {
-      header .nav {
-        float: none;
-        gap: 10px;
-      }
-
-      .hero-content h1 {
-        font-size: 36px;
-      }
-
-      .hero-content p {
-        font-size: 16px;
-      }
-
-      .features {
-        padding: 40px 20px;
-      }
-
-      .features h2 {
-        font-size: 28px;
-      }
-    }
-  </style>
+  </script>
 </head>
 
-<body>
-  <!-- Header -->
-  <header class="clearfix">
-    <div class="logo">AirIsDrop</div>
-    <div class="nav">
-      <button class="btn-login" onclick="navigateTo('/login')">Login</button>
-      <button class="btn-signup" onclick="navigateTo('/signup')">Sign Up</button>
+<body class="bg-surface-container-lowest text-on-surface font-body-md antialiased min-h-screen flex flex-col relative overflow-x-hidden">
+  
+  <!-- Ambient Optic Visor Overlay -->
+  <div class="fixed inset-0 pointer-events-none z-0" style="background: radial-gradient(circle at 50% 15%, rgba(0, 240, 255, 0.08) 0%, transparent 45%), radial-gradient(circle at 80% 65%, rgba(123, 44, 191, 0.08) 0%, transparent 50%);"></div>
+  
+  <!-- Top Navigation Bar -->
+  <header class="bg-surface-container-lowest/80 backdrop-blur-xl sticky top-0 z-50 border-b border-outline-variant/40 shadow-[0_0_25px_rgba(0,240,255,0.08)]">
+    <div class="flex justify-between items-center w-full px-8 py-4 max-w-[1600px] mx-auto">
+      <!-- Logo -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-lg bg-surface-container-low border border-primary-container/40 flex items-center justify-center shadow-[0_0_15px_rgba(0,240,255,0.3)]">
+          <span class="material-symbols-outlined text-primary-container text-[24px]" style="font-variation-settings: 'FILL' 1;">wifi_tethering</span>
+        </div>
+        <span class="text-2xl font-bold tracking-tight text-primary-container drop-shadow-[0_0_12px_rgba(0,240,255,0.4)]">AirIsDrop</span>
+      </div>
+      
+      <!-- Navigation -->
+      <nav class="flex items-center gap-4">
+        <button data-route="login" class="tactical-glass px-6 py-2 rounded-lg text-primary-container font-semibold hover:shadow-[0_0_20px_rgba(0,240,255,0.4)] transition-all duration-300">
+          Login
+        </button>
+        <button data-route="signup" class="tactical-glass px-6 py-2 rounded-lg bg-primary-container/10 text-primary-container font-semibold hover:shadow-[0_0_25px_rgba(0,240,255,0.5)] transition-all duration-300">
+          Sign Up
+        </button>
+      </nav>
     </div>
   </header>
-
+  
   <!-- Hero Section -->
-  <div class="hero">
-    <div class="hero-content">
-      <h1>Share Securely, Instantly</h1>
-      <p>Zero-knowledge, biometric-verified peer-to-peer file sharing. Your data never touches our servers.</p>
-      <button class="cta-button" onclick="navigateTo('/login')">Explore Secure Space</button>
-    </div>
-  </div>
-
-  <!-- Features Section -->
-  <section class="features">
-    <div class="features-container">
-      <h2>Why AirIsDrop?</h2>
-      <div class="features-grid">
-        <div class="feature-card">
-          <div class="icon">🔐</div>
-          <h3>End-to-End Encrypted</h3>
-          <p>AES-256-GCM encryption ensures only you and your recipient can access shared data.</p>
+  <main class="flex-1 flex items-center justify-center px-8 py-20">
+    <div class="max-w-6xl mx-auto text-center">
+      <h1 class="text-5xl md:text-7xl font-bold mb-6 text-primary-container drop-shadow-[0_0_20px_rgba(0,240,255,0.6)]">
+        Share Securely, Instantly
+      </h1>
+      <p class="text-xl md:text-2xl mb-12 text-on-surface-variant max-w-3xl mx-auto">
+        Zero-knowledge ephemeral file sharing with biometric hand gestures. No servers, no traces, just pure P2P magic.
+      </p>
+      
+      <div class="flex flex-col sm:flex-row gap-6 justify-center mb-20">
+        <button data-route="signup" class="tactical-glass px-10 py-4 rounded-xl bg-primary-container/15 text-primary-container text-lg font-bold hover:shadow-[0_0_30px_rgba(0,240,255,0.6)] transition-all duration-300">
+          Get Started Free
+        </button>
+        <button data-route="login" class="tactical-glass px-10 py-4 rounded-xl text-on-surface text-lg font-semibold hover:shadow-[0_0_20px_rgba(0,240,255,0.3)] transition-all duration-300">
+          Explore Secure Space
+        </button>
+      </div>
+      
+      <!-- Feature Cards -->
+      <div class="grid md:grid-cols-3 gap-8 mt-16">
+        <div class="tactical-glass p-8 rounded-2xl hover:shadow-[0_0_30px_rgba(0,240,255,0.3)] transition-all duration-300">
+          <div class="w-16 h-16 mx-auto mb-4 rounded-full bg-primary-container/10 flex items-center justify-center">
+            <span class="material-symbols-outlined text-primary-container text-[32px]">fingerprint</span>
+          </div>
+          <h3 class="text-xl font-bold mb-3 text-primary-container">Biometric Security</h3>
+          <p class="text-on-surface-variant">Hand gesture authentication ensures only you can send and receive files.</p>
         </div>
-        <div class="feature-card">
-          <div class="icon">🤚</div>
-          <h3>Hand Gesture Verified</h3>
-          <p>Biometric hand recognition adds a physical authentication layer to every transfer.</p>
+        
+        <div class="tactical-glass p-8 rounded-2xl hover:shadow-[0_0_30px_rgba(0,240,255,0.3)] transition-all duration-300">
+          <div class="w-16 h-16 mx-auto mb-4 rounded-full bg-tertiary-container/10 flex items-center justify-center">
+            <span class="material-symbols-outlined text-tertiary-container text-[32px]">lock</span>
+          </div>
+          <h3 class="text-xl font-bold mb-3 text-tertiary-container">Zero-Knowledge</h3>
+          <p class="text-on-surface-variant">End-to-end encrypted. Files self-destruct after 60 seconds. No server storage.</p>
         </div>
-        <div class="feature-card">
-          <div class="icon">🚫</div>
-          <h3>Zero-Trace Privacy</h3>
-          <p>Data is automatically deleted after 60 seconds. No logs, no traces, no recovery.</p>
-        </div>
-        <div class="feature-card">
-          <div class="icon">⚡</div>
-          <h3>Instant P2P</h3>
-          <p>Direct peer-to-peer transfer with fallback to encrypted staging. No middlemen.</p>
-        </div>
-        <div class="feature-card">
-          <div class="icon">📱</div>
-          <h3>Works Everywhere</h3>
-          <p>Mobile, desktop, tablet. Any device with a camera and microphone.</p>
-        </div>
-        <div class="feature-card">
-          <div class="icon">🔊</div>
-          <h3>Ultrasonic Signaling</h3>
-          <p>Proximity-based handshake using inaudible sound frequencies for secure pairing.</p>
+        
+        <div class="tactical-glass p-8 rounded-2xl hover:shadow-[0_0_30px_rgba(0,240,255,0.3)] transition-all duration-300">
+          <div class="w-16 h-16 mx-auto mb-4 rounded-full bg-secondary-container/10 flex items-center justify-center">
+            <span class="material-symbols-outlined text-secondary-container text-[32px]">bolt</span>
+          </div>
+          <h3 class="text-xl font-bold mb-3 text-secondary-container">Lightning Fast</h3>
+          <p class="text-on-surface-variant">Ultrasonic P2P transfer. Share files instantly within proximity.</p>
         </div>
       </div>
     </div>
-  </section>
-
+  </main>
+  
   <!-- Footer -->
-  <footer>
-    <p>&copy; 2026 AirIsDrop. All rights reserved.</p>
+  <footer class="py-8 px-8 border-t border-outline-variant/40 bg-surface-container-lowest/80">
+    <div class="max-w-6xl mx-auto text-center text-on-surface-variant text-sm">
+      <p>© 2026 AirIsDrop. Zero-Knowledge Spatial Transfer Technology.</p>
+    </div>
   </footer>
-
-  <!-- Navigation Script -->
+  
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed top-20 right-8 z-50 flex flex-col gap-3"></div>
+  
+  <!-- Load JS Modules -->
+  <script src="toast.js"></script>
+  <script src="auth.js"></script>
   <script>
-    function navigateTo(path) {
-      // Check if already authenticated
-      const user = sessionStorage.getItem('airisdrop_user');
-      const jwt = sessionStorage.getItem('airisdrop_jwt');
-
-      if (user && jwt && (path === '/login' || path === '/signup')) {
-        // Already logged in; redirect to home
-        window.location.href = '/home';
-        return;
-      }
-
-      window.location.href = path;
-    }
+    // SPA routing for landing page
+    document.querySelectorAll('[data-route]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        const route = e.currentTarget.getAttribute('data-route');
+        window.location.href = `${route}.html`;
+      });
+    });
   </script>
 </body>
-
 </html>

@@ -1,445 +1,234 @@
+<!-- AirIsDrop - Home Dashboard (Stitch UI Glassmorphic Design) -->
 <!DOCTYPE html>
-<html lang="en">
-
+<html class="dark" lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="AirIsDrop - Home Dashboard">
-  <title>Home - AirIsDrop</title>
-  <style>
-    * {
-      margin: 0;
-      padding: 0;
-      box-sizing: border-box;
-    }
-
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-      min-height: 100vh;
-      color: #333;
-    }
-
-    header {
-      background: white;
-      padding: 20px 40px;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-
-    header .logo {
-      font-size: 24px;
-      font-weight: 700;
-      color: #667eea;
-    }
-
-    header .user-menu {
-      display: flex;
-      align-items: center;
-      gap: 20px;
-    }
-
-    header .username {
-      color: #333;
-      font-weight: 600;
-    }
-
-    header .logout-btn {
-      background: #667eea;
-      color: white;
-      border: none;
-      padding: 10px 20px;
-      border-radius: 4px;
-      cursor: pointer;
-      font-weight: 600;
-      transition: background 0.3s;
-    }
-
-    header .logout-btn:hover {
-      background: #764ba2;
-    }
-
-    main {
-      padding: 40px;
-      max-width: 1200px;
-      margin: 0 auto;
-    }
-
-    .page-title {
-      color: white;
-      font-size: 36px;
-      margin-bottom: 40px;
-    }
-
-    .menu-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-      gap: 30px;
-    }
-
-    .menu-card {
-      background: white;
-      border-radius: 8px;
-      padding: 40px 30px;
-      text-align: center;
-      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
-      cursor: pointer;
-      transition: all 0.3s;
-      position: relative;
-      overflow: hidden;
-    }
-
-    .menu-card::before {
-      content: '';
-      position: absolute;
-      top: 0;
-      left: 0;
-      right: 0;
-      height: 4px;
-      background: linear-gradient(90deg, #667eea, #764ba2);
-    }
-
-    .menu-card:hover {
-      transform: translateY(-8px);
-      box-shadow: 0 8px 25px rgba(0, 0, 0, 0.15);
-    }
-
-    .menu-card .icon {
-      font-size: 56px;
-      margin-bottom: 20px;
-    }
-
-    .menu-card h3 {
-      font-size: 22px;
-      margin-bottom: 12px;
-      color: #333;
-    }
-
-    .menu-card p {
-      color: #666;
-      font-size: 14px;
-      line-height: 1.6;
-      margin-bottom: 20px;
-    }
-
-    .menu-card .badge {
-      display: inline-block;
-      background: #dcfce7;
-      color: #15803d;
-      padding: 4px 12px;
-      border-radius: 20px;
-      font-size: 12px;
-      font-weight: 600;
-      margin-bottom: 15px;
-    }
-
-    .menu-card .badge.warning {
-      background: #fef3c7;
-      color: #92400e;
-    }
-
-    .menu-card .action-btn {
-      background: #667eea;
-      color: white;
-      border: none;
-      padding: 12px 30px;
-      border-radius: 4px;
-      cursor: pointer;
-      font-weight: 600;
-      font-size: 14px;
-      transition: background 0.3s;
-      width: 100%;
-    }
-
-    .menu-card .action-btn:hover {
-      background: #764ba2;
-    }
-
-    .menu-card .action-btn:disabled {
-      background: #ccc;
-      cursor: not-allowed;
-    }
-
-    /* Modal styles */
-    .modal {
-      display: none;
-      position: fixed;
-      top: 0;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      background: rgba(0, 0, 0, 0.5);
-      z-index: 1000;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .modal.active {
-      display: flex;
-    }
-
-    .modal-content {
-      background: white;
-      border-radius: 8px;
-      padding: 40px;
-      max-width: 500px;
-      width: 90%;
-      text-align: center;
-      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
-      animation: slideUp 0.3s ease-out;
-    }
-
-    @keyframes slideUp {
-      from {
-        transform: translateY(30px);
-        opacity: 0;
-      }
-      to {
-        transform: translateY(0);
-        opacity: 1;
-      }
-    }
-
-    .modal-content h2 {
-      font-size: 28px;
-      margin-bottom: 15px;
-      color: #333;
-    }
-
-    .modal-content p {
-      color: #666;
-      margin-bottom: 30px;
-      line-height: 1.6;
-    }
-
-    .modal-buttons {
-      display: flex;
-      gap: 15px;
-      justify-content: center;
-    }
-
-    .modal-buttons button {
-      padding: 12px 30px;
-      border: none;
-      border-radius: 4px;
-      cursor: pointer;
-      font-weight: 600;
-      font-size: 14px;
-      transition: all 0.3s;
-    }
-
-    .modal-buttons .btn-cancel {
-      background: #f3f4f6;
-      color: #333;
-    }
-
-    .modal-buttons .btn-cancel:hover {
-      background: #e5e7eb;
-    }
-
-    .modal-buttons .btn-proceed {
-      background: #667eea;
-      color: white;
-    }
-
-    .modal-buttons .btn-proceed:hover {
-      background: #764ba2;
-    }
-
-    @media (max-width: 768px) {
-      header {
-        flex-direction: column;
-        gap: 20px;
-      }
-
-      header .user-menu {
-        width: 100%;
-        justify-content: space-between;
-      }
-
-      main {
-        padding: 20px;
-      }
-
-      .page-title {
-        font-size: 28px;
-        margin-bottom: 30px;
-      }
-
-      .menu-grid {
-        grid-template-columns: 1fr;
-        gap: 20px;
-      }
-    }
-  </style>
+  <meta charset="utf-8">
+  <meta content="width=device-width, initial-scale=1.0" name="viewport">
+  <title>AirIsDrop - Dashboard</title>
+  
+  <!-- Material Symbols -->
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
+  
+  <!-- Fonts -->
+  <link href="https://fonts.googleapis.com" rel="preconnect">
+  <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@400;600;700;800&display=swap" rel="stylesheet">
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  
+  <!-- Stitch UI Glassmorphic Theme -->
+  <link rel="stylesheet" href="css/style.css?v=2026_v4">
 </head>
 
-<body>
-  <!-- Header -->
-  <header>
-    <div class="logo">AirIsDrop</div>
-    <div class="user-menu">
-      <span class="username" id="username">User</span>
-      <button class="logout-btn" onclick="handleLogout()">Logout</button>
+<body class="bg-surface-container-lowest text-on-surface font-body-md antialiased min-h-screen flex flex-col relative overflow-x-hidden">
+  
+  <!-- Ambient Optic Visor Overlay -->
+  <div class="fixed inset-0 pointer-events-none z-0 cyber-grid"></div>
+  <div class="fixed top-0 left-1/2 -translate-x-1/2 w-full max-w-[1400px] h-[500px] pointer-events-none bg-gradient-to-b from-primary-container/10 via-transparent to-transparent blur-3xl z-0"></div>
+  
+  <!-- Top Navigation Bar -->
+  <header class="bg-surface-container-lowest/80 backdrop-blur-xl sticky top-0 z-50 border-b border-outline-variant/40 shadow-[0_0_25px_rgba(0,240,255,0.08)]">
+    <div class="flex justify-between items-center w-full px-8 py-4 max-w-[1600px] mx-auto">
+      <!-- Logo -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-lg bg-surface-container-low border border-primary-container/40 flex items-center justify-center shadow-[0_0_15px_rgba(0,240,255,0.3)]">
+          <span class="material-symbols-outlined text-primary-container text-[24px]" style="font-variation-settings: 'FILL' 1;">wifi_tethering</span>
+        </div>
+        <span class="text-2xl font-bold tracking-tight text-primary-container drop-shadow-[0_0_12px_rgba(0,240,255,0.4)]">AirIsDrop</span>
+        <span class="hidden md:inline-block ml-2 px-3 py-1 rounded-full border border-tertiary-container/30 bg-tertiary-container/10 text-tertiary-container text-xs font-semibold tracking-wider">MESH ONLINE</span>
+      </div>
+      
+      <!-- Navigation -->
+      <nav class="flex items-center gap-6">
+        <button data-route="home" class="text-primary-container font-semibold">Dashboard</button>
+        <button data-route="profile" class="text-on-surface-variant hover:text-primary-container transition-colors">Profile</button>
+        <button id="logout-btn" class="tactical-glass px-4 py-2 rounded-lg text-error hover:shadow-[0_0_15px_rgba(255,82,82,0.3)] transition-all">
+          <span class="material-symbols-outlined text-sm">logout</span>
+        </button>
+      </nav>
     </div>
   </header>
-
-  <!-- Main Content -->
-  <main>
-    <h1 class="page-title">Welcome to AirIsDrop</h1>
-
-    <div class="menu-grid">
-      <!-- Sender Card -->
-      <div class="menu-card">
-        <div class="icon">📤</div>
-        <h3>Send File</h3>
-        <p>Share files securely with hand gesture verification</p>
-        <div id="senderStatus"></div>
-        <button class="action-btn" onclick="handleMenuClick('sender')">Send</button>
+  
+  <!-- Main Dashboard -->
+  <main class="flex-1 px-8 py-12 relative z-10">
+    <div class="max-w-7xl mx-auto">
+      <!-- Welcome Section -->
+      <div class="mb-12">
+        <h1 class="text-4xl font-bold text-primary-container mb-2 drop-shadow-[0_0_15px_rgba(0,240,255,0.5)]">
+          Welcome, <span id="user-name">User</span>
+        </h1>
+        <p class="text-on-surface-variant text-lg">Your secure spatial transfer mesh is ready</p>
       </div>
-
-      <!-- Receiver Card -->
-      <div class="menu-card">
-        <div class="icon">📥</div>
-        <h3>Receive File</h3>
-        <p>Accept secure transfers with hand gesture verification</p>
-        <div id="receiverStatus"></div>
-        <button class="action-btn" onclick="handleMenuClick('receiver')">Receive</button>
+      
+      <!-- Hand Registration Status Banner -->
+      <div id="hand-status-banner" class="hidden mb-8 tactical-glass p-6 rounded-2xl border-l-4 border-tertiary-container">
+        <div class="flex items-start gap-4">
+          <span class="material-symbols-outlined text-tertiary-container text-3xl">pan_tool</span>
+          <div class="flex-1">
+            <h3 class="text-lg font-bold text-tertiary-container mb-1">Hand Registration Required</h3>
+            <p class="text-on-surface-variant mb-4">Complete biometric hand registration to enable secure file transfers</p>
+            <button data-route="hand-registration" class="tactical-glass px-6 py-2 rounded-lg bg-tertiary-container/15 text-tertiary-container font-semibold hover:shadow-[0_0_20px_rgba(0,255,136,0.4)] transition-all">
+              Register Hand Now
+            </button>
+          </div>
+        </div>
       </div>
-
-      <!-- Hand Registration Card -->
-      <div class="menu-card">
-        <div class="icon">🤚</div>
-        <h3>Hand Registration</h3>
-        <p>Register your hand biometrics for secure transfers</p>
-        <div id="handRegStatus"></div>
-        <button class="action-btn" id="handRegBtn" onclick="navigateToHandReg()">Register</button>
+      
+      <!-- Dashboard Grid -->
+      <div class="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
+        
+        <!-- Sender Card -->
+        <button data-route="sender" class="tactical-glass tactical-glass-hover p-8 rounded-2xl text-left group">
+          <div class="w-16 h-16 mb-4 rounded-2xl bg-primary-container/10 flex items-center justify-center group-hover:shadow-[0_0_20px_rgba(0,240,255,0.4)] transition-all">
+            <span class="material-symbols-outlined text-primary-container text-4xl">upload</span>
+          </div>
+          <h3 class="text-xl font-bold text-primary-container mb-2">Send Files</h3>
+          <p class="text-on-surface-variant text-sm">Securely transmit files with biometric gesture</p>
+          <div class="mt-4 flex items-center text-primary-container text-sm font-semibold">
+            <span>Launch Sender</span>
+            <span class="material-symbols-outlined ml-1">arrow_forward</span>
+          </div>
+        </button>
+        
+        <!-- Receiver Card -->
+        <button data-route="receiver" class="tactical-glass tactical-glass-hover p-8 rounded-2xl text-left group">
+          <div class="w-16 h-16 mb-4 rounded-2xl bg-secondary-container/10 flex items-center justify-center group-hover:shadow-[0_0_20px_rgba(222,183,255,0.4)] transition-all">
+            <span class="material-symbols-outlined text-secondary-container text-4xl">download</span>
+          </div>
+          <h3 class="text-xl font-bold text-secondary-container mb-2">Receive Files</h3>
+          <p class="text-on-surface-variant text-sm">Claim incoming transfers with hand verification</p>
+          <div class="mt-4 flex items-center text-secondary-container text-sm font-semibold">
+            <span>Launch Receiver</span>
+            <span class="material-symbols-outlined ml-1">arrow_forward</span>
+          </div>
+        </button>
+        
+        <!-- Hand Registration Card -->
+        <button data-route="hand-registration" class="tactical-glass tactical-glass-hover p-8 rounded-2xl text-left group">
+          <div class="w-16 h-16 mb-4 rounded-2xl bg-tertiary-container/10 flex items-center justify-center group-hover:shadow-[0_0_20px_rgba(0,255,136,0.4)] transition-all">
+            <span class="material-symbols-outlined text-tertiary-container text-4xl">fingerprint</span>
+          </div>
+          <h3 class="text-xl font-bold text-tertiary-container mb-2">Hand Registration</h3>
+          <p class="text-on-surface-variant text-sm">Configure biometric authentication</p>
+          <div class="mt-4 flex items-center gap-2">
+            <span id="hand-status-badge" class="px-2 py-1 rounded-full bg-error/20 text-error text-xs font-semibold">Not Registered</span>
+          </div>
+        </button>
+        
+        <!-- Profile Card -->
+        <button data-route="profile" class="tactical-glass tactical-glass-hover p-8 rounded-2xl text-left group">
+          <div class="w-16 h-16 mb-4 rounded-2xl bg-outline/10 flex items-center justify-center group-hover:shadow-[0_0_20px_rgba(132,148,149,0.4)] transition-all">
+            <span class="material-symbols-outlined text-on-surface text-4xl">person</span>
+          </div>
+          <h3 class="text-xl font-bold text-on-surface mb-2">Profile</h3>
+          <p class="text-on-surface-variant text-sm">Account settings and transfer history</p>
+          <div class="mt-4 flex items-center text-on-surface text-sm font-semibold">
+            <span>View Profile</span>
+            <span class="material-symbols-outlined ml-1">arrow_forward</span>
+          </div>
+        </button>
+        
       </div>
-
-      <!-- Profile Card -->
-      <div class="menu-card">
-        <div class="icon">👤</div>
-        <h3>My Profile</h3>
-        <p>View transfer history and account settings</p>
-        <button class="action-btn" onclick="navigateTo('/profile')">View Profile</button>
+      
+      <!-- Quick Stats -->
+      <div class="mt-12 grid md:grid-cols-3 gap-6">
+        <div class="tactical-glass p-6 rounded-xl">
+          <div class="flex items-center gap-3 mb-2">
+            <span class="material-symbols-outlined text-primary-container">cloud_upload</span>
+            <span class="text-sm text-on-surface-variant">Files Sent</span>
+          </div>
+          <p class="text-3xl font-bold text-primary-container">0</p>
+        </div>
+        
+        <div class="tactical-glass p-6 rounded-xl">
+          <div class="flex items-center gap-3 mb-2">
+            <span class="material-symbols-outlined text-secondary-container">cloud_download</span>
+            <span class="text-sm text-on-surface-variant">Files Received</span>
+          </div>
+          <p class="text-3xl font-bold text-secondary-container">0</p>
+        </div>
+        
+        <div class="tactical-glass p-6 rounded-xl">
+          <div class="flex items-center gap-3 mb-2">
+            <span class="material-symbols-outlined text-tertiary-container">security</span>
+            <span class="text-sm text-on-surface-variant">Security Level</span>
+          </div>
+          <p class="text-3xl font-bold text-tertiary-container">High</p>
+        </div>
       </div>
     </div>
   </main>
-
-  <!-- Hand Registration Modal -->
-  <div class="modal" id="handRegModal">
-    <div class="modal-content">
-      <h2>🤚 Hand Registration Required</h2>
-      <p>You need to register your hand biometrics before you can send or receive files.</p>
-      <p>This is a one-time process that takes less than 2 minutes.</p>
-      <div class="modal-buttons">
-        <button class="btn-cancel" onclick="closeModal()">Not Now</button>
-        <button class="btn-proceed" onclick="handleHandRegModal()">Register Hand</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Load global modules -->
+  
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed top-20 right-8 z-50 flex flex-col gap-3"></div>
+  
+  <!-- Load JS Modules -->
+  <script src="toast.js"></script>
   <script src="api.js"></script>
   <script src="auth.js"></script>
-  <script src="toast.js"></script>
   <script src="guard.js"></script>
-
+  
   <script>
-    document.addEventListener('DOMContentLoaded', async function () {
-      // Initialize auth
-      await window.auth.initializeFirebase();
-      window.auth.setupAuthStateListener();
-
-      // Check authentication
-      if (!window.auth.isAuthenticated()) {
-        window.location.href = '/login';
-        return;
+    // Auth guard - redirect if not logged in
+    const token = sessionStorage.getItem('airisdrop_token');
+    const userStr = sessionStorage.getItem('airisdrop_user');
+    
+    if (!token || !userStr) {
+      if (window.showToast) {
+        showToast('Please log in to access dashboard', 'error');
       }
-
-      // Display username
-      const user = window.auth.getCurrentUser();
-      document.getElementById('username').textContent = user?.username || user?.email || 'User';
-
-      // Check hand registration status
-      updateHandRegistrationStatus();
-
-      console.log('[Home Page] ✅ Ready');
+      setTimeout(() => {
+        window.location.href = 'login.html';
+      }, 1000);
+    } else {
+      // Display user info
+      try {
+        const user = JSON.parse(userStr);
+        document.getElementById('user-name').textContent = user.username || user.email || 'User';
+        
+        // Check hand registration status (placeholder - will be replaced with API call)
+        const handRegistered = false; // TODO: Check from backend
+        
+        if (!handRegistered) {
+          document.getElementById('hand-status-banner').classList.remove('hidden');
+          document.getElementById('hand-status-badge').textContent = 'Not Registered';
+          document.getElementById('hand-status-badge').className = 'px-2 py-1 rounded-full bg-error/20 text-error text-xs font-semibold';
+        } else {
+          document.getElementById('hand-status-badge').textContent = 'Verified';
+          document.getElementById('hand-status-badge').className = 'px-2 py-1 rounded-full bg-tertiary-container/20 text-tertiary-container text-xs font-semibold';
+        }
+      } catch (err) {
+        console.error('Error parsing user data:', err);
+      }
+    }
+    
+    // SPA routing
+    document.querySelectorAll('[data-route]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        const route = e.currentTarget.getAttribute('data-route');
+        window.location.href = `${route}.html`;
+      });
     });
-
-    function updateHandRegistrationStatus() {
-      const isRegistered = window.guard.isHandRegistered();
-      const statusDiv = document.getElementById('handRegStatus');
-      const handRegBtn = document.getElementById('handRegBtn');
-      const senderStatusDiv = document.getElementById('senderStatus');
-      const receiverStatusDiv = document.getElementById('receiverStatus');
-
-      if (isRegistered) {
-        statusDiv.innerHTML = '<div class="badge">✅ Registered</div>';
-        handRegBtn.textContent = 'Update Registration';
-        handRegBtn.style.background = '#16a34a';
-        senderStatusDiv.innerHTML = '<div class="badge">✅ Ready</div>';
-        receiverStatusDiv.innerHTML = '<div class="badge">✅ Ready</div>';
-      } else {
-        statusDiv.innerHTML = '<div class="badge warning">⚠️ Not Registered</div>';
-        handRegBtn.textContent = 'Register';
-        senderStatusDiv.innerHTML = '<div class="badge warning">⚠️ Registration Required</div>';
-        receiverStatusDiv.innerHTML = '<div class="badge warning">⚠️ Registration Required</div>';
+    
+    // Logout handler
+    document.getElementById('logout-btn').addEventListener('click', () => {
+      sessionStorage.removeItem('airisdrop_token');
+      sessionStorage.removeItem('airisdrop_user');
+      
+      // Firebase sign out
+      if (typeof firebase !== 'undefined' && firebase.auth) {
+        firebase.auth().signOut();
       }
-    }
-
-    function handleMenuClick(menuType) {
-      const isHandRegistered = window.guard.isHandRegistered();
-
-      if (!isHandRegistered) {
-        // Show modal
-        document.getElementById('handRegModal').classList.add('active');
-        return;
+      
+      if (window.showToast) {
+        showToast('Logged out successfully', 'success');
       }
-
-      // Navigate to the requested page
-      if (menuType === 'sender') {
-        navigateTo('/sender');
-      } else if (menuType === 'receiver') {
-        navigateTo('/receiver');
-      }
-    }
-
-    function navigateToHandReg() {
-      navigateTo('/hand-registration');
-    }
-
-    function handleHandRegModal() {
-      closeModal();
-      navigateTo('/hand-registration');
-    }
-
-    function closeModal() {
-      document.getElementById('handRegModal').classList.remove('active');
-    }
-
-    function navigateTo(path) {
-      window.location.href = path;
-    }
-
-    async function handleLogout() {
-      if (confirm('Are you sure you want to log out?')) {
-        await window.auth.logout();
-        window.toast.success('Logged out successfully');
-        setTimeout(() => {
-          window.location.href = '/landing';
-        }, 500);
-      }
-    }
-
-    // Listen for hand registration completion
-    window.addEventListener('airisdrop_hand_registered', function () {
-      updateHandRegistrationStatus();
-      window.toast.success('Hand registration complete!');
+      
+      setTimeout(() => {
+        window.location.href = 'landing.html';
+      }, 1000);
     });
   </script>
 </body>
-
 </html>
