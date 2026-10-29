@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MCP API Test - AirIsDrop</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            max-width: 900px;
+            margin: 50px auto;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: #fff;
+        }
+        .container {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 16px;
+            padding: 30px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+        }
+        h1 {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        .test-section {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+        .test-section h2 {
+            margin-top: 0;
+            color: #00f0ff;
+        }
+        button {
+            background: #00f0ff;
+            color: #000;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 8px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s;
+            margin-right: 10px;
+            margin-bottom: 10px;
+        }
+        button:hover {
+            background: #00d4dd;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 240, 255, 0.4);
+        }
+        .result {
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+            padding: 15px;
+            margin-top: 15px;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+            max-height: 400px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+        .success {
+            color: #4ade80;
+        }
+        .error {
+            color: #fb7185;
+        }
+        .info {
+            color: #60a5fa;
+        }
+        code {
+            background: rgba(0, 0, 0, 0.3);
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 13px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔌 MCP API Integration Test</h1>
+        
+        <div class="test-section">
+            <h2>1. API Configuration</h2>
+            <button onclick="testApiConfig()">Check API Config</button>
+            <div id="config-result" class="result" style="display: none;"></div>
+        </div>
+
+        <div class="test-section">
+            <h2>2. MCP API Key</h2>
+            <button onclick="testMcpKey()">View MCP Key</button>
+            <button onclick="testRequestHeaders()">Test Request Headers</button>
+            <div id="mcp-result" class="result" style="display: none;"></div>
+        </div>
+
+        <div class="test-section">
+            <h2>3. Backend Health Check</h2>
+            <button onclick="testHealthEndpoint()">Test /api/health</button>
+            <button onclick="testHealthFull()">Test /api/health/full</button>
+            <div id="health-result" class="result" style="display: none;"></div>
+        </div>
+
+        <div class="test-section">
+            <h2>4. Mock MCP Request</h2>
+            <button onclick="testMockMcpRequest()">Send Mock Request</button>
+            <div id="mock-result" class="result" style="display: none;"></div>
+        </div>
+    </div>
+
+    <!-- Load AirIsDrop API module -->
+    <script src="api.js"></script>
+
+    <script>
+        function showResult(elementId, content, type = 'info') {
+            const element = document.getElementById(elementId);
+            element.style.display = 'block';
+            element.className = `result ${type}`;
+            element.textContent = content;
+        }
+
+        function testApiConfig() {
+            try {
+                const baseUrl = api.getBaseUrl();
+                const result = `✅ API Configuration Loaded
+
+Base URL: ${baseUrl}
+Current Page: ${window.location.href}
+Protocol: ${window.location.protocol}
+
+API Module: ${typeof api === 'object' ? '✅ Loaded' : '❌ Not Loaded'}
+Methods Available:
+- api.get()
+- api.post()
+- api.put()
+- api.delete()
+- api.patch()
+- api.getMcpApiKey()
+- api.setBaseUrl()
+- api.getBaseUrl()
+- api.getLastTraceId()`;
+                
+                showResult('config-result', result, 'success');
+            } catch (error) {
+                showResult('config-result', `❌ Error: ${error.message}`, 'error');
+            }
+        }
+
+        function testMcpKey() {
+            try {
+                const mcpKey = api.getMcpApiKey();
+                const result = `✅ MCP API Key Retrieved
+
+Key: ${mcpKey}
+Length: ${mcpKey.length} characters
+Format: ${mcpKey.startsWith('AQ.') ? '✅ Valid AQ. prefix' : '⚠️ Unexpected format'}
+
+Status: ${mcpKey ? '🟢 Active' : '🔴 Missing'}`;
+                
+                showResult('mcp-result', result, 'success');
+            } catch (error) {
+                showResult('mcp-result', `❌ Error: ${error.message}`, 'error');
+            }
+        }
+
+        function testRequestHeaders() {
+            try {
+                const mcpKey = api.getMcpApiKey();
+                const token = sessionStorage.getItem('airisdrop_jwt');
+                
+                const result = `📋 Headers Injected in API Requests
+
+X-MCP-API-Key: ${mcpKey}
+Authorization: ${token ? `Bearer ${token.substring(0, 20)}...` : '(not logged in)'}
+Content-Type: application/json
+
+All requests via api.get/post/put/delete automatically include these headers.`;
+                
+                showResult('mcp-result', result, 'info');
+            } catch (error) {
+                showResult('mcp-result', `❌ Error: ${error.message}`, 'error');
+            }
+        }
+
+        async function testHealthEndpoint() {
+            showResult('health-result', '⏳ Testing /api/health...', 'info');
+            
+            try {
+                const response = await api.get('/api/health');
+                
+                const result = `${response.ok ? '✅' : '❌'} Health Check Result
+
+Status: ${response.status}
+OK: ${response.ok}
+Trace ID: ${response.traceId || 'N/A'}
+
+Response Data:
+${JSON.stringify(response.data, null, 2)}
+
+Headers Sent:
+- X-MCP-API-Key: ${api.getMcpApiKey().substring(0, 20)}...
+- Content-Type: application/json`;
+                
+                showResult('health-result', result, response.ok ? 'success' : 'error');
+            } catch (error) {
+                showResult('health-result', `❌ Error: ${error.message}\n\nThis is expected if backend is not running.`, 'error');
+            }
+        }
+
+        async function testHealthFull() {
+            showResult('health-result', '⏳ Testing /api/health/full...', 'info');
+            
+            try {
+                const response = await api.get('/api/health/full');
+                
+                const result = `${response.ok ? '✅' : '❌'} Full Health Check
+
+Status: ${response.status}
+OK: ${response.ok}
+Trace ID: ${response.traceId || 'N/A'}
+
+Response Data:
+${JSON.stringify(response.data, null, 2)}`;
+                
+                showResult('health-result', result, response.ok ? 'success' : 'error');
+            } catch (error) {
+                showResult('health-result', `❌ Error: ${error.message}\n\nThis is expected if backend is not running.`, 'error');
+            }
+        }
+
+        async function testMockMcpRequest() {
+            showResult('mock-result', '⏳ Sending mock MCP request...', 'info');
+            
+            try {
+                // This will fail (404) but shows headers are sent correctly
+                const response = await api.post('/api/mcp/test', {
+                    message: 'Hello MCP',
+                    timestamp: new Date().toISOString()
+                });
+                
+                const result = `${response.ok ? '✅' : '⚠️'} Mock Request Sent
+
+Endpoint: POST /api/mcp/test
+Status: ${response.status}
+OK: ${response.ok}
+Error: ${response.error || 'None'}
+Trace ID: ${response.traceId || 'N/A'}
+
+Request Payload:
+{
+  "message": "Hello MCP",
+  "timestamp": "${new Date().toISOString()}"
+}
+
+Headers Sent:
+- X-MCP-API-Key: ${api.getMcpApiKey().substring(0, 20)}...
+- Content-Type: application/json
+
+${response.status === 404 ? '⚠️ Endpoint not found (expected - create backend route to test)' : ''}
+${response.status === 403 ? '🔴 MCP key rejected by backend' : ''}
+${response.ok ? '✅ MCP endpoint working!' : ''}`;
+                
+                showResult('mock-result', result, response.status === 404 ? 'info' : (response.ok ? 'success' : 'error'));
+            } catch (error) {
+                showResult('mock-result', `❌ Error: ${error.message}`, 'error');
+            }
+        }
+
+        // Auto-run config test on load
+        window.addEventListener('load', () => {
+            console.log('%c🔌 MCP API Integration Active', 'color: #00f0ff; font-size: 16px; font-weight: bold;');
+            console.log('MCP Key:', api.getMcpApiKey());
+            console.log('Base URL:', api.getBaseUrl());
+        });
+    </script>
+</body>
+</html>
