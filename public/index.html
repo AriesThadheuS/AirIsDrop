@@ -1,199 +1,137 @@
-﻿<!DOCTYPE html>
-<html>
-
+<!DOCTYPE html>
+<html lang="en">
 <head>
-  <base href="$FLUTTER_BASE_HREF">
   <meta charset="UTF-8">
-  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="AirIsDrop - Zero-Knowledge Ephemeral Biometric P2P File Sharing">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="AirIsDrop — Zero-Knowledge Ephemeral Biometric P2P File Sharing">
+  <title>AirIsDrop — Share Securely, Instantly</title>
 
-  <!-- iOS meta tags & icons -->
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="AirIsDrop">
-  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap" rel="stylesheet">
 
-  <!-- Favicon -->
-  <link rel="icon" type="image/png" href="favicon.png" />
+  <!-- Stitch UI -->
+  <link rel="stylesheet" href="css/stitch.css?v=2026_stitch_v1">
 
-  <title>AirIsDrop - Ephemeral Biometric Sharing</title>
+  <!-- Manifest & Icons -->
   <link rel="manifest" href="manifest.json">
-  <!-- PWA service worker DISABLED for cache-busting -->
-  <script>console.log('SW disabled');</script>
+  <link rel="icon" type="image/png" href="favicon.png">
 
-  <!-- Content Security Policy: Enforce secure communication channels -->
-  <!-- Content Security Policy: Enforce secure communication channels -->
-  <meta http-equiv="Content-Security-Policy" content="
-    default-src 'self' 'unsafe-inline' 'unsafe-eval' blob: data: https:;
-    script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://unpkg.com https://www.gstatic.com https://*.gstatic.com https://*.googleapis.com blob:;
-    script-src-elem 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://unpkg.com https://www.gstatic.com https://*.gstatic.com https://*.googleapis.com blob:;
-    connect-src 'self' https: wss: blob: data:;
-    img-src 'self' data: blob: https:;
-    style-src 'self' 'unsafe-inline' https:;
-    font-src 'self' data: https: https://fonts.gstatic.com;
-    media-src 'self' blob: data: mediastream:;
-    worker-src 'self' blob: https://www.gstatic.com https://*.gstatic.com;
-    frame-src 'self' https:;
-    manifest-src 'self';
-  ">
-
-  <!-- JS Polyfill & Deprecation Suppressor for Intl.v8BreakIterator -->
+  <!-- SW Kill + Cache Purge -->
   <script>
-    (function () {
-      'use strict';
-
-      if (typeof Intl !== 'undefined' && typeof Intl.v8BreakIterator === 'undefined') {
-        Intl.v8BreakIterator = function (locale, options) {
-          const granularity = (options && options.granularity) || 'grapheme';
-          let _text = '';
-          let _segments = [];
-          let _index = 0;
-
-          const segmenter = (typeof Intl.Segmenter !== 'undefined')
-            ? new Intl.Segmenter(locale, { granularity })
-            : null;
-
-          function _resegment(text) {
-            _text = text || '';
-            _segments = [];
-            _index = 0;
-            if (segmenter) {
-              try {
-                const iter = segmenter.segment(_text);
-                for (const seg of iter) {
-                  _segments.push({ index: seg.index, isWordLike: seg.isWordLike });
-                }
-              } catch (_) {
-                for (let i = 0; i < _text.length; i++) {
-                  _segments.push({ index: i, isWordLike: true });
-                }
-              }
-            } else {
-              for (let i = 0; i < _text.length; i++) {
-                _segments.push({ index: i, isWordLike: true });
-              }
-            }
-          }
-
-          return {
-            adoptText: function (text) { _resegment(text); },
-            first: function () { _index = 0; return _segments.length > 0 ? _segments[0].index : -1; },
-            next: function () { _index++; return _index < _segments.length ? _segments[_index].index : -1; },
-            current: function () { return _index < _segments.length ? _segments[_index].index : -1; },
-            breakType: function () { return 'grapheme'; },
-            preceding: function (offset) {
-              for (let i = _segments.length - 1; i >= 0; i--) {
-                if (_segments[i].index <= offset) return _segments[i].index;
-              }
-              return -1;
-            },
-            following: function (offset) {
-              for (let i = 0; i < _segments.length; i++) {
-                if (_segments[i].index > offset) return _segments[i].index;
-              }
-              return -1;
-            }
-          };
-        };
-      }
-
-      const _originalConsoleWarn = console.warn.bind(console);
-      console.warn = function (...args) {
-        const msg = args.join(' ');
-        if (msg.includes('v8BreakIterator') || msg.includes('Intl.v8BreakIterator')) return;
-        _originalConsoleWarn.apply(console, args);
-      };
-
-      const _originalConsoleError = console.error.bind(console);
-      console.error = function (...args) {
-        const msg = args.join(' ');
-        if (msg.includes('v8BreakIterator') || msg.includes('Intl.v8BreakIterator') || msg.includes('Datadog Browser SDK')) return;
-        _originalConsoleError.apply(console, args);
-      };
-
-      window.addEventListener('error', function (event) {
-        if (event.message && (event.message.includes('v8BreakIterator') || event.message.includes('Intl.v8BreakIterator'))) {
-          event.preventDefault();
-          event.stopPropagation();
-          return true;
-        }
-      }, true);
-    })();
-  </script>
-
-  <!-- MediaPipe Hands & Camera Utils CDN -->
-  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"
-    onerror="console.error('[MediaPipe] Failed to load camera_utils.js');"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"
-    onerror="console.error('[MediaPipe] Failed to load control_utils.js');"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"
-    onerror="console.error('[MediaPipe] Failed to load drawing_utils.js');"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"
-    onerror="console.error('[MediaPipe] Failed to load hands.js');"></script>
-  <script src="hand_biometrics.js"></script>
-  <script>
-    window.isMediaPipeReady = true;
-    if (typeof window.onMediaPipeReady === 'function') {
-      try { window.onMediaPipeReady(); } catch (e) { }
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations().then(regs => regs.forEach(r => r.unregister()));
     }
-    console.log('[AirIsDrop] MediaPipe & 18D Biometrics Engine Ready');
+    if ('caches' in window) {
+      caches.keys().then(keys => keys.forEach(k => caches.delete(k)));
+    }
   </script>
-
-  <!-- Firebase SDK v11 (Modular) -->
-  <script type="module">
-    // Import Firebase modules
-    import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js';
-    import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js';
-    
-    // Firebase configuration
-    const firebaseConfig = {
-      apiKey: "AIzaSyDEmmWYYVZI7pv9RiOXA9ZXWguOEb1SA4s",
-      authDomain: "airdrop-e819e.firebaseapp.com",
-      projectId: "airdrop-e819e",
-      storageBucket: "airdrop-e819e.firebasestorage.app",
-      messagingSenderId: "253583993856",
-      appId: "1:253583993856:web:0a8766abd30e91bd817ce5",
-      measurementId: "G-0R8YJR2ZKV"
-    };
-    
-    // Initialize Firebase
-    const app = initializeApp(firebaseConfig);
-    const auth = getAuth(app);
-    
-    // Expose to global window for backward compatibility
-    window.firebaseApp = app;
-    window.firebaseAuth = auth;
-    
-    console.log('[AirIsDrop] Firebase v11 initialized (modular SDK)');
-  </script>
-
-  <!-- AirIsDrop Global Modules (load in order: crypto → api → auth → toast → guard) -->
-  <script src="crypto_e2ee.js"></script>
-  <script src="crypto.js"></script>
-  <script src="api.js"></script>
-  <script src="auth.js"></script>
-  <script src="toast.js"></script>
-  <script src="guard.js"></script>
-
-  <!-- Spatial & Ultrasonic Engines -->
-  <script src="spatial.js"></script>
-  <script src="ultrasonic_engine.js"></script>
-  <script src="ultrasonic_emitter.js"></script>
-  <script src="ultrasonic_listener.js"></script>
-  <script src="camera_permissions.js"></script>
-  <script src="datadog_rum.js" defer></script>
 </head>
+<body class="page-shell">
 
-<body>
-  <!-- AirIsDrop runs as pure HTML5/JS SPA - redirect to landing page -->
-  <script>
-    // Redirect to landing page
-    window.location.href = 'landing.html';
-  </script>
-  <noscript>
-    <meta http-equiv="refresh" content="0; url=landing.html">
-    <p>Redirecting to <a href="landing.html">AirIsDrop Landing Page</a>...</p>
-  </noscript>
+  <!-- Ambient grid -->
+  <div class="hero-grid" aria-hidden="true"></div>
+
+  <!-- ── NAV ─────────────────────────────────────────────── -->
+  <header class="nav-header" role="banner">
+    <a href="index.html" class="nav-logo" aria-label="AirIsDrop Home">
+      <span class="logo-icon" aria-hidden="true">
+        <span class="material-symbols-outlined" style="font-size:20px;color:var(--cyan)">wifi_tethering</span>
+      </span>
+      <span class="logo-text">AirIsDrop</span>
+    </a>
+    <nav aria-label="Main navigation" style="display:flex;gap:12px;align-items:center">
+      <a href="login.html"  data-route="login"  class="btn-ghost" style="font-size:0.8rem">Log In</a>
+      <a href="signup.html" data-route="signup" class="btn-cyan"  style="font-size:0.8rem">Get Started</a>
+    </nav>
+  </header>
+
+  <!-- ── HERO ─────────────────────────────────────────────── -->
+  <main class="content-center" style="flex-direction:column">
+    <div class="container" style="text-align:center;padding-top:80px;padding-bottom:96px">
+
+      <!-- Eyebrow badge -->
+      <div style="display:inline-flex;align-items:center;gap:8px;margin-bottom:28px">
+        <span class="badge badge-cyan">
+          <span class="status-dot idle"></span>
+          Mesh Online
+        </span>
+        <span class="badge badge-emerald">Zero-Knowledge</span>
+        <span class="badge badge-dim">WebRTC · FSK · MediaPipe</span>
+      </div>
+
+      <!-- Hero headline -->
+      <h1 class="neon-heading" style="margin-bottom:24px;max-width:820px;margin-left:auto;margin-right:auto">
+        Share Securely,<br>Instantly
+      </h1>
+      <p class="text-dim" style="font-size:1.15rem;max-width:520px;margin:0 auto 44px;line-height:1.7">
+        Zero-trust P2P file transfer with 21-point biometric hand gestures,
+        end-to-end encryption, and 60-second ephemeral sessions.
+      </p>
+
+      <!-- CTA row -->
+      <div style="display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin-bottom:80px">
+        <a href="signup.html" data-route="signup" class="btn-cyan" style="padding:14px 36px;font-size:0.85rem">
+          <span class="material-symbols-outlined" style="font-size:18px">rocket_launch</span>
+          Start for Free
+        </a>
+        <a href="login.html" data-route="login" class="btn-ghost" style="padding:14px 32px;font-size:0.85rem">
+          Log In
+          <span class="material-symbols-outlined" style="font-size:16px">arrow_forward</span>
+        </a>
+      </div>
+
+      <!-- Feature cards -->
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:20px;max-width:900px;margin:0 auto">
+
+        <div class="glass-card" style="padding:32px 24px;text-align:left" role="article">
+          <div style="width:48px;height:48px;border-radius:12px;background:rgba(0,242,254,0.08);border:1px solid rgba(0,242,254,0.22);display:flex;align-items:center;justify-content:center;margin-bottom:18px">
+            <span class="material-symbols-outlined neon-cyan" style="font-size:24px">fingerprint</span>
+          </div>
+          <h3 style="margin-bottom:8px">Biometric Security</h3>
+          <p class="text-dim" style="font-size:0.9rem;line-height:1.65">
+            21-point MediaPipe hand landmark authentication. Only your gesture unlocks the transfer.
+          </p>
+        </div>
+
+        <div class="glass-card" style="padding:32px 24px;text-align:left" role="article">
+          <div style="width:48px;height:48px;border-radius:12px;background:rgba(123,44,191,0.10);border:1px solid rgba(123,44,191,0.28);display:flex;align-items:center;justify-content:center;margin-bottom:18px">
+            <span class="material-symbols-outlined neon-purple" style="font-size:24px">lock</span>
+          </div>
+          <h3 style="margin-bottom:8px">Zero-Knowledge</h3>
+          <p class="text-dim" style="font-size:0.9rem;line-height:1.65">
+            Files self-destruct after 60 s. No server storage. End-to-end encrypted with AES-256-GCM.
+          </p>
+        </div>
+
+        <div class="glass-card" style="padding:32px 24px;text-align:left" role="article">
+          <div style="width:48px;height:48px;border-radius:12px;background:rgba(0,255,136,0.08);border:1px solid rgba(0,255,136,0.22);display:flex;align-items:center;justify-content:center;margin-bottom:18px">
+            <span class="material-symbols-outlined neon-emerald" style="font-size:24px">bolt</span>
+          </div>
+          <h3 style="margin-bottom:8px">Lightning Fast</h3>
+          <p class="text-dim" style="font-size:0.9rem;line-height:1.65">
+            WebRTC direct channels with 18.5–20 kHz ultrasonic FSK proximity beacon. Pure P2P.
+          </p>
+        </div>
+
+      </div>
+
+      <!-- Holographic divider -->
+      <hr class="holo-divider" style="margin:64px auto;max-width:480px">
+
+      <!-- Bottom tagline -->
+      <p class="text-muted text-mono" style="font-size:0.8rem;letter-spacing:0.08em">
+        NO SERVERS · NO TRACES · NO COMPROMISE
+      </p>
+    </div>
+  </main>
+
+  <!-- Toast root -->
+  <div id="toast-root" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- JS -->
+  <script src="js/app.js" defer></script>
 </body>
-
 </html>

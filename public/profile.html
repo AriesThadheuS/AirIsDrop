@@ -1,213 +1,194 @@
-<!-- AirIsDrop - Profile (Stitch UI Glassmorphic Design) -->
 <!DOCTYPE html>
-<html class="dark" lang="en">
+<html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta content="width=device-width, initial-scale=1.0" name="viewport">
-  <title>AirIsDrop - Profile</title>
-  
-  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols_Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
-  <link href="https://fonts.googleapis.com" rel="preconnect">
-  <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@400;600;700;800&display=swap" rel="stylesheet">
-  
-  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
-  <link rel="stylesheet" href="css/style.css?v=2026_v4">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AirIsDrop — Profile</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/stitch.css?v=2026_stitch_v1">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations().then(regs => regs.forEach(r => r.unregister()));
+    }
+    if ('caches' in window) {
+      caches.keys().then(keys => keys.forEach(k => caches.delete(k)));
+    }
+  </script>
 </head>
+<body class="page-shell">
+  <div class="hero-grid" aria-hidden="true"></div>
 
-<body class="bg-surface-container-lowest text-on-surface font-body-md antialiased min-h-screen flex flex-col relative overflow-x-hidden">
-  
-  <div class="fixed inset-0 pointer-events-none z-0 cyber-grid"></div>
-  
-  <header class="bg-surface-container-lowest/80 backdrop-blur-xl sticky top-0 z-50 border-b border-outline-variant/40">
-    <div class="flex justify-between items-center w-full px-8 py-4 max-w-[1600px] mx-auto">
-      <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-lg bg-surface-container-low border border-primary-container/40 flex items-center justify-center shadow-[0_0_15px_rgba(0,240,255,0.3)]">
-          <span class="material-symbols-outlined text-primary-container text-[24px]">wifi_tethering</span>
-        </div>
-        <a href="home.html" class="text-2xl font-bold text-primary-container drop-shadow-[0_0_12px_rgba(0,240,255,0.4)]">AirIsDrop</a>
-      </div>
-      <nav class="flex items-center gap-6">
-        <button data-route="home" class="text-on-surface-variant hover:text-primary-container transition-colors">Dashboard</button>
-        <button data-route="profile" class="text-primary-container font-semibold">Profile</button>
-      </nav>
+  <!-- NAV -->
+  <header class="nav-header" role="banner">
+    <a href="home.html" class="nav-logo" data-route="home" aria-label="Back to Dashboard">
+      <span class="logo-icon" aria-hidden="true">
+        <span class="material-symbols-outlined" style="font-size:20px;color:var(--cyan)">wifi_tethering</span>
+      </span>
+      <span class="logo-text">AirIsDrop</span>
+    </a>
+    <div style="display:flex;gap:12px;align-items:center">
+      <a href="home.html" data-route="home" class="btn-ghost" style="font-size:0.8rem">
+        <span class="material-symbols-outlined" style="font-size:15px">arrow_back</span>
+        Dashboard
+      </a>
+      <button id="logout-btn" class="btn-danger" style="font-size:0.8rem;padding:8px 16px">
+        <span class="material-symbols-outlined" style="font-size:16px">logout</span>
+        Log Out
+      </button>
     </div>
   </header>
-  
-  <main class="flex-1 px-8 py-12 relative z-10">
-    <div class="max-w-5xl mx-auto">
-      
-      <div class="mb-12">
-        <h1 class="text-4xl font-bold text-primary-container mb-3 drop-shadow-[0_0_15px_rgba(0,240,255,0.5)]">
-          <span class="material-symbols-outlined text-5xl align-middle mr-2">person</span>
-          Profile
-        </h1>
-        <p class="text-on-surface-variant text-lg">Account settings and transfer history</p>
-      </div>
-      
-      <div class="grid lg:grid-cols-3 gap-8">
-        
-        <!-- Account Info -->
-        <div class="lg:col-span-1">
-          <div class="tactical-glass p-8 rounded-2xl text-center">
-            <div class="w-24 h-24 mx-auto mb-4 rounded-full bg-primary-container/20 flex items-center justify-center">
-              <span class="material-symbols-outlined text-primary-container text-6xl">account_circle</span>
-            </div>
-            <h2 id="profile-username" class="text-2xl font-bold text-primary-container mb-2">User</h2>
-            <p id="profile-email" class="text-on-surface-variant mb-6">user@example.com</p>
-            
-            <div class="space-y-3">
-              <div class="tactical-glass p-4 rounded-lg">
-                <div class="flex items-center justify-between">
-                  <span class="text-sm text-on-surface-variant">Hand Biometric</span>
-                  <span id="hand-status" class="px-2 py-1 rounded-full bg-error/20 text-error text-xs font-semibold">Not Registered</span>
-                </div>
-              </div>
-              
-              <div class="tactical-glass p-4 rounded-lg">
-                <div class="flex items-center justify-between">
-                  <span class="text-sm text-on-surface-variant">Account Status</span>
-                  <span class="px-2 py-1 rounded-full bg-tertiary-container/20 text-tertiary-container text-xs font-semibold">Active</span>
-                </div>
-              </div>
-              
-              <div class="tactical-glass p-4 rounded-lg">
-                <div class="flex items-center justify-between">
-                  <span class="text-sm text-on-surface-variant">Member Since</span>
-                  <span class="text-on-surface text-xs font-semibold" id="member-since">2026</span>
-                </div>
-              </div>
-            </div>
-            
-            <button id="logout-btn" class="w-full mt-8 tactical-glass text-error font-bold py-3 rounded-lg hover:shadow-[0_0_20px_rgba(255,82,82,0.3)] transition-all">
-              <span class="material-symbols-outlined align-middle mr-2">logout</span>
-              Logout
-            </button>
+
+  <main style="flex:1;padding:40px 24px 64px" role="main">
+    <div class="container" style="max-width:860px">
+
+      <!-- Profile hero -->
+      <div class="glass-card" style="padding:32px;margin-bottom:24px;display:flex;align-items:center;gap:24px;flex-wrap:wrap">
+        <div style="width:72px;height:72px;border-radius:50%;background:rgba(0,242,254,0.08);border:2px solid rgba(0,242,254,0.30);display:flex;align-items:center;justify-content:center;box-shadow:0 0 24px rgba(0,242,254,0.20);flex-shrink:0">
+          <span class="material-symbols-outlined neon-cyan" style="font-size:36px">person</span>
+        </div>
+        <div style="flex:1">
+          <h2 id="profile-name" style="font-size:1.6rem;margin-bottom:4px">Operator</h2>
+          <p id="profile-email" class="text-dim" style="font-size:0.9rem;margin-bottom:10px">—</p>
+          <!-- biometric status — data-biometric-status required by app.js -->
+          <div data-biometric-status class="badge badge-dim" style="display:inline-flex">
+            <span class="status-dot offline" style="width:7px;height:7px"></span>
+            HAND BIOMETRICS: NOT REGISTERED
           </div>
         </div>
-        
-        <!-- Transfer History -->
-        <div class="lg:col-span-2">
-          <div class="tactical-glass p-8 rounded-2xl">
-            <h3 class="text-2xl font-bold text-primary-container mb-6">Transfer History</h3>
-            
-            <div class="space-y-4">
-              <!-- Sample Transfer Entry -->
-              <div class="tactical-glass p-6 rounded-xl hover:shadow-[0_0_20px_rgba(0,240,255,0.2)] transition-all">
-                <div class="flex items-start gap-4">
-                  <div class="w-12 h-12 rounded-lg bg-primary-container/10 flex items-center justify-center">
-                    <span class="material-symbols-outlined text-primary-container text-2xl">upload</span>
-                  </div>
-                  <div class="flex-1">
-                    <h4 class="font-semibold text-on-surface mb-1">document.pdf</h4>
-                    <p class="text-sm text-on-surface-variant mb-2">Sent • 2.5 MB • Ultrasonic P2P</p>
-                    <div class="flex items-center gap-4 text-xs text-on-surface-variant">
-                      <span class="flex items-center gap-1">
-                        <span class="material-symbols-outlined text-sm">schedule</span>
-                        2 hours ago
-                      </span>
-                      <span class="flex items-center gap-1">
-                        <span class="material-symbols-outlined text-sm">check_circle</span>
-                        Completed
-                      </span>
-                    </div>
-                  </div>
-                  <span class="px-3 py-1 rounded-full bg-tertiary-container/20 text-tertiary-container text-xs font-semibold">SUCCESS</span>
-                </div>
-              </div>
-              
-              <div class="tactical-glass p-6 rounded-xl hover:shadow-[0_0_20px_rgba(0,240,255,0.2)] transition-all">
-                <div class="flex items-start gap-4">
-                  <div class="w-12 h-12 rounded-lg bg-secondary-container/10 flex items-center justify-center">
-                    <span class="material-symbols-outlined text-secondary-container text-2xl">download</span>
-                  </div>
-                  <div class="flex-1">
-                    <h4 class="font-semibold text-on-surface mb-1">image.png</h4>
-                    <p class="text-sm text-on-surface-variant mb-2">Received • 1.2 MB • S3 Staged</p>
-                    <div class="flex items-center gap-4 text-xs text-on-surface-variant">
-                      <span class="flex items-center gap-1">
-                        <span class="material-symbols-outlined text-sm">schedule</span>
-                        1 day ago
-                      </span>
-                      <span class="flex items-center gap-1">
-                        <span class="material-symbols-outlined text-sm">check_circle</span>
-                        Completed
-                      </span>
-                    </div>
-                  </div>
-                  <span class="px-3 py-1 rounded-full bg-tertiary-container/20 text-tertiary-container text-xs font-semibold">SUCCESS</span>
-                </div>
-              </div>
-              
-              <!-- Empty State -->
-              <div id="empty-history" class="hidden text-center py-12">
-                <span class="material-symbols-outlined text-on-surface-variant text-6xl mb-4 block opacity-30">history</span>
-                <p class="text-on-surface-variant">No transfer history yet</p>
-              </div>
+        <a href="hand-registration.html" data-route="hand-reg" class="btn-cyan" style="font-size:0.78rem;padding:10px 22px;flex-shrink:0">
+          <span class="material-symbols-outlined" style="font-size:15px">fingerprint</span>
+          Manage Biometrics
+        </a>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px">
+
+        <!-- Account info -->
+        <div class="glass-card" style="padding:24px">
+          <h3 style="font-size:0.95rem;margin-bottom:18px;display:flex;align-items:center;gap:8px">
+            <span class="material-symbols-outlined neon-cyan" style="font-size:18px">account_circle</span>
+            Account Info
+          </h3>
+
+          <div style="display:flex;flex-direction:column;gap:14px">
+            <div>
+              <label class="input-label">Username</label>
+              <div id="profile-username-display"
+                style="padding:10px 14px;border-radius:8px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);font-size:0.9rem">—</div>
+            </div>
+            <div>
+              <label class="input-label">Email</label>
+              <div id="profile-email-display"
+                style="padding:10px 14px;border-radius:8px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);font-size:0.9rem">—</div>
+            </div>
+            <div>
+              <label class="input-label">Member Since</label>
+              <div id="profile-joined"
+                style="padding:10px 14px;border-radius:8px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);font-size:0.9rem text-mono">—</div>
+            </div>
+            <div>
+              <label class="input-label">UID</label>
+              <div id="profile-uid"
+                style="padding:10px 14px;border-radius:8px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);font-size:0.78rem;font-family:monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-dim)">—</div>
             </div>
           </div>
         </div>
-        
+
+        <!-- Transfer stats -->
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <div class="glass-card" style="padding:22px">
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
+              <span class="material-symbols-outlined neon-cyan" style="font-size:20px">cloud_upload</span>
+              <span class="text-dim" style="font-size:0.82rem">Files Sent</span>
+            </div>
+            <p id="stat-sent" class="neon-cyan telemetry" style="font-size:2.2rem;font-weight:800">0</p>
+          </div>
+          <div class="glass-card" style="padding:22px">
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
+              <span class="material-symbols-outlined neon-purple" style="font-size:20px">cloud_download</span>
+              <span class="text-dim" style="font-size:0.82rem">Files Received</span>
+            </div>
+            <p id="stat-recv" class="neon-purple telemetry" style="font-size:2.2rem;font-weight:800">0</p>
+          </div>
+          <div class="glass-card" style="padding:22px">
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
+              <span class="material-symbols-outlined neon-emerald" style="font-size:20px">security</span>
+              <span class="text-dim" style="font-size:0.82rem">Security Level</span>
+            </div>
+            <p id="stat-sec" class="neon-emerald telemetry" style="font-size:2.2rem;font-weight:800">HIGH</p>
+          </div>
+        </div>
+
       </div>
-      
+
+      <!-- Transfer history -->
+      <div class="glass-card" style="padding:24px;margin-top:20px">
+        <h3 style="font-size:0.95rem;margin-bottom:16px;display:flex;align-items:center;gap:8px">
+          <span class="material-symbols-outlined" style="font-size:18px;color:var(--text-dim)">history</span>
+          Transfer History
+        </h3>
+        <div id="transfer-history">
+          <div style="text-align:center;padding:32px 0;color:var(--text-muted)">
+            <span class="material-symbols-outlined" style="font-size:36px;display:block;margin-bottom:8px">history_toggle_off</span>
+            <p style="font-size:0.88rem">No transfers yet</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Danger zone -->
+      <div class="glass-card" style="padding:24px;margin-top:20px;border-color:rgba(255,77,77,0.20)">
+        <h3 style="font-size:0.95rem;margin-bottom:8px;color:var(--error)">Danger Zone</h3>
+        <p class="text-dim" style="font-size:0.84rem;margin-bottom:16px">Permanently delete your account and all associated biometric data.</p>
+        <button class="btn-danger" onclick="return confirm('Are you sure? This cannot be undone.')">
+          <span class="material-symbols-outlined" style="font-size:16px">delete_forever</span>
+          Delete Account
+        </button>
+      </div>
+
     </div>
   </main>
-  
-  <div id="toast-container" class="fixed top-20 right-8 z-50 flex flex-col gap-3"></div>
-  
-  <script src="toast.js"></script>
-  <script src="api.js"></script>
-  <script src="auth.js"></script>
-  <script src="guard.js"></script>
-  
+
+  <div id="toast-root" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="js/auth.js"></script>
+  <script src="js/app.js" defer></script>
   <script>
-    // Auth guard
-    const token = sessionStorage.getItem('airisdrop_token');
-    const userStr = sessionStorage.getItem('airisdrop_user');
-    
-    if (!token || !userStr) {
-      if (window.showToast) showToast('Please log in first', 'error');
-      setTimeout(() => window.location.href = 'login.html', 1000);
-    } else {
-      // Load user data
-      try {
-        const user = JSON.parse(userStr);
-        document.getElementById('profile-username').textContent = user.username || user.email.split('@')[0];
-        document.getElementById('profile-email').textContent = user.email;
-        document.getElementById('member-since').textContent = new Date().getFullYear();
-        
-        // TODO: Load hand registration status from backend
-        // For now, placeholder
-      } catch (err) {
-        console.error('Error loading user data:', err);
-      }
-    }
-    
-    // SPA routing
-    document.querySelectorAll('[data-route]').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        window.location.href = `${e.currentTarget.getAttribute('data-route')}.html`;
+    const token = localStorage.getItem('airisdrop_token');
+    if (!token) { window.location.href = 'login.html'; }
+
+    // Populate from localStorage
+    try {
+      const u = JSON.parse(localStorage.getItem('airisdrop_user') || '{}');
+      const set = (id, val) => { const el = document.getElementById(id); if (el && val) el.textContent = val; };
+      const uname = u.username || u.displayName || u.email?.split('@')[0] || 'Operator';
+      set('profile-name',             uname);
+      set('profile-email',            u.email || '—');
+      set('profile-username-display', uname);
+      set('profile-email-display',    u.email || '—');
+      set('profile-uid',              u.id || u.uid || '—');
+      set('profile-joined',           u.createdAt ? new Date(u.createdAt).toLocaleDateString() : '—');
+    } catch(_) {}
+
+    // Logout
+    document.getElementById('logout-btn').addEventListener('click', () => {
+      localStorage.removeItem('airisdrop_token');
+      localStorage.removeItem('airisdrop_user');
+      window.location.href = 'index.html';
+    });
+
+    // Route delegation
+    document.querySelectorAll('[data-route]').forEach(el => {
+      el.addEventListener('click', () => {
+        const r = el.getAttribute('data-route');
+        const map = { 'hand-reg': 'hand-registration' };
+        window.location.href = (map[r] || r) + '.html';
       });
     });
-    
-    // Logout handler
-    document.getElementById('logout-btn').addEventListener('click', () => {
-      sessionStorage.removeItem('airisdrop_token');
-      sessionStorage.removeItem('airisdrop_user');
-      
-      if (typeof firebase !== 'undefined' && firebase.auth) {
-        firebase.auth().signOut();
-      }
-      
-      if (window.showToast) showToast('Logged out successfully', 'success');
-      
-      setTimeout(() => {
-        window.location.href = 'landing.html';
-      }, 1000);
-    });
-    
-    // TODO: Load transfer history from backend API
-    // For now, showing sample data
   </script>
 </body>
 </html>

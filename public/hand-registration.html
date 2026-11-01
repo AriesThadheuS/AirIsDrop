@@ -1,359 +1,224 @@
-<!-- AirIsDrop - Hand Registration (Stitch UI Glassmorphic Design) -->
 <!DOCTYPE html>
-<html class="dark" lang="en">
+<html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta content="width=device-width, initial-scale=1.0" name="viewport">
-  <title>AirIsDrop - Hand Registration</title>
-  
-  <!-- Material Symbols -->
-  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
-  
-  <!-- Fonts -->
-  <link href="https://fonts.googleapis.com" rel="preconnect">
-  <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@400;600;700;800&display=swap" rel="stylesheet">
-  
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
-  
-  <!-- Stitch UI Glassmorphic Theme -->
-  <link rel="stylesheet" href="css/style.css?v=2026_v4">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AirIsDrop — Hand Registration</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/stitch.css?v=2026_stitch_v1">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <!-- MediaPipe CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations().then(regs => regs.forEach(r => r.unregister()));
+    }
+    if ('caches' in window) {
+      caches.keys().then(keys => keys.forEach(k => caches.delete(k)));
+    }
+  </script>
 </head>
+<body class="page-shell">
+  <div class="hero-grid" aria-hidden="true"></div>
 
-<body class="bg-surface-container-lowest text-on-surface font-body-md antialiased min-h-screen flex flex-col relative overflow-x-hidden">
-  
-  <!-- Ambient Optic Visor Overlay -->
-  <div class="fixed inset-0 pointer-events-none z-0 cyber-grid"></div>
-  
-  <!-- Top Navigation Bar -->
-  <header class="bg-surface-container-lowest/80 backdrop-blur-xl sticky top-0 z-50 border-b border-outline-variant/40 shadow-[0_0_25px_rgba(0,240,255,0.08)]">
-    <div class="flex justify-between items-center w-full px-8 py-4 max-w-[1600px] mx-auto">
-      <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-lg bg-surface-container-low border border-primary-container/40 flex items-center justify-center shadow-[0_0_15px_rgba(0,240,255,0.3)]">
-          <span class="material-symbols-outlined text-primary-container text-[24px]" style="font-variation-settings: 'FILL' 1;">wifi_tethering</span>
-        </div>
-        <a href="home.html" class="text-2xl font-bold tracking-tight text-primary-container drop-shadow-[0_0_12px_rgba(0,240,255,0.4)]">AirIsDrop</a>
-      </div>
-      <nav class="flex items-center gap-6">
-        <button data-route="home" class="text-on-surface-variant hover:text-primary-container transition-colors">Dashboard</button>
-        <button data-route="profile" class="text-on-surface-variant hover:text-primary-container transition-colors">Profile</button>
-      </nav>
-    </div>
+  <!-- NAV -->
+  <header class="nav-header" role="banner">
+    <a href="home.html" class="nav-logo" data-route="home" aria-label="Back to Dashboard">
+      <span class="logo-icon" aria-hidden="true">
+        <span class="material-symbols-outlined" style="font-size:20px;color:var(--cyan)">wifi_tethering</span>
+      </span>
+      <span class="logo-text">AirIsDrop</span>
+    </a>
+    <a href="home.html" data-route="home" class="btn-ghost" style="font-size:0.8rem">
+      <span class="material-symbols-outlined" style="font-size:15px">arrow_back</span>
+      Dashboard
+    </a>
   </header>
-  
-  <!-- Main Content -->
-  <main class="flex-1 px-8 py-12 relative z-10">
-    <div class="max-w-7xl mx-auto">
-      
-      <!-- Page Title -->
-      <div class="mb-12">
-        <h1 class="text-4xl font-bold text-primary-container mb-3 drop-shadow-[0_0_15px_rgba(0,240,255,0.5)]">
-          <span class="material-symbols-outlined text-5xl align-middle mr-2">fingerprint</span>
-          Hand Registration
-        </h1>
-        <p class="text-on-surface-variant text-lg">Register your hand biometrics for secure file transfers</p>
+
+  <main style="flex:1;padding:40px 24px 64px" role="main">
+    <div class="container" style="max-width:860px">
+
+      <!-- Page header -->
+      <div style="margin-bottom:36px">
+        <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px">
+          <span class="material-symbols-outlined neon-emerald" style="font-size:30px">fingerprint</span>
+          <h1 style="font-size:1.8rem">Hand Registration</h1>
+        </div>
+        <p class="text-dim" style="font-size:0.9rem">21-point MediaPipe landmark capture for biometric authentication</p>
       </div>
-      
-      <!-- Registration Methods Grid -->
-      <div class="grid lg:grid-cols-2 gap-8">
-        
-        <!-- Section 1: Upload Hand Image -->
-        <div class="tactical-glass p-8 rounded-2xl">
-          <div class="flex items-center gap-3 mb-6">
-            <div class="w-12 h-12 rounded-lg bg-primary-container/10 flex items-center justify-center">
-              <span class="material-symbols-outlined text-primary-container text-2xl">upload_file</span>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px">
+
+        <!-- Left — camera stream -->
+        <div>
+          <div class="tactical-glass" style="padding:20px;border-radius:16px;margin-bottom:20px">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+              <span style="font-size:0.78rem;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;color:var(--text-dim)">Live Capture</span>
+              <span id="cam-status" class="badge badge-dim">CAMERA OFF</span>
             </div>
-            <h2 class="text-2xl font-bold text-primary-container">Upload Hand Image</h2>
+
+            <!-- #webcam-preview required by hand_fsm.js -->
+            <div class="hud-canvas-wrap" style="aspect-ratio:4/3">
+              <video id="webcam-preview" autoplay playsinline muted
+                style="width:100%;border-radius:12px;background:#000"
+                aria-label="Webcam preview"></video>
+              <!-- #hand-canvas overlay required by hand_fsm.js -->
+              <canvas id="hand-canvas"
+                style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"
+                aria-hidden="true"></canvas>
+            </div>
           </div>
-          
-          <p class="text-on-surface-variant mb-6">Upload a clear image of your hand (palm facing camera)</p>
-          
-          <div class="space-y-4">
-            <!-- File Upload Button -->
-            <label for="hand-image-upload" class="block">
-              <div class="tactical-glass cursor-pointer p-8 rounded-xl border-2 border-dashed border-primary-container/40 hover:border-primary-container/80 transition-all text-center">
-                <span class="material-symbols-outlined text-primary-container text-5xl mb-3 block">image</span>
-                <p class="text-primary-container font-semibold mb-1">Click to upload hand image</p>
-                <p class="text-on-surface-variant text-sm">PNG, JPG up to 10MB</p>
-              </div>
-              <input type="file" id="hand-image-upload" accept="image/*" class="hidden" />
-            </label>
-            
-            <!-- Preview Container -->
-            <div id="upload-preview" class="hidden tactical-glass p-4 rounded-xl">
-              <img id="preview-image" class="w-full h-auto rounded-lg" alt="Hand preview" />
-              <div class="mt-4 flex gap-3">
-                <button id="process-upload-btn" class="flex-1 tactical-glass bg-tertiary-container/15 text-tertiary-container font-semibold py-3 rounded-lg hover:shadow-[0_0_20px_rgba(0,255,136,0.4)] transition-all">
-                  Process Image
-                </button>
-                <button id="clear-upload-btn" class="tactical-glass text-error py-3 px-6 rounded-lg hover:shadow-[0_0_15px_rgba(255,82,82,0.3)] transition-all">
-                  Clear
-                </button>
-              </div>
-            </div>
-            
-            <!-- Upload Instructions -->
-            <div class="tactical-glass p-4 rounded-lg bg-surface-container-low/50">
-              <p class="text-sm text-on-surface-variant mb-2">📋 <strong>Requirements:</strong></p>
-              <ul class="text-sm text-on-surface-variant space-y-1 ml-4">
-                <li>• Clear, well-lit image</li>
-                <li>• Palm facing camera</li>
-                <li>• Fingers spread apart</li>
-                <li>• No gloves or jewelry</li>
-              </ul>
-            </div>
+
+          <!-- Gesture status -->
+          <div id="gesture-status"
+            class="tactical-glass"
+            style="padding:14px 18px;border-radius:12px;font-size:0.85rem;display:flex;align-items:center;gap:10px"
+            role="status" aria-live="polite">
+            <span class="status-dot offline"></span>
+            <span id="gesture-text" class="text-mono">Status: READY</span>
           </div>
         </div>
-        
-        <!-- Section 2: Live Camera Capture -->
-        <div class="tactical-glass p-8 rounded-2xl">
-          <div class="flex items-center gap-3 mb-6">
-            <div class="w-12 h-12 rounded-lg bg-secondary-container/10 flex items-center justify-center">
-              <span class="material-symbols-outlined text-secondary-container text-2xl">videocam</span>
-            </div>
-            <h2 class="text-2xl font-bold text-secondary-container">Live Camera Capture</h2>
-          </div>
-          
-          <p class="text-on-surface-variant mb-6">Use your webcam for real-time hand detection</p>
-          
-          <!-- Camera Preview Container with Canvas Overlay -->
-          <div class="relative mb-6">
-            <div id="webcam-preview" class="tactical-glass rounded-xl overflow-hidden bg-surface-container-low aspect-video relative">
-              <video id="webcam-video" autoplay playsinline class="w-full h-full object-cover"></video>
-              
-              <!-- MediaPipe Canvas Overlay (Stitch UI styled) -->
-              <canvas 
-                id="hand-canvas" 
-                class="absolute top-0 left-0 w-full h-full pointer-events-none"
-                style="mix-blend-mode: screen;"
-              ></canvas>
-              
-              <!-- Camera Status Indicator -->
-              <div id="camera-status" class="absolute top-4 right-4 px-3 py-2 rounded-lg tactical-glass flex items-center gap-2">
-                <div class="w-2 h-2 rounded-full bg-error animate-pulse"></div>
-                <span class="text-xs text-on-surface-variant font-semibold">Camera Off</span>
-              </div>
-              
-              <!-- Hand Detection Indicator -->
-              <div id="hand-detection-status" class="hidden absolute top-4 left-4 px-3 py-2 rounded-lg tactical-glass bg-tertiary-container/15 border border-tertiary-container/40">
-                <span class="text-xs text-tertiary-container font-semibold flex items-center gap-2">
-                  <span class="material-symbols-outlined text-sm">check_circle</span>
-                  Hand Detected
-                </span>
-              </div>
-            </div>
-          </div>
-          
-          <!-- Camera Controls -->
-          <div class="space-y-3">
-            <button id="start-camera-btn" class="w-full tactical-glass bg-secondary-container/15 text-secondary-container font-semibold py-3 rounded-lg hover:shadow-[0_0_20px_rgba(222,183,255,0.4)] transition-all">
-              <span class="material-symbols-outlined align-middle mr-2">play_circle</span>
+
+        <!-- Right — upload + enrollment -->
+        <div style="display:flex;flex-direction:column;gap:18px">
+
+          <!-- Step 1: open camera -->
+          <div class="glass-card" style="padding:24px">
+            <h3 style="font-size:0.95rem;margin-bottom:8px;display:flex;align-items:center;gap:8px">
+              <span class="badge badge-cyan" style="font-size:0.7rem">01</span>
               Start Camera
-            </button>
-            
-            <button id="capture-hand-btn" disabled class="w-full tactical-glass bg-tertiary-container/15 text-tertiary-container font-semibold py-3 rounded-lg hover:shadow-[0_0_20px_rgba(0,255,136,0.4)] transition-all disabled:opacity-30 disabled:cursor-not-allowed">
-              <span class="material-symbols-outlined align-middle mr-2">photo_camera</span>
-              Capture Hand Biometric
-            </button>
-            
-            <button id="stop-camera-btn" disabled class="w-full tactical-glass text-error py-3 rounded-lg hover:shadow-[0_0_15px_rgba(255,82,82,0.3)] transition-all disabled:opacity-30 disabled:cursor-not-allowed">
-              <span class="material-symbols-outlined align-middle mr-2">stop_circle</span>
-              Stop Camera
+            </h3>
+            <p class="text-dim" style="font-size:0.84rem;margin-bottom:14px">Allow camera access and position your hand in frame.</p>
+            <button id="btn-start-camera" class="btn-cyan" style="width:100%;justify-content:center;padding:12px"
+              onclick="startCamera()">
+              <span class="material-symbols-outlined" style="font-size:18px">videocam</span>
+              Enable Camera
             </button>
           </div>
-          
-          <!-- Camera Instructions -->
-          <div class="mt-6 tactical-glass p-4 rounded-lg bg-surface-container-low/50">
-            <p class="text-sm text-on-surface-variant mb-2">🎥 <strong>Instructions:</strong></p>
-            <ul class="text-sm text-on-surface-variant space-y-1 ml-4">
-              <li>• Position hand in center of frame</li>
-              <li>• Keep palm facing camera</li>
-              <li>• Wait for green detection box</li>
-              <li>• Click capture when ready</li>
-            </ul>
+
+          <!-- Step 2: upload image -->
+          <div class="glass-card" style="padding:24px">
+            <h3 style="font-size:0.95rem;margin-bottom:8px;display:flex;align-items:center;gap:8px">
+              <span class="badge badge-cyan" style="font-size:0.7rem">02</span>
+              Or Upload Photo
+            </h3>
+            <p class="text-dim" style="font-size:0.84rem;margin-bottom:14px">Upload a clear photo of your open hand for landmark extraction.</p>
+            <label for="hand-upload" class="btn-ghost"
+              style="width:100%;display:flex;justify-content:center;align-items:center;gap:6px;cursor:pointer;padding:12px">
+              <span class="material-symbols-outlined" style="font-size:18px">upload_file</span>
+              Choose Image
+            </label>
+            <input id="hand-upload" type="file" accept="image/*" style="display:none" onchange="previewHandImage(this)">
           </div>
-        </div>
-        
-      </div>
-      
-      <!-- Registration Status -->
-      <div id="registration-status" class="hidden mt-8 tactical-glass p-6 rounded-2xl border-l-4 border-tertiary-container">
-        <div class="flex items-center gap-4">
-          <span class="material-symbols-outlined text-tertiary-container text-4xl">verified</span>
-          <div>
-            <h3 class="text-xl font-bold text-tertiary-container mb-1">Registration Successful!</h3>
-            <p class="text-on-surface-variant">Your hand biometric has been registered. You can now use secure transfers.</p>
+
+          <!-- Landmark preview -->
+          <div id="landmark-preview" class="glass-card" style="padding:20px;display:none">
+            <h3 style="font-size:0.9rem;margin-bottom:12px">Landmark Preview</h3>
+            <canvas id="landmark-canvas" style="width:100%;border-radius:8px;background:#000;display:block"></canvas>
           </div>
-          <button data-route="home" class="ml-auto tactical-glass bg-tertiary-container/15 text-tertiary-container font-semibold px-6 py-3 rounded-lg hover:shadow-[0_0_20px_rgba(0,255,136,0.4)] transition-all">
-            Go to Dashboard
-          </button>
-        </div>
-      </div>
-      
-      <!-- Error Display -->
-      <div id="error-display" class="hidden mt-8 tactical-glass p-6 rounded-2xl border-l-4 border-error bg-error-container/5">
-        <div class="flex items-start gap-4">
-          <span class="material-symbols-outlined text-error text-3xl">error</span>
-          <div class="flex-1">
-            <h3 class="text-lg font-bold text-error mb-1">Registration Error</h3>
-            <p id="error-message" class="text-on-surface-variant"></p>
+
+          <!-- Step 3: enroll -->
+          <div class="glass-card" style="padding:24px">
+            <h3 style="font-size:0.95rem;margin-bottom:8px;display:flex;align-items:center;gap:8px">
+              <span class="badge badge-cyan" style="font-size:0.7rem">03</span>
+              Save Enrollment
+            </h3>
+            <p class="text-dim" style="font-size:0.84rem;margin-bottom:14px">Capture &amp; hash 21 landmarks, then sync to your account.</p>
+            <button id="btn-save-biometrics"
+              class="btn-cyan"
+              style="width:100%;justify-content:center;padding:12px"
+              data-action="save-biometrics"
+              onclick="saveBiometrics()">
+              <span class="material-symbols-outlined" style="font-size:18px">check_circle</span>
+              Save Enrollment
+            </button>
           </div>
-          <button id="close-error-btn" class="text-on-surface-variant hover:text-error transition-colors">
-            <span class="material-symbols-outlined">close</span>
-          </button>
+
         </div>
       </div>
-      
     </div>
   </main>
-  
-  <!-- Toast Container -->
-  <div id="toast-container" class="fixed top-20 right-8 z-50 flex flex-col gap-3"></div>
-  
-  <!-- Load JS Modules -->
-  <script src="toast.js"></script>
-  <script src="api.js"></script>
-  <script src="auth.js"></script>
-  <script src="guard.js"></script>
-  <script src="hand_biometrics.js"></script>
-  <script src="camera_permissions.js"></script>
-  
+
+  <div id="toast-root" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Scripts — hand_fsm.js preserved -->
+  <script src="js/auth.js"></script>
+  <script src="js/hand_fsm.js"></script>
+  <script src="js/app.js" defer></script>
   <script>
-    // Auth guard
-    const token = sessionStorage.getItem('airisdrop_token');
-    if (!token) {
-      if (window.showToast) showToast('Please log in first', 'error');
-      setTimeout(() => window.location.href = 'login.html', 1000);
-    }
-    
-    // SPA routing
-    document.querySelectorAll('[data-route]').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        const route = e.currentTarget.getAttribute('data-route');
-        window.location.href = `${route}.html`;
-      });
-    });
-    
-    // Camera state
-    let stream = null;
-    let mediaRecorder = null;
-    
-    // Upload handler
-    document.getElementById('hand-image-upload').addEventListener('change', (e) => {
-      const file = e.target.files[0];
-      if (file) {
-        const reader = new FileReader();
-        reader.onload = (event) => {
-          document.getElementById('preview-image').src = event.target.result;
-          document.getElementById('upload-preview').classList.remove('hidden');
-        };
-        reader.readAsDataURL(file);
-      }
-    });
-    
-    document.getElementById('clear-upload-btn').addEventListener('click', () => {
-      document.getElementById('hand-image-upload').value = '';
-      document.getElementById('upload-preview').classList.add('hidden');
-    });
-    
-    document.getElementById('process-upload-btn').addEventListener('click', async () => {
-      // TODO: Process uploaded image with hand_biometrics.js
-      if (window.showToast) showToast('Processing hand image...', 'info');
-      
-      // Simulate processing
-      setTimeout(() => {
-        document.getElementById('registration-status').classList.remove('hidden');
-        if (window.showToast) showToast('Hand registered successfully!', 'success');
-      }, 2000);
-    });
-    
-    // Camera controls
-    document.getElementById('start-camera-btn').addEventListener('click', async () => {
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({ 
-          video: { 
-            width: { ideal: 1280 }, 
-            height: { ideal: 720 } 
-          } 
+    const token = localStorage.getItem('airisdrop_token');
+    if (!token) { window.location.href = 'login.html'; }
+
+    function startCamera() {
+      const video = document.getElementById('webcam-preview');
+      const btn   = document.getElementById('btn-start-camera');
+      const badge = document.getElementById('cam-status');
+      btn.disabled = true;
+      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } })
+        .then(stream => {
+          video.srcObject = stream;
+          badge.textContent = 'LIVE';
+          badge.className = 'badge badge-emerald';
+          btn.textContent = '✓ Camera Active';
+        })
+        .catch(() => {
+          badge.textContent = 'DENIED';
+          badge.className = 'badge badge-error';
+          btn.disabled = false;
         });
-        
-        const video = document.getElementById('webcam-video');
-        video.srcObject = stream;
-        
-        // Update UI
-        document.getElementById('camera-status').innerHTML = `
-          <div class="w-2 h-2 rounded-full bg-tertiary-container"></div>
-          <span class="text-xs text-tertiary-container font-semibold">Camera Active</span>
-        `;
-        
-        document.getElementById('start-camera-btn').disabled = true;
-        document.getElementById('capture-hand-btn').disabled = false;
-        document.getElementById('stop-camera-btn').disabled = false;
-        
-        // Initialize MediaPipe hand detection (stub)
-        initHandDetection();
-        
-        if (window.showToast) showToast('Camera started', 'success');
-      } catch (error) {
-        console.error('Camera error:', error);
-        showError('Failed to access camera. Please check permissions.');
-      }
-    });
-    
-    document.getElementById('stop-camera-btn').addEventListener('click', () => {
-      if (stream) {
-        stream.getTracks().forEach(track => track.stop());
-        stream = null;
-        document.getElementById('webcam-video').srcObject = null;
-        
-        // Update UI
-        document.getElementById('camera-status').innerHTML = `
-          <div class="w-2 h-2 rounded-full bg-error animate-pulse"></div>
-          <span class="text-xs text-on-surface-variant font-semibold">Camera Off</span>
-        `;
-        
-        document.getElementById('start-camera-btn').disabled = false;
-        document.getElementById('capture-hand-btn').disabled = true;
-        document.getElementById('stop-camera-btn').disabled = true;
-        document.getElementById('hand-detection-status').classList.add('hidden');
-        
-        if (window.showToast) showToast('Camera stopped', 'info');
-      }
-    });
-    
-    document.getElementById('capture-hand-btn').addEventListener('click', async () => {
-      // TODO: Capture frame and send to backend via hand_biometrics.js
-      if (window.showToast) showToast('Capturing hand biometric...', 'info');
-      
-      // Simulate capture
-      setTimeout(() => {
-        document.getElementById('registration-status').classList.remove('hidden');
-        if (window.showToast) showToast('Hand registered successfully!', 'success');
-      }, 1500);
-    });
-    
-    // MediaPipe hand detection initialization (stub)
-    function initHandDetection() {
-      // TODO: Initialize MediaPipe Hands
-      // This will be replaced with actual MediaPipe integration
-      console.log('[Hand Detection] Stub initialized. Awaiting MediaPipe integration.');
-      
-      // Simulate hand detection after 2 seconds
-      setTimeout(() => {
-        document.getElementById('hand-detection-status').classList.remove('hidden');
-      }, 2000);
     }
-    
-    // Error handling
-    function showError(message) {
-      document.getElementById('error-message').textContent = message;
-      document.getElementById('error-display').classList.remove('hidden');
-      if (window.showToast) showToast(message, 'error');
+
+    function previewHandImage(input) {
+      if (!input.files[0]) return;
+      const preview = document.getElementById('landmark-preview');
+      preview.style.display = 'block';
+      const canvas = document.getElementById('landmark-canvas');
+      const ctx    = canvas.getContext('2d');
+      const img    = new Image();
+      img.onload = () => {
+        canvas.width  = img.width;
+        canvas.height = img.height;
+        ctx.drawImage(img, 0, 0);
+      };
+      img.src = URL.createObjectURL(input.files[0]);
     }
-    
-    document.getElementById('close-error-btn').addEventListener('click', () => {
-      document.getElementById('error-display').classList.add('hidden');
+
+    async function saveBiometrics() {
+      const btn = document.getElementById('btn-save-biometrics');
+      btn.classList.add('is-loading');
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/v1/biometrics/register-step-1', {
+          method: 'POST',
+          headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ userId: (JSON.parse(localStorage.getItem('airisdrop_user')||'{}').id||'') })
+        });
+        const d = await res.json();
+        if (d.sessionId) {
+          document.getElementById('gesture-text').textContent = 'Enrolled — Session: ' + d.sessionId;
+          document.querySelector('.status-dot').className = 'status-dot live';
+          setTimeout(() => { window.location.href = 'home.html'; }, 1500);
+        }
+      } catch(e) {
+        document.getElementById('gesture-text').textContent = 'Error: ' + (e.message || 'Save failed');
+      } finally {
+        btn.classList.remove('is-loading');
+        btn.disabled = false;
+      }
+    }
+
+    // Route delegation
+    document.querySelectorAll('[data-route]').forEach(el => {
+      el.addEventListener('click', () => {
+        const r = el.getAttribute('data-route');
+        window.location.href = r + '.html';
+      });
     });
   </script>
 </body>

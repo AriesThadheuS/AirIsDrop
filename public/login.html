@@ -1,224 +1,156 @@
-<!-- AirIsDrop - Login Page (Stitch UI Glassmorphic Design) -->
 <!DOCTYPE html>
-<html class="dark" lang="en">
+<html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta content="width=device-width, initial-scale=1.0" name="viewport">
-  <title>AirIsDrop - Login</title>
-  
-  <!-- Material Symbols -->
-  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
-  
-  <!-- Fonts -->
-  <link href="https://fonts.googleapis.com" rel="preconnect">
-  <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@400;600;700;800&display=swap" rel="stylesheet">
-  
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
-  
-  <!-- Stitch UI Glassmorphic Theme -->
-  <link rel="stylesheet" href="css/style.css?v=2026_v4">
-  
-  <!-- Firebase SDK v11 (Modular) -->
-  <script type="module">
-    import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js';
-    import { getAuth } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js';
-    
-    const firebaseConfig = {
-      apiKey: "AIzaSyDEmmWYYVZI7pv9RiOXA9ZXWguOEb1SA4s",
-      authDomain: "airdrop-e819e.firebaseapp.com",
-      projectId: "airdrop-e819e",
-      storageBucket: "airdrop-e819e.firebasestorage.app",
-      messagingSenderId: "253583993856",
-      appId: "1:253583993856:web:0a8766abd30e91bd817ce5"
-    };
-    
-    const app = initializeApp(firebaseConfig);
-    window.firebaseAuth = getAuth(app);
-  </script>
-  <script src="https://www.gstatic.com/firebasejs/11.0.0/firebase-auth-compat.js"></script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AirIsDrop — Log In</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/stitch.css?v=2026_stitch_v1">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" href="favicon.png">
   <script>
-    // Compat layer for legacy firebase.auth() calls
-    if (typeof firebase === 'undefined') {
-      window.firebase = { auth: () => window.firebaseAuth };
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations().then(regs => regs.forEach(r => r.unregister()));
+    }
+    if ('caches' in window) {
+      caches.keys().then(keys => keys.forEach(k => caches.delete(k)));
     }
   </script>
 </head>
+<body class="page-shell">
+  <div class="hero-grid" aria-hidden="true"></div>
 
-<body class="bg-surface-container-lowest text-on-surface font-body-md antialiased min-h-screen flex flex-col relative overflow-x-hidden">
-  
-  <!-- Ambient Optic Visor Overlay -->
-  <div class="fixed inset-0 pointer-events-none z-0" style="background: radial-gradient(circle at 50% 15%, rgba(0, 240, 255, 0.08) 0%, transparent 45%), radial-gradient(circle at 80% 65%, rgba(123, 44, 191, 0.08) 0%, transparent 50%);"></div>
-  
-  <!-- Top Navigation Bar -->
-  <header class="bg-surface-container-lowest/80 backdrop-blur-xl sticky top-0 z-50 border-b border-outline-variant/40">
-    <div class="flex justify-between items-center w-full px-8 py-4 max-w-[1600px] mx-auto">
-      <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-lg bg-surface-container-low border border-primary-container/40 flex items-center justify-center shadow-[0_0_15px_rgba(0,240,255,0.3)]">
-          <span class="material-symbols-outlined text-primary-container text-[24px]" style="font-variation-settings: 'FILL' 1;">wifi_tethering</span>
-        </div>
-        <a href="landing.html" class="text-2xl font-bold tracking-tight text-primary-container drop-shadow-[0_0_12px_rgba(0,240,255,0.4)]">AirIsDrop</a>
-      </div>
-      <nav class="flex items-center gap-4">
-        <a href="landing.html" class="text-on-surface-variant hover:text-primary-container transition-colors">Back</a>
-      </nav>
-    </div>
+  <!-- Nav -->
+  <header class="nav-header" role="banner">
+    <a href="index.html" class="nav-logo" aria-label="AirIsDrop Home">
+      <span class="logo-icon" aria-hidden="true">
+        <span class="material-symbols-outlined" style="font-size:20px;color:var(--cyan)">wifi_tethering</span>
+      </span>
+      <span class="logo-text">AirIsDrop</span>
+    </a>
+    <a href="signup.html" data-route="signup" class="btn-ghost" style="font-size:0.8rem">
+      No account?
+      <span class="material-symbols-outlined" style="font-size:15px">arrow_forward</span>
+    </a>
   </header>
-  
-  <!-- Login Form -->
-  <main class="flex-1 flex items-center justify-center px-8 py-12">
-    <div class="w-full max-w-md">
-      <div class="tactical-glass p-10 rounded-2xl shadow-[0_0_40px_rgba(0,240,255,0.15)]">
-        <div class="text-center mb-8">
-          <h1 class="text-3xl font-bold text-primary-container mb-2">Welcome Back</h1>
-          <p class="text-on-surface-variant">Sign in to your AirIsDrop account</p>
+
+  <!-- Form panel -->
+  <main class="content-center" role="main">
+    <div class="glass-elevated" style="width:100%;max-width:440px;padding:44px 40px" role="region" aria-label="Login form">
+
+      <!-- Header -->
+      <div style="text-align:center;margin-bottom:36px">
+        <div style="width:52px;height:52px;border-radius:14px;background:rgba(0,242,254,0.07);border:1px solid rgba(0,242,254,0.28);display:flex;align-items:center;justify-content:center;margin:0 auto 18px;box-shadow:0 0 20px rgba(0,242,254,0.18)">
+          <span class="material-symbols-outlined neon-cyan" style="font-size:26px">lock_open</span>
         </div>
-        
-        <form id="login-form" class="space-y-6">
-          <!-- Email Input -->
-          <div>
-            <label for="email" class="block text-sm font-semibold text-primary-container mb-2">Email Address</label>
-            <div class="relative">
-              <span class="absolute left-4 top-1/2 -translate-y-1/2 material-symbols-outlined text-primary-container/60">mail</span>
-              <input 
-                type="email" 
-                id="email" 
-                name="email"
-                required
-                class="w-full pl-12 pr-4 py-3 bg-surface-container border border-outline-variant/40 rounded-lg text-on-surface placeholder-on-surface-variant/50 focus:border-primary-container focus:ring-2 focus:ring-primary-container/20 transition-all"
-                placeholder="you@example.com"
-              />
-            </div>
-          </div>
-          
-          <!-- Password Input -->
-          <div>
-            <label for="password" class="block text-sm font-semibold text-primary-container mb-2">Password</label>
-            <div class="relative">
-              <span class="absolute left-4 top-1/2 -translate-y-1/2 material-symbols-outlined text-primary-container/60">lock</span>
-              <input 
-                type="password" 
-                id="password" 
-                name="password"
-                required
-                class="w-full pl-12 pr-4 py-3 bg-surface-container border border-outline-variant/40 rounded-lg text-on-surface placeholder-on-surface-variant/50 focus:border-primary-container focus:ring-2 focus:ring-primary-container/20 transition-all"
-                placeholder="Enter your password"
-              />
-            </div>
-          </div>
-          
-          <!-- Error Message -->
-          <div id="error-message" class="hidden p-4 bg-error-container/10 border border-error/40 rounded-lg text-error text-sm"></div>
-          
-          <!-- Loading Indicator -->
-          <div id="loading" class="hidden flex items-center justify-center gap-2 text-primary-container">
-            <div class="w-5 h-5 border-2 border-primary-container border-t-transparent rounded-full animate-spin"></div>
-            <span>Authenticating...</span>
-          </div>
-          
-          <!-- Submit Button -->
-          <button 
-            type="submit" 
-            id="login-btn"
-            class="w-full tactical-glass bg-primary-container/15 text-primary-container font-bold py-3 rounded-lg hover:shadow-[0_0_25px_rgba(0,240,255,0.5)] transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            Sign In
-          </button>
-        </form>
-        
-        <!-- Sign Up Link -->
-        <div class="mt-6 text-center text-sm text-on-surface-variant">
-          Don't have an account? 
-          <a href="signup.html" class="text-primary-container font-semibold hover:underline">Sign up here</a>
-        </div>
+        <h2 style="margin-bottom:6px">Welcome back</h2>
+        <p class="text-dim" style="font-size:0.88rem">Sign in to your secure mesh</p>
       </div>
+
+      <!-- Login form — #login-form required by auth.js -->
+      <form id="login-form" novalidate autocomplete="on" onsubmit="handleFormLogin(event)">
+
+        <div style="margin-bottom:20px">
+          <label for="login-email" class="input-label">Email address</label>
+          <input
+            id="login-email"
+            name="email"
+            type="email"
+            class="input-field"
+            placeholder="you@domain.com"
+            autocomplete="email"
+            required
+            aria-required="true"
+          >
+        </div>
+
+        <div style="margin-bottom:28px">
+          <label for="login-password" class="input-label">Password</label>
+          <div style="position:relative">
+            <input
+              id="login-password"
+              name="password"
+              type="password"
+              class="input-field"
+              placeholder="••••••••"
+              autocomplete="current-password"
+              required
+              aria-required="true"
+              style="padding-right:44px"
+            >
+            <button
+              type="button"
+              aria-label="Toggle password visibility"
+              onclick="togglePassword('login-password', this)"
+              style="position:absolute;right:12px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:var(--text-dim);padding:4px"
+            >
+              <span class="material-symbols-outlined" style="font-size:18px">visibility</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Error display -->
+        <div id="login-error" role="alert" aria-live="assertive" style="display:none;margin-bottom:18px;padding:12px 14px;border-radius:8px;background:rgba(255,77,77,0.08);border:1px solid rgba(255,77,77,0.28);color:var(--error);font-size:0.85rem;display:flex;align-items:center;gap:8px">
+          <span class="material-symbols-outlined" style="font-size:16px">error</span>
+          <span id="login-error-text"></span>
+        </div>
+
+        <button id="btn-login" type="submit" class="btn-cyan" style="width:100%;padding:14px;justify-content:center;font-size:0.85rem">
+          <span class="btn-text">Log In</span>
+        </button>
+      </form>
+
+      <hr class="holo-divider" style="margin:28px 0">
+
+      <p class="text-dim" style="text-align:center;font-size:0.85rem">
+        No account yet?
+        <a href="signup.html" data-route="signup" style="color:var(--cyan);text-decoration:none;font-weight:600">Create one →</a>
+      </p>
     </div>
   </main>
-  
-  <!-- Toast Container -->
-  <div id="toast-container" class="fixed top-20 right-8 z-50 flex flex-col gap-3"></div>
-  
-  <!-- Load JS Modules -->
-  <script src="api.js"></script>
-  <script src="auth.js"></script>
-  <script src="toast.js"></script>
-  
+
+  <div id="toast-root" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Scripts — auth.js from js/ preserved -->
+  <script src="js/auth.js"></script>
+  <script src="js/app.js" defer></script>
   <script>
-    // Login form handler
-    document.getElementById('login-form').addEventListener('submit', async (e) => {
+    function handleFormLogin(e) {
       e.preventDefault();
-      
-      const email = document.getElementById('email').value.trim();
-      const password = document.getElementById('password').value;
-      const submitBtn = document.getElementById('login-btn');
-      const loading = document.getElementById('loading');
-      const errorMsg = document.getElementById('error-message');
-      
-      // Validation
-      if (!email || !password) {
-        showError('Please fill in all fields');
-        return;
-      }
-      
-      // Disable form during submission
-      submitBtn.disabled = true;
-      loading.classList.remove('hidden');
-      errorMsg.classList.add('hidden');
-      
-      try {
-        // Firebase sign in
-        const userCredential = await firebase.auth().signInWithEmailAndPassword(email, password);
-        const firebaseUser = userCredential.user;
-        
-        // Get Firebase ID token
-        const idToken = await firebaseUser.getIdToken();
-        
-        // Sync with backend
-        const response = await fetch('http://localhost:5000/api/auth/sync', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            firebaseIdToken: idToken,
-            userId: firebaseUser.uid,
-            email: firebaseUser.email
-          })
+      const email    = document.getElementById('login-email').value.trim();
+      const password = document.getElementById('login-password').value;
+      const btn      = document.getElementById('btn-login');
+      const errBox   = document.getElementById('login-error');
+      const errText  = document.getElementById('login-error-text');
+
+      errBox.style.display = 'none';
+      btn.classList.add('is-loading');
+      btn.disabled = true;
+
+      login(email, password)
+        .then(() => { window.location.href = 'home.html'; })
+        .catch(err => {
+          errText.textContent = err.message || 'Invalid credentials';
+          errBox.style.display = 'flex';
+        })
+        .finally(() => {
+          btn.classList.remove('is-loading');
+          btn.disabled = false;
         });
-        
-        if (!response.ok) {
-          throw new Error('Backend sync failed');
-        }
-        
-        const data = await response.json();
-        
-        // Store JWT token
-        sessionStorage.setItem('airisdrop_token', data.jwt);
-        sessionStorage.setItem('airisdrop_user', JSON.stringify(data.user));
-        
-        // Show success and redirect
-        if (window.showToast) {
-          showToast('Login successful! Redirecting...', 'success');
-        }
-        
-        setTimeout(() => {
-          window.location.href = 'home.html';
-        }, 1000);
-        
-      } catch (error) {
-        console.error('Login error:', error);
-        showError(error.message || 'Invalid email or password');
-        submitBtn.disabled = false;
-        loading.classList.add('hidden');
-      }
-    });
-    
-    function showError(message) {
-      const errorMsg = document.getElementById('error-message');
-      errorMsg.textContent = message;
-      errorMsg.classList.remove('hidden');
-      
-      if (window.showToast) {
-        showToast(message, 'error');
+    }
+
+    function togglePassword(inputId, btn) {
+      const input = document.getElementById(inputId);
+      const icon  = btn.querySelector('.material-symbols-outlined');
+      if (input.type === 'password') {
+        input.type = 'text';
+        icon.textContent = 'visibility_off';
+      } else {
+        input.type = 'password';
+        icon.textContent = 'visibility';
       }
     }
   </script>
