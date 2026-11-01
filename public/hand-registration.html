@@ -231,10 +231,16 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
   </div>
 </footer>
 
-<div id="toast-root" aria-live="polite"></div>
+<!-- FSM State Bar (Level 5) -->
+<div id="fsm-bar" aria-label="Transfer state" role="status"
+  style="display:flex;align-items:center;justify-content:center;padding:10px 20px;
+         background:rgba(10,14,28,0.75);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+         border-top:1px solid rgba(0,240,255,0.10);position:sticky;bottom:0;z-index:80;
+         flex-wrap:wrap;gap:4px;">
+</div><div id="toast-root" aria-live="polite"></div>
 <script src="js/auth.js"></script>
 <script src="js/hand_fsm.js"></script>
-<script src="js/app.js" defer></script>
+<script src="js/ux-engine.js"></script><script src="js/app.js" defer></script>
 <script>
 // Auth guard
 (function() {

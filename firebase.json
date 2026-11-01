@@ -20,9 +20,20 @@
           ]
         }
       ],
+      "redirects": [
+        {
+          "source":      "/",
+          "destination": "/landingpage",
+          "type":        302
+        },
+        {
+          "source":      "/landing",
+          "destination": "/landingpage",
+          "type":        302
+        }
+      ],
       "rewrites": [
-        {"source": "/",        "destination": "/index.html"},
-        {"source": "/landing", "destination": "/index.html"}
+        {"source": "/landingpage", "destination": "/landingpage.html"}
       ]
     }
   ]
