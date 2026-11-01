@@ -1,158 +1,190 @@
 <!DOCTYPE html>
-<html lang="en">
+<html class="dark" lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>AirIsDrop — Log In</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/stitch.css?v=2026_stitch_v1">
-  <link rel="manifest" href="manifest.json">
-  <link rel="icon" type="image/png" href="favicon.png">
-  <script>
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.getRegistrations().then(regs => regs.forEach(r => r.unregister()));
-    }
-    if ('caches' in window) {
-      caches.keys().then(keys => keys.forEach(k => caches.delete(k)));
-    }
-  </script>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>AirIsDrop — Authenticate Session</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Outfit:wght@500;600;700;800&family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link rel="stylesheet" href="css/stitch.css?v=2026_stitch_v1">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="favicon.png">
+<script id="tailwind-config">
+tailwind.config={darkMode:"class",theme:{extend:{colors:{"outline":"#849495","surface-variant":"#33343c","on-surface":"#e2e2ec","surface-container-high":"#282a31","outline-variant":"#3b494b","secondary-container":"#6b13af","primary-container":"#00f0ff","secondary":"#deb7ff","tertiary-container":"#00f985","surface-container-lowest":"#0c0e15","background":"#11131a","error-container":"#93000a","on-surface-variant":"#b9cacb","on-primary":"#00363a","primary":"#dbfcff","surface-container":"#1d1f27","tertiary":"#daffde","error":"#ffb4ab"},fontFamily:{"label-lg":["Outfit"],"headline-lg":["Outfit"],"headline-xl":["Outfit"],"headline-sm":["Outfit"],"headline-md":["Outfit"],"label-md":["Outfit"],"label-sm":["Outfit"],"body-md":["Inter"],"body-sm":["Inter"],"body-lg":["Inter"]},fontSize:{"label-lg":["14px",{"lineHeight":"20px","letterSpacing":"0.08em","fontWeight":"700"}],"headline-lg":["32px",{"lineHeight":"40px","letterSpacing":"-0.01em","fontWeight":"700"}],"headline-xl":["48px",{"lineHeight":"56px","letterSpacing":"-0.02em","fontWeight":"700"}],"headline-sm":["20px",{"lineHeight":"28px","letterSpacing":"0.01em","fontWeight":"600"}],"headline-md":["24px",{"lineHeight":"32px","letterSpacing":"0em","fontWeight":"600"}],"label-md":["12px",{"lineHeight":"16px","letterSpacing":"0.06em","fontWeight":"600"}],"label-sm":["10px",{"lineHeight":"14px","letterSpacing":"0.1em","fontWeight":"600"}],"body-md":["14px",{"lineHeight":"20px","letterSpacing":"0em","fontWeight":"400"}],"body-sm":["12px",{"lineHeight":"16px","letterSpacing":"0.01em","fontWeight":"400"}],"body-lg":["16px",{"lineHeight":"24px","letterSpacing":"0em","fontWeight":"400"}]},spacing:{"gutter-desktop":"1.5rem","space-xl":"2rem","gutter":"1.5rem","space-xs":"0.25rem","space-sm":"0.5rem","margin":"2rem","space-md":"1rem","space-lg":"1.5rem"}}}}
+</script>
+<style>
+.mesh-ambient-grid{background-image:linear-gradient(to right,rgba(0,240,255,.05) 1px,transparent 1px),linear-gradient(to bottom,rgba(0,240,255,.05) 1px,transparent 1px);background-size:48px 48px}
+.pulse-glow{animation:neonPulse 4s ease-in-out infinite alternate}
+@keyframes neonPulse{0%{box-shadow:0 0 25px rgba(0,240,255,.15),inset 0 1px 0 rgba(255,255,255,.2)}100%{box-shadow:0 0 35px rgba(0,240,255,.28),0 0 60px rgba(107,19,175,.18),inset 0 1px 0 rgba(255,255,255,.35)}}
+</style>
+<script>
+if('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then(r=>r.forEach(x=>x.unregister()));
+if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
+</script>
 </head>
-<body class="page-shell">
-  <div class="hero-grid" aria-hidden="true"></div>
+<body class="bg-[#0B0D14] text-on-surface min-h-screen relative overflow-x-hidden flex flex-col justify-between select-none font-body-md text-body-md antialiased">
 
-  <!-- Nav -->
-  <header class="nav-header" role="banner">
-    <a href="index.html" class="nav-logo" aria-label="AirIsDrop Home">
-      <span class="logo-icon" aria-hidden="true">
-        <span class="material-symbols-outlined" style="font-size:20px;color:var(--cyan)">wifi_tethering</span>
-      </span>
-      <span class="logo-text">AirIsDrop</span>
-    </a>
-    <a href="signup.html" data-route="signup" class="btn-ghost" style="font-size:0.8rem">
-      No account?
-      <span class="material-symbols-outlined" style="font-size:15px">arrow_forward</span>
-    </a>
-  </header>
+<!-- Atmospheric background -->
+<div class="fixed inset-0 pointer-events-none z-0">
+  <div class="absolute inset-0 mesh-ambient-grid opacity-40"></div>
+  <div class="absolute -top-40 left-1/2 -translate-x-1/2 w-[850px] h-[550px] bg-primary-container/10 rounded-full blur-[140px]"></div>
+  <div class="absolute top-1/3 -left-48 w-[600px] h-[600px] bg-secondary-container/15 rounded-full blur-[150px]"></div>
+  <div class="absolute -bottom-40 right-10 w-[700px] h-[700px] bg-primary-container/10 rounded-full blur-[160px]"></div>
+</div>
 
-  <!-- Form panel -->
-  <main class="content-center" role="main">
-    <div class="glass-elevated" style="width:100%;max-width:440px;padding:44px 40px" role="region" aria-label="Login form">
+<!-- Nav -->
+<header class="docked full-width top-0 sticky z-50 bg-surface-container-lowest/80 backdrop-blur-xl border-b border-outline-variant/40 shadow-[0_0_25px_rgba(0,240,255,0.08)]">
+  <div class="flex justify-between items-center w-full px-gutter-desktop py-space-sm max-w-[1600px] mx-auto">
+    <div class="flex items-center gap-space-lg">
+      <a class="text-headline-md font-headline-md font-bold tracking-tight text-primary-container drop-shadow-[0_0_12px_rgba(0,240,255,0.4)] flex items-center gap-space-xs" href="index.html">
+        <span class="material-symbols-outlined text-primary-container">sensors</span><span>AirIsDrop</span>
+      </a>
+      <div class="hidden sm:flex items-center gap-2 border border-[#00FF88]/40 bg-[#00FF88]/[0.08] px-2.5 py-1 rounded-full">
+        <span class="w-1.5 h-1.5 rounded-full bg-[#00FF88] animate-ping"></span>
+        <span class="font-label-sm text-label-sm text-[#00FF88] tracking-widest uppercase">SYSTEM LIVE</span>
+      </div>
+    </div>
+    <div class="flex items-center gap-space-md">
+      <a class="text-primary font-bold border-b-2 border-primary-container pb-1 text-label-md font-label-md" href="login.html">Login</a>
+      <a class="hidden sm:inline-flex items-center justify-center px-4 py-2 rounded-lg bg-surface-variant/30 border border-primary-container/40 text-primary-container font-label-md text-label-md tracking-wider uppercase hover:bg-primary-container/10 active:scale-95 transition-all duration-150" href="signup.html">Sign Up</a>
+    </div>
+  </div>
+</header>
 
-      <!-- Header -->
-      <div style="text-align:center;margin-bottom:36px">
-        <div style="width:52px;height:52px;border-radius:14px;background:rgba(0,242,254,0.07);border:1px solid rgba(0,242,254,0.28);display:flex;align-items:center;justify-content:center;margin:0 auto 18px;box-shadow:0 0 20px rgba(0,242,254,0.18)">
-          <span class="material-symbols-outlined neon-cyan" style="font-size:26px">lock_open</span>
+<!-- Login card -->
+<main class="flex-grow flex items-center justify-center px-space-md py-space-xl relative z-10">
+  <div class="w-full max-w-[420px] bg-white/[0.08] backdrop-blur-[20px] border border-[rgba(0,240,255,0.3)] rounded-[16px] p-space-lg pulse-glow relative overflow-hidden transition-all duration-300">
+    <div class="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-white/30 to-transparent"></div>
+    <div class="absolute -top-12 -right-12 w-24 h-24 bg-primary-container/20 rounded-full blur-xl pointer-events-none"></div>
+
+    <!-- Header -->
+    <div class="flex flex-col items-center text-center mb-space-lg">
+      <div class="relative flex items-center justify-center w-14 h-14 rounded-xl bg-surface-container-lowest/80 border border-primary-container/50 shadow-[0_0_20px_rgba(0,240,255,0.35)] mb-space-md">
+        <div class="absolute inset-0 rounded-xl bg-primary-container/10 animate-ping opacity-30"></div>
+        <span class="material-symbols-outlined text-primary-container text-[28px] drop-shadow-[0_0_8px_#00F0FF]" style="font-variation-settings:'FILL' 1">fingerprint</span>
+      </div>
+      <h1 class="font-headline-md text-headline-md font-bold text-on-surface tracking-tight">Welcome Back</h1>
+      <p class="font-body-sm text-body-sm text-on-surface-variant mt-1">Authenticate your cryptographic session</p>
+    </div>
+
+    <!-- Login form — #login-form required by auth.js -->
+    <form id="login-form" class="space-y-space-md" novalidate onsubmit="handleLoginSubmit(event)">
+      <!-- Email -->
+      <div class="space-y-1.5">
+        <div class="flex justify-between items-center">
+          <label class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant" for="login-email">Email Address</label>
+          <span class="text-[10px] text-primary-container/70 tracking-widest uppercase font-label-sm">ENCRYPTED ID</span>
         </div>
-        <h2 style="margin-bottom:6px">Welcome back</h2>
-        <p class="text-dim" style="font-size:0.88rem">Sign in to your secure mesh</p>
+        <div class="relative group">
+          <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-outline-variant group-focus-within:text-primary-container transition-colors">
+            <span class="material-symbols-outlined text-[18px]">alternate_email</span>
+          </div>
+          <input autocomplete="email" class="w-full pl-10 pr-3 py-2.5 bg-[#0B0D14]/60 backdrop-blur-[10px] border border-white/[0.15] rounded-lg text-white font-body-md text-body-md placeholder-white/35 focus:outline-none focus:border-primary-container focus:shadow-[0_0_14px_rgba(0,240,255,0.35)] transition-all duration-200" id="login-email" name="email" placeholder="you@domain.com" required type="email">
+        </div>
       </div>
 
-      <!-- Login form — #login-form required by auth.js -->
-      <form id="login-form" novalidate autocomplete="on" onsubmit="handleFormLogin(event)">
-
-        <div style="margin-bottom:20px">
-          <label for="login-email" class="input-label">Email address</label>
-          <input
-            id="login-email"
-            name="email"
-            type="email"
-            class="input-field"
-            placeholder="you@domain.com"
-            autocomplete="email"
-            required
-            aria-required="true"
-          >
+      <!-- Password -->
+      <div class="space-y-1.5">
+        <div class="flex justify-between items-center">
+          <label class="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant" for="login-password">Password</label>
+          <a class="font-label-sm text-label-sm text-on-surface-variant hover:text-primary-container transition-colors tracking-wide" href="#">Forgot?</a>
         </div>
-
-        <div style="margin-bottom:28px">
-          <label for="login-password" class="input-label">Password</label>
-          <div style="position:relative">
-            <input
-              id="login-password"
-              name="password"
-              type="password"
-              class="input-field"
-              placeholder="••••••••"
-              autocomplete="current-password"
-              required
-              aria-required="true"
-              style="padding-right:44px"
-            >
-            <button
-              type="button"
-              aria-label="Toggle password visibility"
-              onclick="togglePassword('login-password', this)"
-              style="position:absolute;right:12px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:var(--text-dim);padding:4px"
-            >
-              <span class="material-symbols-outlined" style="font-size:18px">visibility</span>
-            </button>
+        <div class="relative group">
+          <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-outline-variant group-focus-within:text-primary-container transition-colors">
+            <span class="material-symbols-outlined text-[18px]">lock</span>
           </div>
+          <input autocomplete="current-password" class="w-full pl-10 pr-10 py-2.5 bg-[#0B0D14]/60 backdrop-blur-[10px] border border-white/[0.15] rounded-lg text-white font-body-md text-body-md placeholder-white/35 focus:outline-none focus:border-primary-container focus:shadow-[0_0_14px_rgba(0,240,255,0.35)] transition-all duration-200" id="login-password" name="password" placeholder="••••••••••••" required type="password">
+          <button aria-label="Toggle password visibility" class="absolute inset-y-0 right-0 pr-3 flex items-center text-outline-variant hover:text-primary-container transition-colors focus:outline-none" id="togglePassword" type="button">
+            <span class="material-symbols-outlined text-[18px]" id="eyeIcon">visibility</span>
+          </button>
         </div>
+      </div>
 
-        <!-- Error display -->
-        <div id="login-error" role="alert" aria-live="assertive" style="display:none;margin-bottom:18px;padding:12px 14px;border-radius:8px;background:rgba(255,77,77,0.08);border:1px solid rgba(255,77,77,0.28);color:var(--error);font-size:0.85rem;display:flex;align-items:center;gap:8px">
-          <span class="material-symbols-outlined" style="font-size:16px">error</span>
-          <span id="login-error-text"></span>
-        </div>
+      <!-- Error display -->
+      <div id="login-error" class="hidden px-3 py-2 rounded-lg bg-error-container/20 border border-error/40 text-error text-body-sm font-body-sm" role="alert"></div>
 
-        <button id="btn-login" type="submit" class="btn-cyan" style="width:100%;padding:14px;justify-content:center;font-size:0.85rem">
-          <span class="btn-text">Log In</span>
+      <!-- Keep session -->
+      <div class="flex items-center justify-between pt-1">
+        <label class="flex items-center gap-2 cursor-pointer select-none">
+          <input class="w-4 h-4 rounded bg-[#0B0D14]/80 border-[1.5px] border-primary-container/40 text-primary-container focus:ring-0 checked:shadow-[0_0_10px_rgba(0,240,255,0.6)]" type="checkbox">
+          <span class="font-body-sm text-body-sm text-on-surface-variant">Keep Mesh Session Live</span>
+        </label>
+        <span class="font-label-sm text-label-sm text-outline-variant flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-primary-container"></span>TLS 1.3</span>
+      </div>
+
+      <!-- Submit -->
+      <div class="pt-2">
+        <button class="w-full py-3 px-4 rounded-lg bg-gradient-to-r from-primary-container via-[#3388ff] to-[#7B2CBF] text-white font-label-lg text-label-lg tracking-[0.08em] uppercase border border-white/35 shadow-[0_0_16px_rgba(0,240,255,0.3)] hover:shadow-[0_0_26px_rgba(0,240,255,0.6)] hover:brightness-110 active:scale-[0.98] transition-all duration-200 flex items-center justify-center gap-2 group cursor-pointer" id="btn-login" type="submit">
+          <span id="btn-login-text">LOGIN TO SPACE</span>
+          <span class="material-symbols-outlined text-[18px] group-hover:translate-x-1 transition-transform">arrow_forward</span>
         </button>
-      </form>
+      </div>
+    </form>
 
-      <hr class="holo-divider" style="margin:28px 0">
-
-      <p class="text-dim" style="text-align:center;font-size:0.85rem">
-        No account yet?
-        <a href="signup.html" data-route="signup" style="color:var(--cyan);text-decoration:none;font-weight:600">Create one →</a>
-      </p>
+    <div class="text-center mt-space-md pt-space-sm border-t border-white/[0.08]">
+      <p class="font-body-sm text-body-sm text-on-surface-variant">New here? <a class="font-label-md text-label-md text-secondary hover:text-white transition-colors ml-1 inline-flex items-center" href="signup.html">Sign up <span class="material-symbols-outlined text-[14px] ml-0.5">chevron_right</span></a></p>
     </div>
-  </main>
 
-  <div id="toast-root" aria-live="polite" aria-atomic="true"></div>
+    <div class="mt-space-md flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-full bg-surface-container-lowest/60 border border-primary-container/20 text-center">
+      <span class="material-symbols-outlined text-primary-container text-[15px]" style="font-variation-settings:'FILL' 1">lock</span>
+      <span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider">Biometric Key Derivation Active</span>
+    </div>
+    <div class="absolute bottom-2 left-2 w-1.5 h-1.5 border-b border-l border-primary-container/40"></div>
+    <div class="absolute bottom-2 right-2 w-1.5 h-1.5 border-b border-r border-primary-container/40"></div>
+  </div>
+</main>
 
-  <!-- Scripts — auth.js from js/ preserved -->
-  <script src="js/auth.js"></script>
-  <script src="js/app.js" defer></script>
-  <script>
-    function handleFormLogin(e) {
-      e.preventDefault();
-      const email    = document.getElementById('login-email').value.trim();
-      const password = document.getElementById('login-password').value;
-      const btn      = document.getElementById('btn-login');
-      const errBox   = document.getElementById('login-error');
-      const errText  = document.getElementById('login-error-text');
+<footer class="w-full bg-surface-container-lowest/90 backdrop-blur-2xl border-t border-outline-variant/30 shadow-[0_-4px_24px_rgba(0,0,0,0.7)] relative z-20">
+  <div class="flex flex-col md:flex-row justify-between items-center w-full px-gutter-desktop py-space-lg max-w-[1600px] mx-auto gap-space-md">
+    <div class="flex items-center gap-space-sm">
+      <span class="text-headline-sm font-headline-sm font-bold text-primary-container">AirIsDrop</span>
+      <p class="text-body-sm font-body-sm text-on-surface-variant">© 2026 AirIsDrop Protocol. Zero-Knowledge Cryptographic Infrastructure.</p>
+    </div>
+    <div class="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-surface-container border border-primary-container/30 text-primary-container font-label-sm text-label-sm font-semibold">
+      <span class="w-1.5 h-1.5 rounded-full bg-primary-container animate-pulse"></span>Status: Operational
+    </div>
+  </div>
+</footer>
 
-      errBox.style.display = 'none';
-      btn.classList.add('is-loading');
-      btn.disabled = true;
+<div id="toast-root" aria-live="polite"></div>
+<script src="js/auth.js"></script>
+<script src="js/app.js" defer></script>
+<script>
+const togglePasswordBtn = document.getElementById('togglePassword');
+const passwordInput     = document.getElementById('login-password');
+const eyeIcon           = document.getElementById('eyeIcon');
+if (togglePasswordBtn) {
+  togglePasswordBtn.addEventListener('click', () => {
+    const isPass = passwordInput.getAttribute('type') === 'password';
+    passwordInput.setAttribute('type', isPass ? 'text' : 'password');
+    eyeIcon.textContent = isPass ? 'visibility_off' : 'visibility';
+  });
+}
 
-      login(email, password)
-        .then(() => { window.location.href = 'home.html'; })
-        .catch(err => {
-          errText.textContent = err.message || 'Invalid credentials';
-          errBox.style.display = 'flex';
-        })
-        .finally(() => {
-          btn.classList.remove('is-loading');
-          btn.disabled = false;
-        });
-    }
+async function handleLoginSubmit(e) {
+  e.preventDefault();
+  const email    = document.getElementById('login-email').value.trim();
+  const password = document.getElementById('login-password').value;
+  const errEl    = document.getElementById('login-error');
+  const btn      = document.getElementById('btn-login');
+  const btnText  = document.getElementById('btn-login-text');
 
-    function togglePassword(inputId, btn) {
-      const input = document.getElementById(inputId);
-      const icon  = btn.querySelector('.material-symbols-outlined');
-      if (input.type === 'password') {
-        input.type = 'text';
-        icon.textContent = 'visibility_off';
-      } else {
-        input.type = 'password';
-        icon.textContent = 'visibility';
-      }
-    }
-  </script>
+  errEl.classList.add('hidden');
+  btn.disabled = true;
+  btnText.textContent = 'AUTHENTICATING...';
+
+  try {
+    await login(email, password);
+    window.location.href = 'home.html';
+  } catch (err) {
+    errEl.textContent = err.message || 'Authentication failed';
+    errEl.classList.remove('hidden');
+  } finally {
+    btn.disabled = false;
+    btnText.textContent = 'LOGIN TO SPACE';
+  }
+}
+</script>
 </body>
 </html>

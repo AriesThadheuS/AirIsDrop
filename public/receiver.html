@@ -1,220 +1,405 @@
 <!DOCTYPE html>
-<html lang="en">
+<html class="dark" lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>AirIsDrop — Receiver Radar</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/stitch.css?v=2026_stitch_v1">
-  <link rel="manifest" href="manifest.json">
-  <link rel="icon" type="image/png" href="favicon.png">
-  <script>
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.getRegistrations().then(regs => regs.forEach(r => r.unregister()));
-    }
-    if ('caches' in window) {
-      caches.keys().then(keys => keys.forEach(k => caches.delete(k)));
-    }
-  </script>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>AirIsDrop — Receiver Terminal</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link rel="stylesheet" href="css/stitch.css?v=2026_stitch_v1">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="favicon.png">
+<script id="tailwind-config">
+tailwind.config={darkMode:"class",theme:{extend:{colors:{"outline":"#849495","surface-variant":"#33343c","on-surface":"#e2e2ec","surface-container-high":"#282a31","outline-variant":"#3b494b","secondary-container":"#6b13af","primary-fixed-dim":"#00dbe9","tertiary-container":"#00f985","primary-container":"#00f0ff","secondary":"#deb7ff","surface-container-lowest":"#0c0e15","background":"#11131a","error-container":"#93000a","on-surface-variant":"#b9cacb","on-primary":"#00363a","primary":"#dbfcff","surface-container":"#1d1f27","surface-container-low":"#191b23","tertiary":"#daffde","error":"#ffb4ab"},fontFamily:{"label-lg":["Outfit"],"headline-sm":["Outfit"],"headline-md":["Outfit"],"label-md":["Outfit"],"label-sm":["Outfit"],"body-md":["Inter"],"body-sm":["Inter"],"body-lg":["Inter"]},fontSize:{"label-lg":["14px",{"lineHeight":"20px","letterSpacing":"0.08em","fontWeight":"700"}],"headline-sm":["20px",{"lineHeight":"28px","letterSpacing":"0.01em","fontWeight":"600"}],"headline-md":["24px",{"lineHeight":"32px","letterSpacing":"0em","fontWeight":"600"}],"label-md":["12px",{"lineHeight":"16px","letterSpacing":"0.06em","fontWeight":"600"}],"label-sm":["10px",{"lineHeight":"14px","letterSpacing":"0.1em","fontWeight":"600"}],"body-md":["14px",{"lineHeight":"20px","letterSpacing":"0em","fontWeight":"400"}],"body-sm":["12px",{"lineHeight":"16px","letterSpacing":"0.01em","fontWeight":"400"}],"body-lg":["16px",{"lineHeight":"24px","letterSpacing":"0em","fontWeight":"400"}]},spacing:{"gutter-desktop":"1.5rem","space-xl":"2rem","gutter":"1.5rem","space-xs":"0.25rem","space-sm":"0.5rem","space-md":"1rem","space-lg":"1.5rem"}}}}
+</script>
+<style>
+body{background-color:#0B0D14;background-image:radial-gradient(circle at 25% 15%,rgba(0,240,255,.08) 0%,transparent 55%),radial-gradient(circle at 80% 65%,rgba(107,19,175,.12) 0%,transparent 60%),linear-gradient(rgba(0,240,255,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(0,240,255,.025) 1px,transparent 1px);background-size:100% 100%,100% 100%,36px 36px,36px 36px}
+</style>
+<script>
+if('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then(r=>r.forEach(x=>x.unregister()));
+if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
+</script>
 </head>
-<body class="page-shell">
-  <div class="hero-grid" aria-hidden="true"></div>
+<body class="bg-surface-container-lowest text-on-surface antialiased min-h-screen flex flex-col justify-between selection:bg-primary-container selection:text-surface-container-lowest overflow-x-hidden relative">
 
-  <!-- NAV -->
-  <header class="nav-header" role="banner">
-    <a href="home.html" class="nav-logo" data-route="home" aria-label="Back to Dashboard">
-      <span class="logo-icon"><span class="material-symbols-outlined" style="font-size:20px;color:var(--cyan)">wifi_tethering</span></span>
-      <span class="logo-text">AirIsDrop</span>
-    </a>
-    <div style="display:flex;align-items:center;gap:12px">
-      <span id="listen-badge" class="badge badge-dim">STANDBY</span>
-      <a href="home.html" data-route="home" class="btn-ghost" style="font-size:0.8rem">
-        <span class="material-symbols-outlined" style="font-size:15px">arrow_back</span> Dashboard
+<div class="fixed inset-0 pointer-events-none hud-scanner z-0"></div>
+<div class="fixed top-0 left-1/2 -translate-x-1/2 w-full max-w-[1400px] h-[500px] pointer-events-none bg-gradient-to-b from-primary-container/10 via-transparent to-transparent blur-3xl z-0"></div>
+
+<!-- Nav -->
+<header class="bg-surface-container-lowest/80 backdrop-blur-xl docked full-width top-0 sticky z-50 border-b border-outline-variant/40 shadow-[0_0_25px_rgba(0,240,255,0.08)]">
+  <div class="flex justify-between items-center w-full px-gutter-desktop py-space-sm max-w-[1600px] mx-auto">
+    <div class="flex items-center gap-space-sm">
+      <div class="w-8 h-8 rounded-lg bg-surface-container-low border border-primary-container/40 flex items-center justify-center shadow-[0_0_15px_rgba(0,240,255,0.3)]">
+        <span class="material-symbols-outlined text-primary-container text-[20px]" style="font-variation-settings:'FILL' 1">wifi_tethering</span>
+      </div>
+      <span class="text-headline-md font-headline-md font-bold tracking-tight text-primary-container drop-shadow-[0_0_12px_rgba(0,240,255,0.4)]">AirIsDrop</span>
+      <span class="hidden xl:inline-block ml-space-xs px-2 py-0.5 rounded-full border border-tertiary-container/30 bg-tertiary-container/10 text-tertiary-container text-label-sm font-label-sm tracking-wider">RX_MESH // <span id="rx-status-badge">STANDBY</span></span>
+    </div>
+    <nav class="hidden md:flex items-center space-x-8">
+      <a class="text-on-surface-variant hover:text-primary transition-all text-label-md font-label-md hover:text-primary-container" href="home.html" data-route="home">Home</a>
+      <a class="text-on-surface-variant hover:text-primary transition-all text-label-md font-label-md hover:text-primary-container" href="sender.html" data-route="sender">Sender</a>
+      <a class="text-primary-container font-bold border-b-2 border-primary-container pb-1 text-label-md font-label-md drop-shadow-[0_0_12px_rgba(0,240,255,0.6)] flex items-center gap-1.5" href="receiver.html">
+        Receiver<span class="w-1.5 h-1.5 rounded-full bg-primary-container shadow-[0_0_8px_rgba(0,240,255,0.9)] animate-pulse"></span>
       </a>
-    </div>
-  </header>
-
-  <main style="flex:1;padding:36px 24px 64px" role="main">
-    <div class="container" style="max-width:1000px">
-
-      <!-- Page title -->
-      <div style="margin-bottom:30px;display:flex;align-items:center;gap:14px">
-        <span class="material-symbols-outlined neon-purple" style="font-size:32px">download</span>
-        <div>
-          <h1 style="font-size:1.75rem;margin-bottom:2px">Receiver Radar</h1>
-          <p class="text-dim" style="font-size:0.85rem">Listen for FSK beacon · Decode session_id · Claim payload</p>
-        </div>
-      </div>
-
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px">
-
-        <!-- LEFT — Listening / radar -->
-        <div style="display:flex;flex-direction:column;gap:20px">
-
-          <!-- Radar indicator -->
-          <div class="glass-card" style="padding:32px;text-align:center">
-            <!-- Ripple rings -->
-            <div style="position:relative;width:160px;height:160px;margin:0 auto 24px">
-              <div class="ripple-1" style="position:absolute;inset:0;border-radius:50%;border:1.5px solid rgba(0,242,254,0.40)"></div>
-              <div class="ripple-2" style="position:absolute;inset:0;border-radius:50%;border:1.5px solid rgba(0,242,254,0.25)"></div>
-              <div class="ripple-3" style="position:absolute;inset:0;border-radius:50%;border:1.5px solid rgba(0,242,254,0.12)"></div>
-              <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center">
-                <span class="material-symbols-outlined neon-cyan" style="font-size:48px">hearing</span>
-              </div>
-            </div>
-
-            <p id="radar-label" style="font-weight:700;font-size:1rem;margin-bottom:6px">Microphone: LISTENING</p>
-            <p class="text-dim" style="font-size:0.84rem;margin-bottom:22px">Scanning 18.5–20 kHz for FSK beacon</p>
-
-            <!-- #btn-receive required by p2p.js / ultrasonic.js -->
-            <button id="btn-receive"
-              class="btn-cyan"
-              style="justify-content:center;padding:13px 32px;font-size:0.85rem"
-              onclick="startListening()">
-              <span class="material-symbols-outlined" style="font-size:18px">mic</span>
-              Start Listening
-            </button>
-          </div>
-
-          <!-- Audio visualizer -->
-          <div class="tactical-glass" style="padding:18px;border-radius:16px">
-            <span style="font-size:0.78rem;font-weight:700;text-transform:uppercase;letter-spacing:0.07em;color:var(--text-dim)">Frequency Monitor</span>
-            <!-- #audio-visualizer required by ultrasonic.js -->
-            <canvas id="audio-visualizer"
-              style="width:100%;height:72px;border-radius:8px;background:rgba(0,0,0,0.4);display:block;margin-top:12px"
-              aria-label="Ultrasonic frequency monitor"></canvas>
-          </div>
-
-        </div>
-
-        <!-- RIGHT — session + claim -->
-        <div style="display:flex;flex-direction:column;gap:20px">
-
-          <!-- Session status -->
-          <div class="glass-card" style="padding:24px">
-            <h3 style="font-size:0.95rem;margin-bottom:16px;display:flex;align-items:center;gap:8px">
-              <span class="material-symbols-outlined neon-cyan" style="font-size:18px">dataset</span>
-              Session Status
-            </h3>
-
-            <!-- #session-status required by p2p.js -->
-            <div id="session-status"
-              style="padding:14px 16px;border-radius:10px;background:rgba(0,242,254,0.04);border:1px solid rgba(0,242,254,0.16);font-size:0.88rem;margin-bottom:14px"
-              role="status" aria-live="polite">
-              <span class="text-dim">Session: </span>
-              <span id="session-id-display" class="text-mono neon-cyan">AWAITING BEACON</span>
-            </div>
-
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:0.82rem">
-              <div style="padding:10px 12px;border-radius:8px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07)">
-                <span class="text-dim">Peer</span><br>
-                <span id="peer-id" class="text-mono">—</span>
-              </div>
-              <div style="padding:10px 12px;border-radius:8px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07)">
-                <span class="text-dim">Payload</span><br>
-                <span id="payload-size" class="text-mono">—</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- Manual claim form -->
-          <div class="glass-card" style="padding:24px">
-            <h3 style="font-size:0.95rem;margin-bottom:14px;display:flex;align-items:center;gap:8px">
-              <span class="material-symbols-outlined neon-purple" style="font-size:18px">key</span>
-              Manual Claim
-            </h3>
-            <label for="claim-session-id" class="input-label">Session ID</label>
-            <input id="claim-session-id"
-              type="text"
-              class="input-field"
-              placeholder="sess_xxxxxxxx"
-              style="margin-bottom:12px"
-              aria-label="Enter session ID to claim">
-            <button class="btn-cyan"
-              style="width:100%;justify-content:center;padding:12px;font-size:0.85rem"
-              onclick="claimSession()">
-              <span class="material-symbols-outlined" style="font-size:18px">download</span>
-              Claim Transfer
-            </button>
-          </div>
-
-          <!-- Receive progress -->
-          <div class="glass-card" style="padding:24px">
-            <h3 style="font-size:0.95rem;margin-bottom:14px;display:flex;align-items:center;gap:8px">
-              <span class="material-symbols-outlined" style="font-size:18px;color:var(--text-dim)">download_for_offline</span>
-              Download Progress
-            </h3>
-            <div style="height:6px;border-radius:3px;background:rgba(255,255,255,0.06);overflow:hidden;margin-bottom:8px">
-              <div id="recv-progress"
-                style="height:100%;width:0%;background:linear-gradient(90deg,#c084fc,#7b2cbf);border-radius:3px;transition:width 0.4s ease"
-                role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
-            </div>
-            <div style="display:flex;justify-content:space-between">
-              <span id="recv-status" class="text-dim" style="font-size:0.82rem">Waiting…</span>
-              <span id="recv-pct" class="text-mono neon-purple" style="font-size:0.82rem">0%</span>
-            </div>
-          </div>
-
+      <a class="text-on-surface-variant hover:text-primary transition-all text-label-md font-label-md hover:text-primary-container" href="hand-registration.html" data-route="hand-registration">Hand Registration</a>
+      <a class="text-on-surface-variant hover:text-primary transition-all text-label-md font-label-md hover:text-primary-container" href="profile.html" data-route="profile">Profile</a>
+    </nav>
+    <div class="flex items-center gap-space-md">
+      <div class="flex items-center gap-2 border-r border-outline-variant/40 pr-space-md text-on-surface-variant">
+        <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-container border border-primary-container/30 text-label-sm font-mono text-primary-container shadow-[0_0_10px_rgba(0,240,255,0.2)]">
+          <span class="w-2 h-2 rounded-full bg-primary-container shadow-[0_0_8px_rgba(0,240,255,0.9)] animate-ping"></span>
+          <span id="rx-freq">-- kHz</span>
         </div>
       </div>
     </div>
-  </main>
+  </div>
+</header>
 
-  <div id="toast-root" aria-live="polite" aria-atomic="true"></div>
+<!-- Main viewport -->
+<main class="relative z-10 w-full max-w-[1600px] mx-auto px-gutter-desktop py-space-xl flex-1 flex flex-col justify-center">
 
-  <!-- Scripts — all preserved -->
-  <script src="js/auth.js"></script>
-  <script src="js/ultrasonic.js"></script>
-  <script src="js/p2p.js"></script>
-  <script src="js/app.js" defer></script>
-  <script>
-    const token = localStorage.getItem('airisdrop_token');
-    if (!token) { window.location.href = 'login.html'; }
+  <!-- Breadcrumb -->
+  <div class="mb-space-lg flex flex-col md:flex-row md:items-end justify-between border-b border-outline-variant/30 pb-space-md gap-space-sm">
+    <div>
+      <div class="flex items-center gap-2 text-primary-container text-label-sm font-label-sm tracking-widest uppercase">
+        <span class="w-2 h-2 rounded-full bg-primary-container animate-pulse shadow-[0_0_8px_rgba(0,240,255,0.8)]"></span>
+        <span id="rx-channel-label">Scanning // Ultrawide Channel Active</span>
+      </div>
+      <h1 class="text-headline-lg font-headline-lg text-on-surface tracking-tight mt-1 drop-shadow-[0_2px_12px_rgba(0,0,0,0.8)]">Receiver Telemetry &amp; Secure Ingest Gateway</h1>
+    </div>
+    <div class="flex items-center gap-space-sm">
+      <span class="px-3 py-1 rounded-full border border-tertiary-container/40 bg-tertiary-container/10 text-tertiary-container text-label-sm font-label-sm flex items-center gap-1.5 shadow-[0_0_12px_rgba(0,249,133,0.2)]">
+        <span class="w-1.5 h-1.5 rounded-full bg-tertiary-container animate-ping"></span>
+        Ultrasonic Ping: <span id="rx-freq-display">-- kHz</span>
+      </span>
+      <span class="px-3 py-1 rounded-full border border-outline-variant/50 bg-surface-container-low text-on-surface-variant text-label-sm font-label-sm">
+        Node ID: <span class="text-primary-container font-mono" id="rx-node-id">RX-OMEGA---</span>
+      </span>
+    </div>
+  </div>
 
-    function startListening() {
-      const btn = document.getElementById('btn-receive');
-      btn.classList.add('is-loading');
-      btn.disabled = true;
-      document.getElementById('listen-badge').textContent = 'LISTENING';
-      document.getElementById('listen-badge').className = 'badge badge-cyan';
-      // ultrasonic.js / p2p.js take over
-      if (typeof window.initReceiver === 'function') {
-        window.initReceiver().finally(() => { btn.classList.remove('is-loading'); btn.disabled = false; });
-      } else {
-        navigator.mediaDevices.getUserMedia({ audio: true }).then(() => {
-          document.getElementById('radar-label').textContent = 'Microphone: ACTIVE';
-        }).catch(() => {
-          document.getElementById('listen-badge').textContent = 'MIC DENIED';
-          document.getElementById('listen-badge').className = 'badge badge-error';
-          btn.classList.remove('is-loading'); btn.disabled = false;
-        });
-      }
-    }
+  <!-- Dual layout: incoming alert (left) + live ingestion visualizer (right) -->
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-space-xl items-start">
 
-    async function claimSession() {
-      const sid = document.getElementById('claim-session-id').value.trim();
-      if (!sid) return;
-      try {
-        const r = await fetch('/api/spatial/claim', {
-          method: 'POST',
-          headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ sessionId: sid })
-        });
-        const d = await r.json();
-        document.getElementById('session-id-display').textContent = d.sessionId || sid;
-        document.getElementById('session-status').style.borderColor = 'rgba(0,242,254,0.4)';
-      } catch(e) {
-        document.getElementById('session-id-display').textContent = 'ERROR: ' + (e.message || 'claim failed');
-      }
-    }
+    <!-- INCOMING TRANSFER REQUEST PANEL -->
+    <section class="lg:col-span-5 relative group" id="incoming-panel" style="display:none">
+      <div class="absolute -inset-1 bg-gradient-to-br from-primary-container/30 via-secondary-container/30 to-primary-container/15 rounded-3xl blur-2xl opacity-80 group-hover:opacity-100 transition duration-500"></div>
+      <div class="relative bg-surface-container-low/90 backdrop-blur-[36px] border border-primary-container/50 rounded-2xl p-space-lg shadow-[0_0_40px_rgba(0,240,255,0.22),0_24px_48px_rgba(0,0,0,0.7)] overflow-hidden">
+        <div class="absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-primary-container"></div>
+        <div class="absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 border-primary-container"></div>
+        <div class="absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 border-primary-container"></div>
+        <div class="absolute bottom-0 right-0 w-3 h-3 border-b-2 border-r-2 border-primary-container"></div>
 
-    // Route delegation
-    document.querySelectorAll('[data-route]').forEach(el => {
-      el.addEventListener('click', () => { window.location.href = el.getAttribute('data-route') + '.html'; });
+        <div class="flex items-center justify-between mb-space-md">
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary-container/15 border border-primary-container/40 text-primary-container shadow-[0_0_15px_rgba(0,240,255,0.3)]">
+            <span class="relative flex h-2.5 w-2.5"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary-container opacity-90"></span><span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-primary-container"></span></span>
+            <span class="text-label-sm font-label-sm font-bold tracking-widest uppercase">INCOMING AIRGAP PAYLOAD</span>
+          </div>
+          <div class="flex items-center gap-1.5 text-tertiary-container text-label-sm font-mono bg-tertiary-container/10 px-2 py-0.5 rounded border border-tertiary-container/30">
+            <span class="material-symbols-outlined text-[13px] animate-pulse">volume_up</span>
+            <span>BEACON ACTIVE</span>
+          </div>
+        </div>
+
+        <!-- Origin node — scrubbed: no hardcoded name -->
+        <div class="flex items-center gap-4 p-space-md bg-surface-container-lowest/80 rounded-xl border border-outline-variant/40 mb-space-md relative overflow-hidden">
+          <div class="w-14 h-14 rounded-xl bg-surface-container border border-primary-container/50 flex items-center justify-center shadow-[0_0_20px_rgba(0,240,255,0.35)] shrink-0 relative">
+            <span class="material-symbols-outlined text-primary-container text-[28px] animate-spin-slow">radar</span>
+            <div class="absolute inset-0 rounded-xl border border-primary-container/30 animate-ping opacity-30 pointer-events-none"></div>
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="text-headline-sm font-headline-sm text-on-surface font-semibold tracking-tight" id="peer-node-name">Detected Peer</span>
+              <span class="px-2 py-0.5 rounded text-label-sm font-label-sm font-mono bg-secondary-container/30 text-secondary border border-secondary/30">STATION</span>
+            </div>
+            <div class="flex items-center gap-2 text-body-sm text-on-surface-variant font-mono mt-0.5">
+              <span class="material-symbols-outlined text-[14px] text-tertiary-container">podcasts</span>
+              <span class="text-tertiary-container font-semibold" id="peer-distance">&lt; -- m</span>
+              <span class="text-outline">• Ultrasonic Locked</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Payload summary — scrubbed: no hardcoded filename/size -->
+        <div class="bg-surface-container/60 border border-outline-variant/40 rounded-xl p-space-md mb-space-md">
+          <div class="flex items-start gap-3">
+            <div class="w-10 h-10 rounded-lg bg-surface-container-high border border-primary-container/30 flex items-center justify-center text-primary-container shrink-0">
+              <span class="material-symbols-outlined text-[22px]" style="font-variation-settings:'FILL' 1">inventory_2</span>
+            </div>
+            <div class="flex-1 min-w-0">
+              <div class="text-body-md font-mono font-semibold text-primary-container truncate" id="payload-filename">—</div>
+              <div class="text-body-sm text-on-surface-variant mt-0.5 flex flex-wrap items-center gap-x-2">
+                <span>Payload: <strong class="text-on-surface" id="payload-size">—</strong></span>
+                <span class="text-outline-variant">•</span>
+                <span class="text-on-surface font-mono" id="payload-chunks">—</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="p-space-sm bg-surface-container-lowest/60 rounded-xl border border-outline-variant/30 mb-space-lg">
+          <p class="text-body-sm font-body-sm text-on-surface leading-relaxed flex items-start gap-2">
+            <span class="material-symbols-outlined text-primary-container text-[18px] shrink-0 mt-0.5">shield</span>
+            <span>Incoming transmission detected from verified peer. Accept and decrypt stream directly to browser RAM?</span>
+          </p>
+        </div>
+
+        <!-- Accept / Decline -->
+        <div class="flex flex-col sm:flex-row gap-3 mb-space-md">
+          <button id="btn-receive" class="flex-1 py-3.5 px-5 rounded-xl bg-gradient-to-r from-primary-container via-[#38bdf8] to-[#9333ea] text-on-primary-fixed font-headline-sm font-bold uppercase tracking-[0.08em] border border-white/40 shadow-[0_0_24px_rgba(0,240,255,0.55)] hover:shadow-[0_0_36px_rgba(0,240,255,0.85)] hover:brightness-110 active:scale-[0.98] transition-all duration-200 flex items-center justify-center gap-2">
+            <span class="material-symbols-outlined text-[20px]">download_for_offline</span>
+            <span>Accept &amp; Download</span>
+          </button>
+          <button class="sm:w-auto py-3.5 px-5 rounded-xl bg-surface-container-lowest/70 hover:bg-error-container/20 border border-error/30 hover:border-error text-error font-headline-sm font-semibold uppercase tracking-wider text-label-md hover:shadow-[0_0_15px_rgba(255,180,171,0.25)] active:scale-[0.98] transition-all duration-200 flex items-center justify-center gap-1.5" id="btn-decline">
+            <span class="material-symbols-outlined text-[18px]">close</span><span>Decline</span>
+          </button>
+        </div>
+        <div class="pt-space-xs border-t border-outline-variant/30 flex items-center justify-center">
+          <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-surface-container/70 border border-secondary/30 text-secondary text-label-sm font-label-sm tracking-wide">
+            <span class="material-symbols-outlined text-[16px] text-secondary animate-bounce">pan_tool</span>
+            <span>Or show <strong>Open Hand</strong> gesture to quick-accept</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RADAR / LISTENING CENTER -->
+    <section class="lg:col-span-5 flex flex-col items-center justify-center" id="radar-panel">
+      <!-- Concentric radar rings -->
+      <div class="relative w-full max-w-[520px] aspect-square flex items-center justify-center my-space-md">
+        <div class="absolute inset-0 rounded-full border border-primary-container/15 animate-pulse-ring"></div>
+        <div class="absolute inset-6 rounded-full border border-outline-variant/30"></div>
+        <div class="absolute inset-16 rounded-full border border-primary-container/25 shadow-[0_0_30px_rgba(0,240,255,0.06)]"></div>
+        <div class="absolute inset-28 rounded-full border border-dashed border-outline-variant/50"></div>
+        <div class="absolute inset-40 rounded-full border border-primary-container/30 bg-primary-container/[0.015]"></div>
+        <div class="absolute inset-20 rounded-full border border-primary-container/40 animate-ping-slow"></div>
+        <!-- Crosshairs -->
+        <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
+          <div class="w-full h-px bg-gradient-to-r from-transparent via-primary-container/25 to-transparent"></div>
+          <div class="h-full w-px bg-gradient-to-b from-transparent via-primary-container/25 to-transparent absolute"></div>
+        </div>
+        <!-- Radar sweep -->
+        <div class="absolute inset-0 rounded-full overflow-hidden pointer-events-none">
+          <div class="w-full h-full animate-radar-sweep origin-center" style="background:conic-gradient(from 0deg at 50% 50%,rgba(0,240,255,.28) 0deg,rgba(0,240,255,.08) 35deg,transparent 65deg,transparent 360deg)"></div>
+        </div>
+        <!-- Blips — generic, not hardcoded peers -->
+        <div class="absolute top-24 right-28 animate-blip flex items-center gap-space-xs group cursor-pointer z-20">
+          <div class="relative flex items-center justify-center">
+            <span class="absolute w-6 h-6 rounded-full bg-primary-container/20 animate-ping"></span>
+            <span class="w-2.5 h-2.5 rounded-full bg-primary-container shadow-[0_0_12px_#00f0ff] border border-white"></span>
+          </div>
+        </div>
+        <div class="absolute bottom-28 left-24 animate-blip [animation-delay:1.2s] z-20">
+          <span class="w-2 h-2 rounded-full bg-secondary shadow-[0_0_10px_#deb7ff]"></span>
+        </div>
+        <!-- Central hub -->
+        <div class="relative z-30 flex flex-col items-center justify-center w-52 h-52 rounded-full glass-tier-1 text-center p-space-md border border-primary-container/40 shadow-[0_0_35px_rgba(0,240,255,0.22)]">
+          <div class="w-10 h-10 rounded-full bg-primary-container/10 border border-primary-container/30 flex items-center justify-center mb-space-xs">
+            <span class="material-symbols-outlined text-primary-container text-[24px] animate-pulse">radar</span>
+          </div>
+          <h2 class="font-headline-sm text-[13px] sm:text-headline-sm font-bold tracking-wider text-primary drop-shadow-[0_0_14px_rgba(0,240,255,0.7)] leading-tight uppercase" id="radar-label">LISTENING FOR SENDER</h2>
+          <div class="mt-space-xs flex items-center gap-1 font-mono text-[10px] text-primary-fixed-dim tracking-tight">
+            <span class="inline-block w-1.5 h-1.5 rounded-full bg-primary-container animate-pulse"></span>
+            <span id="radar-freq">-- Hz ACTIVE</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Status chips -->
+      <div class="flex flex-wrap items-center justify-center gap-space-md mt-space-md w-full">
+        <div class="glass-tier-1 rounded-full px-space-lg py-space-sm flex items-center gap-space-sm border border-primary-container/30 shadow-[0_0_18px_rgba(0,240,255,0.1)]">
+          <span class="relative flex h-2.5 w-2.5"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary-container opacity-80"></span><span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-primary-container shadow-[0_0_10px_#00f0ff]"></span></span>
+          <span class="font-label-md text-label-md text-on-surface font-semibold tracking-wide flex items-center gap-1.5">
+            <span class="text-on-surface-variant font-normal">Ultrasonic Signal:</span>
+            <span class="text-primary-container" id="ultra-status">Listening</span>
+          </span>
+          <span class="material-symbols-outlined text-primary-container text-[16px] ml-0.5">graphic_eq</span>
+        </div>
+        <div class="glass-tier-1 rounded-full px-space-lg py-space-sm flex items-center gap-space-sm border border-tertiary-container/30 shadow-[0_0_18px_rgba(0,255,136,0.08)]">
+          <span class="relative flex h-2.5 w-2.5"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-tertiary-container opacity-75"></span><span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-tertiary-container shadow-[0_0_10px_#00f985]"></span></span>
+          <span class="font-label-md text-label-md text-on-surface font-semibold tracking-wide flex items-center gap-1.5">
+            <span class="text-on-surface-variant font-normal">Signaling Server:</span>
+            <span class="text-tertiary-container" id="signal-status">Connecting…</span>
+          </span>
+          <span class="material-symbols-outlined text-tertiary-container text-[16px] ml-0.5">hub</span>
+        </div>
+      </div>
+
+      <!-- Info card + PIN entry -->
+      <div class="w-full max-w-2xl mt-space-lg flex flex-col items-center gap-space-md">
+        <div class="glass-tier-1 w-full rounded-xl p-space-md border border-outline-variant/40 flex items-start gap-space-md">
+          <div class="p-space-xs rounded-lg bg-primary-container/10 border border-primary-container/20 text-primary-container shrink-0 mt-0.5">
+            <span class="material-symbols-outlined text-[20px]">info</span>
+          </div>
+          <div class="flex-1">
+            <p class="font-body-md text-body-md text-on-surface-variant leading-relaxed">AirIsDrop is monitoring local acoustic range (18.5kHz–20kHz) and local browser peer mesh. Keep this tab open while the sender initiates transfer.</p>
+          </div>
+        </div>
+        <!-- Manual PIN entry -->
+        <div class="w-full glass-tier-1 rounded-xl p-space-md border border-outline-variant/40">
+          <label class="block text-label-sm font-label-sm text-on-surface-variant uppercase tracking-wider mb-2">Or enter 6-digit sender PIN manually</label>
+          <div class="flex gap-3">
+            <input class="flex-1 bg-[#0B0D14]/60 backdrop-blur-[10px] border border-white/[0.15] rounded-lg text-white font-mono text-headline-sm placeholder-white/35 focus:outline-none focus:border-primary-container focus:shadow-[0_0_14px_rgba(0,240,255,0.35)] transition-all px-4 py-2 tracking-[0.3em]" id="pin-input" maxlength="7" placeholder="000 000" type="text" aria-label="Sender PIN">
+            <button class="px-5 py-2 rounded-lg bg-primary-container/10 border border-primary-container/40 text-primary-container font-label-lg text-label-lg font-bold hover:bg-primary-container hover:text-surface-container-lowest transition-all" id="claim-btn">Claim</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- LIVE INGESTION VISUALIZER (appears after accept) -->
+    <section class="lg:col-span-7 flex flex-col gap-space-md hidden" id="ingestion-panel">
+      <div class="bg-surface-container-low/80 backdrop-blur-[28px] border border-primary-container/30 rounded-2xl p-space-lg shadow-[0_0_30px_rgba(0,240,255,0.14)] relative overflow-hidden">
+        <div class="flex flex-col md:flex-row md:items-center justify-between pb-space-md border-b border-outline-variant/30 gap-space-sm">
+          <div class="flex items-center gap-space-sm">
+            <div class="w-10 h-10 rounded-xl bg-surface-container-high border border-primary-container/40 flex items-center justify-center shadow-[0_0_15px_rgba(0,240,255,0.25)]">
+              <span class="material-symbols-outlined text-primary-container text-[22px]" style="font-variation-settings:'FILL' 1">cloud_download</span>
+            </div>
+            <div>
+              <h3 class="text-headline-sm font-headline-sm text-on-surface tracking-tight font-mono">Live Ingest Stream</h3>
+              <p class="text-body-sm text-on-surface-variant font-mono">Blake3 Hash Pipeline // Ephemeral Buffer</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 bg-surface-container-lowest/80 px-3 py-1.5 rounded-full border border-primary-container/40">
+            <span class="material-symbols-outlined text-primary-container text-[16px] animate-spin">sync</span>
+            <span class="text-label-sm font-label-sm font-mono text-primary-container font-semibold tracking-wider" id="ingest-status">AWAITING STREAM</span>
+          </div>
+        </div>
+
+        <!-- Progress gauge -->
+        <div class="my-space-md p-space-md rounded-xl bg-surface-container-lowest/90 border border-outline-variant/40">
+          <div class="flex justify-between items-end mb-2">
+            <div>
+              <div class="text-label-sm font-label-sm text-on-surface-variant tracking-wider uppercase font-mono">STREAM ABSORPTION</div>
+              <div class="text-headline-lg font-headline-lg text-primary-container font-mono tracking-tight leading-none mt-1 flex items-baseline gap-2">
+                <span id="recv-pct">0%</span> <span class="text-label-lg font-label-lg text-on-surface-variant font-normal">COMPLETED</span>
+              </div>
+            </div>
+          </div>
+          <div class="relative w-full h-3 rounded-full bg-surface-container-high/80 overflow-hidden border border-outline-variant/40 p-[1px]">
+            <div class="h-full rounded-full bg-gradient-to-r from-secondary-container via-primary-container to-tertiary-container shadow-[0_0_15px_rgba(0,240,255,0.8)] relative" id="recv-progress" style="width:0%;transition:width 0.5s ease" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">
+              <div class="absolute right-0 top-0 bottom-0 w-2 bg-white shadow-[0_0_8px_#ffffff] animate-pulse"></div>
+            </div>
+          </div>
+          <!-- Streaming wave -->
+          <div class="mt-3 h-8 w-full overflow-hidden rounded bg-surface-container-low/50 relative border border-outline-variant/20 flex items-center">
+            <div class="flex items-center gap-1 w-[200%] animate-stream-flow opacity-70">
+              <span class="font-mono text-[10px] text-primary-container whitespace-nowrap tracking-widest" id="stream-data">[AWAITING] ▰▰▰▰ STANDBY ▰▰▰▰ [RX_STREAM]</span>
+              <span class="font-mono text-[10px] text-primary-container whitespace-nowrap tracking-widest">[AWAITING] ▰▰▰▰ STANDBY ▰▰▰▰ [RX_STREAM]</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Chunk grid -->
+        <div class="mb-space-md">
+          <div class="flex justify-between items-center mb-1.5">
+            <span class="text-label-sm font-label-sm text-on-surface-variant font-mono uppercase tracking-wider flex items-center gap-1.5">
+              <span class="material-symbols-outlined text-[14px] text-primary-container">grid_view</span>
+              CRYPTOGRAPHIC CHUNKS (<span id="total-chunks">0</span> TOTAL)
+            </span>
+            <span class="text-label-sm font-mono text-tertiary-container font-semibold" id="chunk-stats">0 VERIFIED • 0 PENDING</span>
+          </div>
+          <div class="bg-surface-container-lowest/80 p-2.5 rounded-xl border border-outline-variant/40">
+            <div class="grid grid-cols-28 gap-1 w-full" id="chunk-grid" style="grid-template-columns:repeat(28,minmax(0,1fr))">
+              <!-- Populated dynamically by p2p.js -->
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+</main>
+
+<!-- Hidden audio canvas for ultrasonic.js -->
+<canvas id="audio-visualizer" class="hidden" width="400" height="64" aria-hidden="true"></canvas>
+<!-- Hidden session status for p2p.js -->
+<div id="session-status" aria-live="polite" class="sr-only"></div>
+
+<footer class="bg-surface-container-lowest/90 backdrop-blur-2xl w-full border-t border-outline-variant/30 shadow-[0_-4px_24px_rgba(0,0,0,0.7)] z-40">
+  <div class="flex flex-col md:flex-row justify-between items-center w-full px-gutter-desktop py-space-lg max-w-[1600px] mx-auto gap-space-md">
+    <span class="text-headline-sm font-headline-sm font-bold text-primary-container flex items-center gap-1">
+      <span class="material-symbols-outlined text-[18px]">security</span>AirIsDrop
+    </span>
+    <span class="text-primary-container font-semibold flex items-center gap-1">
+      <span class="inline-block w-1.5 h-1.5 rounded-full bg-primary-container shadow-[0_0_6px_#00f0ff]"></span>Status: Operational
+    </span>
+  </div>
+</footer>
+
+<div id="toast-root" aria-live="polite"></div>
+<script src="js/auth.js"></script>
+<script src="js/ultrasonic.js"></script>
+<script src="js/p2p.js"></script>
+<script src="js/app.js" defer></script>
+<script>
+// Auth guard
+(function() {
+  const token = localStorage.getItem('airisdrop_token');
+  if (!token) { window.location.href = 'login.html'; return; }
+  const u = JSON.parse(localStorage.getItem('airisdrop_user') || '{}');
+  if (u.id) {
+    document.getElementById('rx-node-id').textContent = 'RX-OMEGA-' + String(u.id).padStart(3, '0');
+  }
+})();
+
+// Manual PIN claim
+document.getElementById('claim-btn').addEventListener('click', async () => {
+  const pin = document.getElementById('pin-input').value.replace(/\s/g,'').trim();
+  if (!pin || pin.length < 6) return;
+  const token = localStorage.getItem('airisdrop_token');
+  try {
+    const r = await fetch('/api/spatial/claim', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pin })
     });
-  </script>
+    const d = await r.json();
+    if (d.sessionId) {
+      document.getElementById('session-status').textContent = 'Session: ' + d.sessionId;
+      document.getElementById('ingest-status').textContent = 'SESSION CLAIMED: ' + d.sessionId;
+      document.getElementById('radar-panel').style.display = 'none';
+      document.getElementById('ingestion-panel').classList.remove('hidden');
+    }
+  } catch(e) {
+    console.error('Claim failed:', e);
+  }
+});
+
+// Accept / Decline
+document.getElementById('btn-decline')?.addEventListener('click', () => {
+  document.getElementById('incoming-panel').style.display = 'none';
+  document.getElementById('radar-panel').style.display = 'flex';
+});
+
+// Ultrasonic.js hook — update UI when signal found
+window.onUltrasonicSignal = function(data) {
+  document.getElementById('ultra-status').textContent = 'SIGNAL DETECTED';
+  document.getElementById('rx-freq').textContent = (data.freq/1000).toFixed(1) + ' kHz';
+  document.getElementById('rx-freq-display').textContent = (data.freq/1000).toFixed(1) + ' kHz';
+  document.getElementById('radar-freq').textContent = data.freq + ' Hz ACTIVE';
+  document.getElementById('rx-status-badge').textContent = 'ONLINE';
+  document.getElementById('rx-channel-label').textContent = 'Ingest Link Established // Channel ' + (data.channel || 'AUTO');
+  if (data.sessionId) {
+    document.getElementById('peer-node-name').textContent = data.peerId || 'Detected Peer';
+    document.getElementById('peer-distance').textContent = data.distance ? '< ' + data.distance + ' m' : '< -- m';
+    document.getElementById('payload-filename').textContent = data.filename || '—';
+    document.getElementById('payload-size').textContent = data.size ? (data.size/1e6).toFixed(2) + ' MB' : '—';
+    document.getElementById('payload-chunks').textContent = data.chunks ? data.chunks + ' encrypted chunks' : '—';
+    document.getElementById('radar-panel').style.display = 'none';
+    document.getElementById('incoming-panel').style.display = 'block';
+  }
+};
+
+// p2p.js hook — update ingestion progress
+window.onTransferProgress = function(pct, chunksVerified, chunksTotal) {
+  document.getElementById('recv-pct').textContent = Math.round(pct) + '%';
+  document.getElementById('recv-progress').style.width = pct + '%';
+  document.getElementById('recv-progress').setAttribute('aria-valuenow', Math.round(pct));
+  document.getElementById('total-chunks').textContent = chunksTotal;
+  document.getElementById('chunk-stats').textContent = chunksVerified + ' VERIFIED • ' + (chunksTotal - chunksVerified) + ' PENDING';
+  document.getElementById('ingest-status').textContent = 'INGESTING & BLAKE3 VALIDATING';
+};
+</script>
 </body>
 </html>
