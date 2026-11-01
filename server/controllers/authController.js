@@ -1,105 +1,248 @@
-const pool = require('../config/mysql');
-const admin = require('../config/firebaseAdmin');
+/**
+ * ============================================================
+ * AirIsDrop — authController.js
+ * Handles two auth modes:
+ *
+ * Mode A (new — Firebase-first):
+ *   Client sends: POST /api/auth/signup|login
+ *     Authorization: Bearer <firebase_id_token>
+ *     Body: { username?, email, firebase_uid? }
+ *   → verifyFirebaseToken middleware already decoded the token
+ *     into req.user = { uid, email }
+ *   → Upsert user row in MySQL (no bcrypt needed)
+ *   → Return JWT signed by our own JWT_SECRET
+ *
+ * Mode B (legacy fallback — direct bcrypt):
+ *   Client sends no Authorization header  OR  Firebase Admin unavailable
+ *     Body: { username?, email, password }
+ *   → bcrypt hash / verify as before
+ *   → Return JWT
+ *
+ * The controller detects mode via req.user (set by middleware) vs req.body.password.
+ * ============================================================
+ */
 
-async function syncUser(req, res) {
-    const { idToken, email, role, lat, lon, uid: bodyUid, displayName, display_name, authProvider } = req.body;
+'use strict';
 
-    // Handle direct sync payload without idToken if uid is provided
-    if (!idToken && bodyUid) {
-        return syncUserDirect(req, res);
-    }
+const bcrypt     = require('bcryptjs');
+const jwt        = require('jsonwebtoken');
+const db         = require('../config/db');
 
-    if (!idToken) {
-        return res.status(400).json({ error: 'idToken or uid is required' });
-    }
+const JWT_SECRET  = process.env.JWT_SECRET || '[REDACTED_JWT_SECRET]';
+const JWT_EXPIRES = process.env.JWT_EXPIRES || '24h';
 
-    let decoded;
-    try {
-        decoded = await admin.auth().verifyIdToken(idToken);
-    } catch (err) {
-        return res.status(401).json({ error: 'Invalid Firebase token' });
-    }
+/* ─── helpers ─────────────────────────────────────────────── */
 
-    const { uid } = decoded;
-    const userEmail = email || decoded.email || `uid_${uid}@airisdrop.local`;
-    const name = displayName || display_name || userEmail.split('@')[0];
-    const provider = authProvider || 'email';
-
-    try {
-        await pool.execute(
-            `INSERT INTO users (uid, email, display_name, auth_provider, created_at, last_login)
-             VALUES (?, ?, ?, ?, NOW(), NOW())
-             ON DUPLICATE KEY UPDATE
-               last_login = NOW(),
-               display_name = VALUES(display_name),
-               email = VALUES(email)`,
-            [uid, userEmail, name, provider]
-        );
-
-        console.log(`[AuthController] Sync user: ${userEmail} (${uid})`);
-
-        return res.json({
-            success: true,
-            uid,
-            email: userEmail,
-            displayName: name,
-            authProvider: provider,
-            message: 'User synced with Firebase & MySQL',
-        });
-    } catch (err) {
-        console.error('[AuthController] Sync DB error:', err);
-        return res.status(500).json({ error: 'Database sync failed' });
-    }
+function issueJWT (user) {
+  return jwt.sign(
+    { id: user.id, username: user.username, email: user.email, uid: user.firebase_uid || null },
+    JWT_SECRET,
+    { expiresIn: JWT_EXPIRES }
+  );
 }
 
-async function syncUserDirect(req, res) {
-    const { uid, email, displayName, display_name, authProvider } = req.body;
-
-    if (!uid || !email) {
-        return res.status(400).json({ error: 'uid and email are required' });
-    }
-
-    const name = displayName || display_name || email.split('@')[0];
-    const provider = authProvider || 'email';
-
-    try {
-        await pool.execute(
-            `INSERT INTO users (uid, email, display_name, auth_provider, created_at, last_login)
-             VALUES (?, ?, ?, ?, NOW(), NOW())
-             ON DUPLICATE KEY UPDATE 
-               last_login = NOW(),
-               display_name = VALUES(display_name),
-               email = VALUES(email)`,
-            [uid, email, name, provider]
-        );
-
-        console.log(`[AuthController] Direct sync user: ${email} (${uid})`);
-        return res.json({
-            success: true,
-            uid,
-            email,
-            displayName: name,
-            authProvider: provider,
-            message: 'User synced to MySQL',
-        });
-    } catch (err) {
-        console.error('[AuthController] Sync DB error:', err);
-        return res.status(500).json({ error: 'Database sync failed' });
-    }
+function userPayload (user) {
+  return { id: user.id, username: user.username, email: user.email };
 }
 
-async function logoutUser(req, res) {
+/** Safely add firebase_uid column if it doesn't exist yet (idempotent). */
+async function ensureFirebaseUidColumn () {
+  try {
+    await db.query(`
+      ALTER TABLE users
+        ADD COLUMN IF NOT EXISTS firebase_uid VARCHAR(128) NULL DEFAULT NULL,
+        ADD COLUMN IF NOT EXISTS auth_provider ENUM('email','firebase','google') NOT NULL DEFAULT 'email'
+    `);
+  } catch (alterErr) {
+    // MySQL < 8.0 doesn't support IF NOT EXISTS on ALTER TABLE
+    // Try the INFORMATION_SCHEMA check instead
     try {
-        await pool.execute(
-            'UPDATE users SET is_online = 0 WHERE uid = ?',
-            [req.user.uid]
-        );
-        console.log(`[AuthController] Logout: ${req.user.email} (${req.user.uid})`);
-        return res.json({ success: true, message: 'User marked offline' });
-    } catch (err) {
-        console.error('[AuthController] Logout error:', err);
-        return res.status(500).json({ error: 'Logout failed' });
-    }
+      const [cols] = await db.query(`
+        SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users'
+          AND COLUMN_NAME = 'firebase_uid'
+      `);
+      if (cols.length === 0) {
+        await db.query(`ALTER TABLE users ADD COLUMN firebase_uid VARCHAR(128) NULL DEFAULT NULL`);
+      }
+    } catch (_) { /* ignore — column may already exist */ }
+  }
 }
 
-module.exports = { syncUser, syncUserDirect, logoutUser };
+// Run column migration once on startup
+ensureFirebaseUidColumn().catch(() => {});
+
+/* ─── SIGNUP ─────────────────────────────────────────────── */
+
+exports.signup = async (req, res) => {
+  const { username, email, password, firebase_uid: bodyUid } = req.body;
+
+  // Determine mode
+  const firebaseUser  = req.user || null;   // set by verifyFirebaseToken if Firebase token present
+  const isFirebaseMode = !!firebaseUser;
+
+  const effectiveEmail = (isFirebaseMode ? firebaseUser.email : email) || email;
+  const effectiveUid   = isFirebaseMode ? firebaseUser.uid : (bodyUid || null);
+
+  if (!username || !effectiveEmail) {
+    return res.status(400).json({ error: 'username and email are required.' });
+  }
+
+  if (!isFirebaseMode && !password) {
+    return res.status(400).json({ error: 'password is required (non-Firebase signup).' });
+  }
+
+  try {
+    // Check for existing user
+    const [existing] = await db.query(
+      'SELECT id FROM users WHERE email = ? OR username = ?',
+      [effectiveEmail, username]
+    );
+    if (existing.length > 0) {
+      return res.status(409).json({ error: 'Username or email already registered.' });
+    }
+
+    let newId;
+
+    if (isFirebaseMode) {
+      // Firebase mode — no password, store firebase_uid
+      // Use empty hash placeholder so NOT NULL constraint is met on older schemas
+      const placeholderHash = '$firebase$' + effectiveUid;
+      const [result] = await db.query(
+        `INSERT INTO users (username, email, password_hash, firebase_uid, status)
+         VALUES (?, ?, ?, ?, 'ACTIVE')
+         ON DUPLICATE KEY UPDATE firebase_uid = VALUES(firebase_uid), status = 'ACTIVE'`,
+        [username, effectiveEmail, placeholderHash, effectiveUid]
+      );
+      newId = result.insertId || result.affectedRows;
+
+      // Fetch real id if ON DUPLICATE KEY fired
+      if (!newId) {
+        const [row] = await db.query('SELECT id FROM users WHERE email = ?', [effectiveEmail]);
+        newId = row[0]?.id;
+      }
+    } else {
+      // Legacy bcrypt mode
+      const salt = await bcrypt.genSalt(10);
+      const hash = await bcrypt.hash(password, salt);
+      const [result] = await db.query(
+        `INSERT INTO users (username, email, password_hash, firebase_uid, status)
+         VALUES (?, ?, ?, ?, 'ACTIVE')`,
+        [username, effectiveEmail, hash, effectiveUid]
+      );
+      newId = result.insertId;
+    }
+
+    // Audit log (best-effort)
+    db.query(
+      `INSERT INTO audit_logs (user_id, action, ip_address, user_agent) VALUES (?, 'SIGNUP_SUCCESS', ?, ?)`,
+      [newId, req.ip || '127.0.0.1', req.get('user-agent') || 'Unknown']
+    ).catch(() => {});
+
+    const [rows] = await db.query(
+      'SELECT id, username, email FROM users WHERE id = ?',
+      [newId]
+    );
+    const user  = rows[0];
+    const token = issueJWT({ ...user, firebase_uid: effectiveUid });
+
+    return res.status(201).json({
+      success: true,
+      message: 'Account created successfully.',
+      token,
+      user: userPayload(user),
+      userId: user.id,
+    });
+
+  } catch (err) {
+    console.error('[AUTH SIGNUP ERROR]', err.message);
+    return res.status(500).json({ error: 'Database error during signup.' });
+  }
+};
+
+/* ─── LOGIN ─────────────────────────────────────────────── */
+
+exports.login = async (req, res) => {
+  const { email, password, firebase_uid: bodyUid } = req.body;
+  const firebaseUser  = req.user || null;
+  const isFirebaseMode = !!firebaseUser;
+
+  const effectiveEmail = (isFirebaseMode ? firebaseUser.email : email) || email;
+  const effectiveUid   = isFirebaseMode ? firebaseUser.uid : (bodyUid || null);
+
+  if (!effectiveEmail) {
+    return res.status(400).json({ error: 'Email is required.' });
+  }
+  if (!isFirebaseMode && !password) {
+    return res.status(400).json({ error: 'Password is required.' });
+  }
+
+  try {
+    const [rows] = await db.query(
+      'SELECT id, username, email, password_hash, firebase_uid, status FROM users WHERE email = ?',
+      [effectiveEmail]
+    );
+
+    if (isFirebaseMode) {
+      // Firebase mode — token already verified upstream, just fetch/upsert the user row
+      let user;
+      if (rows.length > 0) {
+        user = rows[0];
+        // Update firebase_uid if not yet set
+        if (!user.firebase_uid && effectiveUid) {
+          await db.query('UPDATE users SET firebase_uid = ? WHERE id = ?', [effectiveUid, user.id]);
+          user.firebase_uid = effectiveUid;
+        }
+      } else {
+        // First-time Firebase login — auto-provision user (no username, use email prefix)
+        const autoUsername = effectiveEmail.split('@')[0].replace(/[^a-z0-9_]/gi, '') + '_' + Date.now().toString(36);
+        const placeholderHash = '$firebase$' + effectiveUid;
+        const [result] = await db.query(
+          `INSERT INTO users (username, email, password_hash, firebase_uid, status)
+           VALUES (?, ?, ?, ?, 'ACTIVE')`,
+          [autoUsername, effectiveEmail, placeholderHash, effectiveUid]
+        );
+        const [newRows] = await db.query('SELECT id, username, email FROM users WHERE id = ?', [result.insertId]);
+        user = newRows[0];
+      }
+
+      db.query(
+        `INSERT INTO audit_logs (user_id, action, ip_address, user_agent) VALUES (?, 'LOGIN_SUCCESS', ?, ?)`,
+        [user.id, req.ip || '127.0.0.1', req.get('user-agent') || 'Unknown']
+      ).catch(() => {});
+
+      const token = issueJWT({ ...user, firebase_uid: effectiveUid });
+      return res.status(200).json({ success: true, token, user: userPayload(user) });
+
+    } else {
+      // Legacy bcrypt mode
+      if (rows.length === 0) {
+        return res.status(401).json({ error: 'Invalid email or password.' });
+      }
+      const user    = rows[0];
+      const hash    = user.password_hash;
+
+      // Reject accounts that only have a Firebase placeholder hash
+      if (hash.startsWith('$firebase$')) {
+        return res.status(401).json({ error: 'This account uses Firebase authentication. Please log in with Firebase.' });
+      }
+
+      const isMatch = await bcrypt.compare(password, hash);
+      if (!isMatch) {
+        return res.status(401).json({ error: 'Invalid email or password.' });
+      }
+
+      db.query(
+        `INSERT INTO audit_logs (user_id, action, ip_address, user_agent) VALUES (?, 'LOGIN_SUCCESS', ?, ?)`,
+        [user.id, req.ip || '127.0.0.1', req.get('user-agent') || 'Unknown']
+      ).catch(() => {});
+
+      const token = issueJWT(user);
+      return res.status(200).json({ success: true, token, user: userPayload(user) });
+    }
+
+  } catch (err) {
+    console.error('[AUTH LOGIN ERROR]', err.message);
+    return res.status(500).json({ error: 'Database error during authentication.' });
+  }
+};

@@ -1,488 +1,361 @@
-
 /**
- * AirIsDrop - Production Authentication Controller
- * Explicit form listener, Firebase Auth primary, Spring Boot MySQL sync fallback,
- * non-blocking session persistence, and safe dashboard redirection.
+ * ============================================================
+ * AirIsDrop — auth.js
+ * Firebase v9 Modular SDK + Express/MySQL sync
+ * ============================================================
+ *
+ * Flow:
+ *   signup(username, email, password)
+ *     1. Firebase createUserWithEmailAndPassword
+ *     2. user.getIdToken()
+ *     3. POST /api/auth/signup { username, email, firebase_uid }
+ *        with Authorization: Bearer <id_token>
+ *     4. Store token + user in localStorage
+ *     5. Redirect → /sender.html
+ *
+ *   login(email, password)
+ *     1. Firebase signInWithEmailAndPassword
+ *     2. user.getIdToken()
+ *     3. POST /api/auth/login  { email }
+ *        with Authorization: Bearer <id_token>
+ *     4. Store token + user in localStorage
+ *     5. Redirect → /sender.html
+ *
+ * Fallback (Firebase SDK unavailable):
+ *   Direct bcrypt-based POST to Express (existing MySQL auth)
+ *
+ * Route guards:
+ *   - Protected pages (sender, receiver, home, …) → redirect /login.html
+ *   - Auth pages (login, signup) when already logged in → redirect /sender.html
+ * ============================================================
  */
 
-// Initialize Firebase with real project configuration
-const firebaseConfig = {
-  apiKey: "AIzaSyD-REAL-FIREBASE-API-KEY-EXAMPLE-AIRDROP",
-  authDomain: "airdrop-e819e.firebaseapp.com",
-  projectId: "airdrop-e819e",
-  storageBucket: "airdrop-e819e.appspot.com",
-  messagingSenderId: "253583993856",
-  appId: "1:253583993856:web:0a8766abd30e91bd817ce5"
+'use strict';
+
+/* ─── CONFIG ─────────────────────────────────────────────── */
+
+const _FIREBASE_CONFIG = {
+  apiKey:            'AIzaSyDEmmWYYVZI7pv9RiOXA9ZXWguOEb1SA4s',
+  authDomain:        'airdrop-e819e.firebaseapp.com',
+  projectId:         'airdrop-e819e',
+  storageBucket:     'airdrop-e819e.firebasestorage.app',
+  messagingSenderId: '253583993856',
+  appId:             '1:253583993856:web:0a8766abd30e91bd817ce5',
 };
 
-if (typeof firebase !== 'undefined' && !firebase.apps.length) {
-  firebase.initializeApp(firebaseConfig);
+// Express backend base URL
+const API_BASE = (function () {
+  const origin = window.location.origin;
+  if (origin.includes('web.app') || origin.includes('firebaseapp.com')) {
+    // Production: backend tunnel / cloud URL
+    // Update this when the backend has a stable domain
+    return 'https://[REDACTED_TUNNEL_HOST]';
+  }
+  return origin; // localhost dev
+})();
+
+/* ─── FIREBASE INIT (lazy, non-blocking) ─────────────────── */
+
+let _firebaseAuth = null;   // firebase/auth Auth instance
+let _fbSignIn     = null;   // signInWithEmailAndPassword fn
+let _fbCreate     = null;   // createUserWithEmailAndPassword fn
+let _fbSignOut    = null;   // signOut fn
+
+(async function _initFirebase () {
+  try {
+    const { initializeApp, getApps } = await import(
+      'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js'
+    );
+    const {
+      getAuth,
+      signInWithEmailAndPassword,
+      createUserWithEmailAndPassword,
+      signOut,
+      onAuthStateChanged,
+    } = await import(
+      'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js'
+    );
+
+    const app = getApps().length ? getApps()[0] : initializeApp(_FIREBASE_CONFIG);
+    _firebaseAuth = getAuth(app);
+    _fbSignIn     = (email, pw) => signInWithEmailAndPassword(_firebaseAuth, email, pw);
+    _fbCreate     = (email, pw) => createUserWithEmailAndPassword(_firebaseAuth, email, pw);
+    _fbSignOut    = () => signOut(_firebaseAuth);
+
+    // Expose for other modules
+    window.firebaseAuth = _firebaseAuth;
+
+    // Listen for auth state — auto-update stored token on refresh
+    onAuthStateChanged(_firebaseAuth, async (user) => {
+      if (user) {
+        try {
+          const freshToken = await user.getIdToken(/* forceRefresh */ false);
+          localStorage.setItem('airisdrop_token', freshToken);
+        } catch (_) { /* silent */ }
+      }
+    });
+
+    console.log('[auth.js] Firebase SDK v10 initialised');
+  } catch (err) {
+    console.warn('[auth.js] Firebase SDK unavailable — falling back to direct MySQL auth:', err.message);
+  }
+})();
+
+/* ─── HELPERS ────────────────────────────────────────────── */
+
+function _storeSession (token, user) {
+  localStorage.setItem('airisdrop_token',  token);
+  localStorage.setItem('airisdrop_user',   JSON.stringify(user));
 }
 
-// Bind explicit event listener on DOM ready (resilient, non-brittle)
-document.addEventListener('DOMContentLoaded', () => {
-  const loginForm = document.getElementById('loginForm') || document.querySelector('form[action="#"], form[action="#"]');
-  if (loginForm) {
-    loginForm.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      await executeLoginFlow(event);
-    });
+function _clearSession () {
+  localStorage.removeItem('airisdrop_token');
+  localStorage.removeItem('airisdrop_user');
+  sessionStorage.removeItem('airisdrop_jwt');
+  sessionStorage.removeItem('airisdrop_user');
+}
+
+function _mapFirebaseError (code) {
+  const map = {
+    'auth/email-already-in-use':    'This email is already registered.',
+    'auth/invalid-email':           'Invalid email address.',
+    'auth/weak-password':           'Password must be at least 6 characters.',
+    'auth/user-not-found':          'No account found with this email.',
+    'auth/wrong-password':          'Incorrect password.',
+    'auth/invalid-credential':      'Incorrect email or password.',
+    'auth/too-many-requests':       'Too many attempts. Please wait and try again.',
+    'auth/network-request-failed':  'Network error. Check your connection.',
+    'auth/user-disabled':           'This account has been disabled.',
+  };
+  return map[code] || 'Authentication error. Please try again.';
+}
+
+/** POST to Express with Firebase Bearer token for MySQL sync */
+async function _syncWithBackend (path, firebaseToken, payload) {
+  const res = await fetch(`${API_BASE}${path}`, {
+    method:  'POST',
+    headers: {
+      'Content-Type':  'application/json',
+      'Authorization': `Bearer ${firebaseToken}`,
+      'X-MCP-API-Key': '[REDACTED_MCP_KEY]',
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || data.message || `Backend error (${res.status})`);
+  }
+  return data;
+}
+
+/* ─── SIGNUP ─────────────────────────────────────────────── */
+
+/**
+ * signup(username, email, password)
+ *   Returns resolved promise on success; throws on failure.
+ *   Redirects to /sender.html on success.
+ */
+async function signup (username, email, password) {
+  if (!username || !email || !password) {
+    throw new Error('All fields are required.');
   }
 
-  // Signup form binding
-  const signupForm = document.getElementById('signupForm') || document.querySelector('form[action="#"]:not(#loginForm)');
-  if (signupForm && signupForm !== loginForm) {
-    signupForm.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      await executeSignupFlow(event);
-    });
-  }
-});
-
-// Main Login Flow Execution (3-Step: Firebase -> MySQL Sync -> Redirect)
-async function executeLoginFlow(event) {
-  const emailInput = document.querySelector('input[type="email"], input[name="email"], input[placeholder*="Email"], input[placeholder*="email"], .cyber-input-email, [data-input="email"]');
-  const passwordInput = document.querySelector('input[type="password"], input[name="password"], input[placeholder*="Password"], input[placeholder*="password"], .cyber-input-password, [data-input="password"]');
-  const submitBtn = document.querySelector('button[type="submit"], button.cyber-button-login, #loginSubmit, .btn-gradient');
-
-  if (!emailInput || !passwordInput) {
-    window.showCyberToast("Please provide email and password credentials.");
-    return;
-  }
-
-  const rawEmail = emailInput.value;
-  const rawPassword = passwordInput.value;
-  const email = window.sanitizeText ? window.sanitizeText(rawEmail) : rawEmail.trim();
-  const keepSession = document.querySelector('input[type="checkbox"]') ? document.querySelector('input[type="checkbox"]').checked : false;
-
-  try {
-    if (submitBtn) {
-      submitBtn.disabled = true;
-      submitBtn.innerText = submitBtn.getAttribute('data-original-text') || submitBtn.innerText || "AUTHENTICATING...";
+  /* ── Path A: Firebase + MySQL sync ── */
+  if (_fbCreate) {
+    let fbUser;
+    try {
+      const cred = await _fbCreate(email, password);
+      fbUser = cred.user;
+    } catch (fbErr) {
+      throw new Error(_mapFirebaseError(fbErr.code));
     }
 
-    // Step 1: Firebase Authentication (Primary)
-    let userCredential = null;
-    let idToken = null;
-    if (typeof firebase !== 'undefined' && firebase.auth) {
+    let idToken;
+    try {
+      idToken = await fbUser.getIdToken();
+    } catch (_) {
+      idToken = null;
+    }
+
+    // Optimistic: store Firebase token immediately
+    if (idToken) {
+      _storeSession(idToken, {
+        uid:      fbUser.uid,
+        email:    fbUser.email,
+        username: username,
+      });
+    }
+
+    // Sync to MySQL (non-blocking — don't fail auth if backend is down)
+    if (idToken) {
       try {
-        userCredential = await firebase.auth().signInWithEmailAndPassword(email, rawPassword);
-        idToken = await userCredential.user.getIdToken();
-      } catch (firebaseErr) {
-        console.warn("Firebase Auth failed:", firebaseErr.message);
+        const backendData = await _syncWithBackend('/api/auth/signup', idToken, {
+          username,
+          email,
+          firebase_uid: fbUser.uid,
+        });
+        // If backend returned its own JWT, prefer that
+        if (backendData.token) {
+          _storeSession(backendData.token, backendData.user || {
+            id:       backendData.userId,
+            uid:      fbUser.uid,
+            email:    fbUser.email,
+            username: username,
+          });
+        }
+      } catch (backendErr) {
+        // Backend down or conflict — user is still Firebase-authed, continue
+        console.warn('[auth.js] Backend sync failed (signup):', backendErr.message);
       }
     }
 
-    // Step 2: Non-Blocking MySQL Backend Sync
+    window.location.href = 'sender.html';
+    return;
+  }
+
+  /* ── Path B: Firebase unavailable — direct MySQL fallback ── */
+  const res = await fetch(`${API_BASE}/api/auth/signup`, {
+    method:  'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body:    JSON.stringify({ username, email, password }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || data.message || 'Signup failed');
+
+  // Login immediately after to get token
+  return login(email, password);
+}
+
+/* ─── LOGIN ──────────────────────────────────────────────── */
+
+/**
+ * login(email, password)
+ *   Returns resolved promise on success; throws on failure.
+ *   Redirects to /sender.html on success.
+ */
+async function login (email, password) {
+  if (!email || !password) {
+    throw new Error('Email and password are required.');
+  }
+
+  /* ── Path A: Firebase + MySQL sync ── */
+  if (_fbSignIn) {
+    let fbUser;
     try {
-      await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${idToken || 'mock_token_' + Date.now()}`
-        },
-        body: JSON.stringify({ email, password: rawPassword })
+      const cred = await _fbSignIn(email, password);
+      fbUser = cred.user;
+    } catch (fbErr) {
+      throw new Error(_mapFirebaseError(fbErr.code));
+    }
+
+    let idToken;
+    try {
+      idToken = await fbUser.getIdToken();
+    } catch (_) {
+      idToken = null;
+    }
+
+    // Optimistic store
+    if (idToken) {
+      _storeSession(idToken, {
+        uid:   fbUser.uid,
+        email: fbUser.email,
       });
-      // We don't require the response to succeed; Firebase session is sufficient
-    } catch (apiErr) {
-      console.warn("Backend MySQL unreachable (offline or CORS blocked), continuing with Firebase session:", apiErr.message || apiErr);
     }
 
-    // Step 3: Persist session and redirect to protected dashboard
-    const storage = keepSession ? localStorage : sessionStorage;
-    storage.setItem('authToken', idToken || 'mock_token_' + Date.now());
-    storage.setItem('userEmail', email);
-    storage.setItem('userData', JSON.stringify({
-      email: email,
-      uid: userCredential ? userCredential.user.uid : 'local_' + Date.now(),
-      biometricsEnrolled: false,
-      displayName: ''
-    }));
-
-    // Update global app state
-    if (window.AppState) {
-      window.AppState.isAuthenticated = true;
-      window.AppState.user = { email, uid: userCredential ? userCredential.user.uid : 'local_' + Date.now(), biometricsEnrolled: false };
+    // Sync session with MySQL backend
+    if (idToken) {
+      try {
+        const backendData = await _syncWithBackend('/api/auth/login', idToken, {
+          email,
+          firebase_uid: fbUser.uid,
+        });
+        if (backendData.token) {
+          _storeSession(backendData.token, backendData.user || {
+            uid:   fbUser.uid,
+            email: fbUser.email,
+          });
+        }
+      } catch (backendErr) {
+        console.warn('[auth.js] Backend sync failed (login):', backendErr.message);
+        // Still authenticated via Firebase — proceed
+      }
     }
 
-    // Explicit redirect to protected route
-    window.location.href = 'home.html';
-  } catch (error) {
-    console.error("Authentication flow failure:", error);
-    if (window.showCyberToast) {
-      window.showCyberToast(window.sanitizeText ? window.sanitizeText(error.message || "Invalid Email or Password") : (error.message || "Invalid Email or Password"));
-    }
-  } finally {
-    if (submitBtn) {
-      submitBtn.disabled = false;
-      submitBtn.innerText = submitBtn.getAttribute('data-original-text') || submitBtn.innerText || "LOGIN TO SPACE";
-    }
-  }
-}
-
-// Main Signup Flow Execution
-async function executeSignupFlow(event) {
-  const usernameInput = document.querySelector('input[type="text"], input[name="username"], input[placeholder*="alias"], input[placeholder*="Username"], [data-input="username"]');
-  const emailInput = document.querySelector('input[type="email"], input[name="email"], input[placeholder*="Email"], .cyber-input-email, [data-input="email"]');
-  const passwordInputs = document.querySelectorAll('input[type="password"], input[name="password"], .cyber-input-password, [data-input="password"]');
-  const submitBtn = document.querySelector('button[type="submit"], .cyber-button-login, #signupSubmit');
-
-  if (!usernameInput || !emailInput || passwordInputs.length < 1) {
-    window.showCyberToast("Please complete all registration fields.");
+    window.location.href = 'sender.html';
     return;
   }
 
-  const username = usernameInput.value.trim();
-  const email = window.sanitizeText ? window.sanitizeText(emailInput.value.trim()) : emailInput.value.trim();
-  const password = passwordInputs[0].value;
-  const confirmPassword = passwordInputs[1] ? passwordInputs[1].value : '';
+  /* ── Path B: Direct MySQL fallback ── */
+  const res = await fetch(`${API_BASE}/api/auth/login`, {
+    method:  'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body:    JSON.stringify({ email, password }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || data.message || 'Login failed');
+  if (data.token) {
+    _storeSession(data.token, data.user || { email });
+  }
+  window.location.href = 'sender.html';
+}
 
-  if (!username || !email || !password || !confirmPassword) {
-    window.showCyberToast("Please fill all required fields.");
+/* ─── LOGOUT ─────────────────────────────────────────────── */
+
+async function logout () {
+  _clearSession();
+  if (_fbSignOut) {
+    try { await _fbSignOut(); } catch (_) { /* silent */ }
+  }
+  window.location.href = 'landingpage.html';
+}
+
+/* ─── AUTH HEADER HELPER ─────────────────────────────────── */
+
+function getAuthHeader () {
+  const token = localStorage.getItem('airisdrop_token');
+  return token ? { 'Authorization': `Bearer ${token}` } : {};
+}
+
+/* ─── ROUTE GUARDS ───────────────────────────────────────── */
+
+(function _routeGuard () {
+  const page = window.location.pathname
+    .split('/').pop()
+    .replace('.html', '')
+    .toLowerCase() || 'index';
+
+  const PROTECTED = new Set([
+    'sender', 'receiver', 'home',
+    'hand-registration', 'profile',
+  ]);
+
+  const AUTH_ONLY = new Set(['login', 'signup']);   // redirect away if already authed
+
+  const token = localStorage.getItem('airisdrop_token');
+  const isAuthed = !!token;
+
+  if (PROTECTED.has(page) && !isAuthed) {
+    // Preserve intended destination for post-login redirect
+    sessionStorage.setItem('airisdrop_redirect_after_login', window.location.href);
+    window.location.replace('login.html');
     return;
   }
-  if (password !== confirmPassword) {
-    window.showCyberToast("Passwords do not match.");
+
+  if (AUTH_ONLY.has(page) && isAuthed) {
+    // Check if there's a pending redirect destination
+    const dest = sessionStorage.getItem('airisdrop_redirect_after_login') || 'sender.html';
+    sessionStorage.removeItem('airisdrop_redirect_after_login');
+    window.location.replace(dest);
     return;
   }
+})();
 
-  try {
-    if (submitBtn) {
-      submitBtn.disabled = true;
-      submitBtn.innerText = submitBtn.getAttribute('data-original-text') || submitBtn.innerText || "CREATING ACCOUNT...";
-    }
+/* ─── EXPOSE GLOBALS ─────────────────────────────────────── */
 
-    let userCredential = null;
-    if (typeof firebase !== 'undefined' && firebase.auth) {
-      userCredential = await firebase.auth().createUserWithEmailAndPassword(email, password);
-      await userCredential.user.updateProfile({ displayName: username });
-    }
+window.signup        = signup;
+window.login         = login;
+window.logout        = logout;
+window.getAuthHeader = getAuthHeader;
 
-    const token = userCredential ? await userCredential.user.getIdToken() : 'mock_signup_token_' + Date.now();
-
-    try {
-      await fetch('/api/auth/signup', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({ username, email })
-      });
-    } catch (apiErr) {
-      console.warn("Backend MySQL sync unavailable during signup, continuing with Firebase session:", apiErr);
-    }
-
-    sessionStorage.setItem('authToken', token);
-    sessionStorage.setItem('userData', JSON.stringify({ username, email, biometricsEnrolled: false, uid: userCredential ? userCredential.user.uid : 'local_' + Date.now() }));
-
-    if (window.AppState) {
-      window.AppState.isAuthenticated = true;
-      window.AppState.user = { username, email, biometricsEnrolled: false, uid: userCredential ? userCredential.user.uid : 'local_' + Date.now() };
-    }
-
-    window.location.href = 'hand-registration.html';
-  } catch (error) {
-    console.error("Signup flow error:", error);
-    if (window.showCyberToast) {
-      window.showCyberToast(window.sanitizeText ? window.sanitizeText(error.message || "Registration Error") : (error.message || "Registration Error"));
-    }
-  } finally {
-    if (submitBtn) {
-      submitBtn.disabled = false;
-      submitBtn.innerText = submitBtn.getAttribute('data-original-text') || submitBtn.innerText || "CREATE SECURE ACCOUNT";
-    }
-  }
-}
-
-// Global Logout Handler
-window.handleLogout = async () => {
-  if (typeof firebase !== 'undefined' && firebase.auth) {
-    await firebase.auth().signOut();
-  }
-  sessionStorage.removeItem('authToken');
-  sessionStorage.removeItem('userData');
-  sessionStorage.removeItem('userEmail');
-  localStorage.removeItem('authToken');
-  localStorage.removeItem('userData');
-  if (window.AppState) {
-    window.AppState.isAuthenticated = false;
-    window.AppState.user = null;
-    window.AppState.biometricsEnrolled = false;
-  }
-  if (window.__globalObserver) {
-    window.__globalObserver.disconnect();
-    window.__globalObserver = null;
-  }
-  window.location.href = 'index.html';
-};
-// Auth state observer
-function syncUserWithBackend(firebaseUser, idToken) {
-    try {
-        const response = await fetch('/api/auth/sync', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${idToken}`
-            },
-            body: JSON.stringify({
-                uid: firebaseUser.uid,
-                email: firebaseUser.email,
-                displayName: firebaseUser.displayName,
-                photoURL: firebaseUser.photoURL,
-                emailVerified: firebaseUser.emailVerified
-            })
-        });
-        
-        const data = await response.json();
-        
-        if (data.success) {
-            return data.user;
-        } else {
-            console.error('Backend sync failed:', data.message);
-            return null;
-        }
-    } catch (error) {
-        console.error('Backend sync error:', error);
-        return null;
-    }
-}
-
-// Login with email/password
-async function loginWithEmail(email, password) {
-    if (typeof firebase === 'undefined') {
-        throw new Error('Firebase not initialized');
-    }
-    
-    const userCredential = await firebase.auth().signInWithEmailAndPassword(email, password);
-    const token = await userCredential.user.getIdToken();
-    
-    // Sync with backend
-    const userData = await syncUserWithBackend(userCredential.user, token);
-    
-    return { user: userCredential.user, token, userData };
-}
-
-// Signup with email/password
-async function signupWithEmail(email, password, username) {
-    if (typeof firebase === 'undefined') {
-        throw new Error('Firebase not initialized');
-    }
-    
-    const userCredential = await firebase.auth().createUserWithEmailAndPassword(email, password);
-    
-    // Update profile with username
-    await userCredential.user.updateProfile({
-        displayName: username
-    });
-    
-    const token = await userCredential.user.getIdToken();
-    
-    // Create user in backend
-    const response = await fetch('/api/auth/signup', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({
-            username,
-            email,
-            uid: userCredential.user.uid
-        })
-    });
-    
-    const data = await response.json();
-    
-    return { user: userCredential.user, token, userData: data.user };
-}
-
-// Sign out
-async function signOut() {
-    if (typeof firebase !== 'undefined') {
-        await firebase.auth().signOut();
-    }
-    
-    // Clear local storage
-    sessionStorage.removeItem('authToken');
-    sessionStorage.removeItem('userData');
-    localStorage.removeItem('authToken');
-    localStorage.removeItem('userData');
-    
-    AppState.user = null;
-    AppState.isAuthenticated = false;
-    AppState.biometricsEnrolled = false;
-}
-
-// Get current user profile from backend
-async function getUserProfile() {
-    const token = sessionStorage.getItem('authToken') || localStorage.getItem('authToken');
-    
-    if (!token) return null;
-    
-    try {
-        const response = await fetch('/api/user/profile', {
-            headers: { 'Authorization': `Bearer ${token}` }
-        });
-        
-        const data = await response.json();
-        
-        if (data.success) {
-            return data.user;
-        }
-        
-        return null;
-    } catch (error) {
-        console.error('Failed to get user profile:', error);
-        return null;
-    }
-}
-
-// Update user profile
-async function updateUserProfile(updates) {
-    const token = sessionStorage.getItem('authToken') || localStorage.getItem('authToken');
-    
-    if (!token) throw new Error('Not authenticated');
-    
-    try {
-        const response = await fetch('/api/user/profile', {
-            method: 'PATCH',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${token}`
-            },
-            body: JSON.stringify(updates)
-        });
-        
-        const data = await response.json();
-        
-        if (data.success) {
-            AppState.user = { ...AppState.user, ...data.user };
-            sessionStorage.setItem('userData', JSON.stringify(AppState.user));
-            return data.user;
-        }
-        
-        throw new Error(data.message || 'Update failed');
-    } catch (error) {
-        console.error('Failed to update profile:', error);
-        throw error;
-    }
-}
-
-// Save hand biometrics
-async function saveHandBiometrics(biometricData) {
-    const token = sessionStorage.getItem('authToken') || localStorage.getItem('authToken');
-    
-    if (!token) throw new Error('Not authenticated');
-    
-    try {
-        const response = await fetch('/api/user/hand-biometrics', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${token}`
-            },
-            body: JSON.stringify(biometricData)
-        });
-        
-        const data = await response.json();
-        
-        if (data.success) {
-            AppState.biometricsEnrolled = true;
-            if (AppState.user) {
-                AppState.user.biometricsEnrolled = true;
-                sessionStorage.setItem('userData', JSON.stringify(AppState.user));
-            }
-            return data;
-        }
-        
-        throw new Error(data.message || 'Failed to save biometrics');
-    } catch (error) {
-        console.error('Failed to save biometrics:', error);
-        throw error;
-    }
-}
-
-// Check if user has biometrics enrolled
-async function checkBiometricsStatus() {
-    const token = sessionStorage.getItem('authToken') || localStorage.getItem('authToken');
-    
-    if (!token) return false;
-    
-    try {
-        const response = await fetch('/api/user/hand-biometrics', {
-            headers: { 'Authorization': `Bearer ${token}` }
-        });
-        
-        const data = await response.json();
-        return data.success && data.enrolled;
-    } catch (error) {
-        console.error('Failed to check biometrics:', error);
-        return false;
-    }
-}
-
-// Password reset
-async function sendPasswordReset(email) {
-    if (typeof firebase === 'undefined') {
-        throw new Error('Firebase not initialized');
-    }
-    
-    await firebase.auth().sendPasswordResetEmail(email);
-}
-
-// Email verification
-async function sendEmailVerification() {
-    if (typeof firebase === 'undefined' || !firebase.auth().currentUser) {
-        throw new Error('No user signed in');
-    }
-    
-    await firebase.auth().currentUser.sendEmailVerification();
-}
-
-// Token refresh
-async function refreshToken() {
-    if (typeof firebase === 'undefined' || !firebase.auth().currentUser) {
-        return null;
-    }
-    
-    const token = await firebase.auth().currentUser.getIdToken(true);
-    sessionStorage.setItem('authToken', token);
-    
-    // Sync with backend
-    const userData = await syncUserWithBackend(firebase.auth().currentUser, token);
-    if (userData) {
-        AppState.user = userData;
-        sessionStorage.setItem('userData', JSON.stringify(userData));
-    }
-    
-    return token;
-}
-
-// Export functions
-window.Auth = {
-    initFirebase,
-    observeAuthState,
-    loginWithEmail,
-    signupWithEmail,
-    signOut,
-    getUserProfile,
-    updateUserProfile,
-    saveHandBiometrics,
-    checkBiometricsStatus,
-    sendPasswordReset,
-    sendEmailVerification,
-    refreshToken,
-    syncUserWithBackend
-};
-
-// Auto-initialize on load
-document.addEventListener('DOMContentLoaded', async () => {
-    await initFirebase();
-    observeAuthState((isAuth, user) => {
-        // Dispatch custom event for app.js to listen
-        window.dispatchEvent(new CustomEvent('authStateChanged', {
-            detail: { isAuthenticated: isAuth, user }
-        }));
-    });
-});
+console.log('[auth.js] loaded — API_BASE:', API_BASE);
