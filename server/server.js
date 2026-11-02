@@ -1,27 +1,78 @@
 require('dotenv').config();
 const express = require('express');
-const cors = require('cors');
-const path = require('path');
-const fs = require('fs');
+const cors    = require('cors');
+const helmet  = require('helmet');
+const path    = require('path');
+const fs      = require('fs');
 
-const authRoutes = require('./routes/authRoutes');
+const authRoutes  = require('./routes/authRoutes');
 const auditRoutes = require('./routes/auditRoutes');
-const pool = require('./config/mysql');
+const pool        = require('./config/mysql');
 
-const app = express();
-const PORT = parseInt(process.env.PORT) || 5000;
-const allowedOrigins = ['https://airisdrop.web.app', 'http://localhost:8080', 'http://localhost:5000', 'http://127.0.0.1:8080', 'http://127.0.0.1:5000'];
+const app  = express();
+const PORT = parseInt(process.env.PORT, 10) || 3000;
 
-app.use(cors({
-    origin: function (origin, callback) {
-        if (!origin || allowedOrigins.includes('*') || allowedOrigins.includes(origin)) {
-            callback(null, true);
-        } else {
-            callback(null, true); // Allow cross-origin requests for web client
-        }
+// ── SECURITY HEADERS (Helmet) ─────────────────────────────────────────────
+app.use(helmet({
+    contentSecurityPolicy: {
+        directives: {
+            defaultSrc:     ["'self'"],
+            scriptSrc:      ["'self'", "'unsafe-inline'", 'https://cdn.tailwindcss.com', 'https://cdn.jsdelivr.net', 'https://www.gstatic.com', 'https://*.googleapis.com'],
+            styleSrc:       ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+            fontSrc:        ["'self'", 'https://fonts.gstatic.com'],
+            imgSrc:         ["'self'", 'data:', 'blob:', 'https:'],
+            connectSrc:     ["'self'", 'https:', 'wss:'],
+            frameSrc:       ["'none'"],
+            objectSrc:      ["'none'"],
+            upgradeInsecureRequests: [],
+        },
     },
-    credentials: true
+    hsts: {
+        maxAge:            31536000,    // 1 year
+        includeSubDomains: true,
+        preload:           true,
+    },
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+    xFrameOptions:  { action: 'deny' },
+    noSniff:        true,
+    xssFilter:      true,
+    hidePoweredBy:  true,
 }));
+
+// ── CORS — explicit allowlist, no wildcard ────────────────────────────────
+const ALLOWED_ORIGINS = (process.env.CORS_ORIGIN || '')
+    .split(',')
+    .map(o => o.trim())
+    .filter(Boolean)
+    .concat([
+        'https://airisdrop.web.app',
+        'https://airdrop-e819e.web.app',
+    ]);
+
+// Add localhost variants in non-production
+if (process.env.NODE_ENV !== 'production') {
+    ALLOWED_ORIGINS.push(
+        'http://localhost:8080', 'http://localhost:5000',
+        'http://localhost:3000', 'http://127.0.0.1:8080',
+        'http://127.0.0.1:5000', 'http://127.0.0.1:3000'
+    );
+}
+
+const corsOptions = {
+    origin: function (origin, callback) {
+        // Allow same-origin and server-to-server (no origin header)
+        if (!origin) return callback(null, true);
+        if (ALLOWED_ORIGINS.includes(origin)) return callback(null, true);
+        console.warn(`[CORS] Blocked origin: ${origin}`);
+        return callback(new Error(`CORS policy does not allow origin: ${origin}`), false);
+    },
+    methods:     ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-MCP-API-Key'],
+    credentials: true,
+    maxAge:      86400,  // preflight cache 24 h
+};
+app.use(cors(corsOptions));
+app.options('*', cors(corsOptions));  // handle preflight
 
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
@@ -70,14 +121,15 @@ app.get('/api/uat/status', async (req, res) => {
 
 // API Routes
 app.use('/api/auth', authRoutes);
+app.use('/api/p2p', require('./routes/p2pRoutes'));
 app.use('/api/transfer-logs', auditRoutes);
 
 // Static client build serving
-const clientDist = path.join(__dirname, '..', 'client', 'dist');
+const clientDist = path.join(__dirname, '..', 'public');
 if (fs.existsSync(clientDist)) {
     app.use(express.static(clientDist));
-    app.get('*', (req, res, next) => {
-        if (req.path.startsWith('/api') || req.path === '/health') return next();
+    app.use((req, res) => {
+        if (req.path.startsWith('/api') || req.path === '/health') return res.status(404).json({error:'not found'});
         res.sendFile(path.join(clientDist, 'index.html'));
     });
 }

@@ -448,3 +448,130 @@ body {
   height: 1px;
   box-shadow: 0 0 12px rgba(0, 240, 255, 0.4);
 }
+
+
+/* === Dynamic Telemetry Numeric Values (Tabular-Nums for alignment stability) === */
+.telemetry-value, .stat-counter, .metric-number {
+  font-family: 'JetBrains Mono', monospace, sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.05em;
+  transition: color 0.3s ease, text-shadow 0.3s ease;
+}
+.telemetry-value.updating {
+  color: var(--neon-cyan);
+  text-shadow: 0 0 12px var(--neon-cyan);
+}
+
+/* === Enhanced Glassmorphic Interactive Button === */
+.cyber-button {
+  position: relative;
+  background: rgba(0, 240, 255, 0.05);
+  border: 1px solid var(--glass-border);
+  color: #ffffff;
+  padding: 12px 28px;
+  font-weight: 600;
+  border-radius: 6px;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  overflow: hidden;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.cyber-button:hover:not(:disabled) {
+  background: rgba(0, 240, 255, 0.15);
+  border-color: var(--neon-cyan);
+  box-shadow: 0 0 25px rgba(0, 240, 255, 0.4);
+  transform: translateY(-1px);
+}
+.cyber-button:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: 0 0 12px rgba(0, 240, 255, 0.2);
+}
+.cyber-button:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+  border-color: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+/* === Animated Loading Spinner Inside Button === */
+.cyber-button.is-loading .btn-text {
+  visibility: hidden;
+  opacity: 0;
+}
+.cyber-button.is-loading::after {
+  content: "";
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  top: calc(50% - 9px);
+  left: calc(50% - 9px);
+  border: 2px solid transparent;
+  border-top-color: var(--neon-cyan);
+  border-right-color: var(--neon-cyan);
+  border-radius: 50%;
+  animation: cyber-spin 0.6s linear infinite;
+}
+
+@keyframes cyber-spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+/* === HUD Canvas Overlay Container === */
+.hud-canvas-container {
+  position: relative;
+  border: 1px solid var(--glass-border);
+  border-radius: 8px;
+  background: var(--bg-dark);
+  box-shadow: var(--glass-glow);
+  overflow: hidden;
+  transition: border-color 0.3s ease, box-shadow 0.3s ease;
+}
+.hud-canvas-container:hover {
+  border-color: rgba(0, 240, 255, 0.55);
+  box-shadow: 0 0 35px rgba(0, 240, 255, 0.35);
+}
+
+/* === Enhanced Cyberpunk Toast System === */
+#cyberToast {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  z-index: 10000;
+  background: rgba(10, 15, 30, 0.92);
+  color: var(--neon-cyan);
+  border: 1px solid var(--neon-cyan);
+  padding: 14px 24px;
+  border-radius: 8px;
+  box-shadow: 0 0 20px rgba(0, 240, 255, 0.3), 0 0 8px rgba(0, 240, 255, 0.15);
+  font-family: 'JetBrains Mono', monospace, sans-serif;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  opacity: 0;
+  transform: translateY(20px) scale(0.95);
+  transition: opacity 0.3s cubic-bezier(0.16, 1, 0.3, 1), transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+  max-width: 420px;
+}
+#cyberToast.active {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+#cyberToast.error {
+  color: var(--neon-magenta);
+  border-color: var(--neon-magenta);
+  box-shadow: 0 0 20px rgba(255, 0, 127, 0.3);
+}
+#cyberToast.success {
+  color: #00ff88;
+  border-color: #00ff88;
+  box-shadow: 0 0 20px rgba(0, 255, 136, 0.3);
+}

@@ -54,3 +54,31 @@ target/
 /target
 firebase-service-account.json
 *service-account*.json
+
+# ── Security: never commit secrets ──────────────────────────
+.env
+.env.*
+!.env.example
+server/.env
+server/.env.*
+*.env
+
+# Private keys and certificates
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.cer
+
+# Firebase credentials
+*service-account*.json
+firebase-adminsdk-*.json
+
+# Audit output
+audit_npm_raw.json
+audit_screenshots/
+
+# OS / editor
+.DS_Store
+Thumbs.db

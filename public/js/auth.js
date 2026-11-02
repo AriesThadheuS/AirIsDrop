@@ -43,15 +43,22 @@ const _FIREBASE_CONFIG = {
   appId:             '1:253583993856:web:0a8766abd30e91bd817ce5',
 };
 
-// Express backend base URL
+// Express backend base URL — read from env at build time or fall back to same-origin
 const API_BASE = (function () {
-  const origin = window.location.origin;
-  if (origin.includes('web.app') || origin.includes('firebaseapp.com')) {
-    // Production: backend tunnel / cloud URL
-    // Update this when the backend has a stable domain
-    return 'https://[REDACTED_TUNNEL_HOST]';
+  // window.__AIRISDROP_API_BASE can be injected by the server at runtime (server-side rendering)
+  if (typeof window !== 'undefined' && window.__AIRISDROP_API_BASE) {
+    return window.__AIRISDROP_API_BASE;
   }
-  return origin; // localhost dev
+  const origin = window.location.origin;
+  // On Firebase Hosting, point to the backend tunnel/cloud URL via env
+  // The backend URL is set in public/js/config.js which is generated at deploy time
+  if (typeof window._API_BASE !== 'undefined') return window._API_BASE;
+  if (origin.includes('web.app') || origin.includes('firebaseapp.com')) {
+    // Production: use the same origin (Firebase Hosting proxies /api/* to backend)
+    // If you have a separate backend URL, set window._API_BASE in your HTML or config.js
+    return origin;
+  }
+  return origin; // localhost dev — Express serves on same origin
 })();
 
 /* ─── FIREBASE INIT (lazy, non-blocking) ─────────────────── */
@@ -132,13 +139,17 @@ function _mapFirebaseError (code) {
 
 /** POST to Express with Firebase Bearer token for MySQL sync */
 async function _syncWithBackend (path, firebaseToken, payload) {
+  const headers = {
+    'Content-Type':  'application/json',
+    'Authorization': `Bearer ${firebaseToken}`,
+  };
+  // Include MCP key only if configured (never hardcode it in source)
+  if (typeof window._MCP_KEY !== 'undefined' && window._MCP_KEY) {
+    headers['X-MCP-API-Key'] = window._MCP_KEY;
+  }
   const res = await fetch(`${API_BASE}${path}`, {
     method:  'POST',
-    headers: {
-      'Content-Type':  'application/json',
-      'Authorization': `Bearer ${firebaseToken}`,
-      'X-MCP-API-Key': '[REDACTED_MCP_KEY]',
-    },
+    headers,
     body: JSON.stringify(payload),
   });
   const data = await res.json().catch(() => ({}));

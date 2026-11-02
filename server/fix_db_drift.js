@@ -18,7 +18,7 @@ dotenv.config({ path: path.join(__dirname, '.env') });
 const DB = {
   host:     process.env.DB_HOST     || '127.0.0.1',
   user:     process.env.DB_USER     || 'root',
-  password: process.env.DB_PASSWORD || 'Aries@123',
+  password: process.env.DB_PASSWORD,          // no hardcoded fallback
   database: process.env.DB_NAME     || 'airisdrop',
   port:     parseInt(process.env.DB_PORT || '3306', 10),
 };
