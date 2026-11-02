@@ -72,7 +72,7 @@ const corsOptions = {
     maxAge:      86400,  // preflight cache 24 h
 };
 app.use(cors(corsOptions));
-app.options('*', cors(corsOptions));  // handle preflight
+app.options('/{*path}', cors(corsOptions));  // handle preflight — Express 5 wildcard syntax
 
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
