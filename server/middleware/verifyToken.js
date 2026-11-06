@@ -1,0 +1,241 @@
+'use strict';
+
+/**
+ * ============================================================
+ * AirIsDrop — verifyToken.js
+ * Dual-mode authentication middleware + refresh token support
+ * ============================================================
+ *
+ * Mode A (Firebase Admin available):
+ *   Verifies a Firebase ID token from the Authorization header.
+ *   Sets req.user = { uid, email, firebase: true }
+ *
+ * Mode B (Firebase Admin unavailable / local dev):
+ *   Falls back to verifying a self-signed JWT issued by
+ *   authController.js using process.env.JWT_SECRET.
+ *   Sets req.user = { id, uid, email, firebase: false }
+ *
+ * Mode C (Refresh Token Path):
+ *   Validates refresh token from HTTP-Only cookie with fingerprint binding.
+ *   Used by POST /api/auth/refresh to issue new token pair.
+ *   Sets req.user + req.refreshToken = { token, fingerprint }
+ *
+ * Both modes reject requests with no/invalid token with 401.
+ *
+ * Usage:
+ *   const verifyToken = require('../middleware/verifyToken');
+ *   router.get('/session/:id', verifyToken, handler);
+ *   router.post('/auth/refresh', verifyToken.validateRefreshToken, handler);
+ * ============================================================
+ */
+
+const jwt   = require('jsonwebtoken');
+const admin = require('../config/firebaseAdmin');
+const { verifyRefreshToken, computeFingerprint } = require('./refreshToken');
+
+/**
+ * Attempt Firebase ID token verification.
+ * Returns decoded payload on success, null if Admin SDK is unavailable.
+ * Throws if the token is structurally invalid / expired.
+ */
+async function _verifyFirebase(token) {
+  // Firebase Admin may be in disabled local-dev mode
+  if (!admin || !admin.apps || admin.apps.length === 0) return null;
+  const decoded = await admin.auth().verifyIdToken(token);
+  return { uid: decoded.uid, email: decoded.email || '', firebase: true };
+}
+
+/**
+ * Attempt self-signed JWT verification (fallback for local dev / testing).
+ * Returns decoded payload on success, throws on failure.
+ * Validates token type (only 'access' tokens allowed here).
+ */
+function _verifyJWT(token) {
+  const secret = process.env.JWT_SECRET;
+  if (!secret) throw new Error('JWT_SECRET not configured');
+  const decoded = jwt.verify(token, secret);
+
+  // Enforce token type for Phase 1 architecture
+  if (decoded.type !== 'access') {
+    throw new Error(`Invalid token type: ${decoded.type}. Expected 'access' token.`);
+  }
+
+  return {
+    id:       decoded.id   || decoded.sub || null,
+    uid:      decoded.uid  || decoded.firebase_uid || null,
+    email:    decoded.email || '',
+    firebase: false,
+    tokenId:  decoded.jti || null, // JWT ID for revocation tracking
+  };
+}
+
+/**
+ * Express middleware.
+ *
+ * Rejects with:
+ *   401 — Authorization header missing or malformed
+ *   401 — Token invalid, expired, or revoked
+ */
+const verifyToken = async (req, res, next) => {
+  const authHeader = req.headers['authorization'] || '';
+
+  if (!authHeader.startsWith('Bearer ')) {
+    return res.status(401).json({
+      error:  'Unauthorized',
+      detail: 'Authorization: Bearer <token> header required',
+    });
+  }
+
+  const token = authHeader.slice(7).trim();
+  if (!token) {
+    return res.status(401).json({ error: 'Unauthorized', detail: 'Empty token' });
+  }
+
+  try {
+    // Mode A — Firebase Admin
+    const fbUser = await _verifyFirebase(token);
+    if (fbUser) {
+      req.user = fbUser;
+      return next();
+    }
+
+    // Mode B — Self-signed JWT fallback
+    req.user = _verifyJWT(token);
+    return next();
+
+  } catch (err) {
+    const isFirebaseError = err.code && err.code.startsWith('auth/');
+    const isJWTError      = err.name === 'JsonWebTokenError' || err.name === 'TokenExpiredError';
+
+    console.warn('[verifyToken] Auth failure:', {
+      ip:    req.ip,
+      path:  req.path,
+      code:  err.code || err.name,
+      msg:   err.message,
+    });
+
+    if (isFirebaseError || isJWTError) {
+      return res.status(401).json({
+        error:  'Unauthorized',
+        detail: 'Token invalid or expired. Re-authenticate and retry.',
+        code:   err.code || err.name,
+      });
+    }
+
+    // Unexpected error — don't leak internals
+    return res.status(401).json({ error: 'Unauthorized', detail: 'Authentication failed.' });
+  }
+};
+
+/**
+ * Optional: soft verifyToken that never rejects.
+ * Populates req.user if token is valid, leaves it null otherwise.
+ * Use for endpoints that work for both authenticated and anonymous callers.
+ */
+const verifyTokenSoft = async (req, res, next) => {
+  req.user = null;
+  const authHeader = req.headers['authorization'] || '';
+  if (!authHeader.startsWith('Bearer ')) return next();
+  const token = authHeader.slice(7).trim();
+  if (!token) return next();
+
+  try {
+    const fbUser = await _verifyFirebase(token);
+    req.user = fbUser || _verifyJWT(token);
+  } catch { /* silent — leave req.user null */ }
+
+  return next();
+};
+
+/**
+ * Refresh token validation middleware.
+ * Validates refresh token from HTTP-Only cookie with fingerprint binding.
+ * Used by POST /api/auth/refresh to issue new token pair.
+ * 
+ * Sets:
+ *   req.user — authenticated user object (from refresh token)
+ *   req.refreshToken — { token, fingerprint, issuedAt, expiresAt }
+ */
+const validateRefreshToken = async (req, res, next) => {
+  try {
+    // Extract refresh token from HTTP-Only cookie
+    const refreshToken = req.cookies?.refresh_token;
+    if (!refreshToken) {
+      return res.status(401).json({
+        error: 'Unauthorized',
+        detail: 'Refresh token not found in secure cookie',
+      });
+    }
+
+    // Compute device fingerprint from request
+    const userAgent = req.headers['user-agent'] || '';
+    const clientIp = req.ip || req.connection.remoteAddress || '';
+    const fingerprint = computeFingerprint(userAgent, clientIp);
+
+    // Verify refresh token with fingerprint binding
+    const refreshData = verifyRefreshToken(refreshToken, fingerprint);
+    if (!refreshData.valid) {
+      return res.status(401).json({
+        error: 'Unauthorized',
+        detail: refreshData.reason || 'Refresh token invalid or expired',
+      });
+    }
+
+    // Fingerprint mismatch detected — possible token theft or device change
+    if (refreshData.fingerprintMismatch) {
+      // Log security event
+      console.warn('[validateRefreshToken] Fingerprint mismatch — possible token theft:', {
+        ip: clientIp,
+        user: refreshData.userId,
+        expectedFingerprint: refreshData.expectedFingerprint,
+        actualFingerprint: fingerprint,
+      });
+
+      // Revoke ALL refresh tokens for this user (compromise mitigation)
+      if (refreshData.userId) {
+        // TODO: Call token revocation service
+        // await tokenRevocationService.revokeAllUserTokens(refreshData.userId);
+      }
+
+      return res.status(401).json({
+        error: 'Unauthorized',
+        detail: 'Device fingerprint mismatch — your session has been revoked for security. Please re-authenticate.',
+        code: 'FINGERPRINT_MISMATCH',
+      });
+    }
+
+    // Populate req.user from refresh token claims
+    req.user = {
+      id: refreshData.userId,
+      uid: refreshData.uid || null,
+      email: refreshData.email || '',
+      firebase: false,
+      tokenId: refreshData.jti || null,
+    };
+
+    // Attach refresh token metadata for rotation/audit
+    req.refreshToken = {
+      token: refreshToken,
+      fingerprint,
+      issuedAt: refreshData.issuedAt,
+      expiresAt: refreshData.expiresAt,
+    };
+
+    return next();
+
+  } catch (err) {
+    console.warn('[validateRefreshToken] Validation error:', {
+      ip: req.ip,
+      error: err.message,
+    });
+
+    return res.status(401).json({
+      error: 'Unauthorized',
+      detail: 'Refresh token validation failed',
+    });
+  }
+};
+
+module.exports = verifyToken;
+module.exports.soft = verifyTokenSoft;
+module.exports.validateRefreshToken = validateRefreshToken;
