@@ -1,221 +1,65 @@
 # ============================================================
-# AirIsDrop — Dockerfile.vision
-# Phase 3: Python FastAPI Vision API (GPU/CPU optimized)
-# ============================================================
-#
-# Multi-stage build for Python ML/CV workloads:
-# Stage 1: Builder (dependencies compilation, PyTorch wheels)
-# Stage 2: Runtime (slim Python, optimized for GPU/CPU inference)
-#
-# Features:
-# - GPU support: nvidia/cuda:12.4 base for NVIDIA GPU acceleration
-# - CPU fallback: Standard Python 3.11-slim for CPU-only deployments
-# - dumb-init: Proper signal handling for graceful shutdown
-# - Non-root user: Security hardening
-# - Health checks: FastAPI /health endpoint
-#
-# Build (GPU):
-#   docker build -f Dockerfile.vision -t airisdrop-vision:latest-gpu \
-#     --build-arg CUDA_ENABLED=true .
-#
-# Build (CPU):
-#   docker build -f Dockerfile.vision -t airisdrop-vision:latest-cpu \
-#     --build-arg CUDA_ENABLED=false .
-#
-# Run (GPU):
-#   docker run --gpus all -e DEVICE=cuda -e PORT=5000 \
-#     airisdrop-vision:latest-gpu
-#
-# Run (CPU):
-#   docker run -e DEVICE=cpu -e PORT=5000 \
-#     airisdrop-vision:latest-cpu
+# AirIsDrop — FastAPI Vision Backend (Multi-Worker)
+# P2-2 Fix: Horizontal Scaling with Gunicorn + Uvicorn Workers
 # ============================================================
 
-# ── Build Arguments ────────────────────────────────────────
-
-ARG CUDA_ENABLED=false
-ARG PYTHON_VERSION=3.11
-
-# ── Stage 1: Dependencies Builder (GPU base) ───────────────
-
-FROM nvidia/cuda:12.4-runtime-ubuntu22.04 AS builder-gpu
-
-ARG PYTHON_VERSION=3.11
-
-ENV DEBIAN_FRONTEND=noninteractive \
-    PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1
-
-WORKDIR /build
-
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    python${PYTHON_VERSION} \
-    python${PYTHON_VERSION}-dev \
-    python${PYTHON_VERSION}-venv \
-    python3-pip \
-    build-essential \
-    git \
-    && rm -rf /var/lib/apt/lists/*
-
-# Create virtual environment
-RUN python${PYTHON_VERSION} -m venv /opt/venv
-ENV PATH="/opt/venv/bin:$PATH"
-
-# Copy requirements
-COPY server/requirements-vision.txt ./
-
-# Install Python dependencies with pip
-RUN pip install --upgrade pip setuptools wheel && \
-    pip install -r requirements-vision.txt
-
-# ── Stage 1: Dependencies Builder (CPU base) ───────────────
-
-FROM python:${PYTHON_VERSION}-slim AS builder-cpu
-
-ENV PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1
-
-WORKDIR /build
-
-# Install build dependencies
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential \
-    git \
-    && rm -rf /var/lib/apt/lists/*
-
-# Create virtual environment
-RUN python -m venv /opt/venv
-ENV PATH="/opt/venv/bin:$PATH"
-
-# Copy requirements
-COPY server/requirements-vision.txt ./
-
-# Install dependencies (CPU-optimized PyTorch variant)
-RUN pip install --upgrade pip setuptools wheel && \
-    pip install -r requirements-vision.txt
-
-# ── Stage 2: Production Runtime (GPU base) ─────────────────
-
-FROM nvidia/cuda:12.4-runtime-ubuntu22.04 AS runtime-gpu
-
-ARG PYTHON_VERSION=3.11
-
-LABEL maintainer="AirIsDrop Infrastructure Team"
-LABEL description="AirIsDrop Python FastAPI Vision API (GPU)"
-LABEL phase="Phase 3 Enterprise Scaling"
-LABEL accelerator="NVIDIA CUDA 12.4"
-
-ENV DEBIAN_FRONTEND=noninteractive \
-    PYTHONUNBUFFERED=1 \
-    NODE_ENV=production \
-    PYTHONPATH=/app \
-    DEVICE=cuda \
-    PORT=5000
+FROM python:3.11-slim
 
 WORKDIR /app
 
-# Install runtime dependencies
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    python${PYTHON_VERSION} \
-    curl \
-    dumb-init \
-    ca-certificates \
+# ── System Dependencies ────────────────────────────────────────
+RUN apt-get update && apt-get install -y \
+    libsm6 \
+    libxext6 \
+    libxrender-dev \
+    libgomp1 \
+    ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 
-# Create non-root user
-RUN groupadd -g 1001 visionapi && \
-    useradd -u 1001 -g visionapi visionapi
+# ── Python Dependencies ────────────────────────────────────────
+COPY requirements.txt .
+RUN pip install --no-cache-dir \
+    gunicorn==21.2.0 \
+    uvicorn[standard]==0.24.0 \
+    fastapi==0.104.1 \
+    python-multipart==0.0.6 \
+    opencv-python-headless==4.8.1.78 \
+    mediapipe==0.10.9 \
+    numpy==1.24.3 \
+    -r requirements.txt
 
-# Copy virtual environment from builder
-COPY --from=builder-gpu --chown=visionapi:visionapi /opt/venv /opt/venv
+# ── Application Code ────────────────────────────────────────────
+COPY backend ./backend
+COPY server ./server
 
-# Copy application code
-COPY --chown=visionapi:visionapi server/vision ./
-COPY --chown=visionapi:visionapi server/config ./config
-COPY --chown=visionapi:visionapi server/middleware ./middleware
+# ── Health Check ────────────────────────────────────────────────
+HEALTHCHECK --interval=10s --timeout=5s --start-period=30s --retries=3 \
+    CMD python -c "import requests; requests.get('http://localhost:8000/health', timeout=2)"
 
-# Create necessary directories
-RUN mkdir -p /app/logs /app/models /app/cache && \
-    chown -R visionapi:visionapi /app
+# ── Environment Configuration ────────────────────────────────────
+ENV PYTHONUNBUFFERED=1
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV LOG_LEVEL=INFO
+ENV NUM_WORKERS=4
+ENV WORKER_CLASS=uvicorn.workers.UvicornWorker
 
-# Set Python path and activate venv
-ENV PATH="/opt/venv/bin:$PATH"
+# ── Entry Point ────────────────────────────────────────────────
+# P2-2 Fix: Multi-worker Gunicorn setup
+# - 4 workers (configurable via NUM_WORKERS env var)
+# - Uvicorn worker class for async FastAPI support
+# - Bind to 0.0.0.0:8000 (accessible from k8s service)
+# - Timeout 120s (allow for long MediaPipe inference)
+# - Access log to stdout for container logging
 
-# Health check
-HEALTHCHECK --interval=15s --timeout=10s --start-period=30s --retries=3 \
-    CMD curl -f http://localhost:${PORT}/health || exit 1
+EXPOSE 8000
 
-# Non-root user
-USER visionapi
-
-# Expose port
-EXPOSE 5000
-
-# Graceful shutdown via dumb-init
-ENTRYPOINT ["/usr/sbin/dumb-init", "--"]
-CMD ["python", "-m", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", "5000"]
-
-# ── Stage 2: Production Runtime (CPU base) ─────────────────
-
-FROM python:${PYTHON_VERSION}-slim AS runtime-cpu
-
-LABEL maintainer="AirIsDrop Infrastructure Team"
-LABEL description="AirIsDrop Python FastAPI Vision API (CPU)"
-LABEL phase="Phase 3 Enterprise Scaling"
-LABEL accelerator="CPU-only"
-
-ENV PYTHONUNBUFFERED=1 \
-    NODE_ENV=production \
-    PYTHONPATH=/app \
-    DEVICE=cpu \
-    PORT=5000
-
-WORKDIR /app
-
-# Install runtime dependencies
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    curl \
-    dumb-init \
-    ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
-
-# Create non-root user
-RUN groupadd -g 1001 visionapi && \
-    useradd -u 1001 -g visionapi visionapi
-
-# Copy virtual environment from builder
-COPY --from=builder-cpu --chown=visionapi:visionapi /opt/venv /opt/venv
-
-# Copy application code
-COPY --chown=visionapi:visionapi server/vision ./
-COPY --chown=visionapi:visionapi server/config ./config
-COPY --chown=visionapi:visionapi server/middleware ./middleware
-
-# Create necessary directories
-RUN mkdir -p /app/logs /app/models /app/cache && \
-    chown -R visionapi:visionapi /app
-
-# Set Python path and activate venv
-ENV PATH="/opt/venv/bin:$PATH"
-
-# Health check
-HEALTHCHECK --interval=15s --timeout=10s --start-period=30s --retries=3 \
-    CMD curl -f http://localhost:${PORT}/health || exit 1
-
-# Non-root user
-USER visionapi
-
-# Expose port
-EXPOSE 5000
-
-# Graceful shutdown via dumb-init
-ENTRYPOINT ["/usr/sbin/dumb-init", "--"]
-CMD ["python", "-m", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", "5000"]
-
-# ── Final image selection ──────────────────────────────────
-
-# Build output is selected based on CUDA_ENABLED build arg at runtime:
-# Use: docker build --build-arg CUDA_ENABLED=true (defaults to runtime-gpu)
-# Use: docker build --build-arg CUDA_ENABLED=false (uses runtime-cpu)
-# Note: BuildKit stage selection requires explicit FROM on final stage
-# For Dockerfile to auto-select, use docker-compose or separate Dockerfiles
+CMD gunicorn \
+    --workers ${NUM_WORKERS} \
+    --worker-class uvicorn.workers.UvicornWorker \
+    --bind 0.0.0.0:8000 \
+    --timeout 120 \
+    --access-logfile - \
+    --error-logfile - \
+    --log-level ${LOG_LEVEL} \
+    --forwarded-allow-ips='*' \
+    backend.main:app
