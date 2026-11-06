@@ -70,6 +70,18 @@ function _verifyJWT(token) {
 }
 
 /**
+ * Decode JWT without verification (for extracting jti for revocation checks).
+ * WARNING: Does not validate signature — use only for reading public claims.
+ */
+function _decodeWithoutVerify(token) {
+  try {
+    return jwt.decode(token);
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Express middleware.
  *
  * Rejects with:
@@ -95,12 +107,39 @@ const verifyToken = async (req, res, next) => {
     // Mode A — Firebase Admin
     const fbUser = await _verifyFirebase(token);
     if (fbUser) {
+      // Check revocation list (Redis)
+      const tokenBlacklist = require('../services/tokenBlacklist');
+      const decoded = await _decodeWithoutVerify(token);
+      if (decoded && decoded.jti) {
+        const isRevoked = await tokenBlacklist.isTokenRevoked(decoded.jti);
+        if (isRevoked) {
+          return res.status(401).json({
+            error: 'Unauthorized',
+            detail: 'Token has been revoked. Please re-authenticate.',
+            code: 'TOKEN_REVOKED',
+          });
+        }
+      }
       req.user = fbUser;
       return next();
     }
 
     // Mode B — Self-signed JWT fallback
     req.user = _verifyJWT(token);
+    
+    // Check revocation list for self-signed tokens too
+    if (req.user && req.user.tokenId) {
+      const tokenBlacklist = require('../services/tokenBlacklist');
+      const isRevoked = await tokenBlacklist.isTokenRevoked(req.user.tokenId);
+      if (isRevoked) {
+        return res.status(401).json({
+          error: 'Unauthorized',
+          detail: 'Token has been revoked. Please re-authenticate.',
+          code: 'TOKEN_REVOKED',
+        });
+      }
+    }
+    
     return next();
 
   } catch (err) {
