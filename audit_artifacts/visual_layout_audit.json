@@ -1,0 +1,4761 @@
+{
+  "generated": "2026-11-04T10:54:39.203Z",
+  "summary": {
+    "total": 159,
+    "CRITICAL": 57,
+    "HIGH": 33,
+    "MEDIUM": 69,
+    "LOW": 0
+  },
+  "byRoute": [
+    {
+      "route": "landingpage",
+      "findings": [
+        {
+          "severity": "CRITICAL",
+          "route": "landingpage",
+          "viewport": "desktop",
+          "category": "Navigation / Load",
+          "selector": "page",
+          "message": "Page failed to load: http://127.0.0.1:3000/landingpage"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "landingpage",
+          "viewport": "tablet",
+          "category": "Navigation / Load",
+          "selector": "page",
+          "message": "Page failed to load: http://127.0.0.1:3000/landingpage"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "landingpage",
+          "viewport": "mobile",
+          "category": "Navigation / Load",
+          "selector": "page",
+          "message": "Page failed to load: http://127.0.0.1:3000/landingpage"
+        }
+      ]
+    },
+    {
+      "route": "login",
+      "findings": [
+        {
+          "severity": "HIGH",
+          "route": "login",
+          "viewport": "desktop",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "div.relative.flex.items-center",
+          "message": "scrollWidth (75px) > clientWidth (54px) — causes horizontal scroll",
+          "value": "75px",
+          "expected": "≤54px"
+        },
+        {
+          "severity": "HIGH",
+          "route": "login",
+          "viewport": "tablet",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "div.flex.items-center.gap-3",
+          "message": "scrollWidth (296px) > clientWidth (276px) — causes horizontal scroll",
+          "value": "296px",
+          "expected": "≤276px"
+        },
+        {
+          "severity": "HIGH",
+          "route": "login",
+          "viewport": "tablet",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "div.relative.flex.items-center",
+          "message": "scrollWidth (75px) > clientWidth (54px) — causes horizontal scroll",
+          "value": "75px",
+          "expected": "≤54px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "login",
+          "viewport": "tablet",
+          "category": "Button / Text Truncation",
+          "selector": "button#nav-open",
+          "message": "Button text overflows: scrollWidth(64) > clientWidth(42) — text may be clipped",
+          "value": "\"menu\n        close\""
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "login",
+          "viewport": "tablet",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "a",
+          "message": "Touch target 80×23px below 44×44px minimum (WCAG 2.5.5) — \"AirIsDrop\"",
+          "value": "80×23px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "login",
+          "viewport": "tablet",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "a",
+          "message": "Touch target 88×20px below 44×44px minimum (WCAG 2.5.5) — \"AirIsDrop\"",
+          "value": "88×20px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "login",
+          "viewport": "tablet",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "a",
+          "message": "Touch target 85×30px below 44×44px minimum (WCAG 2.5.5) — \"Sign Up\"",
+          "value": "85×30px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "login",
+          "viewport": "tablet",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "a",
+          "message": "Touch target 47×14px below 44×44px minimum (WCAG 2.5.5) — \"Forgot?\"",
+          "value": "47×14px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "login",
+          "viewport": "tablet",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "input",
+          "message": "Touch target 18×18px below 44×44px minimum (WCAG 2.5.5) — \"\"",
+          "value": "18×18px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "login",
+          "viewport": "tablet",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "a",
+          "message": "Touch target 59×16px below 44×44px minimum (WCAG 2.5.5) — \"Sign up\"",
+          "value": "59×16px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "login",
+          "viewport": "mobile",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "div.relative.flex.items-center",
+          "message": "scrollWidth (75px) > clientWidth (54px) — causes horizontal scroll",
+          "value": "75px",
+          "expected": "≤54px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "login",
+          "viewport": "mobile",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "a",
+          "message": "Touch target 80×23px below 44×44px minimum (WCAG 2.5.5) — \"AirIsDrop\"",
+          "value": "80×23px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "login",
+          "viewport": "mobile",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "a",
+          "message": "Touch target 88×20px below 44×44px minimum (WCAG 2.5.5) — \"AirIsDrop\"",
+          "value": "88×20px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "login",
+          "viewport": "mobile",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "a",
+          "message": "Touch target 47×14px below 44×44px minimum (WCAG 2.5.5) — \"Forgot?\"",
+          "value": "47×14px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "login",
+          "viewport": "mobile",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "input",
+          "message": "Touch target 18×18px below 44×44px minimum (WCAG 2.5.5) — \"\"",
+          "value": "18×18px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "login",
+          "viewport": "mobile",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "a",
+          "message": "Touch target 59×16px below 44×44px minimum (WCAG 2.5.5) — \"Sign up\"",
+          "value": "59×16px",
+          "expected": "≥44×44px"
+        }
+      ]
+    },
+    {
+      "route": "signup",
+      "findings": [
+        {
+          "severity": "CRITICAL",
+          "route": "signup",
+          "viewport": "tablet",
+          "category": "Navigation / Load",
+          "selector": "page",
+          "message": "Page failed to load: http://127.0.0.1:3000/signup.html"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "signup",
+          "viewport": "mobile",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "div.flex.items-center.gap-3",
+          "message": "scrollWidth (229px) > clientWidth (208px) — causes horizontal scroll",
+          "value": "229px",
+          "expected": "≤208px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "signup",
+          "viewport": "mobile",
+          "category": "Button / Text Truncation",
+          "selector": "button#nav-open",
+          "message": "Button text overflows: scrollWidth(64) > clientWidth(42) — text may be clipped",
+          "value": "\"menu\n        close\""
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "signup",
+          "viewport": "mobile",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "a",
+          "message": "Touch target 80×23px below 44×44px minimum (WCAG 2.5.5) — \"AirIsDrop\"",
+          "value": "80×23px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "signup",
+          "viewport": "mobile",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "a",
+          "message": "Touch target 88×20px below 44×44px minimum (WCAG 2.5.5) — \"AirIsDrop\"",
+          "value": "88×20px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "signup",
+          "viewport": "mobile",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "a",
+          "message": "Touch target 61×28px below 44×44px minimum (WCAG 2.5.5) — \"Log In\"",
+          "value": "61×28px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "signup",
+          "viewport": "mobile",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "a",
+          "message": "Touch target 79×28px below 44×44px minimum (WCAG 2.5.5) — \"Sign Up\"",
+          "value": "79×28px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "signup",
+          "viewport": "mobile",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "a",
+          "message": "Touch target 36×15px below 44×44px minimum (WCAG 2.5.5) — \"Log in\"",
+          "value": "36×15px",
+          "expected": "≥44×44px"
+        }
+      ]
+    },
+    {
+      "route": "home",
+      "findings": [
+        {
+          "severity": "HIGH",
+          "route": "home",
+          "viewport": "desktop",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "div.w-8.h-8.rounded-full",
+          "message": "scrollWidth (39px) > clientWidth (30px) — causes horizontal scroll",
+          "value": "39px",
+          "expected": "≤30px"
+        },
+        {
+          "severity": "HIGH",
+          "route": "home",
+          "viewport": "desktop",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "div.w-8.h-8.rounded-lg",
+          "message": "scrollWidth (45px) > clientWidth (30px) — causes horizontal scroll",
+          "value": "45px",
+          "expected": "≤30px"
+        },
+        {
+          "severity": "HIGH",
+          "route": "home",
+          "viewport": "desktop",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "div.w-16.h-16.rounded-2xl",
+          "message": "scrollWidth (80px) > clientWidth (62px) — causes horizontal scroll",
+          "value": "80px",
+          "expected": "≤62px"
+        },
+        {
+          "severity": "HIGH",
+          "route": "home",
+          "viewport": "desktop",
+          "category": "Contrast / Low Opacity Text",
+          "selector": "h1.text-headline-xl.font-headline-xl",
+          "message": "Text has alpha < 0.4 — may be invisible on OLED: \"Welcome back, auditor\"",
+          "value": "rgba(0, 0, 0, 0)",
+          "expected": "opacity ≥ 0.4"
+        },
+        {
+          "severity": "HIGH",
+          "route": "home",
+          "viewport": "desktop",
+          "category": "Contrast / Low Opacity Text",
+          "selector": "span#user-name",
+          "message": "Text has alpha < 0.4 — may be invisible on OLED: \"auditor\"",
+          "value": "rgba(0, 0, 0, 0)",
+          "expected": "opacity ≥ 0.4"
+        },
+        {
+          "severity": "HIGH",
+          "route": "home",
+          "viewport": "tablet",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "nav.hidden.md:flex.items-center",
+          "message": "scrollWidth (376px) > clientWidth (295px) — causes horizontal scroll",
+          "value": "376px",
+          "expected": "≤295px"
+        },
+        {
+          "severity": "HIGH",
+          "route": "home",
+          "viewport": "tablet",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "div.flex.items-center.gap-3",
+          "message": "scrollWidth (210px) > clientWidth (189px) — causes horizontal scroll",
+          "value": "210px",
+          "expected": "≤189px"
+        },
+        {
+          "severity": "HIGH",
+          "route": "home",
+          "viewport": "tablet",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "div.w-8.h-8.rounded-full",
+          "message": "scrollWidth (30px) > clientWidth (12px) — causes horizontal scroll",
+          "value": "30px",
+          "expected": "≤12px"
+        },
+        {
+          "severity": "HIGH",
+          "route": "home",
+          "viewport": "tablet",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "div.w-8.h-8.rounded-lg",
+          "message": "scrollWidth (45px) > clientWidth (30px) — causes horizontal scroll",
+          "value": "45px",
+          "expected": "≤30px"
+        },
+        {
+          "severity": "HIGH",
+          "route": "home",
+          "viewport": "tablet",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "div.w-16.h-16.rounded-2xl",
+          "message": "scrollWidth (80px) > clientWidth (62px) — causes horizontal scroll",
+          "value": "80px",
+          "expected": "≤62px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "home",
+          "viewport": "tablet",
+          "category": "Button / Text Truncation",
+          "selector": "button#nav-open",
+          "message": "Button text overflows: scrollWidth(64) > clientWidth(42) — text may be clipped",
+          "value": "\"menu\n        close\""
+        },
+        {
+          "severity": "HIGH",
+          "route": "home",
+          "viewport": "tablet",
+          "category": "Contrast / Low Opacity Text",
+          "selector": "h1.text-headline-xl.font-headline-xl",
+          "message": "Text has alpha < 0.4 — may be invisible on OLED: \"Welcome back, auditor\"",
+          "value": "rgba(0, 0, 0, 0)",
+          "expected": "opacity ≥ 0.4"
+        },
+        {
+          "severity": "HIGH",
+          "route": "home",
+          "viewport": "tablet",
+          "category": "Contrast / Low Opacity Text",
+          "selector": "span#user-name",
+          "message": "Text has alpha < 0.4 — may be invisible on OLED: \"auditor\"",
+          "value": "rgba(0, 0, 0, 0)",
+          "expected": "opacity ≥ 0.4"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "home",
+          "viewport": "tablet",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "a",
+          "message": "Touch target 80×23px below 44×44px minimum (WCAG 2.5.5) — \"AirIsDrop\"",
+          "value": "80×23px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "home",
+          "viewport": "tablet",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "a",
+          "message": "Touch target 103×32px below 44×44px minimum (WCAG 2.5.5) — \"sensors\n        AirIsDrop\"",
+          "value": "103×32px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "home",
+          "viewport": "tablet",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "a",
+          "message": "Touch target 36×44px below 44×44px minimum (WCAG 2.5.5) — \"Home\"",
+          "value": "36×44px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "home",
+          "viewport": "tablet",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "a",
+          "message": "Touch target 43×44px below 44×44px minimum (WCAG 2.5.5) — \"Sender\"",
+          "value": "43×44px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "home",
+          "viewport": "tablet",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "a",
+          "message": "Touch target 41×44px below 44×44px minimum (WCAG 2.5.5) — \"Profile\"",
+          "value": "41×44px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "home",
+          "viewport": "tablet",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "button",
+          "message": "Touch target 154×42px below 44×44px minimum (WCAG 2.5.5) — \"tuneMesh Config\"",
+          "value": "154×42px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "home",
+          "viewport": "tablet",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "button#logout-btn",
+          "message": "Touch target 115×42px below 44×44px minimum (WCAG 2.5.5) — \"logoutLogout\"",
+          "value": "115×42px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "home",
+          "viewport": "tablet",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "a",
+          "message": "Touch target 152×38px below 44×44px minimum (WCAG 2.5.5) — \"Register Now →\"",
+          "value": "152×38px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "home",
+          "viewport": "mobile",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "div.flex.items-center.gap-3",
+          "message": "scrollWidth (135px) > clientWidth (114px) — causes horizontal scroll",
+          "value": "135px",
+          "expected": "≤114px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "home",
+          "viewport": "mobile",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "div.w-8.h-8.rounded-full",
+          "message": "scrollWidth (39px) > clientWidth (30px) — causes horizontal scroll",
+          "value": "39px",
+          "expected": "≤30px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "home",
+          "viewport": "mobile",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "div.w-8.h-8.rounded-lg",
+          "message": "scrollWidth (45px) > clientWidth (30px) — causes horizontal scroll",
+          "value": "45px",
+          "expected": "≤30px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "home",
+          "viewport": "mobile",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "div.w-16.h-16.rounded-2xl",
+          "message": "scrollWidth (80px) > clientWidth (62px) — causes horizontal scroll",
+          "value": "80px",
+          "expected": "≤62px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "home",
+          "viewport": "mobile",
+          "category": "Button / Text Truncation",
+          "selector": "button#nav-open",
+          "message": "Button text overflows: scrollWidth(64) > clientWidth(42) — text may be clipped",
+          "value": "\"menu\n        close\""
+        },
+        {
+          "severity": "HIGH",
+          "route": "home",
+          "viewport": "mobile",
+          "category": "Contrast / Low Opacity Text",
+          "selector": "h1.text-headline-xl.font-headline-xl",
+          "message": "Text has alpha < 0.4 — may be invisible on OLED: \"Welcome back, auditor\"",
+          "value": "rgba(0, 0, 0, 0)",
+          "expected": "opacity ≥ 0.4"
+        },
+        {
+          "severity": "HIGH",
+          "route": "home",
+          "viewport": "mobile",
+          "category": "Contrast / Low Opacity Text",
+          "selector": "span#user-name",
+          "message": "Text has alpha < 0.4 — may be invisible on OLED: \"auditor\"",
+          "value": "rgba(0, 0, 0, 0)",
+          "expected": "opacity ≥ 0.4"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "home",
+          "viewport": "mobile",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "a",
+          "message": "Touch target 80×23px below 44×44px minimum (WCAG 2.5.5) — \"AirIsDrop\"",
+          "value": "80×23px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "home",
+          "viewport": "mobile",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "a",
+          "message": "Touch target 113×32px below 44×44px minimum (WCAG 2.5.5) — \"sensors\n        AirIsDrop\"",
+          "value": "113×32px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "home",
+          "viewport": "mobile",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "button",
+          "message": "Touch target 154×42px below 44×44px minimum (WCAG 2.5.5) — \"tuneMesh Config\"",
+          "value": "154×42px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "home",
+          "viewport": "mobile",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "button#logout-btn",
+          "message": "Touch target 115×42px below 44×44px minimum (WCAG 2.5.5) — \"logoutLogout\"",
+          "value": "115×42px",
+          "expected": "≥44×44px"
+        }
+      ]
+    },
+    {
+      "route": "sender",
+      "findings": [
+        {
+          "severity": "CRITICAL",
+          "route": "sender",
+          "viewport": "desktop",
+          "category": "Typography / WCAG 1.4.4",
+          "selector": "span",
+          "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+          "value": 9,
+          "expected": "≥11px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "sender",
+          "viewport": "desktop",
+          "category": "Typography / WCAG 1.4.4",
+          "selector": "span",
+          "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+          "value": 9,
+          "expected": "≥11px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "sender",
+          "viewport": "desktop",
+          "category": "Typography / WCAG 1.4.4",
+          "selector": "span",
+          "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+          "value": 9,
+          "expected": "≥11px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "sender",
+          "viewport": "desktop",
+          "category": "Typography / WCAG 1.4.4",
+          "selector": "span",
+          "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+          "value": 9,
+          "expected": "≥11px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "sender",
+          "viewport": "desktop",
+          "category": "Typography / WCAG 1.4.4",
+          "selector": "span",
+          "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+          "value": 9,
+          "expected": "≥11px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "sender",
+          "viewport": "desktop",
+          "category": "Typography / WCAG 1.4.4",
+          "selector": "span",
+          "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+          "value": 9,
+          "expected": "≥11px"
+        },
+        {
+          "severity": "HIGH",
+          "route": "sender",
+          "viewport": "desktop",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "div.w-8.h-8.rounded-lg",
+          "message": "scrollWidth (80px) > clientWidth (30px) — causes horizontal scroll",
+          "value": "80px",
+          "expected": "≤30px"
+        },
+        {
+          "severity": "HIGH",
+          "route": "sender",
+          "viewport": "desktop",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "div",
+          "message": "scrollWidth (87px) > clientWidth (34px) — causes horizontal scroll",
+          "value": "87px",
+          "expected": "≤34px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "sender",
+          "viewport": "desktop",
+          "category": "Button / Text Truncation",
+          "selector": "div#dropzone",
+          "message": "Button text overflows: scrollWidth(915) > clientWidth(891) — text may be clipped",
+          "value": "\"cloud upload\n            \n            \n           \""
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "sender",
+          "viewport": "tablet",
+          "category": "Typography / WCAG 1.4.4",
+          "selector": "span",
+          "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+          "value": 9,
+          "expected": "≥11px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "sender",
+          "viewport": "tablet",
+          "category": "Typography / WCAG 1.4.4",
+          "selector": "span",
+          "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+          "value": 9,
+          "expected": "≥11px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "sender",
+          "viewport": "tablet",
+          "category": "Typography / WCAG 1.4.4",
+          "selector": "span",
+          "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+          "value": 9,
+          "expected": "≥11px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "sender",
+          "viewport": "tablet",
+          "category": "Typography / WCAG 1.4.4",
+          "selector": "span",
+          "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+          "value": 9,
+          "expected": "≥11px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "sender",
+          "viewport": "tablet",
+          "category": "Typography / WCAG 1.4.4",
+          "selector": "span",
+          "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+          "value": 9,
+          "expected": "≥11px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "sender",
+          "viewport": "tablet",
+          "category": "Typography / WCAG 1.4.4",
+          "selector": "span",
+          "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+          "value": 9,
+          "expected": "≥11px"
+        },
+        {
+          "severity": "HIGH",
+          "route": "sender",
+          "viewport": "tablet",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "div.w-8.h-8.rounded-lg",
+          "message": "scrollWidth (141px) > clientWidth (19px) — causes horizontal scroll",
+          "value": "141px",
+          "expected": "≤19px"
+        },
+        {
+          "severity": "HIGH",
+          "route": "sender",
+          "viewport": "tablet",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "nav.hidden.md:flex.items-center",
+          "message": "scrollWidth (345px) > clientWidth (266px) — causes horizontal scroll",
+          "value": "345px",
+          "expected": "≤266px"
+        },
+        {
+          "severity": "HIGH",
+          "route": "sender",
+          "viewport": "tablet",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "div.flex.items-center.gap-space-md",
+          "message": "scrollWidth (305px) > clientWidth (262px) — causes horizontal scroll",
+          "value": "305px",
+          "expected": "≤262px"
+        },
+        {
+          "severity": "HIGH",
+          "route": "sender",
+          "viewport": "tablet",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "div.flex.items-center.gap-2",
+          "message": "scrollWidth (304px) > clientWidth (200px) — causes horizontal scroll",
+          "value": "304px",
+          "expected": "≤200px"
+        },
+        {
+          "severity": "HIGH",
+          "route": "sender",
+          "viewport": "tablet",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "div",
+          "message": "scrollWidth (122px) > clientWidth (34px) — causes horizontal scroll",
+          "value": "122px",
+          "expected": "≤34px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "sender",
+          "viewport": "tablet",
+          "category": "Button / Text Truncation",
+          "selector": "div#dropzone",
+          "message": "Button text overflows: scrollWidth(740) > clientWidth(716) — text may be clipped",
+          "value": "\"cloud upload\n            \n            \n           \""
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "sender",
+          "viewport": "tablet",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "a",
+          "message": "Touch target 80×23px below 44×44px minimum (WCAG 2.5.5) — \"AirIsDrop\"",
+          "value": "80×23px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "sender",
+          "viewport": "tablet",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "a",
+          "message": "Touch target 92×32px below 44×44px minimum (WCAG 2.5.5) — \"wifi tethering\n        \n      \"",
+          "value": "92×32px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "sender",
+          "viewport": "tablet",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "a",
+          "message": "Touch target 35×44px below 44×44px minimum (WCAG 2.5.5) — \"Home\"",
+          "value": "35×44px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "sender",
+          "viewport": "tablet",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "a",
+          "message": "Touch target 44×44px below 44×44px minimum (WCAG 2.5.5) — \"Sender\"",
+          "value": "44×44px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "sender",
+          "viewport": "tablet",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "a",
+          "message": "Touch target 41×44px below 44×44px minimum (WCAG 2.5.5) — \"Profile\"",
+          "value": "41×44px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "sender",
+          "viewport": "tablet",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "button#clear-queue-btn",
+          "message": "Touch target 89×32px below 44×44px minimum (WCAG 2.5.5) — \"Clear Staging\"",
+          "value": "89×32px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "sender",
+          "viewport": "mobile",
+          "category": "Typography / WCAG 1.4.4",
+          "selector": "span",
+          "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+          "value": 9,
+          "expected": "≥11px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "sender",
+          "viewport": "mobile",
+          "category": "Typography / WCAG 1.4.4",
+          "selector": "span",
+          "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+          "value": 9,
+          "expected": "≥11px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "sender",
+          "viewport": "mobile",
+          "category": "Typography / WCAG 1.4.4",
+          "selector": "span",
+          "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+          "value": 9,
+          "expected": "≥11px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "sender",
+          "viewport": "mobile",
+          "category": "Typography / WCAG 1.4.4",
+          "selector": "span",
+          "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+          "value": 9,
+          "expected": "≥11px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "sender",
+          "viewport": "mobile",
+          "category": "Typography / WCAG 1.4.4",
+          "selector": "span",
+          "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+          "value": 9,
+          "expected": "≥11px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "sender",
+          "viewport": "mobile",
+          "category": "Typography / WCAG 1.4.4",
+          "selector": "span",
+          "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+          "value": 9,
+          "expected": "≥11px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "sender",
+          "viewport": "mobile",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "div.w-8.h-8.rounded-lg",
+          "message": "scrollWidth (76px) > clientWidth (22px) — causes horizontal scroll",
+          "value": "76px",
+          "expected": "≤22px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "sender",
+          "viewport": "mobile",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "div.flex.items-center.gap-space-md",
+          "message": "scrollWidth (239px) > clientWidth (218px) — causes horizontal scroll",
+          "value": "239px",
+          "expected": "≤218px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "sender",
+          "viewport": "mobile",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "div.flex.items-center.gap-2",
+          "message": "scrollWidth (217px) > clientWidth (156px) — causes horizontal scroll",
+          "value": "217px",
+          "expected": "≤156px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "sender",
+          "viewport": "mobile",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "div",
+          "message": "scrollWidth (87px) > clientWidth (34px) — causes horizontal scroll",
+          "value": "87px",
+          "expected": "≤34px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "sender",
+          "viewport": "mobile",
+          "category": "Button / Text Truncation",
+          "selector": "button#nav-open",
+          "message": "Button text overflows: scrollWidth(64) > clientWidth(42) — text may be clipped",
+          "value": "\"menu\n        close\""
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "sender",
+          "viewport": "mobile",
+          "category": "Button / Text Truncation",
+          "selector": "div#dropzone",
+          "message": "Button text overflows: scrollWidth(347) > clientWidth(323) — text may be clipped",
+          "value": "\"cloud upload\n            \n            \n           \""
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "sender",
+          "viewport": "mobile",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "a",
+          "message": "Touch target 80×23px below 44×44px minimum (WCAG 2.5.5) — \"AirIsDrop\"",
+          "value": "80×23px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "sender",
+          "viewport": "mobile",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "a",
+          "message": "Touch target 109×32px below 44×44px minimum (WCAG 2.5.5) — \"wifi tethering\n        \n      \"",
+          "value": "109×32px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "sender",
+          "viewport": "mobile",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "button#clear-queue-btn",
+          "message": "Touch target 89×32px below 44×44px minimum (WCAG 2.5.5) — \"Clear Staging\"",
+          "value": "89×32px",
+          "expected": "≥44×44px"
+        }
+      ]
+    },
+    {
+      "route": "receiver",
+      "findings": [
+        {
+          "severity": "CRITICAL",
+          "route": "receiver",
+          "viewport": "desktop",
+          "category": "Typography / WCAG 1.4.4",
+          "selector": "span",
+          "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+          "value": 9,
+          "expected": "≥11px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "receiver",
+          "viewport": "desktop",
+          "category": "Typography / WCAG 1.4.4",
+          "selector": "span",
+          "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+          "value": 9,
+          "expected": "≥11px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "receiver",
+          "viewport": "desktop",
+          "category": "Typography / WCAG 1.4.4",
+          "selector": "span",
+          "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+          "value": 9,
+          "expected": "≥11px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "receiver",
+          "viewport": "desktop",
+          "category": "Typography / WCAG 1.4.4",
+          "selector": "span",
+          "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+          "value": 9,
+          "expected": "≥11px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "receiver",
+          "viewport": "desktop",
+          "category": "Typography / WCAG 1.4.4",
+          "selector": "span",
+          "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+          "value": 9,
+          "expected": "≥11px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "receiver",
+          "viewport": "desktop",
+          "category": "Typography / WCAG 1.4.4",
+          "selector": "span",
+          "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+          "value": 9,
+          "expected": "≥11px"
+        },
+        {
+          "severity": "HIGH",
+          "route": "receiver",
+          "viewport": "desktop",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "div.w-8.h-8.rounded-lg",
+          "message": "scrollWidth (69px) > clientWidth (30px) — causes horizontal scroll",
+          "value": "69px",
+          "expected": "≤30px"
+        },
+        {
+          "severity": "HIGH",
+          "route": "receiver",
+          "viewport": "desktop",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "div.w-10.h-10.rounded-full",
+          "message": "scrollWidth (44px) > clientWidth (38px) — causes horizontal scroll",
+          "value": "44px",
+          "expected": "≤38px"
+        },
+        {
+          "severity": "HIGH",
+          "route": "receiver",
+          "viewport": "desktop",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "div",
+          "message": "scrollWidth (87px) > clientWidth (34px) — causes horizontal scroll",
+          "value": "87px",
+          "expected": "≤34px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "receiver",
+          "viewport": "tablet",
+          "category": "Typography / WCAG 1.4.4",
+          "selector": "span",
+          "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+          "value": 9,
+          "expected": "≥11px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "receiver",
+          "viewport": "tablet",
+          "category": "Typography / WCAG 1.4.4",
+          "selector": "span",
+          "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+          "value": 9,
+          "expected": "≥11px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "receiver",
+          "viewport": "tablet",
+          "category": "Typography / WCAG 1.4.4",
+          "selector": "span",
+          "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+          "value": 9,
+          "expected": "≥11px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "receiver",
+          "viewport": "tablet",
+          "category": "Typography / WCAG 1.4.4",
+          "selector": "span",
+          "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+          "value": 9,
+          "expected": "≥11px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "receiver",
+          "viewport": "tablet",
+          "category": "Typography / WCAG 1.4.4",
+          "selector": "span",
+          "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+          "value": 9,
+          "expected": "≥11px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "receiver",
+          "viewport": "tablet",
+          "category": "Typography / WCAG 1.4.4",
+          "selector": "span",
+          "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+          "value": 9,
+          "expected": "≥11px"
+        },
+        {
+          "severity": "HIGH",
+          "route": "receiver",
+          "viewport": "tablet",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "div.w-8.h-8.rounded-lg",
+          "message": "scrollWidth (69px) > clientWidth (30px) — causes horizontal scroll",
+          "value": "69px",
+          "expected": "≤30px"
+        },
+        {
+          "severity": "HIGH",
+          "route": "receiver",
+          "viewport": "tablet",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "div.flex.items-center.gap-space-md",
+          "message": "scrollWidth (176px) > clientWidth (155px) — causes horizontal scroll",
+          "value": "176px",
+          "expected": "≤155px"
+        },
+        {
+          "severity": "HIGH",
+          "route": "receiver",
+          "viewport": "tablet",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "div.w-10.h-10.rounded-full",
+          "message": "scrollWidth (44px) > clientWidth (38px) — causes horizontal scroll",
+          "value": "44px",
+          "expected": "≤38px"
+        },
+        {
+          "severity": "HIGH",
+          "route": "receiver",
+          "viewport": "tablet",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "div",
+          "message": "scrollWidth (87px) > clientWidth (34px) — causes horizontal scroll",
+          "value": "87px",
+          "expected": "≤34px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "receiver",
+          "viewport": "tablet",
+          "category": "Button / Text Truncation",
+          "selector": "button#nav-open",
+          "message": "Button text overflows: scrollWidth(64) > clientWidth(42) — text may be clipped",
+          "value": "\"menu\n        close\""
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "receiver",
+          "viewport": "tablet",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "a",
+          "message": "Touch target 80×23px below 44×44px minimum (WCAG 2.5.5) — \"AirIsDrop\"",
+          "value": "80×23px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "receiver",
+          "viewport": "tablet",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "a",
+          "message": "Touch target 35×44px below 44×44px minimum (WCAG 2.5.5) — \"Home\"",
+          "value": "35×44px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "receiver",
+          "viewport": "tablet",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "a",
+          "message": "Touch target 43×44px below 44×44px minimum (WCAG 2.5.5) — \"Sender\"",
+          "value": "43×44px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "receiver",
+          "viewport": "tablet",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "a",
+          "message": "Touch target 41×44px below 44×44px minimum (WCAG 2.5.5) — \"Profile\"",
+          "value": "41×44px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "receiver",
+          "viewport": "mobile",
+          "category": "Typography / WCAG 1.4.4",
+          "selector": "span",
+          "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+          "value": 9,
+          "expected": "≥11px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "receiver",
+          "viewport": "mobile",
+          "category": "Typography / WCAG 1.4.4",
+          "selector": "span",
+          "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+          "value": 9,
+          "expected": "≥11px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "receiver",
+          "viewport": "mobile",
+          "category": "Typography / WCAG 1.4.4",
+          "selector": "span",
+          "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+          "value": 9,
+          "expected": "≥11px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "receiver",
+          "viewport": "mobile",
+          "category": "Typography / WCAG 1.4.4",
+          "selector": "span",
+          "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+          "value": 9,
+          "expected": "≥11px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "receiver",
+          "viewport": "mobile",
+          "category": "Typography / WCAG 1.4.4",
+          "selector": "span",
+          "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+          "value": 9,
+          "expected": "≥11px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "receiver",
+          "viewport": "mobile",
+          "category": "Typography / WCAG 1.4.4",
+          "selector": "span",
+          "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+          "value": 9,
+          "expected": "≥11px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "receiver",
+          "viewport": "mobile",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "div.w-8.h-8.rounded-lg",
+          "message": "scrollWidth (69px) > clientWidth (30px) — causes horizontal scroll",
+          "value": "69px",
+          "expected": "≤30px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "receiver",
+          "viewport": "mobile",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "div.flex.items-center.gap-space-md",
+          "message": "scrollWidth (177px) > clientWidth (156px) — causes horizontal scroll",
+          "value": "177px",
+          "expected": "≤156px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "receiver",
+          "viewport": "mobile",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "div.w-10.h-10.rounded-full",
+          "message": "scrollWidth (44px) > clientWidth (38px) — causes horizontal scroll",
+          "value": "44px",
+          "expected": "≤38px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "receiver",
+          "viewport": "mobile",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "div.w-full.glass-tier-1.rounded-xl",
+          "message": "scrollWidth (380px) > clientWidth (325px) — causes horizontal scroll",
+          "value": "380px",
+          "expected": "≤325px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "receiver",
+          "viewport": "mobile",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "div.flex.gap-3",
+          "message": "scrollWidth (364px) > clientWidth (293px) — causes horizontal scroll",
+          "value": "364px",
+          "expected": "≤293px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "receiver",
+          "viewport": "mobile",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "div",
+          "message": "scrollWidth (87px) > clientWidth (34px) — causes horizontal scroll",
+          "value": "87px",
+          "expected": "≤34px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "receiver",
+          "viewport": "mobile",
+          "category": "Button / Text Truncation",
+          "selector": "button#nav-open",
+          "message": "Button text overflows: scrollWidth(64) > clientWidth(42) — text may be clipped",
+          "value": "\"menu\n        close\""
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "receiver",
+          "viewport": "mobile",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "a",
+          "message": "Touch target 80×23px below 44×44px minimum (WCAG 2.5.5) — \"AirIsDrop\"",
+          "value": "80×23px",
+          "expected": "≥44×44px"
+        }
+      ]
+    },
+    {
+      "route": "profile",
+      "findings": [
+        {
+          "severity": "HIGH",
+          "route": "profile",
+          "viewport": "tablet",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "nav.hidden.md:flex.items-center",
+          "message": "scrollWidth (377px) > clientWidth (293px) — causes horizontal scroll",
+          "value": "377px",
+          "expected": "≤293px"
+        },
+        {
+          "severity": "HIGH",
+          "route": "profile",
+          "viewport": "tablet",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "div.flex.items-center.gap-space-md",
+          "message": "scrollWidth (216px) > clientWidth (195px) — causes horizontal scroll",
+          "value": "216px",
+          "expected": "≤195px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "profile",
+          "viewport": "tablet",
+          "category": "Button / Text Truncation",
+          "selector": "button",
+          "message": "Button text overflows: scrollWidth(67) > clientWidth(47) — text may be clipped",
+          "value": "\"sensors\""
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "profile",
+          "viewport": "tablet",
+          "category": "Button / Text Truncation",
+          "selector": "button",
+          "message": "Button text overflows: scrollWidth(116) > clientWidth(73) — text may be clipped",
+          "value": "\"wifi tethering\""
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "profile",
+          "viewport": "tablet",
+          "category": "Button / Text Truncation",
+          "selector": "button#nav-open",
+          "message": "Button text overflows: scrollWidth(64) > clientWidth(42) — text may be clipped",
+          "value": "\"menu\n        close\""
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "profile",
+          "viewport": "tablet",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "a",
+          "message": "Touch target 80×23px below 44×44px minimum (WCAG 2.5.5) — \"AirIsDrop\"",
+          "value": "80×23px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "profile",
+          "viewport": "tablet",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "a",
+          "message": "Touch target 146×32px below 44×44px minimum (WCAG 2.5.5) — \"wifi tetheringAirIsDrop\"",
+          "value": "146×32px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "profile",
+          "viewport": "tablet",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "a",
+          "message": "Touch target 35×44px below 44×44px minimum (WCAG 2.5.5) — \"Home\"",
+          "value": "35×44px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "profile",
+          "viewport": "tablet",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "a",
+          "message": "Touch target 43×44px below 44×44px minimum (WCAG 2.5.5) — \"Sender\"",
+          "value": "43×44px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "profile",
+          "viewport": "tablet",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "a",
+          "message": "Touch target 42×44px below 44×44px minimum (WCAG 2.5.5) — \"Profile\"",
+          "value": "42×44px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "profile",
+          "viewport": "tablet",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "button",
+          "message": "Touch target 26×40px below 44×44px minimum (WCAG 2.5.5) — \"sensors\"",
+          "value": "26×40px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "profile",
+          "viewport": "tablet",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "button",
+          "message": "Touch target 128×40px below 44×44px minimum (WCAG 2.5.5) — \"wifi tethering\"",
+          "value": "128×40px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "CRITICAL",
+          "route": "profile",
+          "viewport": "mobile",
+          "category": "Layout / Horizontal Overflow",
+          "selector": "div.flex.items-center.gap-space-md",
+          "message": "scrollWidth (253px) > clientWidth (232px) — causes horizontal scroll",
+          "value": "253px",
+          "expected": "≤232px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "profile",
+          "viewport": "mobile",
+          "category": "Button / Text Truncation",
+          "selector": "button",
+          "message": "Button text overflows: scrollWidth(67) > clientWidth(60) — text may be clipped",
+          "value": "\"sensors\""
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "profile",
+          "viewport": "mobile",
+          "category": "Button / Text Truncation",
+          "selector": "button",
+          "message": "Button text overflows: scrollWidth(116) > clientWidth(96) — text may be clipped",
+          "value": "\"wifi tethering\""
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "profile",
+          "viewport": "mobile",
+          "category": "Button / Text Truncation",
+          "selector": "button#nav-open",
+          "message": "Button text overflows: scrollWidth(64) > clientWidth(42) — text may be clipped",
+          "value": "\"menu\n        close\""
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "profile",
+          "viewport": "mobile",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "a",
+          "message": "Touch target 80×23px below 44×44px minimum (WCAG 2.5.5) — \"AirIsDrop\"",
+          "value": "80×23px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "profile",
+          "viewport": "mobile",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "a",
+          "message": "Touch target 95×32px below 44×44px minimum (WCAG 2.5.5) — \"wifi tetheringAirIsDrop\"",
+          "value": "95×32px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "profile",
+          "viewport": "mobile",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "button",
+          "message": "Touch target 60×40px below 44×44px minimum (WCAG 2.5.5) — \"sensors\"",
+          "value": "60×40px",
+          "expected": "≥44×44px"
+        },
+        {
+          "severity": "MEDIUM",
+          "route": "profile",
+          "viewport": "mobile",
+          "category": "Touch Target / WCAG 2.5.5",
+          "selector": "button",
+          "message": "Touch target 96×40px below 44×44px minimum (WCAG 2.5.5) — \"wifi tethering\"",
+          "value": "96×40px",
+          "expected": "≥44×44px"
+        }
+      ]
+    }
+  ],
+  "byCategory": {
+    "Navigation / Load": [
+      {
+        "severity": "CRITICAL",
+        "route": "landingpage",
+        "viewport": "desktop",
+        "category": "Navigation / Load",
+        "selector": "page",
+        "message": "Page failed to load: http://127.0.0.1:3000/landingpage"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "landingpage",
+        "viewport": "tablet",
+        "category": "Navigation / Load",
+        "selector": "page",
+        "message": "Page failed to load: http://127.0.0.1:3000/landingpage"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "signup",
+        "viewport": "tablet",
+        "category": "Navigation / Load",
+        "selector": "page",
+        "message": "Page failed to load: http://127.0.0.1:3000/signup.html"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "landingpage",
+        "viewport": "mobile",
+        "category": "Navigation / Load",
+        "selector": "page",
+        "message": "Page failed to load: http://127.0.0.1:3000/landingpage"
+      }
+    ],
+    "Layout / Horizontal Overflow": [
+      {
+        "severity": "HIGH",
+        "route": "login",
+        "viewport": "desktop",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "div.relative.flex.items-center",
+        "message": "scrollWidth (75px) > clientWidth (54px) — causes horizontal scroll",
+        "value": "75px",
+        "expected": "≤54px"
+      },
+      {
+        "severity": "HIGH",
+        "route": "home",
+        "viewport": "desktop",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "div.w-8.h-8.rounded-full",
+        "message": "scrollWidth (39px) > clientWidth (30px) — causes horizontal scroll",
+        "value": "39px",
+        "expected": "≤30px"
+      },
+      {
+        "severity": "HIGH",
+        "route": "home",
+        "viewport": "desktop",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "div.w-8.h-8.rounded-lg",
+        "message": "scrollWidth (45px) > clientWidth (30px) — causes horizontal scroll",
+        "value": "45px",
+        "expected": "≤30px"
+      },
+      {
+        "severity": "HIGH",
+        "route": "home",
+        "viewport": "desktop",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "div.w-16.h-16.rounded-2xl",
+        "message": "scrollWidth (80px) > clientWidth (62px) — causes horizontal scroll",
+        "value": "80px",
+        "expected": "≤62px"
+      },
+      {
+        "severity": "HIGH",
+        "route": "sender",
+        "viewport": "desktop",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "div.w-8.h-8.rounded-lg",
+        "message": "scrollWidth (80px) > clientWidth (30px) — causes horizontal scroll",
+        "value": "80px",
+        "expected": "≤30px"
+      },
+      {
+        "severity": "HIGH",
+        "route": "sender",
+        "viewport": "desktop",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "div",
+        "message": "scrollWidth (87px) > clientWidth (34px) — causes horizontal scroll",
+        "value": "87px",
+        "expected": "≤34px"
+      },
+      {
+        "severity": "HIGH",
+        "route": "receiver",
+        "viewport": "desktop",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "div.w-8.h-8.rounded-lg",
+        "message": "scrollWidth (69px) > clientWidth (30px) — causes horizontal scroll",
+        "value": "69px",
+        "expected": "≤30px"
+      },
+      {
+        "severity": "HIGH",
+        "route": "receiver",
+        "viewport": "desktop",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "div.w-10.h-10.rounded-full",
+        "message": "scrollWidth (44px) > clientWidth (38px) — causes horizontal scroll",
+        "value": "44px",
+        "expected": "≤38px"
+      },
+      {
+        "severity": "HIGH",
+        "route": "receiver",
+        "viewport": "desktop",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "div",
+        "message": "scrollWidth (87px) > clientWidth (34px) — causes horizontal scroll",
+        "value": "87px",
+        "expected": "≤34px"
+      },
+      {
+        "severity": "HIGH",
+        "route": "login",
+        "viewport": "tablet",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "div.flex.items-center.gap-3",
+        "message": "scrollWidth (296px) > clientWidth (276px) — causes horizontal scroll",
+        "value": "296px",
+        "expected": "≤276px"
+      },
+      {
+        "severity": "HIGH",
+        "route": "login",
+        "viewport": "tablet",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "div.relative.flex.items-center",
+        "message": "scrollWidth (75px) > clientWidth (54px) — causes horizontal scroll",
+        "value": "75px",
+        "expected": "≤54px"
+      },
+      {
+        "severity": "HIGH",
+        "route": "home",
+        "viewport": "tablet",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "nav.hidden.md:flex.items-center",
+        "message": "scrollWidth (376px) > clientWidth (295px) — causes horizontal scroll",
+        "value": "376px",
+        "expected": "≤295px"
+      },
+      {
+        "severity": "HIGH",
+        "route": "home",
+        "viewport": "tablet",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "div.flex.items-center.gap-3",
+        "message": "scrollWidth (210px) > clientWidth (189px) — causes horizontal scroll",
+        "value": "210px",
+        "expected": "≤189px"
+      },
+      {
+        "severity": "HIGH",
+        "route": "home",
+        "viewport": "tablet",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "div.w-8.h-8.rounded-full",
+        "message": "scrollWidth (30px) > clientWidth (12px) — causes horizontal scroll",
+        "value": "30px",
+        "expected": "≤12px"
+      },
+      {
+        "severity": "HIGH",
+        "route": "home",
+        "viewport": "tablet",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "div.w-8.h-8.rounded-lg",
+        "message": "scrollWidth (45px) > clientWidth (30px) — causes horizontal scroll",
+        "value": "45px",
+        "expected": "≤30px"
+      },
+      {
+        "severity": "HIGH",
+        "route": "home",
+        "viewport": "tablet",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "div.w-16.h-16.rounded-2xl",
+        "message": "scrollWidth (80px) > clientWidth (62px) — causes horizontal scroll",
+        "value": "80px",
+        "expected": "≤62px"
+      },
+      {
+        "severity": "HIGH",
+        "route": "sender",
+        "viewport": "tablet",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "div.w-8.h-8.rounded-lg",
+        "message": "scrollWidth (141px) > clientWidth (19px) — causes horizontal scroll",
+        "value": "141px",
+        "expected": "≤19px"
+      },
+      {
+        "severity": "HIGH",
+        "route": "sender",
+        "viewport": "tablet",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "nav.hidden.md:flex.items-center",
+        "message": "scrollWidth (345px) > clientWidth (266px) — causes horizontal scroll",
+        "value": "345px",
+        "expected": "≤266px"
+      },
+      {
+        "severity": "HIGH",
+        "route": "sender",
+        "viewport": "tablet",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "div.flex.items-center.gap-space-md",
+        "message": "scrollWidth (305px) > clientWidth (262px) — causes horizontal scroll",
+        "value": "305px",
+        "expected": "≤262px"
+      },
+      {
+        "severity": "HIGH",
+        "route": "sender",
+        "viewport": "tablet",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "div.flex.items-center.gap-2",
+        "message": "scrollWidth (304px) > clientWidth (200px) — causes horizontal scroll",
+        "value": "304px",
+        "expected": "≤200px"
+      },
+      {
+        "severity": "HIGH",
+        "route": "sender",
+        "viewport": "tablet",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "div",
+        "message": "scrollWidth (122px) > clientWidth (34px) — causes horizontal scroll",
+        "value": "122px",
+        "expected": "≤34px"
+      },
+      {
+        "severity": "HIGH",
+        "route": "receiver",
+        "viewport": "tablet",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "div.w-8.h-8.rounded-lg",
+        "message": "scrollWidth (69px) > clientWidth (30px) — causes horizontal scroll",
+        "value": "69px",
+        "expected": "≤30px"
+      },
+      {
+        "severity": "HIGH",
+        "route": "receiver",
+        "viewport": "tablet",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "div.flex.items-center.gap-space-md",
+        "message": "scrollWidth (176px) > clientWidth (155px) — causes horizontal scroll",
+        "value": "176px",
+        "expected": "≤155px"
+      },
+      {
+        "severity": "HIGH",
+        "route": "receiver",
+        "viewport": "tablet",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "div.w-10.h-10.rounded-full",
+        "message": "scrollWidth (44px) > clientWidth (38px) — causes horizontal scroll",
+        "value": "44px",
+        "expected": "≤38px"
+      },
+      {
+        "severity": "HIGH",
+        "route": "receiver",
+        "viewport": "tablet",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "div",
+        "message": "scrollWidth (87px) > clientWidth (34px) — causes horizontal scroll",
+        "value": "87px",
+        "expected": "≤34px"
+      },
+      {
+        "severity": "HIGH",
+        "route": "profile",
+        "viewport": "tablet",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "nav.hidden.md:flex.items-center",
+        "message": "scrollWidth (377px) > clientWidth (293px) — causes horizontal scroll",
+        "value": "377px",
+        "expected": "≤293px"
+      },
+      {
+        "severity": "HIGH",
+        "route": "profile",
+        "viewport": "tablet",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "div.flex.items-center.gap-space-md",
+        "message": "scrollWidth (216px) > clientWidth (195px) — causes horizontal scroll",
+        "value": "216px",
+        "expected": "≤195px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "login",
+        "viewport": "mobile",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "div.relative.flex.items-center",
+        "message": "scrollWidth (75px) > clientWidth (54px) — causes horizontal scroll",
+        "value": "75px",
+        "expected": "≤54px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "signup",
+        "viewport": "mobile",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "div.flex.items-center.gap-3",
+        "message": "scrollWidth (229px) > clientWidth (208px) — causes horizontal scroll",
+        "value": "229px",
+        "expected": "≤208px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "home",
+        "viewport": "mobile",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "div.flex.items-center.gap-3",
+        "message": "scrollWidth (135px) > clientWidth (114px) — causes horizontal scroll",
+        "value": "135px",
+        "expected": "≤114px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "home",
+        "viewport": "mobile",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "div.w-8.h-8.rounded-full",
+        "message": "scrollWidth (39px) > clientWidth (30px) — causes horizontal scroll",
+        "value": "39px",
+        "expected": "≤30px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "home",
+        "viewport": "mobile",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "div.w-8.h-8.rounded-lg",
+        "message": "scrollWidth (45px) > clientWidth (30px) — causes horizontal scroll",
+        "value": "45px",
+        "expected": "≤30px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "home",
+        "viewport": "mobile",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "div.w-16.h-16.rounded-2xl",
+        "message": "scrollWidth (80px) > clientWidth (62px) — causes horizontal scroll",
+        "value": "80px",
+        "expected": "≤62px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "sender",
+        "viewport": "mobile",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "div.w-8.h-8.rounded-lg",
+        "message": "scrollWidth (76px) > clientWidth (22px) — causes horizontal scroll",
+        "value": "76px",
+        "expected": "≤22px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "sender",
+        "viewport": "mobile",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "div.flex.items-center.gap-space-md",
+        "message": "scrollWidth (239px) > clientWidth (218px) — causes horizontal scroll",
+        "value": "239px",
+        "expected": "≤218px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "sender",
+        "viewport": "mobile",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "div.flex.items-center.gap-2",
+        "message": "scrollWidth (217px) > clientWidth (156px) — causes horizontal scroll",
+        "value": "217px",
+        "expected": "≤156px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "sender",
+        "viewport": "mobile",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "div",
+        "message": "scrollWidth (87px) > clientWidth (34px) — causes horizontal scroll",
+        "value": "87px",
+        "expected": "≤34px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "receiver",
+        "viewport": "mobile",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "div.w-8.h-8.rounded-lg",
+        "message": "scrollWidth (69px) > clientWidth (30px) — causes horizontal scroll",
+        "value": "69px",
+        "expected": "≤30px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "receiver",
+        "viewport": "mobile",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "div.flex.items-center.gap-space-md",
+        "message": "scrollWidth (177px) > clientWidth (156px) — causes horizontal scroll",
+        "value": "177px",
+        "expected": "≤156px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "receiver",
+        "viewport": "mobile",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "div.w-10.h-10.rounded-full",
+        "message": "scrollWidth (44px) > clientWidth (38px) — causes horizontal scroll",
+        "value": "44px",
+        "expected": "≤38px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "receiver",
+        "viewport": "mobile",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "div.w-full.glass-tier-1.rounded-xl",
+        "message": "scrollWidth (380px) > clientWidth (325px) — causes horizontal scroll",
+        "value": "380px",
+        "expected": "≤325px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "receiver",
+        "viewport": "mobile",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "div.flex.gap-3",
+        "message": "scrollWidth (364px) > clientWidth (293px) — causes horizontal scroll",
+        "value": "364px",
+        "expected": "≤293px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "receiver",
+        "viewport": "mobile",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "div",
+        "message": "scrollWidth (87px) > clientWidth (34px) — causes horizontal scroll",
+        "value": "87px",
+        "expected": "≤34px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "profile",
+        "viewport": "mobile",
+        "category": "Layout / Horizontal Overflow",
+        "selector": "div.flex.items-center.gap-space-md",
+        "message": "scrollWidth (253px) > clientWidth (232px) — causes horizontal scroll",
+        "value": "253px",
+        "expected": "≤232px"
+      }
+    ],
+    "Contrast / Low Opacity Text": [
+      {
+        "severity": "HIGH",
+        "route": "home",
+        "viewport": "desktop",
+        "category": "Contrast / Low Opacity Text",
+        "selector": "h1.text-headline-xl.font-headline-xl",
+        "message": "Text has alpha < 0.4 — may be invisible on OLED: \"Welcome back, auditor\"",
+        "value": "rgba(0, 0, 0, 0)",
+        "expected": "opacity ≥ 0.4"
+      },
+      {
+        "severity": "HIGH",
+        "route": "home",
+        "viewport": "desktop",
+        "category": "Contrast / Low Opacity Text",
+        "selector": "span#user-name",
+        "message": "Text has alpha < 0.4 — may be invisible on OLED: \"auditor\"",
+        "value": "rgba(0, 0, 0, 0)",
+        "expected": "opacity ≥ 0.4"
+      },
+      {
+        "severity": "HIGH",
+        "route": "home",
+        "viewport": "tablet",
+        "category": "Contrast / Low Opacity Text",
+        "selector": "h1.text-headline-xl.font-headline-xl",
+        "message": "Text has alpha < 0.4 — may be invisible on OLED: \"Welcome back, auditor\"",
+        "value": "rgba(0, 0, 0, 0)",
+        "expected": "opacity ≥ 0.4"
+      },
+      {
+        "severity": "HIGH",
+        "route": "home",
+        "viewport": "tablet",
+        "category": "Contrast / Low Opacity Text",
+        "selector": "span#user-name",
+        "message": "Text has alpha < 0.4 — may be invisible on OLED: \"auditor\"",
+        "value": "rgba(0, 0, 0, 0)",
+        "expected": "opacity ≥ 0.4"
+      },
+      {
+        "severity": "HIGH",
+        "route": "home",
+        "viewport": "mobile",
+        "category": "Contrast / Low Opacity Text",
+        "selector": "h1.text-headline-xl.font-headline-xl",
+        "message": "Text has alpha < 0.4 — may be invisible on OLED: \"Welcome back, auditor\"",
+        "value": "rgba(0, 0, 0, 0)",
+        "expected": "opacity ≥ 0.4"
+      },
+      {
+        "severity": "HIGH",
+        "route": "home",
+        "viewport": "mobile",
+        "category": "Contrast / Low Opacity Text",
+        "selector": "span#user-name",
+        "message": "Text has alpha < 0.4 — may be invisible on OLED: \"auditor\"",
+        "value": "rgba(0, 0, 0, 0)",
+        "expected": "opacity ≥ 0.4"
+      }
+    ],
+    "Typography / WCAG 1.4.4": [
+      {
+        "severity": "CRITICAL",
+        "route": "sender",
+        "viewport": "desktop",
+        "category": "Typography / WCAG 1.4.4",
+        "selector": "span",
+        "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+        "value": 9,
+        "expected": "≥11px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "sender",
+        "viewport": "desktop",
+        "category": "Typography / WCAG 1.4.4",
+        "selector": "span",
+        "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+        "value": 9,
+        "expected": "≥11px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "sender",
+        "viewport": "desktop",
+        "category": "Typography / WCAG 1.4.4",
+        "selector": "span",
+        "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+        "value": 9,
+        "expected": "≥11px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "sender",
+        "viewport": "desktop",
+        "category": "Typography / WCAG 1.4.4",
+        "selector": "span",
+        "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+        "value": 9,
+        "expected": "≥11px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "sender",
+        "viewport": "desktop",
+        "category": "Typography / WCAG 1.4.4",
+        "selector": "span",
+        "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+        "value": 9,
+        "expected": "≥11px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "sender",
+        "viewport": "desktop",
+        "category": "Typography / WCAG 1.4.4",
+        "selector": "span",
+        "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+        "value": 9,
+        "expected": "≥11px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "receiver",
+        "viewport": "desktop",
+        "category": "Typography / WCAG 1.4.4",
+        "selector": "span",
+        "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+        "value": 9,
+        "expected": "≥11px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "receiver",
+        "viewport": "desktop",
+        "category": "Typography / WCAG 1.4.4",
+        "selector": "span",
+        "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+        "value": 9,
+        "expected": "≥11px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "receiver",
+        "viewport": "desktop",
+        "category": "Typography / WCAG 1.4.4",
+        "selector": "span",
+        "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+        "value": 9,
+        "expected": "≥11px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "receiver",
+        "viewport": "desktop",
+        "category": "Typography / WCAG 1.4.4",
+        "selector": "span",
+        "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+        "value": 9,
+        "expected": "≥11px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "receiver",
+        "viewport": "desktop",
+        "category": "Typography / WCAG 1.4.4",
+        "selector": "span",
+        "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+        "value": 9,
+        "expected": "≥11px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "receiver",
+        "viewport": "desktop",
+        "category": "Typography / WCAG 1.4.4",
+        "selector": "span",
+        "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+        "value": 9,
+        "expected": "≥11px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "sender",
+        "viewport": "tablet",
+        "category": "Typography / WCAG 1.4.4",
+        "selector": "span",
+        "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+        "value": 9,
+        "expected": "≥11px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "sender",
+        "viewport": "tablet",
+        "category": "Typography / WCAG 1.4.4",
+        "selector": "span",
+        "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+        "value": 9,
+        "expected": "≥11px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "sender",
+        "viewport": "tablet",
+        "category": "Typography / WCAG 1.4.4",
+        "selector": "span",
+        "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+        "value": 9,
+        "expected": "≥11px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "sender",
+        "viewport": "tablet",
+        "category": "Typography / WCAG 1.4.4",
+        "selector": "span",
+        "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+        "value": 9,
+        "expected": "≥11px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "sender",
+        "viewport": "tablet",
+        "category": "Typography / WCAG 1.4.4",
+        "selector": "span",
+        "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+        "value": 9,
+        "expected": "≥11px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "sender",
+        "viewport": "tablet",
+        "category": "Typography / WCAG 1.4.4",
+        "selector": "span",
+        "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+        "value": 9,
+        "expected": "≥11px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "receiver",
+        "viewport": "tablet",
+        "category": "Typography / WCAG 1.4.4",
+        "selector": "span",
+        "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+        "value": 9,
+        "expected": "≥11px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "receiver",
+        "viewport": "tablet",
+        "category": "Typography / WCAG 1.4.4",
+        "selector": "span",
+        "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+        "value": 9,
+        "expected": "≥11px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "receiver",
+        "viewport": "tablet",
+        "category": "Typography / WCAG 1.4.4",
+        "selector": "span",
+        "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+        "value": 9,
+        "expected": "≥11px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "receiver",
+        "viewport": "tablet",
+        "category": "Typography / WCAG 1.4.4",
+        "selector": "span",
+        "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+        "value": 9,
+        "expected": "≥11px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "receiver",
+        "viewport": "tablet",
+        "category": "Typography / WCAG 1.4.4",
+        "selector": "span",
+        "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+        "value": 9,
+        "expected": "≥11px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "receiver",
+        "viewport": "tablet",
+        "category": "Typography / WCAG 1.4.4",
+        "selector": "span",
+        "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+        "value": 9,
+        "expected": "≥11px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "sender",
+        "viewport": "mobile",
+        "category": "Typography / WCAG 1.4.4",
+        "selector": "span",
+        "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+        "value": 9,
+        "expected": "≥11px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "sender",
+        "viewport": "mobile",
+        "category": "Typography / WCAG 1.4.4",
+        "selector": "span",
+        "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+        "value": 9,
+        "expected": "≥11px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "sender",
+        "viewport": "mobile",
+        "category": "Typography / WCAG 1.4.4",
+        "selector": "span",
+        "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+        "value": 9,
+        "expected": "≥11px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "sender",
+        "viewport": "mobile",
+        "category": "Typography / WCAG 1.4.4",
+        "selector": "span",
+        "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+        "value": 9,
+        "expected": "≥11px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "sender",
+        "viewport": "mobile",
+        "category": "Typography / WCAG 1.4.4",
+        "selector": "span",
+        "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+        "value": 9,
+        "expected": "≥11px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "sender",
+        "viewport": "mobile",
+        "category": "Typography / WCAG 1.4.4",
+        "selector": "span",
+        "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+        "value": 9,
+        "expected": "≥11px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "receiver",
+        "viewport": "mobile",
+        "category": "Typography / WCAG 1.4.4",
+        "selector": "span",
+        "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+        "value": 9,
+        "expected": "≥11px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "receiver",
+        "viewport": "mobile",
+        "category": "Typography / WCAG 1.4.4",
+        "selector": "span",
+        "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+        "value": 9,
+        "expected": "≥11px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "receiver",
+        "viewport": "mobile",
+        "category": "Typography / WCAG 1.4.4",
+        "selector": "span",
+        "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+        "value": 9,
+        "expected": "≥11px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "receiver",
+        "viewport": "mobile",
+        "category": "Typography / WCAG 1.4.4",
+        "selector": "span",
+        "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+        "value": 9,
+        "expected": "≥11px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "receiver",
+        "viewport": "mobile",
+        "category": "Typography / WCAG 1.4.4",
+        "selector": "span",
+        "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+        "value": 9,
+        "expected": "≥11px"
+      },
+      {
+        "severity": "CRITICAL",
+        "route": "receiver",
+        "viewport": "mobile",
+        "category": "Typography / WCAG 1.4.4",
+        "selector": "span",
+        "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+        "value": 9,
+        "expected": "≥11px"
+      }
+    ],
+    "Button / Text Truncation": [
+      {
+        "severity": "MEDIUM",
+        "route": "sender",
+        "viewport": "desktop",
+        "category": "Button / Text Truncation",
+        "selector": "div#dropzone",
+        "message": "Button text overflows: scrollWidth(915) > clientWidth(891) — text may be clipped",
+        "value": "\"cloud upload\n            \n            \n           \""
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "login",
+        "viewport": "tablet",
+        "category": "Button / Text Truncation",
+        "selector": "button#nav-open",
+        "message": "Button text overflows: scrollWidth(64) > clientWidth(42) — text may be clipped",
+        "value": "\"menu\n        close\""
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "home",
+        "viewport": "tablet",
+        "category": "Button / Text Truncation",
+        "selector": "button#nav-open",
+        "message": "Button text overflows: scrollWidth(64) > clientWidth(42) — text may be clipped",
+        "value": "\"menu\n        close\""
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "sender",
+        "viewport": "tablet",
+        "category": "Button / Text Truncation",
+        "selector": "div#dropzone",
+        "message": "Button text overflows: scrollWidth(740) > clientWidth(716) — text may be clipped",
+        "value": "\"cloud upload\n            \n            \n           \""
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "receiver",
+        "viewport": "tablet",
+        "category": "Button / Text Truncation",
+        "selector": "button#nav-open",
+        "message": "Button text overflows: scrollWidth(64) > clientWidth(42) — text may be clipped",
+        "value": "\"menu\n        close\""
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "profile",
+        "viewport": "tablet",
+        "category": "Button / Text Truncation",
+        "selector": "button",
+        "message": "Button text overflows: scrollWidth(67) > clientWidth(47) — text may be clipped",
+        "value": "\"sensors\""
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "profile",
+        "viewport": "tablet",
+        "category": "Button / Text Truncation",
+        "selector": "button",
+        "message": "Button text overflows: scrollWidth(116) > clientWidth(73) — text may be clipped",
+        "value": "\"wifi tethering\""
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "profile",
+        "viewport": "tablet",
+        "category": "Button / Text Truncation",
+        "selector": "button#nav-open",
+        "message": "Button text overflows: scrollWidth(64) > clientWidth(42) — text may be clipped",
+        "value": "\"menu\n        close\""
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "signup",
+        "viewport": "mobile",
+        "category": "Button / Text Truncation",
+        "selector": "button#nav-open",
+        "message": "Button text overflows: scrollWidth(64) > clientWidth(42) — text may be clipped",
+        "value": "\"menu\n        close\""
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "home",
+        "viewport": "mobile",
+        "category": "Button / Text Truncation",
+        "selector": "button#nav-open",
+        "message": "Button text overflows: scrollWidth(64) > clientWidth(42) — text may be clipped",
+        "value": "\"menu\n        close\""
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "sender",
+        "viewport": "mobile",
+        "category": "Button / Text Truncation",
+        "selector": "button#nav-open",
+        "message": "Button text overflows: scrollWidth(64) > clientWidth(42) — text may be clipped",
+        "value": "\"menu\n        close\""
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "sender",
+        "viewport": "mobile",
+        "category": "Button / Text Truncation",
+        "selector": "div#dropzone",
+        "message": "Button text overflows: scrollWidth(347) > clientWidth(323) — text may be clipped",
+        "value": "\"cloud upload\n            \n            \n           \""
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "receiver",
+        "viewport": "mobile",
+        "category": "Button / Text Truncation",
+        "selector": "button#nav-open",
+        "message": "Button text overflows: scrollWidth(64) > clientWidth(42) — text may be clipped",
+        "value": "\"menu\n        close\""
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "profile",
+        "viewport": "mobile",
+        "category": "Button / Text Truncation",
+        "selector": "button",
+        "message": "Button text overflows: scrollWidth(67) > clientWidth(60) — text may be clipped",
+        "value": "\"sensors\""
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "profile",
+        "viewport": "mobile",
+        "category": "Button / Text Truncation",
+        "selector": "button",
+        "message": "Button text overflows: scrollWidth(116) > clientWidth(96) — text may be clipped",
+        "value": "\"wifi tethering\""
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "profile",
+        "viewport": "mobile",
+        "category": "Button / Text Truncation",
+        "selector": "button#nav-open",
+        "message": "Button text overflows: scrollWidth(64) > clientWidth(42) — text may be clipped",
+        "value": "\"menu\n        close\""
+      }
+    ],
+    "Touch Target / WCAG 2.5.5": [
+      {
+        "severity": "MEDIUM",
+        "route": "login",
+        "viewport": "tablet",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "a",
+        "message": "Touch target 80×23px below 44×44px minimum (WCAG 2.5.5) — \"AirIsDrop\"",
+        "value": "80×23px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "login",
+        "viewport": "tablet",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "a",
+        "message": "Touch target 88×20px below 44×44px minimum (WCAG 2.5.5) — \"AirIsDrop\"",
+        "value": "88×20px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "login",
+        "viewport": "tablet",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "a",
+        "message": "Touch target 85×30px below 44×44px minimum (WCAG 2.5.5) — \"Sign Up\"",
+        "value": "85×30px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "login",
+        "viewport": "tablet",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "a",
+        "message": "Touch target 47×14px below 44×44px minimum (WCAG 2.5.5) — \"Forgot?\"",
+        "value": "47×14px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "login",
+        "viewport": "tablet",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "input",
+        "message": "Touch target 18×18px below 44×44px minimum (WCAG 2.5.5) — \"\"",
+        "value": "18×18px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "login",
+        "viewport": "tablet",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "a",
+        "message": "Touch target 59×16px below 44×44px minimum (WCAG 2.5.5) — \"Sign up\"",
+        "value": "59×16px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "home",
+        "viewport": "tablet",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "a",
+        "message": "Touch target 80×23px below 44×44px minimum (WCAG 2.5.5) — \"AirIsDrop\"",
+        "value": "80×23px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "home",
+        "viewport": "tablet",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "a",
+        "message": "Touch target 103×32px below 44×44px minimum (WCAG 2.5.5) — \"sensors\n        AirIsDrop\"",
+        "value": "103×32px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "home",
+        "viewport": "tablet",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "a",
+        "message": "Touch target 36×44px below 44×44px minimum (WCAG 2.5.5) — \"Home\"",
+        "value": "36×44px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "home",
+        "viewport": "tablet",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "a",
+        "message": "Touch target 43×44px below 44×44px minimum (WCAG 2.5.5) — \"Sender\"",
+        "value": "43×44px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "home",
+        "viewport": "tablet",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "a",
+        "message": "Touch target 41×44px below 44×44px minimum (WCAG 2.5.5) — \"Profile\"",
+        "value": "41×44px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "home",
+        "viewport": "tablet",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "button",
+        "message": "Touch target 154×42px below 44×44px minimum (WCAG 2.5.5) — \"tuneMesh Config\"",
+        "value": "154×42px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "home",
+        "viewport": "tablet",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "button#logout-btn",
+        "message": "Touch target 115×42px below 44×44px minimum (WCAG 2.5.5) — \"logoutLogout\"",
+        "value": "115×42px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "home",
+        "viewport": "tablet",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "a",
+        "message": "Touch target 152×38px below 44×44px minimum (WCAG 2.5.5) — \"Register Now →\"",
+        "value": "152×38px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "sender",
+        "viewport": "tablet",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "a",
+        "message": "Touch target 80×23px below 44×44px minimum (WCAG 2.5.5) — \"AirIsDrop\"",
+        "value": "80×23px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "sender",
+        "viewport": "tablet",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "a",
+        "message": "Touch target 92×32px below 44×44px minimum (WCAG 2.5.5) — \"wifi tethering\n        \n      \"",
+        "value": "92×32px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "sender",
+        "viewport": "tablet",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "a",
+        "message": "Touch target 35×44px below 44×44px minimum (WCAG 2.5.5) — \"Home\"",
+        "value": "35×44px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "sender",
+        "viewport": "tablet",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "a",
+        "message": "Touch target 44×44px below 44×44px minimum (WCAG 2.5.5) — \"Sender\"",
+        "value": "44×44px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "sender",
+        "viewport": "tablet",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "a",
+        "message": "Touch target 41×44px below 44×44px minimum (WCAG 2.5.5) — \"Profile\"",
+        "value": "41×44px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "sender",
+        "viewport": "tablet",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "button#clear-queue-btn",
+        "message": "Touch target 89×32px below 44×44px minimum (WCAG 2.5.5) — \"Clear Staging\"",
+        "value": "89×32px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "receiver",
+        "viewport": "tablet",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "a",
+        "message": "Touch target 80×23px below 44×44px minimum (WCAG 2.5.5) — \"AirIsDrop\"",
+        "value": "80×23px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "receiver",
+        "viewport": "tablet",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "a",
+        "message": "Touch target 35×44px below 44×44px minimum (WCAG 2.5.5) — \"Home\"",
+        "value": "35×44px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "receiver",
+        "viewport": "tablet",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "a",
+        "message": "Touch target 43×44px below 44×44px minimum (WCAG 2.5.5) — \"Sender\"",
+        "value": "43×44px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "receiver",
+        "viewport": "tablet",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "a",
+        "message": "Touch target 41×44px below 44×44px minimum (WCAG 2.5.5) — \"Profile\"",
+        "value": "41×44px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "profile",
+        "viewport": "tablet",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "a",
+        "message": "Touch target 80×23px below 44×44px minimum (WCAG 2.5.5) — \"AirIsDrop\"",
+        "value": "80×23px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "profile",
+        "viewport": "tablet",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "a",
+        "message": "Touch target 146×32px below 44×44px minimum (WCAG 2.5.5) — \"wifi tetheringAirIsDrop\"",
+        "value": "146×32px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "profile",
+        "viewport": "tablet",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "a",
+        "message": "Touch target 35×44px below 44×44px minimum (WCAG 2.5.5) — \"Home\"",
+        "value": "35×44px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "profile",
+        "viewport": "tablet",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "a",
+        "message": "Touch target 43×44px below 44×44px minimum (WCAG 2.5.5) — \"Sender\"",
+        "value": "43×44px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "profile",
+        "viewport": "tablet",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "a",
+        "message": "Touch target 42×44px below 44×44px minimum (WCAG 2.5.5) — \"Profile\"",
+        "value": "42×44px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "profile",
+        "viewport": "tablet",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "button",
+        "message": "Touch target 26×40px below 44×44px minimum (WCAG 2.5.5) — \"sensors\"",
+        "value": "26×40px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "profile",
+        "viewport": "tablet",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "button",
+        "message": "Touch target 128×40px below 44×44px minimum (WCAG 2.5.5) — \"wifi tethering\"",
+        "value": "128×40px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "login",
+        "viewport": "mobile",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "a",
+        "message": "Touch target 80×23px below 44×44px minimum (WCAG 2.5.5) — \"AirIsDrop\"",
+        "value": "80×23px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "login",
+        "viewport": "mobile",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "a",
+        "message": "Touch target 88×20px below 44×44px minimum (WCAG 2.5.5) — \"AirIsDrop\"",
+        "value": "88×20px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "login",
+        "viewport": "mobile",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "a",
+        "message": "Touch target 47×14px below 44×44px minimum (WCAG 2.5.5) — \"Forgot?\"",
+        "value": "47×14px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "login",
+        "viewport": "mobile",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "input",
+        "message": "Touch target 18×18px below 44×44px minimum (WCAG 2.5.5) — \"\"",
+        "value": "18×18px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "login",
+        "viewport": "mobile",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "a",
+        "message": "Touch target 59×16px below 44×44px minimum (WCAG 2.5.5) — \"Sign up\"",
+        "value": "59×16px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "signup",
+        "viewport": "mobile",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "a",
+        "message": "Touch target 80×23px below 44×44px minimum (WCAG 2.5.5) — \"AirIsDrop\"",
+        "value": "80×23px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "signup",
+        "viewport": "mobile",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "a",
+        "message": "Touch target 88×20px below 44×44px minimum (WCAG 2.5.5) — \"AirIsDrop\"",
+        "value": "88×20px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "signup",
+        "viewport": "mobile",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "a",
+        "message": "Touch target 61×28px below 44×44px minimum (WCAG 2.5.5) — \"Log In\"",
+        "value": "61×28px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "signup",
+        "viewport": "mobile",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "a",
+        "message": "Touch target 79×28px below 44×44px minimum (WCAG 2.5.5) — \"Sign Up\"",
+        "value": "79×28px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "signup",
+        "viewport": "mobile",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "a",
+        "message": "Touch target 36×15px below 44×44px minimum (WCAG 2.5.5) — \"Log in\"",
+        "value": "36×15px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "home",
+        "viewport": "mobile",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "a",
+        "message": "Touch target 80×23px below 44×44px minimum (WCAG 2.5.5) — \"AirIsDrop\"",
+        "value": "80×23px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "home",
+        "viewport": "mobile",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "a",
+        "message": "Touch target 113×32px below 44×44px minimum (WCAG 2.5.5) — \"sensors\n        AirIsDrop\"",
+        "value": "113×32px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "home",
+        "viewport": "mobile",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "button",
+        "message": "Touch target 154×42px below 44×44px minimum (WCAG 2.5.5) — \"tuneMesh Config\"",
+        "value": "154×42px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "home",
+        "viewport": "mobile",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "button#logout-btn",
+        "message": "Touch target 115×42px below 44×44px minimum (WCAG 2.5.5) — \"logoutLogout\"",
+        "value": "115×42px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "sender",
+        "viewport": "mobile",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "a",
+        "message": "Touch target 80×23px below 44×44px minimum (WCAG 2.5.5) — \"AirIsDrop\"",
+        "value": "80×23px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "sender",
+        "viewport": "mobile",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "a",
+        "message": "Touch target 109×32px below 44×44px minimum (WCAG 2.5.5) — \"wifi tethering\n        \n      \"",
+        "value": "109×32px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "sender",
+        "viewport": "mobile",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "button#clear-queue-btn",
+        "message": "Touch target 89×32px below 44×44px minimum (WCAG 2.5.5) — \"Clear Staging\"",
+        "value": "89×32px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "receiver",
+        "viewport": "mobile",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "a",
+        "message": "Touch target 80×23px below 44×44px minimum (WCAG 2.5.5) — \"AirIsDrop\"",
+        "value": "80×23px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "profile",
+        "viewport": "mobile",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "a",
+        "message": "Touch target 80×23px below 44×44px minimum (WCAG 2.5.5) — \"AirIsDrop\"",
+        "value": "80×23px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "profile",
+        "viewport": "mobile",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "a",
+        "message": "Touch target 95×32px below 44×44px minimum (WCAG 2.5.5) — \"wifi tetheringAirIsDrop\"",
+        "value": "95×32px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "profile",
+        "viewport": "mobile",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "button",
+        "message": "Touch target 60×40px below 44×44px minimum (WCAG 2.5.5) — \"sensors\"",
+        "value": "60×40px",
+        "expected": "≥44×44px"
+      },
+      {
+        "severity": "MEDIUM",
+        "route": "profile",
+        "viewport": "mobile",
+        "category": "Touch Target / WCAG 2.5.5",
+        "selector": "button",
+        "message": "Touch target 96×40px below 44×44px minimum (WCAG 2.5.5) — \"wifi tethering\"",
+        "value": "96×40px",
+        "expected": "≥44×44px"
+      }
+    ]
+  },
+  "all": [
+    {
+      "severity": "CRITICAL",
+      "route": "landingpage",
+      "viewport": "desktop",
+      "category": "Navigation / Load",
+      "selector": "page",
+      "message": "Page failed to load: http://127.0.0.1:3000/landingpage"
+    },
+    {
+      "severity": "HIGH",
+      "route": "login",
+      "viewport": "desktop",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "div.relative.flex.items-center",
+      "message": "scrollWidth (75px) > clientWidth (54px) — causes horizontal scroll",
+      "value": "75px",
+      "expected": "≤54px"
+    },
+    {
+      "severity": "HIGH",
+      "route": "home",
+      "viewport": "desktop",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "div.w-8.h-8.rounded-full",
+      "message": "scrollWidth (39px) > clientWidth (30px) — causes horizontal scroll",
+      "value": "39px",
+      "expected": "≤30px"
+    },
+    {
+      "severity": "HIGH",
+      "route": "home",
+      "viewport": "desktop",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "div.w-8.h-8.rounded-lg",
+      "message": "scrollWidth (45px) > clientWidth (30px) — causes horizontal scroll",
+      "value": "45px",
+      "expected": "≤30px"
+    },
+    {
+      "severity": "HIGH",
+      "route": "home",
+      "viewport": "desktop",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "div.w-16.h-16.rounded-2xl",
+      "message": "scrollWidth (80px) > clientWidth (62px) — causes horizontal scroll",
+      "value": "80px",
+      "expected": "≤62px"
+    },
+    {
+      "severity": "HIGH",
+      "route": "home",
+      "viewport": "desktop",
+      "category": "Contrast / Low Opacity Text",
+      "selector": "h1.text-headline-xl.font-headline-xl",
+      "message": "Text has alpha < 0.4 — may be invisible on OLED: \"Welcome back, auditor\"",
+      "value": "rgba(0, 0, 0, 0)",
+      "expected": "opacity ≥ 0.4"
+    },
+    {
+      "severity": "HIGH",
+      "route": "home",
+      "viewport": "desktop",
+      "category": "Contrast / Low Opacity Text",
+      "selector": "span#user-name",
+      "message": "Text has alpha < 0.4 — may be invisible on OLED: \"auditor\"",
+      "value": "rgba(0, 0, 0, 0)",
+      "expected": "opacity ≥ 0.4"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "sender",
+      "viewport": "desktop",
+      "category": "Typography / WCAG 1.4.4",
+      "selector": "span",
+      "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+      "value": 9,
+      "expected": "≥11px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "sender",
+      "viewport": "desktop",
+      "category": "Typography / WCAG 1.4.4",
+      "selector": "span",
+      "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+      "value": 9,
+      "expected": "≥11px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "sender",
+      "viewport": "desktop",
+      "category": "Typography / WCAG 1.4.4",
+      "selector": "span",
+      "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+      "value": 9,
+      "expected": "≥11px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "sender",
+      "viewport": "desktop",
+      "category": "Typography / WCAG 1.4.4",
+      "selector": "span",
+      "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+      "value": 9,
+      "expected": "≥11px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "sender",
+      "viewport": "desktop",
+      "category": "Typography / WCAG 1.4.4",
+      "selector": "span",
+      "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+      "value": 9,
+      "expected": "≥11px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "sender",
+      "viewport": "desktop",
+      "category": "Typography / WCAG 1.4.4",
+      "selector": "span",
+      "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+      "value": 9,
+      "expected": "≥11px"
+    },
+    {
+      "severity": "HIGH",
+      "route": "sender",
+      "viewport": "desktop",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "div.w-8.h-8.rounded-lg",
+      "message": "scrollWidth (80px) > clientWidth (30px) — causes horizontal scroll",
+      "value": "80px",
+      "expected": "≤30px"
+    },
+    {
+      "severity": "HIGH",
+      "route": "sender",
+      "viewport": "desktop",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "div",
+      "message": "scrollWidth (87px) > clientWidth (34px) — causes horizontal scroll",
+      "value": "87px",
+      "expected": "≤34px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "sender",
+      "viewport": "desktop",
+      "category": "Button / Text Truncation",
+      "selector": "div#dropzone",
+      "message": "Button text overflows: scrollWidth(915) > clientWidth(891) — text may be clipped",
+      "value": "\"cloud upload\n            \n            \n           \""
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "receiver",
+      "viewport": "desktop",
+      "category": "Typography / WCAG 1.4.4",
+      "selector": "span",
+      "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+      "value": 9,
+      "expected": "≥11px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "receiver",
+      "viewport": "desktop",
+      "category": "Typography / WCAG 1.4.4",
+      "selector": "span",
+      "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+      "value": 9,
+      "expected": "≥11px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "receiver",
+      "viewport": "desktop",
+      "category": "Typography / WCAG 1.4.4",
+      "selector": "span",
+      "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+      "value": 9,
+      "expected": "≥11px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "receiver",
+      "viewport": "desktop",
+      "category": "Typography / WCAG 1.4.4",
+      "selector": "span",
+      "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+      "value": 9,
+      "expected": "≥11px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "receiver",
+      "viewport": "desktop",
+      "category": "Typography / WCAG 1.4.4",
+      "selector": "span",
+      "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+      "value": 9,
+      "expected": "≥11px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "receiver",
+      "viewport": "desktop",
+      "category": "Typography / WCAG 1.4.4",
+      "selector": "span",
+      "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+      "value": 9,
+      "expected": "≥11px"
+    },
+    {
+      "severity": "HIGH",
+      "route": "receiver",
+      "viewport": "desktop",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "div.w-8.h-8.rounded-lg",
+      "message": "scrollWidth (69px) > clientWidth (30px) — causes horizontal scroll",
+      "value": "69px",
+      "expected": "≤30px"
+    },
+    {
+      "severity": "HIGH",
+      "route": "receiver",
+      "viewport": "desktop",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "div.w-10.h-10.rounded-full",
+      "message": "scrollWidth (44px) > clientWidth (38px) — causes horizontal scroll",
+      "value": "44px",
+      "expected": "≤38px"
+    },
+    {
+      "severity": "HIGH",
+      "route": "receiver",
+      "viewport": "desktop",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "div",
+      "message": "scrollWidth (87px) > clientWidth (34px) — causes horizontal scroll",
+      "value": "87px",
+      "expected": "≤34px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "landingpage",
+      "viewport": "tablet",
+      "category": "Navigation / Load",
+      "selector": "page",
+      "message": "Page failed to load: http://127.0.0.1:3000/landingpage"
+    },
+    {
+      "severity": "HIGH",
+      "route": "login",
+      "viewport": "tablet",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "div.flex.items-center.gap-3",
+      "message": "scrollWidth (296px) > clientWidth (276px) — causes horizontal scroll",
+      "value": "296px",
+      "expected": "≤276px"
+    },
+    {
+      "severity": "HIGH",
+      "route": "login",
+      "viewport": "tablet",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "div.relative.flex.items-center",
+      "message": "scrollWidth (75px) > clientWidth (54px) — causes horizontal scroll",
+      "value": "75px",
+      "expected": "≤54px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "login",
+      "viewport": "tablet",
+      "category": "Button / Text Truncation",
+      "selector": "button#nav-open",
+      "message": "Button text overflows: scrollWidth(64) > clientWidth(42) — text may be clipped",
+      "value": "\"menu\n        close\""
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "login",
+      "viewport": "tablet",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "a",
+      "message": "Touch target 80×23px below 44×44px minimum (WCAG 2.5.5) — \"AirIsDrop\"",
+      "value": "80×23px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "login",
+      "viewport": "tablet",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "a",
+      "message": "Touch target 88×20px below 44×44px minimum (WCAG 2.5.5) — \"AirIsDrop\"",
+      "value": "88×20px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "login",
+      "viewport": "tablet",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "a",
+      "message": "Touch target 85×30px below 44×44px minimum (WCAG 2.5.5) — \"Sign Up\"",
+      "value": "85×30px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "login",
+      "viewport": "tablet",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "a",
+      "message": "Touch target 47×14px below 44×44px minimum (WCAG 2.5.5) — \"Forgot?\"",
+      "value": "47×14px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "login",
+      "viewport": "tablet",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "input",
+      "message": "Touch target 18×18px below 44×44px minimum (WCAG 2.5.5) — \"\"",
+      "value": "18×18px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "login",
+      "viewport": "tablet",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "a",
+      "message": "Touch target 59×16px below 44×44px minimum (WCAG 2.5.5) — \"Sign up\"",
+      "value": "59×16px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "signup",
+      "viewport": "tablet",
+      "category": "Navigation / Load",
+      "selector": "page",
+      "message": "Page failed to load: http://127.0.0.1:3000/signup.html"
+    },
+    {
+      "severity": "HIGH",
+      "route": "home",
+      "viewport": "tablet",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "nav.hidden.md:flex.items-center",
+      "message": "scrollWidth (376px) > clientWidth (295px) — causes horizontal scroll",
+      "value": "376px",
+      "expected": "≤295px"
+    },
+    {
+      "severity": "HIGH",
+      "route": "home",
+      "viewport": "tablet",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "div.flex.items-center.gap-3",
+      "message": "scrollWidth (210px) > clientWidth (189px) — causes horizontal scroll",
+      "value": "210px",
+      "expected": "≤189px"
+    },
+    {
+      "severity": "HIGH",
+      "route": "home",
+      "viewport": "tablet",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "div.w-8.h-8.rounded-full",
+      "message": "scrollWidth (30px) > clientWidth (12px) — causes horizontal scroll",
+      "value": "30px",
+      "expected": "≤12px"
+    },
+    {
+      "severity": "HIGH",
+      "route": "home",
+      "viewport": "tablet",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "div.w-8.h-8.rounded-lg",
+      "message": "scrollWidth (45px) > clientWidth (30px) — causes horizontal scroll",
+      "value": "45px",
+      "expected": "≤30px"
+    },
+    {
+      "severity": "HIGH",
+      "route": "home",
+      "viewport": "tablet",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "div.w-16.h-16.rounded-2xl",
+      "message": "scrollWidth (80px) > clientWidth (62px) — causes horizontal scroll",
+      "value": "80px",
+      "expected": "≤62px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "home",
+      "viewport": "tablet",
+      "category": "Button / Text Truncation",
+      "selector": "button#nav-open",
+      "message": "Button text overflows: scrollWidth(64) > clientWidth(42) — text may be clipped",
+      "value": "\"menu\n        close\""
+    },
+    {
+      "severity": "HIGH",
+      "route": "home",
+      "viewport": "tablet",
+      "category": "Contrast / Low Opacity Text",
+      "selector": "h1.text-headline-xl.font-headline-xl",
+      "message": "Text has alpha < 0.4 — may be invisible on OLED: \"Welcome back, auditor\"",
+      "value": "rgba(0, 0, 0, 0)",
+      "expected": "opacity ≥ 0.4"
+    },
+    {
+      "severity": "HIGH",
+      "route": "home",
+      "viewport": "tablet",
+      "category": "Contrast / Low Opacity Text",
+      "selector": "span#user-name",
+      "message": "Text has alpha < 0.4 — may be invisible on OLED: \"auditor\"",
+      "value": "rgba(0, 0, 0, 0)",
+      "expected": "opacity ≥ 0.4"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "home",
+      "viewport": "tablet",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "a",
+      "message": "Touch target 80×23px below 44×44px minimum (WCAG 2.5.5) — \"AirIsDrop\"",
+      "value": "80×23px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "home",
+      "viewport": "tablet",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "a",
+      "message": "Touch target 103×32px below 44×44px minimum (WCAG 2.5.5) — \"sensors\n        AirIsDrop\"",
+      "value": "103×32px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "home",
+      "viewport": "tablet",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "a",
+      "message": "Touch target 36×44px below 44×44px minimum (WCAG 2.5.5) — \"Home\"",
+      "value": "36×44px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "home",
+      "viewport": "tablet",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "a",
+      "message": "Touch target 43×44px below 44×44px minimum (WCAG 2.5.5) — \"Sender\"",
+      "value": "43×44px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "home",
+      "viewport": "tablet",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "a",
+      "message": "Touch target 41×44px below 44×44px minimum (WCAG 2.5.5) — \"Profile\"",
+      "value": "41×44px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "home",
+      "viewport": "tablet",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "button",
+      "message": "Touch target 154×42px below 44×44px minimum (WCAG 2.5.5) — \"tuneMesh Config\"",
+      "value": "154×42px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "home",
+      "viewport": "tablet",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "button#logout-btn",
+      "message": "Touch target 115×42px below 44×44px minimum (WCAG 2.5.5) — \"logoutLogout\"",
+      "value": "115×42px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "home",
+      "viewport": "tablet",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "a",
+      "message": "Touch target 152×38px below 44×44px minimum (WCAG 2.5.5) — \"Register Now →\"",
+      "value": "152×38px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "sender",
+      "viewport": "tablet",
+      "category": "Typography / WCAG 1.4.4",
+      "selector": "span",
+      "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+      "value": 9,
+      "expected": "≥11px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "sender",
+      "viewport": "tablet",
+      "category": "Typography / WCAG 1.4.4",
+      "selector": "span",
+      "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+      "value": 9,
+      "expected": "≥11px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "sender",
+      "viewport": "tablet",
+      "category": "Typography / WCAG 1.4.4",
+      "selector": "span",
+      "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+      "value": 9,
+      "expected": "≥11px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "sender",
+      "viewport": "tablet",
+      "category": "Typography / WCAG 1.4.4",
+      "selector": "span",
+      "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+      "value": 9,
+      "expected": "≥11px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "sender",
+      "viewport": "tablet",
+      "category": "Typography / WCAG 1.4.4",
+      "selector": "span",
+      "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+      "value": 9,
+      "expected": "≥11px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "sender",
+      "viewport": "tablet",
+      "category": "Typography / WCAG 1.4.4",
+      "selector": "span",
+      "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+      "value": 9,
+      "expected": "≥11px"
+    },
+    {
+      "severity": "HIGH",
+      "route": "sender",
+      "viewport": "tablet",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "div.w-8.h-8.rounded-lg",
+      "message": "scrollWidth (141px) > clientWidth (19px) — causes horizontal scroll",
+      "value": "141px",
+      "expected": "≤19px"
+    },
+    {
+      "severity": "HIGH",
+      "route": "sender",
+      "viewport": "tablet",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "nav.hidden.md:flex.items-center",
+      "message": "scrollWidth (345px) > clientWidth (266px) — causes horizontal scroll",
+      "value": "345px",
+      "expected": "≤266px"
+    },
+    {
+      "severity": "HIGH",
+      "route": "sender",
+      "viewport": "tablet",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "div.flex.items-center.gap-space-md",
+      "message": "scrollWidth (305px) > clientWidth (262px) — causes horizontal scroll",
+      "value": "305px",
+      "expected": "≤262px"
+    },
+    {
+      "severity": "HIGH",
+      "route": "sender",
+      "viewport": "tablet",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "div.flex.items-center.gap-2",
+      "message": "scrollWidth (304px) > clientWidth (200px) — causes horizontal scroll",
+      "value": "304px",
+      "expected": "≤200px"
+    },
+    {
+      "severity": "HIGH",
+      "route": "sender",
+      "viewport": "tablet",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "div",
+      "message": "scrollWidth (122px) > clientWidth (34px) — causes horizontal scroll",
+      "value": "122px",
+      "expected": "≤34px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "sender",
+      "viewport": "tablet",
+      "category": "Button / Text Truncation",
+      "selector": "div#dropzone",
+      "message": "Button text overflows: scrollWidth(740) > clientWidth(716) — text may be clipped",
+      "value": "\"cloud upload\n            \n            \n           \""
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "sender",
+      "viewport": "tablet",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "a",
+      "message": "Touch target 80×23px below 44×44px minimum (WCAG 2.5.5) — \"AirIsDrop\"",
+      "value": "80×23px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "sender",
+      "viewport": "tablet",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "a",
+      "message": "Touch target 92×32px below 44×44px minimum (WCAG 2.5.5) — \"wifi tethering\n        \n      \"",
+      "value": "92×32px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "sender",
+      "viewport": "tablet",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "a",
+      "message": "Touch target 35×44px below 44×44px minimum (WCAG 2.5.5) — \"Home\"",
+      "value": "35×44px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "sender",
+      "viewport": "tablet",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "a",
+      "message": "Touch target 44×44px below 44×44px minimum (WCAG 2.5.5) — \"Sender\"",
+      "value": "44×44px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "sender",
+      "viewport": "tablet",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "a",
+      "message": "Touch target 41×44px below 44×44px minimum (WCAG 2.5.5) — \"Profile\"",
+      "value": "41×44px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "sender",
+      "viewport": "tablet",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "button#clear-queue-btn",
+      "message": "Touch target 89×32px below 44×44px minimum (WCAG 2.5.5) — \"Clear Staging\"",
+      "value": "89×32px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "receiver",
+      "viewport": "tablet",
+      "category": "Typography / WCAG 1.4.4",
+      "selector": "span",
+      "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+      "value": 9,
+      "expected": "≥11px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "receiver",
+      "viewport": "tablet",
+      "category": "Typography / WCAG 1.4.4",
+      "selector": "span",
+      "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+      "value": 9,
+      "expected": "≥11px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "receiver",
+      "viewport": "tablet",
+      "category": "Typography / WCAG 1.4.4",
+      "selector": "span",
+      "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+      "value": 9,
+      "expected": "≥11px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "receiver",
+      "viewport": "tablet",
+      "category": "Typography / WCAG 1.4.4",
+      "selector": "span",
+      "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+      "value": 9,
+      "expected": "≥11px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "receiver",
+      "viewport": "tablet",
+      "category": "Typography / WCAG 1.4.4",
+      "selector": "span",
+      "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+      "value": 9,
+      "expected": "≥11px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "receiver",
+      "viewport": "tablet",
+      "category": "Typography / WCAG 1.4.4",
+      "selector": "span",
+      "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+      "value": 9,
+      "expected": "≥11px"
+    },
+    {
+      "severity": "HIGH",
+      "route": "receiver",
+      "viewport": "tablet",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "div.w-8.h-8.rounded-lg",
+      "message": "scrollWidth (69px) > clientWidth (30px) — causes horizontal scroll",
+      "value": "69px",
+      "expected": "≤30px"
+    },
+    {
+      "severity": "HIGH",
+      "route": "receiver",
+      "viewport": "tablet",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "div.flex.items-center.gap-space-md",
+      "message": "scrollWidth (176px) > clientWidth (155px) — causes horizontal scroll",
+      "value": "176px",
+      "expected": "≤155px"
+    },
+    {
+      "severity": "HIGH",
+      "route": "receiver",
+      "viewport": "tablet",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "div.w-10.h-10.rounded-full",
+      "message": "scrollWidth (44px) > clientWidth (38px) — causes horizontal scroll",
+      "value": "44px",
+      "expected": "≤38px"
+    },
+    {
+      "severity": "HIGH",
+      "route": "receiver",
+      "viewport": "tablet",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "div",
+      "message": "scrollWidth (87px) > clientWidth (34px) — causes horizontal scroll",
+      "value": "87px",
+      "expected": "≤34px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "receiver",
+      "viewport": "tablet",
+      "category": "Button / Text Truncation",
+      "selector": "button#nav-open",
+      "message": "Button text overflows: scrollWidth(64) > clientWidth(42) — text may be clipped",
+      "value": "\"menu\n        close\""
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "receiver",
+      "viewport": "tablet",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "a",
+      "message": "Touch target 80×23px below 44×44px minimum (WCAG 2.5.5) — \"AirIsDrop\"",
+      "value": "80×23px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "receiver",
+      "viewport": "tablet",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "a",
+      "message": "Touch target 35×44px below 44×44px minimum (WCAG 2.5.5) — \"Home\"",
+      "value": "35×44px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "receiver",
+      "viewport": "tablet",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "a",
+      "message": "Touch target 43×44px below 44×44px minimum (WCAG 2.5.5) — \"Sender\"",
+      "value": "43×44px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "receiver",
+      "viewport": "tablet",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "a",
+      "message": "Touch target 41×44px below 44×44px minimum (WCAG 2.5.5) — \"Profile\"",
+      "value": "41×44px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "HIGH",
+      "route": "profile",
+      "viewport": "tablet",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "nav.hidden.md:flex.items-center",
+      "message": "scrollWidth (377px) > clientWidth (293px) — causes horizontal scroll",
+      "value": "377px",
+      "expected": "≤293px"
+    },
+    {
+      "severity": "HIGH",
+      "route": "profile",
+      "viewport": "tablet",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "div.flex.items-center.gap-space-md",
+      "message": "scrollWidth (216px) > clientWidth (195px) — causes horizontal scroll",
+      "value": "216px",
+      "expected": "≤195px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "profile",
+      "viewport": "tablet",
+      "category": "Button / Text Truncation",
+      "selector": "button",
+      "message": "Button text overflows: scrollWidth(67) > clientWidth(47) — text may be clipped",
+      "value": "\"sensors\""
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "profile",
+      "viewport": "tablet",
+      "category": "Button / Text Truncation",
+      "selector": "button",
+      "message": "Button text overflows: scrollWidth(116) > clientWidth(73) — text may be clipped",
+      "value": "\"wifi tethering\""
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "profile",
+      "viewport": "tablet",
+      "category": "Button / Text Truncation",
+      "selector": "button#nav-open",
+      "message": "Button text overflows: scrollWidth(64) > clientWidth(42) — text may be clipped",
+      "value": "\"menu\n        close\""
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "profile",
+      "viewport": "tablet",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "a",
+      "message": "Touch target 80×23px below 44×44px minimum (WCAG 2.5.5) — \"AirIsDrop\"",
+      "value": "80×23px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "profile",
+      "viewport": "tablet",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "a",
+      "message": "Touch target 146×32px below 44×44px minimum (WCAG 2.5.5) — \"wifi tetheringAirIsDrop\"",
+      "value": "146×32px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "profile",
+      "viewport": "tablet",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "a",
+      "message": "Touch target 35×44px below 44×44px minimum (WCAG 2.5.5) — \"Home\"",
+      "value": "35×44px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "profile",
+      "viewport": "tablet",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "a",
+      "message": "Touch target 43×44px below 44×44px minimum (WCAG 2.5.5) — \"Sender\"",
+      "value": "43×44px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "profile",
+      "viewport": "tablet",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "a",
+      "message": "Touch target 42×44px below 44×44px minimum (WCAG 2.5.5) — \"Profile\"",
+      "value": "42×44px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "profile",
+      "viewport": "tablet",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "button",
+      "message": "Touch target 26×40px below 44×44px minimum (WCAG 2.5.5) — \"sensors\"",
+      "value": "26×40px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "profile",
+      "viewport": "tablet",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "button",
+      "message": "Touch target 128×40px below 44×44px minimum (WCAG 2.5.5) — \"wifi tethering\"",
+      "value": "128×40px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "landingpage",
+      "viewport": "mobile",
+      "category": "Navigation / Load",
+      "selector": "page",
+      "message": "Page failed to load: http://127.0.0.1:3000/landingpage"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "login",
+      "viewport": "mobile",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "div.relative.flex.items-center",
+      "message": "scrollWidth (75px) > clientWidth (54px) — causes horizontal scroll",
+      "value": "75px",
+      "expected": "≤54px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "login",
+      "viewport": "mobile",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "a",
+      "message": "Touch target 80×23px below 44×44px minimum (WCAG 2.5.5) — \"AirIsDrop\"",
+      "value": "80×23px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "login",
+      "viewport": "mobile",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "a",
+      "message": "Touch target 88×20px below 44×44px minimum (WCAG 2.5.5) — \"AirIsDrop\"",
+      "value": "88×20px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "login",
+      "viewport": "mobile",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "a",
+      "message": "Touch target 47×14px below 44×44px minimum (WCAG 2.5.5) — \"Forgot?\"",
+      "value": "47×14px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "login",
+      "viewport": "mobile",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "input",
+      "message": "Touch target 18×18px below 44×44px minimum (WCAG 2.5.5) — \"\"",
+      "value": "18×18px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "login",
+      "viewport": "mobile",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "a",
+      "message": "Touch target 59×16px below 44×44px minimum (WCAG 2.5.5) — \"Sign up\"",
+      "value": "59×16px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "signup",
+      "viewport": "mobile",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "div.flex.items-center.gap-3",
+      "message": "scrollWidth (229px) > clientWidth (208px) — causes horizontal scroll",
+      "value": "229px",
+      "expected": "≤208px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "signup",
+      "viewport": "mobile",
+      "category": "Button / Text Truncation",
+      "selector": "button#nav-open",
+      "message": "Button text overflows: scrollWidth(64) > clientWidth(42) — text may be clipped",
+      "value": "\"menu\n        close\""
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "signup",
+      "viewport": "mobile",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "a",
+      "message": "Touch target 80×23px below 44×44px minimum (WCAG 2.5.5) — \"AirIsDrop\"",
+      "value": "80×23px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "signup",
+      "viewport": "mobile",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "a",
+      "message": "Touch target 88×20px below 44×44px minimum (WCAG 2.5.5) — \"AirIsDrop\"",
+      "value": "88×20px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "signup",
+      "viewport": "mobile",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "a",
+      "message": "Touch target 61×28px below 44×44px minimum (WCAG 2.5.5) — \"Log In\"",
+      "value": "61×28px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "signup",
+      "viewport": "mobile",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "a",
+      "message": "Touch target 79×28px below 44×44px minimum (WCAG 2.5.5) — \"Sign Up\"",
+      "value": "79×28px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "signup",
+      "viewport": "mobile",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "a",
+      "message": "Touch target 36×15px below 44×44px minimum (WCAG 2.5.5) — \"Log in\"",
+      "value": "36×15px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "home",
+      "viewport": "mobile",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "div.flex.items-center.gap-3",
+      "message": "scrollWidth (135px) > clientWidth (114px) — causes horizontal scroll",
+      "value": "135px",
+      "expected": "≤114px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "home",
+      "viewport": "mobile",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "div.w-8.h-8.rounded-full",
+      "message": "scrollWidth (39px) > clientWidth (30px) — causes horizontal scroll",
+      "value": "39px",
+      "expected": "≤30px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "home",
+      "viewport": "mobile",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "div.w-8.h-8.rounded-lg",
+      "message": "scrollWidth (45px) > clientWidth (30px) — causes horizontal scroll",
+      "value": "45px",
+      "expected": "≤30px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "home",
+      "viewport": "mobile",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "div.w-16.h-16.rounded-2xl",
+      "message": "scrollWidth (80px) > clientWidth (62px) — causes horizontal scroll",
+      "value": "80px",
+      "expected": "≤62px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "home",
+      "viewport": "mobile",
+      "category": "Button / Text Truncation",
+      "selector": "button#nav-open",
+      "message": "Button text overflows: scrollWidth(64) > clientWidth(42) — text may be clipped",
+      "value": "\"menu\n        close\""
+    },
+    {
+      "severity": "HIGH",
+      "route": "home",
+      "viewport": "mobile",
+      "category": "Contrast / Low Opacity Text",
+      "selector": "h1.text-headline-xl.font-headline-xl",
+      "message": "Text has alpha < 0.4 — may be invisible on OLED: \"Welcome back, auditor\"",
+      "value": "rgba(0, 0, 0, 0)",
+      "expected": "opacity ≥ 0.4"
+    },
+    {
+      "severity": "HIGH",
+      "route": "home",
+      "viewport": "mobile",
+      "category": "Contrast / Low Opacity Text",
+      "selector": "span#user-name",
+      "message": "Text has alpha < 0.4 — may be invisible on OLED: \"auditor\"",
+      "value": "rgba(0, 0, 0, 0)",
+      "expected": "opacity ≥ 0.4"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "home",
+      "viewport": "mobile",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "a",
+      "message": "Touch target 80×23px below 44×44px minimum (WCAG 2.5.5) — \"AirIsDrop\"",
+      "value": "80×23px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "home",
+      "viewport": "mobile",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "a",
+      "message": "Touch target 113×32px below 44×44px minimum (WCAG 2.5.5) — \"sensors\n        AirIsDrop\"",
+      "value": "113×32px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "home",
+      "viewport": "mobile",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "button",
+      "message": "Touch target 154×42px below 44×44px minimum (WCAG 2.5.5) — \"tuneMesh Config\"",
+      "value": "154×42px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "home",
+      "viewport": "mobile",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "button#logout-btn",
+      "message": "Touch target 115×42px below 44×44px minimum (WCAG 2.5.5) — \"logoutLogout\"",
+      "value": "115×42px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "sender",
+      "viewport": "mobile",
+      "category": "Typography / WCAG 1.4.4",
+      "selector": "span",
+      "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+      "value": 9,
+      "expected": "≥11px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "sender",
+      "viewport": "mobile",
+      "category": "Typography / WCAG 1.4.4",
+      "selector": "span",
+      "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+      "value": 9,
+      "expected": "≥11px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "sender",
+      "viewport": "mobile",
+      "category": "Typography / WCAG 1.4.4",
+      "selector": "span",
+      "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+      "value": 9,
+      "expected": "≥11px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "sender",
+      "viewport": "mobile",
+      "category": "Typography / WCAG 1.4.4",
+      "selector": "span",
+      "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+      "value": 9,
+      "expected": "≥11px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "sender",
+      "viewport": "mobile",
+      "category": "Typography / WCAG 1.4.4",
+      "selector": "span",
+      "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+      "value": 9,
+      "expected": "≥11px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "sender",
+      "viewport": "mobile",
+      "category": "Typography / WCAG 1.4.4",
+      "selector": "span",
+      "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+      "value": 9,
+      "expected": "≥11px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "sender",
+      "viewport": "mobile",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "div.w-8.h-8.rounded-lg",
+      "message": "scrollWidth (76px) > clientWidth (22px) — causes horizontal scroll",
+      "value": "76px",
+      "expected": "≤22px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "sender",
+      "viewport": "mobile",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "div.flex.items-center.gap-space-md",
+      "message": "scrollWidth (239px) > clientWidth (218px) — causes horizontal scroll",
+      "value": "239px",
+      "expected": "≤218px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "sender",
+      "viewport": "mobile",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "div.flex.items-center.gap-2",
+      "message": "scrollWidth (217px) > clientWidth (156px) — causes horizontal scroll",
+      "value": "217px",
+      "expected": "≤156px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "sender",
+      "viewport": "mobile",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "div",
+      "message": "scrollWidth (87px) > clientWidth (34px) — causes horizontal scroll",
+      "value": "87px",
+      "expected": "≤34px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "sender",
+      "viewport": "mobile",
+      "category": "Button / Text Truncation",
+      "selector": "button#nav-open",
+      "message": "Button text overflows: scrollWidth(64) > clientWidth(42) — text may be clipped",
+      "value": "\"menu\n        close\""
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "sender",
+      "viewport": "mobile",
+      "category": "Button / Text Truncation",
+      "selector": "div#dropzone",
+      "message": "Button text overflows: scrollWidth(347) > clientWidth(323) — text may be clipped",
+      "value": "\"cloud upload\n            \n            \n           \""
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "sender",
+      "viewport": "mobile",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "a",
+      "message": "Touch target 80×23px below 44×44px minimum (WCAG 2.5.5) — \"AirIsDrop\"",
+      "value": "80×23px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "sender",
+      "viewport": "mobile",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "a",
+      "message": "Touch target 109×32px below 44×44px minimum (WCAG 2.5.5) — \"wifi tethering\n        \n      \"",
+      "value": "109×32px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "sender",
+      "viewport": "mobile",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "button#clear-queue-btn",
+      "message": "Touch target 89×32px below 44×44px minimum (WCAG 2.5.5) — \"Clear Staging\"",
+      "value": "89×32px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "receiver",
+      "viewport": "mobile",
+      "category": "Typography / WCAG 1.4.4",
+      "selector": "span",
+      "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+      "value": 9,
+      "expected": "≥11px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "receiver",
+      "viewport": "mobile",
+      "category": "Typography / WCAG 1.4.4",
+      "selector": "span",
+      "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+      "value": 9,
+      "expected": "≥11px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "receiver",
+      "viewport": "mobile",
+      "category": "Typography / WCAG 1.4.4",
+      "selector": "span",
+      "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+      "value": 9,
+      "expected": "≥11px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "receiver",
+      "viewport": "mobile",
+      "category": "Typography / WCAG 1.4.4",
+      "selector": "span",
+      "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+      "value": 9,
+      "expected": "≥11px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "receiver",
+      "viewport": "mobile",
+      "category": "Typography / WCAG 1.4.4",
+      "selector": "span",
+      "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+      "value": 9,
+      "expected": "≥11px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "receiver",
+      "viewport": "mobile",
+      "category": "Typography / WCAG 1.4.4",
+      "selector": "span",
+      "message": "font-size 9px is below 11px floor — WCAG SC 1.4.4 risk",
+      "value": 9,
+      "expected": "≥11px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "receiver",
+      "viewport": "mobile",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "div.w-8.h-8.rounded-lg",
+      "message": "scrollWidth (69px) > clientWidth (30px) — causes horizontal scroll",
+      "value": "69px",
+      "expected": "≤30px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "receiver",
+      "viewport": "mobile",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "div.flex.items-center.gap-space-md",
+      "message": "scrollWidth (177px) > clientWidth (156px) — causes horizontal scroll",
+      "value": "177px",
+      "expected": "≤156px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "receiver",
+      "viewport": "mobile",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "div.w-10.h-10.rounded-full",
+      "message": "scrollWidth (44px) > clientWidth (38px) — causes horizontal scroll",
+      "value": "44px",
+      "expected": "≤38px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "receiver",
+      "viewport": "mobile",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "div.w-full.glass-tier-1.rounded-xl",
+      "message": "scrollWidth (380px) > clientWidth (325px) — causes horizontal scroll",
+      "value": "380px",
+      "expected": "≤325px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "receiver",
+      "viewport": "mobile",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "div.flex.gap-3",
+      "message": "scrollWidth (364px) > clientWidth (293px) — causes horizontal scroll",
+      "value": "364px",
+      "expected": "≤293px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "receiver",
+      "viewport": "mobile",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "div",
+      "message": "scrollWidth (87px) > clientWidth (34px) — causes horizontal scroll",
+      "value": "87px",
+      "expected": "≤34px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "receiver",
+      "viewport": "mobile",
+      "category": "Button / Text Truncation",
+      "selector": "button#nav-open",
+      "message": "Button text overflows: scrollWidth(64) > clientWidth(42) — text may be clipped",
+      "value": "\"menu\n        close\""
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "receiver",
+      "viewport": "mobile",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "a",
+      "message": "Touch target 80×23px below 44×44px minimum (WCAG 2.5.5) — \"AirIsDrop\"",
+      "value": "80×23px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "CRITICAL",
+      "route": "profile",
+      "viewport": "mobile",
+      "category": "Layout / Horizontal Overflow",
+      "selector": "div.flex.items-center.gap-space-md",
+      "message": "scrollWidth (253px) > clientWidth (232px) — causes horizontal scroll",
+      "value": "253px",
+      "expected": "≤232px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "profile",
+      "viewport": "mobile",
+      "category": "Button / Text Truncation",
+      "selector": "button",
+      "message": "Button text overflows: scrollWidth(67) > clientWidth(60) — text may be clipped",
+      "value": "\"sensors\""
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "profile",
+      "viewport": "mobile",
+      "category": "Button / Text Truncation",
+      "selector": "button",
+      "message": "Button text overflows: scrollWidth(116) > clientWidth(96) — text may be clipped",
+      "value": "\"wifi tethering\""
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "profile",
+      "viewport": "mobile",
+      "category": "Button / Text Truncation",
+      "selector": "button#nav-open",
+      "message": "Button text overflows: scrollWidth(64) > clientWidth(42) — text may be clipped",
+      "value": "\"menu\n        close\""
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "profile",
+      "viewport": "mobile",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "a",
+      "message": "Touch target 80×23px below 44×44px minimum (WCAG 2.5.5) — \"AirIsDrop\"",
+      "value": "80×23px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "profile",
+      "viewport": "mobile",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "a",
+      "message": "Touch target 95×32px below 44×44px minimum (WCAG 2.5.5) — \"wifi tetheringAirIsDrop\"",
+      "value": "95×32px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "profile",
+      "viewport": "mobile",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "button",
+      "message": "Touch target 60×40px below 44×44px minimum (WCAG 2.5.5) — \"sensors\"",
+      "value": "60×40px",
+      "expected": "≥44×44px"
+    },
+    {
+      "severity": "MEDIUM",
+      "route": "profile",
+      "viewport": "mobile",
+      "category": "Touch Target / WCAG 2.5.5",
+      "selector": "button",
+      "message": "Touch target 96×40px below 44×44px minimum (WCAG 2.5.5) — \"wifi tethering\"",
+      "value": "96×40px",
+      "expected": "≥44×44px"
+    }
+  ]
+}

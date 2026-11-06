@@ -1,0 +1,485 @@
+{
+  "metadata": {
+    "timestamp": "2026-11-06T00:00:00Z",
+    "protocol_version": "1.0",
+    "title": "AirIsDrop Production DNS Cutover Matrix",
+    "description": "Zero-downtime DNS migration with TTL reduction strategy",
+    "status": "PRODUCTION_CUTOVER",
+    "orchestrator": "DevSecOps Engineer (Principal Infrastructure Security Architect)",
+    "rollback_enabled": true,
+    "rollback_ttl_seconds": 300
+  },
+
+  "phase_0_pre_cutover": {
+    "title": "Phase 0: Pre-Cutover TTL Reduction (T-6 hours)",
+    "description": "Reduce DNS TTL to 300 seconds (5 minutes) for rapid failover capability",
+    "actions": [
+      {
+        "action_id": "p0_01",
+        "name": "Reduce TTL on all DNS records",
+        "target": "Domain Registrar / Cloudflare",
+        "records": [
+          {
+            "record_type": "A",
+            "domain": "airisdrop.com",
+            "current_ttl": 3600,
+            "new_ttl": 300,
+            "rationale": "Allow rapid DNS propagation for rollback"
+          },
+          {
+            "record_type": "AAAA",
+            "domain": "airisdrop.com",
+            "current_ttl": 3600,
+            "new_ttl": 300,
+            "rationale": "IPv6 support for modern clients"
+          },
+          {
+            "record_type": "CNAME",
+            "domain": "api.airisdrop.com",
+            "current_ttl": 3600,
+            "new_ttl": 300,
+            "rationale": "Backend API endpoint with rapid failover"
+          },
+          {
+            "record_type": "CNAME",
+            "domain": "www.airisdrop.com",
+            "current_ttl": 3600,
+            "new_ttl": 300,
+            "rationale": "Web frontend routing"
+          }
+        ],
+        "validation": "All records show TTL=300 in DNS propagation checks",
+        "monitoring": "Monitor DNS query logs for old vs new TTL distribution",
+        "rollback_capability": "Automatic - DNS caches expire after 5 minutes"
+      },
+      {
+        "action_id": "p0_02",
+        "name": "Verify dual-stack DNS resolution",
+        "target": "All major DNS resolvers",
+        "steps": [
+          "nslookup airisdrop.com 8.8.8.8 (Google DNS)",
+          "nslookup airisdrop.com 1.1.1.1 (Cloudflare DNS)",
+          "dig airisdrop.com @ns-123.example.com (Authoritative)",
+          "Verify A and AAAA records resolve correctly",
+          "Confirm TTL in response is 300 seconds"
+        ]
+      }
+    ]
+  },
+
+  "phase_1_cdn_edge_setup": {
+    "title": "Phase 1: CDN & Edge Proxy Configuration (T-4 hours)",
+    "description": "Configure Cloudflare / Firebase Hosting Anycast GeoDNS and edge routing",
+    "actions": [
+      {
+        "action_id": "p1_01",
+        "name": "Configure Cloudflare Anycast GeoDNS",
+        "target": "Cloudflare DNS",
+        "configuration": {
+          "dns_provider": "Cloudflare",
+          "anycast_enabled": true,
+          "geodns_regions": [
+            {
+              "region": "North America (us-east, us-west)",
+              "primary_target": "https://firebase-us.airisdrop.com",
+              "fallback_target": "https://firebase-global.airisdrop.com"
+            },
+            {
+              "region": "Europe (eu-central)",
+              "primary_target": "https://firebase-eu.airisdrop.com",
+              "fallback_target": "https://firebase-global.airisdrop.com"
+            },
+            {
+              "region": "Asia Pacific (ap-southeast, ap-south)",
+              "primary_target": "https://firebase-ap.airisdrop.com",
+              "fallback_target": "https://firebase-global.airisdrop.com"
+            },
+            {
+              "region": "Global Default",
+              "primary_target": "https://firebase-global.airisdrop.com",
+              "fallback_target": "https://airisdrop.web.app"
+            }
+          ],
+          "edge_caching": {
+            "static_ttl": 86400,
+            "api_ttl": 60,
+            "html_ttl": 300,
+            "cache_rules": [
+              { "path": "/api/*", "ttl": 60, "cache_level": "cache_on_cookie" },
+              { "path": "/metrics", "ttl": 0, "cache_level": "bypass" },
+              { "path": "/*", "ttl": 300, "cache_level": "cache_everything" }
+            ]
+          },
+          "rate_limiting": {
+            "enabled": true,
+            "threshold": 1000,
+            "window_seconds": 60,
+            "action": "challenge"
+          }
+        }
+      },
+      {
+        "action_id": "p1_02",
+        "name": "Firebase Hosting Domain Mapping",
+        "target": "Firebase Hosting Console",
+        "configuration": {
+          "primary_domain": "airisdrop.com",
+          "hosting_targets": [
+            {
+              "domain": "airisdrop.com",
+              "target": "airisdrop.web.app",
+              "type": "primary_web_app",
+              "ssl_provider": "google_managed"
+            },
+            {
+              "domain": "www.airisdrop.com",
+              "target": "airisdrop.web.app",
+              "type": "www_redirect",
+              "ssl_provider": "google_managed"
+            },
+            {
+              "domain": "app.airisdrop.com",
+              "target": "airisdrop-react.web.app",
+              "type": "spa_app",
+              "ssl_provider": "google_managed"
+            }
+          ]
+        }
+      },
+      {
+        "action_id": "p1_03",
+        "name": "Backend API routing to Kubernetes Ingress",
+        "target": "Kubernetes Ingress Controller",
+        "configuration": {
+          "api_domain": "api.airisdrop.com",
+          "cname_target": "ingress.airisdrop.gcp.io",
+          "cloud_load_balancer_ip": "35.201.XX.XX",
+          "routing": {
+            "api_v1": {
+              "path": "/api/v1/*",
+              "backend": "signaling-service:3000"
+            },
+            "p2p": {
+              "path": "/p2p/*",
+              "backend": "signaling-service:3000"
+            },
+            "vision": {
+              "path": "/vision/*",
+              "backend": "vision-service:5000"
+            },
+            "health": {
+              "path": "/health",
+              "backend": "signaling-service:3000"
+            },
+            "metrics": {
+              "path": "/metrics",
+              "backend": "signaling-service:3000",
+              "auth": "bearer_token"
+            }
+          }
+        }
+      }
+    ]
+  },
+
+  "phase_2_dns_record_cutover": {
+    "title": "Phase 2: DNS Record Cutover (T-0, Cutover Window)",
+    "description": "Execute DNS A/AAAA/CNAME record updates with 5-minute rollback window",
+    "cutover_window": {
+      "duration_minutes": 5,
+      "monitoring_period_minutes": 30,
+      "rollback_trigger_time_minutes": 5
+    },
+    "dns_records": [
+      {
+        "record_id": "dns_001",
+        "domain": "airisdrop.com",
+        "record_type": "A",
+        "old_value": "142.251.XX.XX",
+        "new_value": "35.201.XX.XX",
+        "target_platform": "Kubernetes Cloud Load Balancer (GCP)",
+        "ttl": 300,
+        "change_sequence": 1,
+        "rollback_action": "Revert A record to old_value in <60 seconds"
+      },
+      {
+        "record_id": "dns_002",
+        "domain": "airisdrop.com",
+        "record_type": "AAAA",
+        "old_value": "2607:f8b0:XXXX:XXXX:XXXX:XXXX:XXXX:XXXX",
+        "new_value": "2600:1901:XXXX:XXXX:XXXX:XXXX:XXXX:XXXX",
+        "target_platform": "Kubernetes Cloud Load Balancer (GCP)",
+        "ttl": 300,
+        "change_sequence": 2,
+        "rollback_action": "Revert AAAA record to old_value in <60 seconds"
+      },
+      {
+        "record_id": "dns_003",
+        "domain": "api.airisdrop.com",
+        "record_type": "CNAME",
+        "old_value": "fallback-api.example.com",
+        "new_value": "ingress.airisdrop.gcp.io",
+        "target_platform": "Kubernetes Ingress Controller",
+        "ttl": 300,
+        "change_sequence": 3,
+        "rollback_action": "Revert CNAME to old_value in <60 seconds"
+      },
+      {
+        "record_id": "dns_004",
+        "domain": "www.airisdrop.com",
+        "record_type": "A",
+        "old_value": "142.251.XX.XX",
+        "new_value": "35.201.XX.XX",
+        "target_platform": "Firebase Hosting (airisdrop.web.app)",
+        "ttl": 300,
+        "change_sequence": 4,
+        "rollback_action": "Revert A record to old_value in <60 seconds"
+      }
+    ],
+    "execution_steps": [
+      {
+        "step": 1,
+        "name": "Validate all SLO gates PASSED from canary",
+        "prerequisite": true,
+        "timeout_seconds": 60
+      },
+      {
+        "step": 2,
+        "name": "Set DNS records in staging (Cloudflare - non-live)",
+        "prerequisite": true,
+        "validation": "Confirm staging DNS resolves before cutover"
+      },
+      {
+        "step": 3,
+        "name": "Begin monitoring period (T-0)",
+        "action": "Start real-time monitoring dashboards",
+        "metrics_monitored": [
+          "DNS query latency",
+          "HTTP 200/5xx response rates",
+          "P99 latency",
+          "Error rate",
+          "Database replica lag"
+        ]
+      },
+      {
+        "step": 4,
+        "name": "EXECUTE DNS CUTOVER",
+        "action": "Publish A/AAAA/CNAME records to production DNS",
+        "records_to_update": ["dns_001", "dns_002", "dns_003", "dns_004"],
+        "sequencing": "Update in order, 30-second delays between updates",
+        "timeout_seconds": 120
+      },
+      {
+        "step": 5,
+        "name": "Monitor 5-minute cutover window",
+        "action": "Watch for error spikes, latency increases",
+        "metrics_thresholds": {
+          "http_5xx_error_rate": "< 1.0%",
+          "p99_latency": "< 800ms",
+          "dns_query_latency": "< 100ms",
+          "db_replica_lag": "< 5s"
+        },
+        "check_interval_seconds": 10
+      },
+      {
+        "step": 6,
+        "name": "Rollback decision point (T+5 min)",
+        "action": "If any threshold exceeded, EXECUTE ROLLBACK",
+        "rollback_commands": [
+          "Revert DNS A record to old_value",
+          "Revert DNS AAAA record to old_value",
+          "Revert DNS CNAME records to old_values",
+          "kubectl rollout undo deployment/signaling -n airisdrop",
+          "kubectl rollout undo deployment/vision -n airisdrop"
+        ]
+      },
+      {
+        "step": 7,
+        "name": "Post-cutover monitoring (T+5 to T+30 min)",
+        "action": "Continue monitoring for 25 additional minutes",
+        "sign_off_criteria": "All metrics green for 30-minute window, no customer incidents"
+      }
+    ]
+  },
+
+  "phase_3_tls_enforcement": {
+    "title": "Phase 3: TLS 1.3 & HSTS Enforcement",
+    "description": "Enforce end-to-end encryption with TLS 1.3 and security headers",
+    "tls_configuration": {
+      "minimum_version": "TLS 1.3",
+      "deprecated_versions": ["TLS 1.0", "TLS 1.1", "TLS 1.2"],
+      "cipher_suites": [
+        "TLS_AES_256_GCM_SHA384",
+        "TLS_CHACHA20_POLY1305_SHA256"
+      ],
+      "certificate_providers": [
+        {
+          "provider": "Let's Encrypt",
+          "domains": ["airisdrop.com", "www.airisdrop.com", "api.airisdrop.com", "*.airisdrop.com"],
+          "renewal_days_before_expiry": 30,
+          "managed_by": "cert-manager (Kubernetes)"
+        },
+        {
+          "provider": "Google Managed Certificates",
+          "domains": ["airisdrop.web.app", "airisdrop-react.web.app"],
+          "renewal_automatic": true,
+          "managed_by": "Firebase Hosting"
+        }
+      ]
+    },
+    "hsts_configuration": {
+      "enabled": true,
+      "header": "Strict-Transport-Security",
+      "max_age_seconds": 31536000,
+      "include_subdomains": true,
+      "preload": true,
+      "full_header": "Strict-Transport-Security: max-age=31536000; includeSubDomains; preload"
+    },
+    "security_headers": {
+      "content_security_policy": {
+        "header": "Content-Security-Policy",
+        "directives": {
+          "default-src": ["'self'"],
+          "script-src": ["'self'", "https://cdn.jsdelivr.net"],
+          "style-src": ["'self'", "'unsafe-inline'"],
+          "img-src": ["'self'", "https:", "data:"],
+          "connect-src": ["'self'", "https://api.airisdrop.com"],
+          "font-src": ["'self'", "https:"],
+          "object-src": ["'none'"],
+          "frame-ancestors": ["'none'"],
+          "base-uri": ["'self'"],
+          "form-action": ["'self'"]
+        },
+        "value": "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src 'self' https://api.airisdrop.com; font-src 'self' https:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+      },
+      "cross_origin_opener_policy": {
+        "header": "Cross-Origin-Opener-Policy",
+        "value": "same-origin"
+      },
+      "cross_origin_embedder_policy": {
+        "header": "Cross-Origin-Embedder-Policy",
+        "value": "require-corp"
+      },
+      "x_frame_options": {
+        "header": "X-Frame-Options",
+        "value": "DENY"
+      },
+      "x_content_type_options": {
+        "header": "X-Content-Type-Options",
+        "value": "nosniff"
+      },
+      "x_xss_protection": {
+        "header": "X-XSS-Protection",
+        "value": "1; mode=block"
+      },
+      "referrer_policy": {
+        "header": "Referrer-Policy",
+        "value": "strict-origin-when-cross-origin"
+      }
+    }
+  },
+
+  "phase_4_verification": {
+    "title": "Phase 4: Post-Cutover Verification",
+    "description": "Comprehensive validation of production DNS and TLS",
+    "verification_steps": [
+      {
+        "name": "DNS Resolution Verification",
+        "steps": [
+          "nslookup airisdrop.com → Verifies A record points to production LB",
+          "nslookup www.airisdrop.com → Verifies www redirect",
+          "nslookup api.airisdrop.com → Verifies API endpoint",
+          "dig airisdrop.com +trace → Verifies full DNS path",
+          "Check TTL is 300 seconds (cached records)"
+        ],
+        "success_criteria": "All DNS queries resolve to production targets"
+      },
+      {
+        "name": "TLS/SSL Verification",
+        "steps": [
+          "curl -Iv https://airisdrop.com → Inspect TLS version",
+          "openssl s_client -connect airisdrop.com:443 -tls1_3 → Verify TLS 1.3",
+          "ssllabs.com → Full SSL/TLS report",
+          "Verify certificate is Let's Encrypt / Google Managed",
+          "Confirm expiry is 90 days from now"
+        ],
+        "success_criteria": "TLS 1.3 enforced, no TLS 1.2 fallback, A+ SSL Labs rating"
+      },
+      {
+        "name": "Security Headers Verification",
+        "steps": [
+          "curl -I https://airisdrop.com → Check HSTS header",
+          "Verify: Strict-Transport-Security: max-age=31536000; includeSubDomains; preload",
+          "Verify: Content-Security-Policy header present",
+          "Verify: Cross-Origin-Opener-Policy: same-origin",
+          "Verify: X-Frame-Options: DENY",
+          "Verify: X-Content-Type-Options: nosniff"
+        ],
+        "success_criteria": "All security headers present and correct"
+      },
+      {
+        "name": "Application Functionality",
+        "steps": [
+          "Test P2P WebRTC handshake on production",
+          "Test authentication flow",
+          "Test metrics endpoint (/metrics)",
+          "Test API endpoints respond with 200 OK",
+          "Check real user traffic (RUM metrics)"
+        ],
+        "success_criteria": "No application errors, P99 latency <500ms"
+      }
+    ]
+  },
+
+  "rollback_procedures": {
+    "title": "Automated Rollback Procedures",
+    "trigger_conditions": [
+      {
+        "condition_id": "rb_01",
+        "metric": "HTTP 5xx error rate",
+        "threshold": "> 1.0%",
+        "window": "2 minutes",
+        "action": "ROLLBACK"
+      },
+      {
+        "condition_id": "rb_02",
+        "metric": "P99 latency",
+        "threshold": "> 800 ms",
+        "window": "sustained for 2 minutes",
+        "action": "ROLLBACK"
+      },
+      {
+        "condition_id": "rb_03",
+        "metric": "Database replica lag",
+        "threshold": "> 5 seconds",
+        "window": "2 minutes",
+        "action": "ROLLBACK"
+      },
+      {
+        "condition_id": "rb_04",
+        "metric": "Customer-reported issues",
+        "threshold": "> 5 tickets in 5 minutes",
+        "window": "real-time",
+        "action": "MANUAL_ROLLBACK"
+      }
+    ],
+    "rollback_commands": [
+      "# 1. Revert DNS records (automatic via Cloudflare API)",
+      "cloudflare_api_call --action revert_dns_records --ttl 300",
+      "",
+      "# 2. Rollback Kubernetes deployments",
+      "kubectl rollout undo deployment/signaling -n airisdrop --to-revision=<previous_stable>",
+      "kubectl rollout undo deployment/vision -n airisdrop --to-revision=<previous_stable>",
+      "",
+      "# 3. Verify rollback",
+      "kubectl get pods -n airisdrop | grep signaling",
+      "kubectl get pods -n airisdrop | grep vision",
+      "nslookup airisdrop.com",
+      "",
+      "# 4. Confirm services healthy",
+      "curl -I https://api.airisdrop.com/health",
+      "curl -I https://airisdrop.com/metrics"
+    ],
+    "rollback_time_sla": "< 5 minutes from trigger to full restoration"
+  }
+}

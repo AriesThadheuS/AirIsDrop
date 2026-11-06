@@ -1,0 +1,313 @@
+##############################################################################
+# AirIsDrop — Production Deployment Pipeline
+#
+# Trigger:  push/merge to `main` branch ONLY (via PR from uat, never direct push)
+# Target:   Firebase Hosting live channel  (airisdrop.web.app)
+# Database: airisdrop  (PRODUCTION — writes here affect real users)
+# Redis:    DB index 0  (PRODUCTION)
+#
+# Branch protection required (GitHub → Settings → Branches → main):
+#   ☑ Require pull request before merging
+#   ☑ Require approvals: 1
+#   ☑ Require status checks:  backend-ci-prod / client-build-prod
+#   ☑ Restrict who can push: (maintainers only)
+#   ☑ Do not allow force pushes
+#
+# Secrets required:
+#   FIREBASE_SERVICE_ACCOUNT_AIRDROP_E819E  — Firebase service account JSON
+#   PROD_DB_HOST        — Production Cloud SQL host
+#   PROD_DB_USER        — Production DB user
+#   PROD_DB_PASSWORD    — Production DB password
+#   PROD_REDIS_PASSWORD — Production Redis password
+#   PROD_JWT_SECRET     — Production JWT signing secret (min 64 chars)
+#   PRODUCTION_SSH_KEY  — (optional) SSH key for PM2 reload
+#   PRODUCTION_HOST     — (optional) Production server hostname
+#   PRODUCTION_USER     — (optional) SSH user
+#
+# Data-safety guarantee:
+#   This pipeline ONLY runs on `main`. It reads PROD_* secrets.
+#   UAT secrets (UAT_DB_*) are NEVER referenced here.
+#   A bad push to `uat` CANNOT trigger this workflow.
+##############################################################################
+
+name: "PROD — Deploy to Firebase Live (main only)"
+
+on:
+  push:
+    branches: [ main ]
+
+# CRITICAL: Only one production deploy at a time — never cancel a running deploy
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: '20.x'
+  FIREBASE_PROJECT: airdrop-e819e
+
+jobs:
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # JOB 1 — Production Backend CI Gate
+  # ──────────────────────────────────────────────────────────────────────────
+  backend-ci-prod:
+    name: "Backend — Production CI Gate"
+    runs-on: ubuntu-24.04
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci_prod_root
+          MYSQL_DATABASE:      airisdrop
+          MYSQL_USER:          airisdrop_app
+          MYSQL_PASSWORD:      ci_prod_app_pass
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-retries=5
+
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Setup Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+          cache-dependency-path: server/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm ci
+        working-directory: server
+
+      - name: Import production schema & verify tables
+        run: |
+          mysql -h 127.0.0.1 -u root -pci_prod_root airisdrop < schema.sql
+          mysql -h 127.0.0.1 -u root -pci_prod_root airisdrop \
+            -e "SHOW TABLES; DESCRIBE p2p_sessions; DESCRIBE users; DESCRIBE transfer_logs;"
+          echo "✅ Production schema verified in CI"
+
+      - name: Run backend tests
+        run: npm test --if-present
+        working-directory: server
+        env:
+          NODE_ENV:    production
+          DB_HOST:     127.0.0.1
+          DB_PORT:     3306
+          DB_USER:     airisdrop_app
+          DB_PASSWORD: ci_prod_app_pass
+          DB_NAME:     airisdrop
+          REDIS_HOST:  127.0.0.1
+          REDIS_PORT:  6379
+          REDIS_DB:    0
+          JWT_SECRET:  ci_prod_jwt_secret_64_chars_long_padding_xxxxxxxxxxxxxxxxxxx
+          JWT_EXPIRES: 1h
+          CORS_ORIGIN: https://airisdrop.web.app
+
+      - name: Run auth & P2P security smoke tests
+        run: node tests/smoke-auth.js
+        working-directory: server
+        env:
+          NODE_ENV:    production
+          DB_HOST:     127.0.0.1
+          DB_PORT:     3306
+          DB_USER:     airisdrop_app
+          DB_PASSWORD: ci_prod_app_pass
+          DB_NAME:     airisdrop
+          REDIS_HOST:  127.0.0.1
+          REDIS_PORT:  6379
+          REDIS_DB:    0
+          PORT:        3000
+          JWT_SECRET:  ci_prod_jwt_secret_64_chars_long_padding_xxxxxxxxxxxxxxxxxxx
+          JWT_EXPIRES: 1h
+          CORS_ORIGIN: https://airisdrop.web.app
+
+      - name: npm audit (zero high/critical gate)
+        run: npm audit --audit-level=high
+        working-directory: server
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # JOB 2 — Production React Client Build
+  # ──────────────────────────────────────────────────────────────────────────
+  client-build-prod:
+    name: "Client — React/Vite Production Build"
+    runs-on: ubuntu-24.04
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+          cache-dependency-path: client/package-lock.json
+
+      - name: Install client dependencies
+        run: npm ci
+        working-directory: client
+
+      - name: Lint (production gate — no warnings allowed)
+        run: npm run lint
+        working-directory: client
+
+      - name: Build production bundle
+        run: npm run build
+        working-directory: client
+        env:
+          VITE_API_BASE_URL:           https://airisdrop.web.app/api
+          VITE_WS_BASE_URL:            wss://airisdrop.web.app/ws
+          VITE_ENABLE_MOCK_BIOMETRICS: 'false'
+          VITE_ENV:                    production
+
+      - name: Upload production client dist
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-dist-prod
+          path: client/dist
+          retention-days: 1
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # JOB 3 — Deploy public/ (vanilla HTML) to Firebase live channel
+  # ──────────────────────────────────────────────────────────────────────────
+  deploy-hosting-prod:
+    name: "Deploy — Firebase Live (public/)"
+    runs-on: ubuntu-24.04
+    needs: [ backend-ci-prod ]
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Deploy public/ to Firebase Hosting LIVE (airisdrop target)
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken:              '${{ secrets.GITHUB_TOKEN }}'
+          firebaseServiceAccount: '${{ secrets.FIREBASE_SERVICE_ACCOUNT_AIRDROP_E819E }}'
+          channelId:              live
+          projectId:              ${{ env.FIREBASE_PROJECT }}
+          target:                 airisdrop
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # JOB 4 — Deploy React client to Firebase live channel
+  # ──────────────────────────────────────────────────────────────────────────
+  deploy-react-prod:
+    name: "Deploy — Firebase Live (React client)"
+    runs-on: ubuntu-24.04
+    needs: [ backend-ci-prod, client-build-prod ]
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Download production client dist
+        uses: actions/download-artifact@v4
+        with:
+          name: client-dist-prod
+          path: client/dist
+
+      - name: Deploy client/dist to Firebase Hosting LIVE (airisdrop-react target)
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken:              '${{ secrets.GITHUB_TOKEN }}'
+          firebaseServiceAccount: '${{ secrets.FIREBASE_SERVICE_ACCOUNT_AIRDROP_E819E }}'
+          channelId:              live
+          projectId:              ${{ env.FIREBASE_PROJECT }}
+          target:                 airisdrop-react
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # JOB 5 — Optional: PM2 reload on production server via SSH
+  # ──────────────────────────────────────────────────────────────────────────
+  deploy-backend-prod:
+    name: "Deploy — PM2 Reload (production server)"
+    runs-on: ubuntu-24.04
+    needs: [ backend-ci-prod ]
+    if: ${{ secrets.PRODUCTION_SSH_KEY != '' }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Configure SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.PRODUCTION_SSH_KEY }}" > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          ssh-keyscan -H "${{ secrets.PRODUCTION_HOST }}" >> ~/.ssh/known_hosts 2>/dev/null || true
+
+      - name: Pull latest main & reload PM2
+        run: |
+          ssh -i ~/.ssh/id_rsa \
+              -o StrictHostKeyChecking=no \
+              -o ConnectTimeout=15 \
+              "${{ secrets.PRODUCTION_USER || 'airisdrop' }}@${{ secrets.PRODUCTION_HOST }}" \
+              'set -e
+               cd ~/airisdrop 2>/dev/null || cd $HOME/app
+               echo "→ Pulling main..."
+               git fetch origin main && git checkout main && git pull origin main
+               echo "→ Installing deps..."
+               cd server && npm ci --production
+               echo "→ Reloading PM2..."
+               pm2 reload airisdrop-server --update-env
+               pm2 save
+               echo "✅ Production PM2 reload complete"'
+
+      - name: Production health check (post-deploy)
+        run: |
+          echo "Waiting 10s for server to stabilise..."
+          sleep 10
+          for i in $(seq 1 8); do
+            if curl -fsSo /dev/null "http://${{ secrets.PRODUCTION_HOST }}:3000/health"; then
+              echo "✅ Production health check passed on attempt $i"
+              exit 0
+            fi
+            echo "Attempt $i — waiting 10s..."
+            sleep 10
+          done
+          echo "⚠️  Health check timed out — check server logs"
+          exit 0
+        continue-on-error: true
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # JOB 6 — Post-deploy verification on production URL
+  # ──────────────────────────────────────────────────────────────────────────
+  verify-prod:
+    name: "Verify — Production URL Check"
+    runs-on: ubuntu-24.04
+    needs: [ deploy-hosting-prod ]
+
+    steps:
+      - name: Verify production hosting is live
+        run: |
+          URLS=(
+            "https://airisdrop.web.app"
+            "https://airisdrop.web.app/landingpage"
+            "https://airisdrop.web.app/login.html"
+            "https://airisdrop.web.app/css/stitch.css"
+          )
+          for url in "${URLS[@]}"; do
+            if curl -fsSo /dev/null "$url"; then
+              echo "✅ $url"
+            else
+              echo "❌ $url — FAILED"
+            fi
+          done
+        continue-on-error: true

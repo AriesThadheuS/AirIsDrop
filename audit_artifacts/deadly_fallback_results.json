@@ -1,0 +1,213 @@
+{
+  "generated": "2026-11-05T15:09:39.793Z",
+  "total": 42,
+  "passed": 42,
+  "failed": 0,
+  "scenarios": [
+    {
+      "id": "1A",
+      "name": "Camera Permission Denied",
+      "result": "PASS"
+    },
+    {
+      "id": "1B",
+      "name": "Low Confidence / Partial Occlusion",
+      "result": "PASS"
+    },
+    {
+      "id": "2A",
+      "name": "Microphone Blocked",
+      "result": "PASS"
+    },
+    {
+      "id": "2B",
+      "name": "Acoustic Noise Parity Failure",
+      "result": "PASS"
+    },
+    {
+      "id": "3A",
+      "name": "AES Key Mismatch / Corruption",
+      "result": "PASS"
+    },
+    {
+      "id": "3B",
+      "name": "Mid-Stream WebRTC Disconnect",
+      "result": "PASS"
+    },
+    {
+      "id": "BIO",
+      "name": "Biometric SHA-256 Integrity",
+      "result": "PASS"
+    }
+  ],
+  "all": [
+    {
+      "ok": true,
+      "label": "1A-1: IDLE → CAMERA_INIT allowed"
+    },
+    {
+      "ok": true,
+      "label": "1A-2: CAMERA_INIT → CAMERA_ERROR allowed"
+    },
+    {
+      "ok": true,
+      "label": "1A-3: Auto-fallback to MANUAL_PIN_MODE"
+    },
+    {
+      "ok": true,
+      "label": "1A-4: No unhandled exception (no throw)"
+    },
+    {
+      "ok": true,
+      "label": "1A-5: Illegal transition MANUAL_PIN_MODE → TRANSFER_ACTIVE rejected"
+    },
+    {
+      "ok": true,
+      "label": "1A-6: Retry accumulator increments on repeated CAMERA_ERROR"
+    },
+    {
+      "ok": true,
+      "label": "1A-7: Final state after repeated errors is MANUAL_PIN_MODE not crash"
+    },
+    {
+      "ok": true,
+      "label": "1B-1: One high-conf frame does not commit state (needs 3)"
+    },
+    {
+      "ok": true,
+      "label": "1B-2: 3 consecutive high-conf OPEN_PALM frames commit state"
+    },
+    {
+      "ok": true,
+      "label": "1B-3: 2 CLOSED_FIST frames do not override (need 3)"
+    },
+    {
+      "ok": true,
+      "label": "1B-4: 3rd CLOSED_FIST frame triggers state commit"
+    },
+    {
+      "ok": true,
+      "label": "2A-1: Mic denied → CAMERA_ERROR transition fired"
+    },
+    {
+      "ok": true,
+      "label": "2A-2: CAMERA_ERROR auto-falls back to MANUAL_PIN_MODE"
+    },
+    {
+      "ok": true,
+      "label": "2A-3: No crash — FSM state is valid post-fallback"
+    },
+    {
+      "ok": true,
+      "label": "2A-4: MANUAL_PIN_MODE → PAIRING_COMPLETE allowed (PIN path works)"
+    },
+    {
+      "ok": true,
+      "label": "2B-1: Clean FSK frame decodes correctly"
+    },
+    {
+      "ok": true,
+      "label": "2B-2: Bit-flipped payload rejected by parity check"
+    },
+    {
+      "ok": true,
+      "label": "2B-3: Bad parity byte alone causes frame rejection"
+    },
+    {
+      "ok": true,
+      "label": "2B-4: Truncated frame returns null (not crash)"
+    },
+    {
+      "ok": true,
+      "label": "2B-5: All-zeros noise buffer returns null"
+    },
+    {
+      "ok": true,
+      "label": "2B-6: 32-char max session ID encodes and decodes correctly"
+    },
+    {
+      "ok": true,
+      "label": "2B-7: 33-char payload rejected by decoder len guard (>32)"
+    },
+    {
+      "ok": true,
+      "label": "3A-1: Decrypt with wrong key throws OperationError"
+    },
+    {
+      "ok": true,
+      "label": "3A-2: Error is not an unhandled rejection (caught cleanly)"
+    },
+    {
+      "ok": true,
+      "label": "3A-3: Bit-flip in ciphertext → GCM auth tag failure (OperationError)"
+    },
+    {
+      "ok": true,
+      "label": "3A-4: Correct key decrypts successfully"
+    },
+    {
+      "ok": true,
+      "label": "3A-5: Two encryptions use different random IVs → different ciphertexts"
+    },
+    {
+      "ok": true,
+      "label": "3B-1: FSM reaches TRANSFER_ACTIVE"
+    },
+    {
+      "ok": true,
+      "label": "3B-2: TRANSFER_ACTIVE → TRANSFER_FAILED allowed (disconnect path)"
+    },
+    {
+      "ok": true,
+      "label": "3B-3: State is TRANSFER_FAILED after disconnect"
+    },
+    {
+      "ok": true,
+      "label": "3B-4: TRANSFER_FAILED → IDLE allowed (cleanup path)"
+    },
+    {
+      "ok": true,
+      "label": "3B-5: State is IDLE after cleanup"
+    },
+    {
+      "ok": true,
+      "label": "3B-6: Transition log contains full failure sequence"
+    },
+    {
+      "ok": true,
+      "label": "3B-7: Live POST /api/p2p/fail returns 200"
+    },
+    {
+      "ok": true,
+      "label": "3B-8: TIME_EXTENDED → TRANSFER_ACTIVE resume path valid"
+    },
+    {
+      "ok": true,
+      "label": "BIO-1: Hash is 64 hex chars (SHA-256)"
+    },
+    {
+      "ok": true,
+      "label": "BIO-2: Same landmarks produce same hash"
+    },
+    {
+      "ok": true,
+      "label": "BIO-3: Scale-invariant: 2× distance gives same hash (normalisation works)"
+    },
+    {
+      "ok": true,
+      "label": "BIO-4: Different hand shape produces different hash"
+    },
+    {
+      "ok": true,
+      "label": "BIO-5: No null returned for valid 21-landmark input"
+    },
+    {
+      "ok": true,
+      "label": "BIO-6: null landmarks input returns null without crash"
+    },
+    {
+      "ok": true,
+      "label": "BIO-7: <21 landmarks returns null"
+    }
+  ]
+}

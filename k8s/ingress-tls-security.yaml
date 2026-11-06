@@ -1,0 +1,466 @@
+# ============================================================
+# AirIsDrop Kubernetes Ingress with TLS 1.3 & Security Headers
+# Production Launch Protocol — TLS/Security Envelope
+# ============================================================
+#
+# This manifest defines:
+# - Ingress resource with Let's Encrypt SSL/TLS certificates
+# - TLS 1.3 enforcement with strict cipher suites
+# - HSTS and comprehensive security headers
+# - Routing rules for signaling and vision services
+# - Rate limiting and WAF rules
+#
+# Deploy: kubectl apply -f ingress-tls-security.yaml
+# Verify: kubectl get ingress -n airisdrop
+#         kubectl describe certificate -n airisdrop
+#         curl -Iv https://api.airisdrop.com
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: airisdrop
+  labels:
+    environment: production
+    phase: production-launch
+
+---
+# ── cert-manager Certificate for Let's Encrypt ─────────────
+
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: airisdrop-tls
+  namespace: airisdrop
+spec:
+  secretName: airisdrop-tls-secret
+  duration: 2160h  # 90 days
+  renewBefore: 720h  # 30 days before expiry
+  commonName: api.airisdrop.com
+  dnsNames:
+    - airisdrop.com
+    - api.airisdrop.com
+    - www.airisdrop.com
+    - "*.airisdrop.com"
+  issuerRef:
+    name: letsencrypt-prod
+    kind: ClusterIssuer
+
+---
+# ── cert-manager ClusterIssuer for Let's Encrypt ─────────────
+
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-prod
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    email: security@airisdrop.com
+    privateKeySecretRef:
+      name: letsencrypt-prod-key
+    solvers:
+      # HTTP-01 challenge (primary)
+      - http01:
+          ingress:
+            class: nginx
+      # DNS-01 challenge (fallback - requires Cloudflare API token)
+      - dns01:
+          cloudflare:
+            apiTokenSecretRef:
+              name: cloudflare-api-token
+              key: api-token
+
+---
+# ── Cloudflare API Token Secret (for DNS validation) ────────
+
+apiVersion: v1
+kind: Secret
+metadata:
+  name: cloudflare-api-token
+  namespace: cert-manager
+type: Opaque
+stringData:
+  api-token: "your-cloudflare-api-token-here"
+
+---
+# ── NGINX Ingress Controller ConfigMap (TLS 1.3 enforcement) ─
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nginx-config
+  namespace: ingress-nginx
+data:
+  # Enforce TLS 1.3 ONLY (no TLS 1.2 fallback)
+  ssl-protocols: "TLSv1.3"
+  
+  # Strict cipher suites for TLS 1.3
+  ssl-ciphers: "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256"
+  
+  # SSL configuration
+  ssl-prefer-server-ciphers: "on"
+  ssl-session-cache: "shared:SSL:10m"
+  ssl-session-timeout: "10m"
+  ssl-early-data: "on"  # TLS 1.3 0-RTT
+  
+  # Security headers (applied to all responses)
+  add-headers: "airisdrop/security-headers"
+  
+  # Rate limiting
+  limit-rps: "1000"
+  limit-connections: "100"
+
+---
+# ── ConfigMap with Security Headers ────────────────────────
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: security-headers
+  namespace: airisdrop
+data:
+  # HSTS: Force HTTPS for all future requests
+  strict-transport-security: |
+    max-age=31536000; includeSubDomains; preload
+  
+  # CSP: Content Security Policy
+  content-security-policy: |
+    default-src 'self'; 
+    script-src 'self' https://cdn.jsdelivr.net; 
+    style-src 'self' 'unsafe-inline'; 
+    img-src 'self' https: data:; 
+    connect-src 'self' https://api.airisdrop.com wss://api.airisdrop.com; 
+    font-src 'self' https:; 
+    object-src 'none'; 
+    frame-ancestors 'none'; 
+    base-uri 'self'; 
+    form-action 'self'; 
+    upgrade-insecure-requests
+  
+  # COOP: Cross-Origin Opener Policy
+  cross-origin-opener-policy: "same-origin"
+  
+  # COEP: Cross-Origin Embedder Policy
+  cross-origin-embedder-policy: "require-corp"
+  
+  # X-Frame-Options: Disable framing
+  x-frame-options: "DENY"
+  
+  # X-Content-Type-Options: Prevent MIME sniffing
+  x-content-type-options: "nosniff"
+  
+  # X-XSS-Protection: Browser XSS filter
+  x-xss-protection: "1; mode=block"
+  
+  # Referrer-Policy: Control referrer information
+  referrer-policy: "strict-origin-when-cross-origin"
+  
+  # Permissions-Policy (formerly Feature-Policy)
+  permissions-policy: |
+    accelerometer=(), 
+    camera=(), 
+    geolocation=(), 
+    gyroscope=(), 
+    magnetometer=(), 
+    microphone=(), 
+    payment=(), 
+    usb=()
+
+---
+# ── NGINX Ingress Resource with TLS & Security ─────────────
+
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: airisdrop-ingress
+  namespace: airisdrop
+  annotations:
+    # cert-manager integration
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    cert-manager.io/acme-challenge-type: "http01"
+    
+    # NGINX annotations
+    nginx.ingress.kubernetes.io/ssl-protocols: "TLSv1.3"
+    nginx.ingress.kubernetes.io/ssl-ciphers: "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256"
+    nginx.ingress.kubernetes.io/ssl-prefer-server-ciphers: "on"
+    
+    # Security headers
+    nginx.ingress.kubernetes.io/configuration-snippet: |
+      more_set_headers "Strict-Transport-Security: max-age=31536000; includeSubDomains; preload";
+      more_set_headers "Content-Security-Policy: default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src 'self' https://api.airisdrop.com wss://api.airisdrop.com; font-src 'self' https:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests";
+      more_set_headers "Cross-Origin-Opener-Policy: same-origin";
+      more_set_headers "Cross-Origin-Embedder-Policy: require-corp";
+      more_set_headers "X-Frame-Options: DENY";
+      more_set_headers "X-Content-Type-Options: nosniff";
+      more_set_headers "X-XSS-Protection: 1; mode=block";
+      more_set_headers "Referrer-Policy: strict-origin-when-cross-origin";
+      more_set_headers "Permissions-Policy: accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()";
+    
+    # Rate limiting
+    nginx.ingress.kubernetes.io/limit-connections: "100"
+    nginx.ingress.kubernetes.io/limit-rps: "1000"
+    nginx.ingress.kubernetes.io/limit-whitelist: "127.0.0.1"
+    
+    # CORS headers
+    nginx.ingress.kubernetes.io/enable-cors: "true"
+    nginx.ingress.kubernetes.io/cors-allow-origin: "https://airisdrop.com"
+    nginx.ingress.kubernetes.io/cors-allow-methods: "GET, POST, PUT, DELETE, OPTIONS"
+    nginx.ingress.kubernetes.io/cors-allow-headers: "DNT,User-Agent,X-Requested-With,If-Modified-Since,Cache-Control,Content-Type,Range,Authorization,traceparent,tracestate"
+    nginx.ingress.kubernetes.io/cors-max-age: "86400"
+    
+    # Proxy settings
+    nginx.ingress.kubernetes.io/proxy-body-size: "100m"
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: "30"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "30"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "30"
+    
+    # WebSocket support (for P2P signaling)
+    nginx.ingress.kubernetes.io/websocket-services: "signaling"
+    
+spec:
+  ingressClassName: nginx
+  
+  # TLS configuration with Let's Encrypt certificate
+  tls:
+    - hosts:
+        - airisdrop.com
+        - api.airisdrop.com
+        - www.airisdrop.com
+      secretName: airisdrop-tls-secret
+  
+  rules:
+    # ── Main domain (airisdrop.com) ────────────────────────
+    - host: airisdrop.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: signaling
+                port:
+                  number: 3000
+    
+    # ── API subdomain (api.airisdrop.com) ──────────────────
+    - host: api.airisdrop.com
+      http:
+        paths:
+          # P2P signaling endpoints
+          - path: /api/p2p
+            pathType: Prefix
+            backend:
+              service:
+                name: signaling
+                port:
+                  number: 3000
+          
+          # ICE server endpoint
+          - path: /api/ice-servers
+            pathType: Prefix
+            backend:
+              service:
+                name: signaling
+                port:
+                  number: 3000
+          
+          # Vision service endpoints
+          - path: /vision
+            pathType: Prefix
+            backend:
+              service:
+                name: vision
+                port:
+                  number: 5000
+          
+          # Health checks
+          - path: /health
+            pathType: Exact
+            backend:
+              service:
+                name: signaling
+                port:
+                  number: 3000
+          
+          # Metrics endpoint (auth required)
+          - path: /metrics
+            pathType: Exact
+            backend:
+              service:
+                name: signaling
+                port:
+                  number: 3000
+    
+    # ── www subdomain (www.airisdrop.com) ──────────────────
+    - host: www.airisdrop.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: signaling
+                port:
+                  number: 3000
+
+---
+# ── NetworkPolicy: Ingress Controller Access ───────────────
+
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress-controller
+  namespace: airisdrop
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+  ingress:
+    # Allow from ingress-nginx namespace
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 3000  # Signaling service
+        - protocol: TCP
+          port: 5000  # Vision service
+
+---
+# ── Service Monitor for Prometheus (TLS metrics) ──────────────
+
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: airisdrop-tls-metrics
+  namespace: airisdrop
+spec:
+  selector:
+    matchLabels:
+      app: signaling
+  endpoints:
+    - port: metrics
+      interval: 30s
+      path: /metrics
+      scheme: https
+      tlsConfig:
+        insecureSkipVerify: false
+        caFile: /etc/prometheus/secrets/airisdrop-ca.crt
+
+---
+# ── PodMonitor for detailed TLS handshake metrics ─────────────
+
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: airisdrop-tls-handshake
+  namespace: airisdrop
+spec:
+  selector:
+    matchLabels:
+      app: signaling
+  podMetricsEndpoints:
+    - port: http
+      interval: 30s
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_container_port_name]
+          action: keep
+          regex: "metrics|http"
+
+---
+# ── PrometheusRule for TLS/Security Alerts ─────────────────
+
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: airisdrop-tls-security-alerts
+  namespace: airisdrop
+spec:
+  groups:
+    - name: tls.security
+      interval: 30s
+      rules:
+        # Alert if certificate expires in < 30 days
+        - alert: CertificateExpiringWarning
+          expr: (certmanager_certificate_expiration_timestamp_seconds - time()) / 86400 < 30
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "SSL/TLS certificate expiring soon"
+            description: "Certificate {{ $labels.certificate_name }} expires in {{ $value }} days"
+        
+        # Alert if TLS 1.2 connections detected (should be 0)
+        - alert: TLSv12ConnectionDetected
+          expr: increase(nginx_ssl_protocol_info{protocol="TLSv1.2"}[5m]) > 0
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "TLS 1.2 connections detected (should be none)"
+            description: "Clients are using deprecated TLS 1.2 instead of TLS 1.3"
+        
+        # Alert if non-standard cipher suite used
+        - alert: WeakCipherSuiteDetected
+          expr: increase(nginx_ssl_cipher_suite_info{cipher!~"TLS_AES_256_GCM_SHA384|TLS_CHACHA20_POLY1305_SHA256"}[5m]) > 0
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Non-standard cipher suite detected"
+            description: "Weak cipher {{ $labels.cipher }} is being used"
+        
+        # Alert if HSTS header missing
+        - alert: HSTSHeaderMissing
+          expr: nginx_http_requests_total{hsts_header="missing"} > 0
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "HSTS header missing from response"
+            description: "Some responses are missing Strict-Transport-Security header"
+
+---
+# ── HTTPRedirect: Automatic HTTP → HTTPS ──────────────────
+
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: airisdrop-http-redirect
+  namespace: airisdrop
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: airisdrop.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: signaling
+                port:
+                  number: 3000
+    - host: api.airisdrop.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: signaling
+                port:
+                  number: 3000
+    - host: www.airisdrop.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: signaling
+                port:
+                  number: 3000

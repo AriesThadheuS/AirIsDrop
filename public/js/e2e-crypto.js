@@ -1,0 +1,255 @@
+/**
+ * ============================================================
+ * AirIsDrop — e2e-crypto.js
+ * End-to-End Encryption Module using Web Crypto API
+ * ============================================================
+ * 
+ * Provides zero-trust client-side encryption for file payloads
+ * prior to WebRTC DataChannel transmission. Uses AES-GCM 256-bit
+ * authenticated encryption with ephemeral session keys.
+ * 
+ * Security Model:
+ *   - Keys never leave the client browser (zero server knowledge)
+ *   - Each file gets a unique AES-GCM key
+ *   - 96-bit random IV per chunk (prevents replay attacks)
+ *   - Authenticated encryption (integrity + confidentiality)
+ * 
+ * Integration:
+ *   - Sender: Encrypt file → Send key via secure channel → Send ciphertext
+ *   - Receiver: Receive key → Receive ciphertext → Decrypt file
+ * 
+ * Dependencies: None (native Web Crypto API)
+ * Browser Support: Chrome 37+, Firefox 34+, Safari 11+, Edge 79+
+ * ============================================================
+ */
+
+'use strict';
+
+const E2ECrypto = {
+  /**
+   * Generate ephemeral AES-GCM 256-bit encryption key
+   * Used once per file transfer, then discarded after session
+   * 
+   * @returns {Promise<CryptoKey>} AES-GCM key (extractable for P2P exchange)
+   */
+  async generateKey() {
+    try {
+      return await crypto.subtle.generateKey(
+        {
+          name: 'AES-GCM',
+          length: 256,  // 256-bit key strength
+        },
+        true,  // extractable (required for key export/import)
+        ['encrypt', 'decrypt']
+      );
+    } catch (err) {
+      console.error('[E2E Crypto] Key generation failed:', err);
+      throw new Error('Failed to generate encryption key. Browser may not support Web Crypto API.');
+    }
+  },
+
+  /**
+   * Export CryptoKey to raw ArrayBuffer for secure P2P key exchange
+   * Send this buffer through an authenticated channel (e.g., signaling server with TLS)
+   * 
+   * @param {CryptoKey} key - The AES-GCM key to export
+   * @returns {Promise<Uint8Array>} Raw 32-byte key material
+   */
+  async exportKey(key) {
+    try {
+      const exported = await crypto.subtle.exportKey('raw', key);
+      return new Uint8Array(exported);
+    } catch (err) {
+      console.error('[E2E Crypto] Key export failed:', err);
+      throw new Error('Failed to export encryption key.');
+    }
+  },
+
+  /**
+   * Import raw key bytes received from peer into CryptoKey object
+   * 
+   * @param {ArrayBuffer|Uint8Array} rawKeyBuffer - 32-byte key material from peer
+   * @returns {Promise<CryptoKey>} Imported AES-GCM key
+   */
+  async importKey(rawKeyBuffer) {
+    try {
+      return await crypto.subtle.importKey(
+        'raw',
+        rawKeyBuffer,
+        { name: 'AES-GCM' },
+        true,  // extractable
+        ['encrypt', 'decrypt']
+      );
+    } catch (err) {
+      console.error('[E2E Crypto] Key import failed:', err);
+      throw new Error('Failed to import encryption key. Invalid key format.');
+    }
+  },
+
+  /**
+   * Encrypt a file chunk using AES-GCM with random IV
+   * Produces authenticated ciphertext (integrity protected)
+   * 
+   * @param {ArrayBuffer|Uint8Array} chunkBuffer - Raw file data to encrypt
+   * @param {CryptoKey} key - AES-GCM encryption key
+   * @returns {Promise<{iv: Array<number>, ciphertext: ArrayBuffer}>} Encrypted chunk with IV
+   */
+  async encryptChunk(chunkBuffer, key) {
+    try {
+      const iv = crypto.getRandomValues(new Uint8Array(12));  // 96-bit IV (NIST SP 800-38D)
+      
+      const encrypted = await crypto.subtle.encrypt(
+        {
+          name: 'AES-GCM',
+          iv: iv,
+          tagLength: 128,  // 128-bit authentication tag
+        },
+        key,
+        chunkBuffer
+      );
+
+      return {
+        iv: Array.from(iv),  // Convert to plain array for JSON serialization
+        ciphertext: encrypted,
+      };
+    } catch (err) {
+      console.error('[E2E Crypto] Encryption failed:', err);
+      throw new Error('Failed to encrypt chunk. Check key validity.');
+    }
+  },
+
+  /**
+   * Decrypt a file chunk received from peer
+   * Verifies authentication tag (detects tampering)
+   * 
+   * @param {Object} encryptedObject - {iv: Array, ciphertext: ArrayBuffer}
+   * @param {CryptoKey} key - AES-GCM decryption key
+   * @returns {Promise<ArrayBuffer>} Decrypted plaintext chunk
+   * @throws {Error} If authentication tag verification fails (tampered data)
+   */
+  async decryptChunk(encryptedObject, key) {
+    try {
+      const iv = new Uint8Array(encryptedObject.iv);
+
+      const decrypted = await crypto.subtle.decrypt(
+        {
+          name: 'AES-GCM',
+          iv: iv,
+          tagLength: 128,
+        },
+        key,
+        encryptedObject.ciphertext
+      );
+
+      return decrypted;
+    } catch (err) {
+      console.error('[E2E Crypto] Decryption failed:', err);
+      // DOMException: OperationError indicates authentication tag mismatch (tampered data)
+      if (err.name === 'OperationError') {
+        throw new Error('Decryption failed: Data integrity check failed. File may be corrupted or tampered.');
+      }
+      throw new Error('Failed to decrypt chunk. Check key validity.');
+    }
+  },
+
+  /**
+   * High-level file encryption wrapper
+   * Splits file into chunks, encrypts each chunk, returns encrypted payload
+   * 
+   * @param {File} file - File object from <input type="file">
+   * @param {CryptoKey} key - AES-GCM key (generated via generateKey())
+   * @param {number} chunkSize - Chunk size in bytes (default: 64KB)
+   * @returns {Promise<Array>} Array of encrypted chunks [{iv, ciphertext}, ...]
+   */
+  async encryptFile(file, key, chunkSize = 64 * 1024) {
+    const encryptedChunks = [];
+    let offset = 0;
+
+    while (offset < file.size) {
+      const chunk = file.slice(offset, offset + chunkSize);
+      const buffer = await chunk.arrayBuffer();
+      const encrypted = await this.encryptChunk(buffer, key);
+      encryptedChunks.push(encrypted);
+      offset += chunkSize;
+    }
+
+    console.log(`[E2E Crypto] Encrypted ${encryptedChunks.length} chunks (${file.size} bytes)`);
+    return encryptedChunks;
+  },
+
+  /**
+   * High-level file decryption wrapper
+   * Decrypts all chunks and reassembles into a single Blob
+   * 
+   * @param {Array} encryptedChunks - Array from encryptFile()
+   * @param {CryptoKey} key - AES-GCM decryption key
+   * @param {string} mimeType - MIME type for reconstructed Blob
+   * @returns {Promise<Blob>} Decrypted file as Blob
+   */
+  async decryptFile(encryptedChunks, key, mimeType = 'application/octet-stream') {
+    const decryptedBuffers = [];
+
+    for (let i = 0; i < encryptedChunks.length; i++) {
+      const decrypted = await this.decryptChunk(encryptedChunks[i], key);
+      decryptedBuffers.push(decrypted);
+    }
+
+    console.log(`[E2E Crypto] Decrypted ${decryptedBuffers.length} chunks`);
+    return new Blob(decryptedBuffers, { type: mimeType });
+  },
+
+  /**
+   * Generate secure random session ID for P2P key exchange coordination
+   * Used to identify which key corresponds to which file transfer
+   * 
+   * @returns {string} 32-character hex session ID
+   */
+  generateSessionId() {
+    const buffer = crypto.getRandomValues(new Uint8Array(16));
+    return Array.from(buffer, byte => byte.toString(16).padStart(2, '0')).join('');
+  },
+
+  /**
+   * Derive encryption key from password (PBKDF2)
+   * NOT RECOMMENDED for production — use Firebase Auth + secure key exchange instead
+   * Kept for legacy compatibility / offline mode fallback
+   * 
+   * @param {string} password - User-supplied password
+   * @param {Uint8Array} salt - 16-byte random salt
+   * @returns {Promise<CryptoKey>} Derived AES-GCM key
+   */
+  async deriveKeyFromPassword(password, salt) {
+    const encoder = new TextEncoder();
+    const passwordKey = await crypto.subtle.importKey(
+      'raw',
+      encoder.encode(password),
+      { name: 'PBKDF2' },
+      false,
+      ['deriveKey']
+    );
+
+    return await crypto.subtle.deriveKey(
+      {
+        name: 'PBKDF2',
+        salt: salt,
+        iterations: 100000,  // OWASP recommendation (2023)
+        hash: 'SHA-256',
+      },
+      passwordKey,
+      { name: 'AES-GCM', length: 256 },
+      true,
+      ['encrypt', 'decrypt']
+    );
+  },
+};
+
+// Expose globally for integration with existing auth.js and p2p.js modules
+if (typeof window !== 'undefined') {
+  window.E2ECrypto = E2ECrypto;
+  console.log('[E2E Crypto] Web Crypto API module loaded successfully');
+}
+
+// Export for ES6 modules (if bundled with Webpack/Rollup)
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = E2ECrypto;
+}

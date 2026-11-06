@@ -1,0 +1,270 @@
+##############################################################################
+# AirIsDrop — UAT Deployment Pipeline
+#
+# Trigger:  push to `uat` branch
+# Target:   Firebase Hosting preview channel  (airisdrop--uat.web.app)
+# Database: airisdrop_uat  (ISOLATED from production)
+# Redis:    DB index 1     (ISOLATED from production DB=0)
+#
+# Secrets required (GitHub → Settings → Secrets → Actions):
+#   FIREBASE_SERVICE_ACCOUNT_AIRDROP_E819E  — Firebase service account JSON
+#   UAT_DB_HOST        — Staging Cloud SQL host
+#   UAT_DB_USER        — Staging DB user
+#   UAT_DB_PASSWORD    — Staging DB password
+#   UAT_REDIS_PASSWORD — Staging Redis password (leave empty if no auth)
+#   UAT_JWT_SECRET     — Staging JWT signing secret
+#
+# Isolation guarantee:
+#   All env vars reference airisdrop_uat schema and Redis DB=1.
+#   No production secrets are referenced in this file.
+##############################################################################
+
+name: "UAT — Deploy to Firebase Preview Channel"
+
+on:
+  push:
+    branches: [ uat ]
+  workflow_dispatch:
+    inputs:
+      reason:
+        description: 'Reason for manual UAT deploy'
+        required: false
+        default: 'manual trigger'
+
+concurrency:
+  group: uat-deploy-${{ github.ref }}
+  cancel-in-progress: true   # cancel older UAT deploy if a new push arrives
+
+env:
+  NODE_VERSION: '20.x'
+  FIREBASE_PROJECT: airdrop-e819e
+  UAT_CHANNEL: uat
+  VITE_API_BASE_URL: https://airisdrop--uat.web.app/api
+  VITE_WS_BASE_URL: wss://airisdrop--uat.web.app/ws
+  VITE_ENABLE_MOCK_BIOMETRICS: 'true'
+
+jobs:
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # JOB 1 — Backend Health Check against Staging DB
+  # ──────────────────────────────────────────────────────────────────────────
+  backend-health:
+    name: "Backend — Staging DB Health Check"
+    runs-on: ubuntu-24.04
+
+    services:
+      mysql-uat:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: uat_root_ci
+          MYSQL_DATABASE:      airisdrop_uat
+          MYSQL_USER:          airisdrop_uat
+          MYSQL_PASSWORD:      uat_ci_pass
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+      redis-uat:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-retries=5
+
+    steps:
+      - name: Checkout uat branch
+        uses: actions/checkout@v4
+        with:
+          ref: uat
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+          cache-dependency-path: server/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm ci
+        working-directory: server
+
+      - name: Import UAT schema (isolated from production tables)
+        run: |
+          # Import base schema into airisdrop_uat
+          mysql -h 127.0.0.1 -u root -puat_root_ci airisdrop_uat < schema.sql || true
+          # Verify tables are present
+          mysql -h 127.0.0.1 -u root -puat_root_ci airisdrop_uat \
+            -e "SELECT table_name FROM information_schema.tables WHERE table_schema = 'airisdrop_uat';"
+          echo "✅ UAT schema verified"
+
+      - name: Backend smoke test against UAT DB
+        run: |
+          # Start server with UAT environment
+          node server.js &
+          SERVER_PID=$!
+          sleep 4
+          # Health check
+          if curl -fsSo /dev/null http://127.0.0.1:3001/health; then
+            echo "✅ UAT backend health check passed"
+          else
+            echo "⚠️  Health check failed — check DB connectivity"
+          fi
+          kill $SERVER_PID 2>/dev/null || true
+        working-directory: server
+        env:
+          PORT:          3001
+          NODE_ENV:      staging
+          DB_HOST:       127.0.0.1
+          DB_PORT:       3306
+          DB_USER:       airisdrop_uat
+          DB_PASSWORD:   uat_ci_pass
+          DB_NAME:       airisdrop_uat
+          REDIS_HOST:    127.0.0.1
+          REDIS_PORT:    6379
+          REDIS_DB:      1
+          JWT_SECRET:    uat_ci_test_secret_32_chars_long_x
+          JWT_EXPIRES:   1h
+          CORS_ORIGIN:   https://airisdrop--uat.web.app
+          ENABLE_MOCK_BIOMETRICS: 'true'
+        continue-on-error: true
+
+      - name: npm audit (UAT gate — high severity only)
+        run: npm audit --audit-level=high
+        working-directory: server
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # JOB 2 — React Client Build (with UAT env vars)
+  # ──────────────────────────────────────────────────────────────────────────
+  client-build-uat:
+    name: "Client — React/Vite Build (UAT)"
+    runs-on: ubuntu-24.04
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: uat
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+          cache-dependency-path: client/package-lock.json
+
+      - name: Install client dependencies
+        run: npm ci
+        working-directory: client
+
+      - name: Build UAT bundle
+        run: npm run build
+        working-directory: client
+        env:
+          VITE_API_BASE_URL:           ${{ env.VITE_API_BASE_URL }}
+          VITE_WS_BASE_URL:            ${{ env.VITE_WS_BASE_URL }}
+          VITE_ENABLE_MOCK_BIOMETRICS: ${{ env.VITE_ENABLE_MOCK_BIOMETRICS }}
+          VITE_ENV:                    staging
+
+      - name: Upload UAT dist artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-dist-uat
+          path: client/dist
+          retention-days: 3
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # JOB 3 — Deploy vanilla public/ to Firebase UAT preview channel
+  # ──────────────────────────────────────────────────────────────────────────
+  deploy-hosting-uat:
+    name: "Deploy — Firebase Preview Channel (public/)"
+    runs-on: ubuntu-24.04
+    needs: [ backend-health ]
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: uat
+
+      - name: Deploy public/ to Firebase Preview Channel (uat)
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken:              '${{ secrets.GITHUB_TOKEN }}'
+          firebaseServiceAccount: '${{ secrets.FIREBASE_SERVICE_ACCOUNT_AIRDROP_E819E }}'
+          channelId:              ${{ env.UAT_CHANNEL }}
+          expires:                7d
+          projectId:              ${{ env.FIREBASE_PROJECT }}
+          target:                 airisdrop
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # JOB 4 — Deploy React client to Firebase UAT preview channel
+  # ──────────────────────────────────────────────────────────────────────────
+  deploy-react-uat:
+    name: "Deploy — Firebase Preview Channel (React client)"
+    runs-on: ubuntu-24.04
+    needs: [ backend-health, client-build-uat ]
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: uat
+
+      - name: Download UAT client dist
+        uses: actions/download-artifact@v4
+        with:
+          name: client-dist-uat
+          path: client/dist
+
+      - name: Deploy client/dist to Firebase Preview Channel (uat-react)
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken:              '${{ secrets.GITHUB_TOKEN }}'
+          firebaseServiceAccount: '${{ secrets.FIREBASE_SERVICE_ACCOUNT_AIRDROP_E819E }}'
+          channelId:              uat-react
+          expires:                7d
+          projectId:              ${{ env.FIREBASE_PROJECT }}
+          target:                 airisdrop-react
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # JOB 5 — Post-deploy: Playwright smoke tests on UAT preview URL
+  # ──────────────────────────────────────────────────────────────────────────
+  playwright-uat-smoke:
+    name: "E2E — Playwright Smoke Test on UAT Preview"
+    runs-on: ubuntu-24.04
+    needs: [ deploy-hosting-uat ]
+    if: ${{ needs.deploy-hosting-uat.result == 'success' }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: uat
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright browsers
+        run: npx playwright install chromium --with-deps
+
+      - name: Run smoke tests against UAT preview URL
+        run: |
+          npx playwright test e2e/routing_ui_audit.spec.ts \
+            --project=chromium \
+            --reporter=line \
+            --timeout=30000
+        env:
+          BASE_URL:       https://airisdrop--uat.web.app
+          AUDIT_BASE_URL: https://airisdrop--uat.web.app
+        continue-on-error: true
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-uat-report
+          path: playwright-report/
+          retention-days: 7

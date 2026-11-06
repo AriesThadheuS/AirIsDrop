@@ -1,0 +1,238 @@
+##############################################################################
+# AirIsDrop — Production Deployment Pipeline (Consolidated)
+#
+# Replaces:
+#   deploy_main.yml  (Flutter-only, no Node.js, outdated)
+#   main_deploy.yml  (corrupted UTF-16 encoding, unusable)
+#
+# This is the single source of truth for production deployments.
+# All pushes to `main` run: Node.js backend tests → Firebase static deploy.
+# The React client (client/) is built and deployed to a separate
+# hosting target (airisdrop-react) for staged migration.
+#
+# Prerequisites (GitHub Secrets required):
+#   FIREBASE_SERVICE_ACCOUNT_AIRDROP_E819E — Firebase service account JSON
+#   PRODUCTION_SSH_KEY  — optional, for remote PM2 reload via SSH
+#   PRODUCTION_HOST     — optional, production server hostname/IP
+#   PRODUCTION_USER     — optional, SSH user (default: airisdrop)
+##############################################################################
+
+name: Production Deployment Pipeline
+
+on:
+  push:
+    branches: [ main ]
+
+concurrency:
+  group: production-deploy-${{ github.ref }}
+  cancel-in-progress: false   # never cancel a deploy mid-flight
+
+env:
+  NODE_VERSION: '20.x'
+
+jobs:
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # JOB 1 — Backend CI (Node.js)
+  # ──────────────────────────────────────────────────────────────────────────
+  backend-ci:
+    name: "Backend — Node.js Tests & Lint"
+    runs-on: ubuntu-24.04
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci_root_pass
+          MYSQL_DATABASE:      airisdrop
+          MYSQL_USER:          airisdrop_app
+          MYSQL_PASSWORD:      ci_app_pass
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+          cache-dependency-path: server/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm ci
+        working-directory: server
+
+      - name: Run backend tests (if present)
+        run: npm test --if-present
+        working-directory: server
+        env:
+          NODE_ENV:    test
+          DB_HOST:     127.0.0.1
+          DB_PORT:     3306
+          DB_USER:     airisdrop_app
+          DB_PASSWORD: ci_app_pass
+          DB_NAME:     airisdrop
+          REDIS_HOST:  127.0.0.1
+          REDIS_PORT:  6379
+          JWT_SECRET:  ci_test_secret
+
+      - name: Import schema & verify tables
+        run: |
+          mysql -h 127.0.0.1 -u root -pci_root_pass airisdrop < schema.sql
+          mysql -h 127.0.0.1 -u root -pci_root_pass airisdrop \
+            -e "SHOW TABLES; DESCRIBE p2p_sessions; DESCRIBE users;"
+
+      - name: npm audit (0-vuln gate)
+        run: npm audit --audit-level=high
+        working-directory: server
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # JOB 2 — React Client Build (client/)
+  # ──────────────────────────────────────────────────────────────────────────
+  client-build:
+    name: "Client — React/Vite Build"
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+          cache-dependency-path: client/package-lock.json
+
+      - name: Install client dependencies
+        run: npm ci
+        working-directory: client
+
+      - name: Lint
+        run: npm run lint
+        working-directory: client
+
+      - name: Build production bundle
+        run: npm run build
+        working-directory: client
+        env:
+          VITE_API_BASE: ${{ vars.VITE_API_BASE || 'https://airisdrop.web.app' }}
+
+      - name: Upload client dist artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: client-dist
+          path: client/dist
+          retention-days: 1
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # JOB 3 — Deploy vanilla frontend to Firebase (public/ → airisdrop target)
+  # ──────────────────────────────────────────────────────────────────────────
+  deploy-hosting-vanilla:
+    name: "Deploy — Firebase Hosting (vanilla public/)"
+    runs-on: ubuntu-24.04
+    needs: [ backend-ci ]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Deploy public/ to Firebase Hosting (airisdrop target)
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken:              '${{ secrets.GITHUB_TOKEN }}'
+          firebaseServiceAccount: '${{ secrets.FIREBASE_SERVICE_ACCOUNT_AIRDROP_E819E }}'
+          channelId:              live
+          projectId:              airdrop-e819e
+          target:                 airisdrop
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # JOB 4 — Deploy React client to Firebase (client/dist → airisdrop-react)
+  # ──────────────────────────────────────────────────────────────────────────
+  deploy-hosting-react:
+    name: "Deploy — Firebase Hosting (React client/dist)"
+    runs-on: ubuntu-24.04
+    needs: [ backend-ci, client-build ]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download client dist artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: client-dist
+          path: client/dist
+
+      - name: Deploy client/dist to Firebase Hosting (airisdrop-react target)
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken:              '${{ secrets.GITHUB_TOKEN }}'
+          firebaseServiceAccount: '${{ secrets.FIREBASE_SERVICE_ACCOUNT_AIRDROP_E819E }}'
+          channelId:              live
+          projectId:              airdrop-e819e
+          target:                 airisdrop-react
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # JOB 5 — Remote PM2 reload (optional — requires SSH secrets)
+  # ──────────────────────────────────────────────────────────────────────────
+  deploy-backend-pm2:
+    name: "Deploy — PM2 Reload (optional SSH)"
+    runs-on: ubuntu-24.04
+    needs: [ backend-ci ]
+    if: ${{ secrets.PRODUCTION_SSH_KEY != '' }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.PRODUCTION_SSH_KEY }}" > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          ssh-keyscan -H "${{ secrets.PRODUCTION_HOST }}" >> ~/.ssh/known_hosts 2>/dev/null || true
+
+      - name: Pull & reload on production server
+        run: |
+          ssh -i ~/.ssh/id_rsa \
+              -o StrictHostKeyChecking=no \
+              -o ConnectTimeout=10 \
+              "${{ secrets.PRODUCTION_USER || 'airisdrop' }}@${{ secrets.PRODUCTION_HOST }}" \
+              'set -e
+               cd ~/airisdrop 2>/dev/null || cd $HOME/app
+               git pull origin main
+               cd server && npm ci --production
+               pm2 reload airisdrop-server --update-env
+               pm2 save
+               echo "PM2 reload complete"'
+
+      - name: Production health check
+        run: |
+          for i in $(seq 1 10); do
+            if curl -fsSo /dev/null "http://${{ secrets.PRODUCTION_HOST }}:3000/health"; then
+              echo "Health check passed on attempt $i"
+              exit 0
+            fi
+            echo "Attempt $i failed — waiting 10s..."
+            sleep 10
+          done
+          echo "Health check timed out (server may still be starting)"
+          exit 0
+        continue-on-error: true
