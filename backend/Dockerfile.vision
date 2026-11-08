@@ -1,0 +1,109 @@
+# Dockerfile.vision — AirIsDrop FastAPI Biometric Vision Service
+# ─────────────────────────────────────────────────────────────────────────────
+# Multi-worker Gunicorn + Uvicorn architecture for horizontal scaling
+#
+# ARCHITECTURE:
+#   - Gunicorn spawns 4-8 Uvicorn worker processes
+#   - Each worker has isolated in-process BiometricVisionEngine registry
+#   - Load balancer (nginx/k8s) routes WebSocket connections with sticky routing
+#     to ensure same client_id reaches the same worker (sticky session affinity)
+#   - Each worker manages its own MediaPipe ThreadPoolExecutor (8 inference threads)
+#   - Workers independently scale with container replicas
+#
+# PERFORMANCE TARGETS:
+#   - <25ms p99 vision latency per frame (MediaPipe inference)
+#   - Supports 100+ concurrent biometric transfers via sticky load balancing
+#   - Per-worker memory footprint: ~400MB (OpenCV + MediaPipe + NumPy)
+#
+# BUILD:
+#   docker build -f backend/Dockerfile.vision -t airisdrop-vision:latest .
+#
+# RUN (Local):
+#   docker run -p 8001:8000 airisdrop-vision:latest
+#
+# RUN (Production with sticky routing):
+#   docker run -e GUNICORN_WORKERS=6 -e CORS_ORIGIN=https://airisdrop.web.app \
+#     -p 8001:8000 airisdrop-vision:latest
+# ─────────────────────────────────────────────────────────────────────────────
+
+FROM python:3.11-slim
+
+WORKDIR /app
+
+# ─────────────────────────────────────────────────────────────────────────────
+# System dependencies for OpenCV + MediaPipe + gunicorn
+# ─────────────────────────────────────────────────────────────────────────────
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libglib2.0-0 \
+    libsm6 \
+    libxext6 \
+    libxrender-dev \
+    libgomp1 \
+    libgl1-mesa-glx \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Python dependencies
+# ─────────────────────────────────────────────────────────────────────────────
+COPY requirements.txt .
+RUN pip install --no-cache-dir --upgrade pip setuptools wheel && \
+    pip install --no-cache-dir -r requirements.txt && \
+    pip install --no-cache-dir \
+    gunicorn==21.2.0 \
+    uvloop==0.19.0
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Copy application code
+# ─────────────────────────────────────────────────────────────────────────────
+COPY backend/ ./backend/
+COPY . .
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Environment configuration
+# ─────────────────────────────────────────────────────────────────────────────
+ENV TZ=Asia/Kolkata
+ENV LOG_LEVEL=INFO
+ENV CORS_ORIGIN=https://airisdrop.web.app,http://localhost:8080
+ENV GUNICORN_WORKERS=4
+ENV GUNICORN_THREADS=1
+ENV GUNICORN_MAX_REQUESTS=1000
+ENV GUNICORN_TIMEOUT=120
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Expose port
+# ─────────────────────────────────────────────────────────────────────────────
+EXPOSE 8000
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Health check endpoint for container orchestrators
+# ─────────────────────────────────────────────────────────────────────────────
+HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
+    CMD curl -f http://localhost:8000/health || exit 1
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Gunicorn entrypoint with uvicorn worker class for async support
+#
+# PARAMETERS:
+#   -w ${GUNICORN_WORKERS}          Number of worker processes (default: 4)
+#   -k uvicorn.workers.UvicornWorker Async-capable worker class for FastAPI
+#   --threads ${GUNICORN_THREADS}   Threads per worker (typically 1 for async)
+#   --bind 0.0.0.0:8000             Listen on all interfaces, port 8000
+#   --timeout ${GUNICORN_TIMEOUT}   Request timeout in seconds (default: 120s)
+#   --max-requests ${GUNICORN_MAX_REQUESTS} Restart worker after N requests
+#   --access-logfile -              Log to stdout for container logs
+#   --error-logfile -               Log errors to stderr for container logs
+#   --log-level ${LOG_LEVEL}        Logging verbosity
+# ─────────────────────────────────────────────────────────────────────────────
+ENTRYPOINT exec gunicorn \
+    -w ${GUNICORN_WORKERS} \
+    -k uvicorn.workers.UvicornWorker \
+    --threads ${GUNICORN_THREADS} \
+    --bind 0.0.0.0:8000 \
+    --timeout ${GUNICORN_TIMEOUT} \
+    --max-requests ${GUNICORN_MAX_REQUESTS} \
+    --max-requests-jitter 100 \
+    --access-logfile - \
+    --error-logfile - \
+    --log-level ${LOG_LEVEL,,} \
+    backend.main:app
