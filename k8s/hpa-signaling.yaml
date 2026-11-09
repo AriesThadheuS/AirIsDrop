@@ -1,0 +1,111 @@
+---
+# ============================================================
+# AirIsDrop — k8s/hpa-signaling.yaml
+# Phase 3 Observability: Horizontal Pod Autoscaler (HPA)
+# ============================================================
+#
+# Auto-scaling policy for signaling pods based on CPU/memory
+# utilization. Scales from 3 to 10 replicas to handle variable
+# load while maintaining cost efficiency.
+#
+# SCALING LOGIC:
+#   - Target CPU: 70% (when avg CPU hits 70%, scale up)
+#   - Target memory: 75% (when avg memory hits 75%, scale up)
+#   - Scale-up: Add 1 pod, wait 1 minute before next decision
+#   - Scale-down: Remove 1 pod, wait 3 minutes before next decision
+#
+# EXAMPLE BEHAVIOR:
+#   - 3 pods at 40% CPU → no action
+#   - 3 pods at 75% CPU → scale to 4 (wait 1 min)
+#   - 4 pods at 50% CPU (after 3 min idle) → scale to 3
+#
+# METRICS:
+#   kubectl get hpa
+#   kubectl describe hpa airisdrop-signaling
+#   kubectl get hpa -w  # Watch scaling decisions
+#
+# ============================================================
+
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: airisdrop-signaling
+  namespace: airisdrop
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: airisdrop-signaling
+  
+  # Replica range: minimum 3, maximum 10
+  minReplicas: 3
+  maxReplicas: 10
+  
+  # Scaling metrics
+  metrics:
+    # CPU utilization metric
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+    
+    # Memory utilization metric
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: 75
+  
+  # Behavior: scale-up and scale-down policies
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 60
+      policies:
+        - type: Percent
+          value: 50                 # Increase by 50% (1 pod → 1.5 = 2)
+          periodSeconds: 60         # Evaluate every 60 seconds
+        - type: Pods
+          value: 1                  # Or add 1 pod
+          periodSeconds: 60
+      selectPolicy: Max             # Choose policy that scales up most
+    
+    scaleDown:
+      stabilizationWindowSeconds: 180   # Wait 180s before scaling down
+      policies:
+        - type: Percent
+          value: 50                 # Decrease by 50%
+          periodSeconds: 60
+        - type: Pods
+          value: 1                  # Or remove 1 pod
+          periodSeconds: 180        # Evaluate every 180 seconds
+      selectPolicy: Min             # Choose policy that scales down least
+
+---
+
+# Vertical Pod Autoscaler (optional: auto-adjusts resource requests/limits)
+# Uncomment to enable VPA for automatic right-sizing
+
+#apiVersion: autoscaling.k8s.io/v1
+#kind: VerticalPodAutoscaler
+#metadata:
+#  name: airisdrop-signaling
+#  namespace: airisdrop
+#spec:
+#  targetRef:
+#    apiVersion: "apps/v1"
+#    kind: Deployment
+#    name: airisdrop-signaling
+#  updatePolicy:
+#    updateMode: "Auto"
+#  resourcePolicy:
+#    containerPolicies:
+#      - containerName: "signaling"
+#        minAllowed:
+#          cpu: 250m
+#          memory: 256Mi
+#        maxAllowed:
+#          cpu: 4
+#          memory: 4Gi

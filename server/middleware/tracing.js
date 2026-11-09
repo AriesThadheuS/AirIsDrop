@@ -1,374 +1,363 @@
+/**
+ * ============================================================
+ * AirIsDrop — server/middleware/tracing.js
+ * Phase 3 Observability: OpenTelemetry W3C Distributed Tracing
+ * ============================================================
+ *
+ * DISTRIBUTED TRACING ARCHITECTURE:
+ * ✓ W3C Traceparent (trace-id, parent-id, flags) header propagation
+ * ✓ TraceState for vendor-specific trace metadata
+ * ✓ Express middleware for automatic request tracing
+ * ✓ Context correlation injection into all application logs
+ * ✓ Cross-service trace context propagation (Express → FastAPI → Redis → MySQL)
+ *
+ * W3C TRACEPARENT FORMAT:
+ *   traceparent: 00-{traceId}-{spanId}-{traceFlags}
+ *
+ *   - version (00): W3C Trace Context v1
+ *   - traceId: 32 hex digits (128-bit trace identifier)
+ *   - spanId: 16 hex digits (64-bit span identifier)
+ *   - traceFlags: 2 hex digits (sampled flag, debug flag)
+ *
+ * EXAMPLE:
+ *   traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+ *
+ * USAGE:
+ *   const express = require('express');
+ *   const { initializeTracing, tracingMiddleware } = require('./middleware/tracing');
+ *
+ *   initializeTracing();
+ *   app.use(tracingMiddleware);
+ *
+ * CONTEXT PROPAGATION:
+ *   - Automatic injection into Express request.traceContext
+ *   - Available in logs via logger.traceContext()
+ *   - Forwarded in upstream HTTP calls (fetch/axios)
+ *   - Passed to Redis/MySQL queries for correlation
+ * ============================================================
+ */
+
 'use strict';
 
-/**
- * ============================================================
- * AirIsDrop — middleware/tracing.js
- * Phase 3: OpenTelemetry Distributed Tracing
- * ============================================================
- *
- * Implements W3C Trace Context (traceparent header) for
- * distributed tracing across microservices:
- * - Node.js signaling API
- * - Python FastAPI vision server
- * - External vision processing services
- *
- * Trace format: 00-traceId-spanId-flags
- * Example: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
- *
- * Usage:
- *   const { tracingMiddleware, getTraceContext } = require('./tracing');
- *   app.use(tracingMiddleware);
- *   
- *   // In request handlers:
- *   const traceContext = getTraceContext(req);
- *   // Pass traceContext to downstream services
- * ============================================================
- */
-
+const { trace, context, propagation } = require('@opentelemetry/api');
 const crypto = require('crypto');
+const logger = require('../services/logger');
 
-// ── Trace Context Constants ─────────────────────────────────────────────────
+// ──────────────────────────────────────────────────────────────────────────────
+// TRACE CONTEXT HOLDER (AsyncLocalStorage for Node.js)
+// ──────────────────────────────────────────────────────────────────────────────
 
-const TRACE_VERSION = '00';
-const TRACE_FLAGS_SAMPLED = '01';
-const TRACE_FLAGS_NOT_SAMPLED = '00';
-
-// ── Trace State Storage ─────────────────────────────────────────────────────
-
-// Store trace context per request (using WeakMap to avoid memory leaks)
-const traceContextMap = new WeakMap();
-
-// ── Trace ID & Span ID Generation ───────────────────────────────────────────
+const { AsyncLocalStorage } = require('async_hooks');
+const traceContextStorage = new AsyncLocalStorage();
 
 /**
- * Generate a random 128-bit trace ID (32 hex chars).
- * Must not be all zeros.
+ * Get the current trace context from async context.
+ * Returns null if no context is active.
  */
-function generateTraceId() {
-  let traceId;
-  do {
-    traceId = crypto.randomBytes(16).toString('hex');
-  } while (traceId === '00000000000000000000000000000000');
-  return traceId;
+function getCurrentTraceContext() {
+  return traceContextStorage.getStore() || null;
 }
 
 /**
- * Generate a random 64-bit span ID (16 hex chars).
- * Must not be all zeros.
+ * Set trace context for the current async context.
+ * This is automatically called by the middleware.
  */
-function generateSpanId() {
-  let spanId;
-  do {
-    spanId = crypto.randomBytes(8).toString('hex');
-  } while (spanId === '0000000000000000');
-  return spanId;
+function setTraceContext(context) {
+  traceContextStorage.enterWith(context);
 }
 
+// ──────────────────────────────────────────────────────────────────────────────
+// TRACE CONTEXT GENERATION & PARSING
+// ──────────────────────────────────────────────────────────────────────────────
+
 /**
- * Parse W3C traceparent header.
- * Format: 00-traceId-spanId-flags
+ * Generate a new trace context (when incoming request has no traceparent).
  * 
- * Returns: { traceId, parentSpanId, flags, isValid }
+ * Returns object:
+ *   {
+ *     traceId: "4bf92f3577b34da6a3ce929d0e0e4736",     (32 hex)
+ *     spanId: "00f067aa0ba902b7",                      (16 hex)
+ *     tracestate: "",                                  (vendor extensions)
+ *     traceFlags: "01",                                (01 = sampled)
+ *     traceparent: "00-{traceId}-{spanId}-{traceFlags}"
+ *   }
  */
-function parseTraceparent(header) {
-  if (!header || typeof header !== 'string') {
-    return { isValid: false };
-  }
-
-  const parts = header.trim().split('-');
-  if (parts.length < 4) {
-    return { isValid: false };
-  }
-
-  const [version, traceId, spanId, flags] = parts;
-
-  // Validate format
-  if (version !== TRACE_VERSION) {
-    console.warn('[tracing] Invalid trace version:', version);
-    return { isValid: false };
-  }
-
-  if (!/^[a-f0-9]{32}$/.test(traceId)) {
-    console.warn('[tracing] Invalid trace ID format:', traceId);
-    return { isValid: false };
-  }
-
-  if (!/^[a-f0-9]{16}$/.test(spanId)) {
-    console.warn('[tracing] Invalid span ID format:', spanId);
-    return { isValid: false };
-  }
-
-  if (!/^[01]{2}$/.test(flags)) {
-    console.warn('[tracing] Invalid flags:', flags);
-    return { isValid: false };
-  }
+function generateTraceContext() {
+  const version = '00';
+  const traceId = crypto.randomBytes(16).toString('hex');
+  const spanId = crypto.randomBytes(8).toString('hex');
+  const traceFlags = '01';  // Sampled (not debug)
 
   return {
-    isValid: true,
+    version,
     traceId,
-    parentSpanId: spanId,
-    isSampled: flags === TRACE_FLAGS_SAMPLED,
-    flags,
+    spanId,
+    tracestate: '',
+    traceFlags,
+    traceparent: `${version}-${traceId}-${spanId}-${traceFlags}`,
+    sampled: true,
+    isNewTrace: true,
   };
 }
 
 /**
- * Build W3C traceparent header string.
+ * Parse incoming traceparent header.
+ * 
+ * Expected format: 00-{traceId}-{spanId}-{traceFlags}
+ * 
+ * Returns object or null if parsing fails.
  */
-function buildTraceparent(traceId, spanId, isSampled = true) {
-  const flags = isSampled ? TRACE_FLAGS_SAMPLED : TRACE_FLAGS_NOT_SAMPLED;
-  return `${TRACE_VERSION}-${traceId}-${spanId}-${flags}`;
+function parseTraceparent(headerValue) {
+  if (!headerValue || typeof headerValue !== 'string') {
+    return null;
+  }
+
+  const parts = headerValue.split('-');
+  if (parts.length !== 4) {
+    return null;
+  }
+
+  const [version, traceId, spanId, traceFlags] = parts;
+
+  // Validate version (we support 00 only)
+  if (version !== '00') {
+    return null;
+  }
+
+  // Validate hex lengths
+  if (traceId.length !== 32 || spanId.length !== 16 || traceFlags.length !== 2) {
+    return null;
+  }
+
+  // Validate hex characters
+  if (!/^[0-9a-f]{32}$/.test(traceId) || !/^[0-9a-f]{16}$/.test(spanId) || !/^[0-9a-f]{2}$/.test(traceFlags)) {
+    return null;
+  }
+
+  return {
+    version,
+    traceId,
+    spanId,
+    tracestate: '',
+    traceFlags,
+    traceparent: headerValue,
+    sampled: (parseInt(traceFlags, 16) & 0x01) === 1,
+    isNewTrace: false,
+  };
 }
 
-// ── Trace Context Object ────────────────────────────────────────────────────
-
 /**
- * Represents a single trace context.
+ * Generate child span ID from parent trace context.
+ * Used when forwarding requests to downstream services.
  */
-class TraceContext {
-  constructor(traceId, spanId, parentSpanId = null, isSampled = true) {
-    this.traceId = traceId;
-    this.spanId = spanId;
-    this.parentSpanId = parentSpanId;
-    this.isSampled = isSampled;
-    this.startTime = Date.now();
-    this.attributes = {};
-  }
-
-  /**
-   * Get traceparent header value for downstream requests.
-   */
-  toHeader() {
-    // Generate new span ID for the child span
-    const childSpanId = generateSpanId();
-    return buildTraceparent(this.traceId, childSpanId, this.isSampled);
-  }
-
-  /**
-   * Get tracestate header (vendor-specific, optional).
-   */
-  toTracestate() {
-    // Format: vendorName=value,vendorName2=value2
-    // Example: "airisdrop=sampled:true,region:us-west-2"
-    const parts = [];
-    if (this.attributes.region) parts.push(`airisdrop:region=${this.attributes.region}`);
-    if (this.attributes.userId) parts.push(`airisdrop:user=${this.attributes.userId}`);
-    return parts.length > 0 ? parts.join(',') : '';
-  }
-
-  /**
-   * Set custom attribute on trace.
-   */
-  setAttribute(key, value) {
-    this.attributes[key] = value;
-  }
-
-  /**
-   * Get duration in milliseconds.
-   */
-  getDuration() {
-    return Date.now() - this.startTime;
-  }
+function generateChildSpanId(parentTraceContext) {
+  const childSpanId = crypto.randomBytes(8).toString('hex');
+  return {
+    ...parentTraceContext,
+    spanId: childSpanId,
+    traceparent: `${parentTraceContext.version}-${parentTraceContext.traceId}-${childSpanId}-${parentTraceContext.traceFlags}`,
+  };
 }
 
-// ── Express Middleware ──────────────────────────────────────────────────────
+// ──────────────────────────────────────────────────────────────────────────────
+// EXPRESS MIDDLEWARE
+// ──────────────────────────────────────────────────────────────────────────────
 
 /**
- * Express middleware to extract or create trace context.
- * Must be placed early in middleware stack.
+ * Express middleware that:
+ * 1. Extracts traceparent from incoming request (or generates new)
+ * 2. Stores trace context in AsyncLocalStorage
+ * 3. Attaches trace context to Express request object
+ * 4. Injects traceparent into response headers
+ * 5. Logs request with trace context
  */
 function tracingMiddleware(req, res, next) {
-  let traceContext;
+  // Extract incoming traceparent (or generate new)
+  const incomingTraceparent = req.get('traceparent');
+  const incomingTracestate = req.get('tracestate') || '';
 
-  // Try to extract trace context from request headers
-  const incomingTraceparent = req.headers['traceparent'];
-  
+  let traceContext;
   if (incomingTraceparent) {
-    const parsed = parseTraceparent(incomingTraceparent);
-    if (parsed.isValid) {
-      // Use incoming trace ID, but generate new span ID for this request
-      traceContext = new TraceContext(
-        parsed.traceId,
-        generateSpanId(),
-        parsed.parentSpanId,
-        parsed.isSampled
-      );
-      console.log(`[tracing] Propagated trace: ${parsed.traceId}`);
+    traceContext = parseTraceparent(incomingTraceparent);
+    if (!traceContext) {
+      // If parsing fails, generate new context
+      traceContext = generateTraceContext();
     } else {
-      // Invalid header, create new trace
-      traceContext = new TraceContext(generateTraceId(), generateSpanId());
-      console.warn('[tracing] Invalid incoming traceparent, creating new trace');
+      // Inherit trace, but generate new span ID for this request
+      traceContext = generateChildSpanId(traceContext);
+      traceContext.tracestate = incomingTracestate;
     }
   } else {
-    // No trace context, create new one
-    traceContext = new TraceContext(generateTraceId(), generateSpanId());
+    // No incoming traceparent, generate new trace
+    traceContext = generateTraceContext();
   }
 
-  // Extract tracestate for vendor-specific data
-  const incomingTracestate = req.headers['tracestate'] || '';
-  if (incomingTracestate) {
-    // Parse tracestate and extract relevant info
-    // Format: vendorName=value,vendorName2=value2
-    const pairs = incomingTracestate.split(',');
-    pairs.forEach(pair => {
-      const [vendor, value] = pair.trim().split('=');
-      if (vendor === 'airisdrop' && value) {
-        const [key, val] = value.split(':');
-        traceContext.setAttribute(key, val);
-      }
+  // Store in AsyncLocalStorage for all downstream code
+  setTraceContext(traceContext);
+
+  // Attach to Express request object
+  req.traceContext = traceContext;
+
+  // Inject traceparent into response headers
+  res.set('traceparent', traceContext.traceparent);
+  if (traceContext.tracestate) {
+    res.set('tracestate', traceContext.tracestate);
+  }
+
+  // Log request with trace context
+  logger.info('[Tracing] Incoming request', {
+    traceId: traceContext.traceId,
+    spanId: traceContext.spanId,
+    method: req.method,
+    path: req.path,
+    isNewTrace: traceContext.isNewTrace,
+    sampled: traceContext.sampled,
+  });
+
+  // Hook response to log completion
+  const originalSend = res.send;
+  res.send = function (data) {
+    logger.info('[Tracing] Request completed', {
+      traceId: traceContext.traceId,
+      spanId: traceContext.spanId,
+      method: req.method,
+      path: req.path,
+      statusCode: res.statusCode,
+      duration: req.startTime ? Date.now() - req.startTime : null,
     });
-  }
+    return originalSend.call(this, data);
+  };
 
-  // Attach trace context to request
-  traceContextMap.set(req, traceContext);
-
-  // Attach to res for response headers
-  traceContextMap.set(res, traceContext);
-
-  // Add trace headers to response
-  res.setHeader('traceparent', buildTraceparent(traceContext.traceId, traceContext.spanId, traceContext.isSampled));
-  
-  const tracestate = traceContext.toTracestate();
-  if (tracestate) {
-    res.setHeader('tracestate', tracestate);
-  }
-
-  // Log request with trace ID
-  const method = req.method;
-  const path = req.path;
-  const traceId = traceContext.traceId.substring(0, 8);
-  console.log(`[${traceId}] ${method} ${path}`);
+  // Record request start time for latency tracking
+  req.startTime = Date.now();
 
   next();
 }
 
-/**
- * Get trace context for a request.
- */
-function getTraceContext(req) {
-  return traceContextMap.get(req) || null;
-}
+// ──────────────────────────────────────────────────────────────────────────────
+// HELPER: INJECT TRACE CONTEXT INTO HTTP CLIENT REQUESTS
+// ──────────────────────────────────────────────────────────────────────────────
 
 /**
- * Get trace context for a response.
+ * Utility function to inject trace context into outbound HTTP requests.
+ * 
+ * Usage with axios:
+ *   const headers = injectTraceHeaders({});
+ *   axios.get('http://downstream-service/api', { headers });
+ * 
+ * Usage with fetch:
+ *   const headers = injectTraceHeaders({});
+ *   fetch('http://downstream-service/api', { headers });
  */
-function getTraceContextFromResponse(res) {
-  return traceContextMap.get(res) || null;
-}
+function injectTraceHeaders(headers = {}) {
+  const traceContext = getCurrentTraceContext();
 
-// ── HTTP Client Integration ─────────────────────────────────────────────────
-
-/**
- * Build trace headers for downstream HTTP requests.
- * Use this when making calls to other services.
- */
-function buildTraceHeaders(req) {
-  const traceContext = getTraceContext(req);
   if (!traceContext) {
-    // No trace context, create one
-    const newContext = new TraceContext(generateTraceId(), generateSpanId());
-    return {
-      traceparent: newContext.toHeader(),
-      tracestate: newContext.toTracestate(),
-    };
+    return headers;
   }
 
+  // Generate child span for downstream request
+  const childContext = generateChildSpanId(traceContext);
+
   return {
-    traceparent: traceContext.toHeader(),
-    tracestate: traceContext.toTracestate(),
+    ...headers,
+    'traceparent': childContext.traceparent,
+    'tracestate': traceContext.tracestate || '',
   };
 }
 
+// ──────────────────────────────────────────────────────────────────────────────
+// HELPER: INJECT TRACE CONTEXT INTO DATABASE CALLS
+// ──────────────────────────────────────────────────────────────────────────────
+
 /**
- * Convenience function to make traced HTTP request.
- * Example usage:
- *   const result = await makeTracedRequest(req, {
- *     method: 'POST',
- *     url: 'http://vision-service/analyze',
- *     body: imageData,
- *   });
+ * Utility to get trace context as database query comment.
+ * Some databases (MySQL, PostgreSQL) support inline query comments.
+ * 
+ * Usage:
+ *   const dbComment = getTraceCommentForDatabase();
+ *   db.query(`SELECT /* ${dbComment} */ * FROM users WHERE id = ?`, [userId]);
  */
-async function makeTracedRequest(req, options = {}) {
-  const https = require('https');
-  const http = require('http');
+function getTraceCommentForDatabase() {
+  const traceContext = getCurrentTraceContext();
+  if (!traceContext) {
+    return '';
+  }
+  return `trace_id=${traceContext.traceId} span_id=${traceContext.spanId}`;
+}
 
-  return new Promise((resolve, reject) => {
-    const url = new URL(options.url);
-    const isHttps = url.protocol === 'https:';
-    const httpModule = isHttps ? https : http;
+// ──────────────────────────────────────────────────────────────────────────────
+// INITIALIZATION (Optional: Full OpenTelemetry Setup)
+// ──────────────────────────────────────────────────────────────────────────────
 
-    // Add trace headers to request
-    const headers = {
-      ...options.headers,
-      ...buildTraceHeaders(req),
-    };
+let isInitialized = false;
 
-    const requestOptions = {
-      hostname: url.hostname,
-      port: url.port,
-      path: url.pathname + url.search,
-      method: options.method || 'GET',
-      headers,
-      timeout: options.timeout || 30000,
-    };
+/**
+ * Initialize full OpenTelemetry tracing (exporters, processors, etc).
+ * This is optional; the middleware works without it for local tracing.
+ * 
+ * For production, you'd typically:
+ * 1. Configure OTLP HTTP exporter to send traces to Jaeger/DataDog/etc
+ * 2. Set up trace sampling policies
+ * 3. Enable automatic instrumentation (Express, MySQL, Redis)
+ */
+function initializeTracing() {
+  if (isInitialized) {
+    return;
+  }
 
-    const clientReq = httpModule.request(requestOptions, (res) => {
-      let data = '';
+  const { NodeSDK } = require('@opentelemetry/sdk-node');
+  const { getNodeAutoInstrumentations } = require('@opentelemetry/auto-instrumentations-node');
+  const { OTLPTraceExporter } = require('@opentelemetry/exporter-trace-otlp-http');
+  const { Resource } = require('@opentelemetry/resources');
+  const { SemanticResourceAttributes } = require('@opentelemetry/semantic-conventions');
 
-      res.on('data', (chunk) => {
-        data += chunk;
-      });
+  const otlpExporter = new OTLPTraceExporter({
+    url: process.env.OTEL_EXPORTER_OTLP_ENDPOINT || 'http://localhost:4318/v1/traces',
+  });
 
-      res.on('end', () => {
-        resolve({
-          status: res.statusCode,
-          headers: res.headers,
-          body: data,
-        });
-      });
-    });
+  const sdk = new NodeSDK({
+    resource: new Resource({
+      [SemanticResourceAttributes.SERVICE_NAME]: 'airisdrop-backend',
+      [SemanticResourceAttributes.SERVICE_VERSION]: '1.1.0',
+      environment: process.env.NODE_ENV || 'development',
+    }),
+    traceExporter: otlpExporter,
+    instrumentations: [getNodeAutoInstrumentations()],
+  });
 
-    clientReq.on('error', reject);
-    clientReq.on('timeout', () => {
-      clientReq.destroy();
-      reject(new Error('Request timeout'));
-    });
+  sdk.start();
 
-    if (options.body) {
-      clientReq.write(options.body);
-    }
+  console.log('[Tracing] OpenTelemetry SDK initialized');
+  isInitialized = true;
 
-    clientReq.end();
+  // Graceful shutdown
+  process.on('SIGTERM', () => {
+    sdk.shutdown()
+      .then(() => console.log('[Tracing] OpenTelemetry SDK shut down cleanly'))
+      .catch(err => console.error('[Tracing] Error shutting down SDK:', err));
   });
 }
 
-// ── Exports ─────────────────────────────────────────────────────────────────
+// ──────────────────────────────────────────────────────────────────────────────
+// EXPORTS
+// ──────────────────────────────────────────────────────────────────────────────
 
 module.exports = {
   // Middleware
   tracingMiddleware,
 
-  // Trace context access
-  getTraceContext,
-  getTraceContextFromResponse,
+  // Configuration
+  initializeTracing,
 
-  // Trace header utilities
-  buildTraceHeaders,
-  buildTraceparent,
+  // Context access
+  getCurrentTraceContext,
+  setTraceContext,
+
+  // Utilities
+  generateTraceContext,
   parseTraceparent,
-
-  // ID generation
-  generateTraceId,
-  generateSpanId,
-
-  // HTTP integration
-  makeTracedRequest,
-
-  // Classes
-  TraceContext,
-
-  // Constants
-  TRACE_VERSION,
-  TRACE_FLAGS_SAMPLED,
-  TRACE_FLAGS_NOT_SAMPLED,
+  generateChildSpanId,
+  injectTraceHeaders,
+  getTraceCommentForDatabase,
 };

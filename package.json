@@ -6,6 +6,11 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
+    "test": "mocha server/tests/**/*.js --timeout 10000",
+    "test:qa": "mocha server/tests/qa_critical_major_fixes_test.js --timeout 10000",
+    "css:build": "postcss public/css/tailwind-input.css -o public/css/tailwind-compiled.css",
+    "css:watch": "postcss -w public/css/tailwind-input.css -o public/css/tailwind-compiled.css",
+    "build": "npm run css:build",
     "schema": "mysql -u root -p airisdrop < schema.sql",
     "pm2:start": "pm2 start ecosystem.config.js",
     "pm2:logs": "pm2 logs airisdrop-backend",
@@ -13,19 +18,37 @@
     "distribute:apk": "scripts\\firebase_distribute.bat"
   },
   "dependencies": {
+    "@aws-sdk/client-kms": "^3.1163.0",
+    "@opentelemetry/api": "^1.7.0",
+    "@opentelemetry/auto-instrumentations-node": "^0.40.0",
+    "@opentelemetry/exporter-trace-otlp-http": "^0.45.0",
+    "@opentelemetry/resources": "^0.45.0",
+    "@opentelemetry/sdk-trace-node": "^0.45.0",
+    "@opentelemetry/semantic-conventions": "^0.45.0",
+    "axios": "^1.21.0",
     "cors": "^2.8.5",
+    "crypto-js": "^4.2.0",
     "dotenv": "^16.4.5",
     "express": "^4.19.2",
     "firebase-admin": "^12.1.0",
     "multer": "^1.4.5-lts.1",
     "mysql2": "^3.10.0",
-    "node-cron": "^3.0.3"
+    "node-cron": "^3.0.3",
+    "prom-client": "^15.0.0",
+    "redis": "^6.3.1"
   },
   "engines": {
     "node": ">=18.0.0"
   },
   "license": "MIT",
   "devDependencies": {
-    "@playwright/test": "^1.63.0"
+    "@playwright/test": "^1.63.0",
+    "@tailwindcss/container-queries": "^0.1.1",
+    "@tailwindcss/forms": "^0.5.7",
+    "autoprefixer": "^10.4.16",
+    "mocha": "^12.0.3",
+    "postcss": "^8.4.32",
+    "postcss-cli": "^10.1.0",
+    "tailwindcss": "^3.4.1"
   }
 }

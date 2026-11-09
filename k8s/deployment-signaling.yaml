@@ -1,337 +1,125 @@
+---
 # ============================================================
-# AirIsDrop Kubernetes Deployment: Signaling Service
-# Phase 3: Enterprise Scaling with HPA, Circuit Breaker, Observability
+# AirIsDrop — k8s/deployment-signaling.yaml
+# Phase 3 Observability: Node.js Signaling Server Deployment
 # ============================================================
 #
-# This manifest defines:
-# - Deployment: Node.js signaling API with resource limits
-# - Service: Load-balanced access (ClusterIP for internal, can be NodePort/LoadBalancer)
-# - PodDisruptionBudget: Ensures minimum availability during rolling updates
-# - HorizontalPodAutoscaler: Scales on CPU (70%) and memory (70%) utilization
-# - ConfigMap: Environment configuration
-# - Secret: Sensitive credentials (should be managed via sealed-secrets or vault)
+# Declarative Kubernetes deployment for AirIsDrop Express
+# signaling/P2P coordination server with observability hooks.
 #
-# Deploy: kubectl apply -f deployment-signaling.yaml
-# Verify: kubectl get deployment,svc,hpa -n airisdrop
-# Logs:   kubectl logs -f deployment/signaling -n airisdrop
-# Scale:  kubectl scale deployment signaling --replicas=5 -n airisdrop
+# FEATURES:
+# ✓ Replicas: 3-10 (managed by HPA based on CPU/memory)
+# ✓ Liveness probe: /health (5s interval, 3 failures = restart)
+# ✓ Readiness probe: /health (3s interval, 1 failure = remove from LB)
+# ✓ Resource requests/limits (CPU, memory for scheduling)
+# ✓ Environment variables (DB pools, Redis, metrics token)
+# ✓ Pod disruption budget (PDB) for graceful drains
+# ✓ Service account, RBAC (optional)
+#
+# DEPLOYMENT:
+#   kubectl apply -f k8s/deployment-signaling.yaml
+#   kubectl get pods -l app=airisdrop-signaling
+#   kubectl logs -f deployment/airisdrop-signaling
+#
 # ============================================================
 
 apiVersion: v1
 kind: Namespace
 metadata:
   name: airisdrop
-  labels:
-    environment: production
-    phase: phase-3-enterprise-scaling
-
 ---
-# ── ConfigMap: Non-sensitive configuration ─────────────────
 
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: signaling-config
+  name: airisdrop-signaling-config
   namespace: airisdrop
-  labels:
-    app: signaling
-    version: "3.0"
 data:
   NODE_ENV: "production"
-  PORT: "3000"
-  LOG_LEVEL: "info"
-  METRICS_PORT: "9090"
-  OTEL_SERVICE_NAME: "airisdrop-signaling"
-  OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4317"
-  DB_HOST: "mysql-primary.airisdrop.svc.cluster.local"
-  DB_PORT: "3306"
-  DB_NAME: "airisdrop"
-  DB_REPLICA_HOST: "mysql-replica.airisdrop.svc.cluster.local"
-  DB_REPLICA_PORT: "3306"
-  REDIS_HOST: "redis-sentinel.airisdrop.svc.cluster.local"
-  REDIS_PORT: "26379"
-  REDIS_SENTINEL_ENABLED: "true"
-  SESSION_TIMEOUT: "900"
-  RATE_LIMIT_WINDOW: "60"
-  RATE_LIMIT_MAX_REQUESTS: "100"
-  CIRCUIT_BREAKER_THRESHOLD: "50"
-  CIRCUIT_BREAKER_TIMEOUT: "30"
+  LOG_LEVEL: "INFO"
+  # Database pool configuration (Phase 2)
+  DB_POOL_MIN_SIZE: "10"
+  DB_POOL_MAX_SIZE: "100"
+  DB_POOL_ACQUIRE_TIMEOUT: "5000"
+  DB_IDLE_CONNECTION_TIMEOUT: "30000"
+  DB_KEEP_ALIVE_INTERVAL: "45000"
+  # Redis pool configuration
+  REDIS_POOL_READ_MIN: "5"
+  REDIS_POOL_READ_MAX: "20"
+  REDIS_POOL_WRITE_MIN: "3"
+  REDIS_POOL_WRITE_MAX: "10"
+  REDIS_PIPELINE_BATCH_SIZE: "100"
+  REDIS_PIPELINE_TIMEOUT_MS: "50"
+  # Memory management
+  MEMORY_WARNING_MB: "1200"
+  MEMORY_CRITICAL_MB: "1500"
+  # OpenTelemetry (optional OTLP exporter)
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://jaeger-collector:4318/v1/traces"
 
 ---
-# ── Secret: Sensitive credentials ──────────────────────────
-# WARNING: In production, use sealed-secrets, HashiCorp Vault, or AWS Secrets Manager
-# This example uses basic Kubernetes secrets (base64 encoded, NOT encrypted)
 
 apiVersion: v1
 kind: Secret
 metadata:
-  name: signaling-secrets
+  name: airisdrop-signaling-secrets
   namespace: airisdrop
-  labels:
-    app: signaling
 type: Opaque
 stringData:
-  JWT_SECRET: "your-jwt-secret-key-here-min-32-chars"
-  JWT_REFRESH_SECRET: "your-jwt-refresh-secret-key-here-min-32-chars"
+  # Database credentials (use external secrets in production)
+  DB_HOST: "mysql-primary.airisdrop.svc.cluster.local"
+  DB_PORT: "3306"
   DB_USER: "airisdrop_user"
-  DB_PASSWORD: "secure-db-password-here"
-  REDIS_PASSWORD: "secure-redis-password-here"
-  METRICS_TOKEN: "metrics-bearer-token-here"
-  FINGERPRINT_SALT: "fingerprint-salt-here"
+  DB_PASSWORD: "CHANGE_ME_IN_PRODUCTION"
+  DB_NAME: "airisdrop"
+  # Redis credentials
+  REDIS_HOST: "redis-master.airisdrop.svc.cluster.local"
+  REDIS_PORT: "6379"
+  REDIS_PASSWORD: "CHANGE_ME_IN_PRODUCTION"
+  # Metrics authentication
+  METRICS_AUTH_TOKEN: "CHANGE_ME_IN_PRODUCTION"
 
 ---
-# ── ServiceAccount: Pod identity and RBAC ──────────────────
-
-apiVersion: v1
-kind: ServiceAccount
-metadata:
-  name: signaling
-  namespace: airisdrop
-  labels:
-    app: signaling
-
----
-# ── Role: Permissions for signaling service ────────────────
-
-apiVersion: rbac.authorization.k8s.io/v1
-kind: Role
-metadata:
-  name: signaling
-  namespace: airisdrop
-data:
-  rules:
-    - apiGroups: [""]
-      resources: ["configmaps"]
-      verbs: ["get", "list", "watch"]
-    - apiGroups: [""]
-      resources: ["secrets"]
-      verbs: ["get"]
-
----
-# ── RoleBinding: Attach role to service account ────────────
-
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: signaling
-  namespace: airisdrop
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: Role
-  name: signaling
-subjects:
-  - kind: ServiceAccount
-    name: signaling
-    namespace: airisdrop
-
----
-# ── Service: Expose signaling API ──────────────────────────
-
-apiVersion: v1
-kind: Service
-metadata:
-  name: signaling
-  namespace: airisdrop
-  labels:
-    app: signaling
-    version: "3.0"
-  annotations:
-    prometheus.io/scrape: "true"
-    prometheus.io/port: "3000"
-    prometheus.io/path: "/metrics"
-spec:
-  type: ClusterIP  # Use NodePort or LoadBalancer for external access
-  ports:
-    - name: http
-      port: 3000
-      targetPort: 3000
-      protocol: TCP
-    - name: metrics
-      port: 9090
-      targetPort: 3000
-      protocol: TCP
-  selector:
-    app: signaling
-  sessionAffinity: None
-
----
-# ── PodDisruptionBudget: Ensures availability ─────────────
-
-apiVersion: policy/v1
-kind: PodDisruptionBudget
-metadata:
-  name: signaling-pdb
-  namespace: airisdrop
-spec:
-  minAvailable: 2  # Always keep at least 2 pods running
-  selector:
-    matchLabels:
-      app: signaling
-
----
-# ── Deployment: Signaling service with rolling updates ─────
 
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: signaling
+  name: airisdrop-signaling
   namespace: airisdrop
   labels:
-    app: signaling
-    version: "3.0"
-    phase: phase-3-enterprise-scaling
-  annotations:
-    description: "Node.js P2P signaling API with Prometheus metrics and OpenTelemetry tracing"
+    app: airisdrop-signaling
+    component: signaling
+    version: "1.1.0"
 spec:
-  replicas: 3  # Initial replicas (HPA will auto-scale)
+  replicas: 3
   strategy:
     type: RollingUpdate
     rollingUpdate:
-      maxSurge: 1
-      maxUnavailable: 0  # Ensure zero downtime
+      maxSurge: 1        # Max pods exceeding replicas during update
+      maxUnavailable: 0  # Maintain availability during rolling update
   selector:
     matchLabels:
-      app: signaling
+      app: airisdrop-signaling
   template:
     metadata:
-      name: signaling
-      namespace: airisdrop
       labels:
-        app: signaling
-        version: "3.0"
+        app: airisdrop-signaling
+        component: signaling
       annotations:
         prometheus.io/scrape: "true"
-        prometheus.io/port: "3000"
+        prometheus.io/port: "8000"
         prometheus.io/path: "/metrics"
-        co.elastic.logs/enabled: "true"
     spec:
-      serviceAccountName: signaling
-      terminationGracePeriodSeconds: 30  # Allow graceful shutdown
+      # Service account for RBAC (optional, for inter-pod communication)
+      serviceAccountName: airisdrop-signaling
+      
+      # Security context
       securityContext:
         runAsNonRoot: true
-        runAsUser: 1001
-        fsGroup: 1001
-        seccompProfile:
-          type: RuntimeDefault
+        runAsUser: 1000
+        fsGroup: 1000
       
-      # Init container: Wait for dependencies
-      initContainers:
-        - name: wait-for-db
-          image: busybox:1.35
-          command: ['sh', '-c', 'until nc -zv mysql-primary.airisdrop.svc.cluster.local 3306; do echo waiting for mysql; sleep 2; done;']
-          resources:
-            requests:
-              cpu: 50m
-              memory: 32Mi
-            limits:
-              cpu: 100m
-              memory: 64Mi
-      
-      containers:
-        - name: signaling
-          image: airisdrop-signaling:latest
-          imagePullPolicy: IfNotPresent
-          
-          ports:
-            - name: http
-              containerPort: 3000
-              protocol: TCP
-          
-          # Environment variables from ConfigMap and Secret
-          envFrom:
-            - configMapRef:
-                name: signaling-config
-            - secretRef:
-                name: signaling-secrets
-          
-          env:
-            - name: POD_NAME
-              valueFrom:
-                fieldRef:
-                  fieldPath: metadata.name
-            - name: POD_NAMESPACE
-              valueFrom:
-                fieldRef:
-                  fieldPath: metadata.namespace
-            - name: POD_IP
-              valueFrom:
-                fieldRef:
-                  fieldPath: status.podIP
-          
-          # Resource requests and limits for HPA to trigger
-          resources:
-            requests:
-              cpu: 250m          # Trigger scale-up at 70% = 175m
-              memory: 512Mi      # Trigger scale-up at 70% = 358Mi
-            limits:
-              cpu: 1000m         # Hard limit
-              memory: 1Gi        # Hard limit
-          
-          # Liveness probe: Restart unhealthy pods
-          livenessProbe:
-            httpGet:
-              path: /health
-              port: http
-              scheme: HTTP
-            initialDelaySeconds: 10
-            periodSeconds: 15
-            timeoutSeconds: 5
-            successThreshold: 1
-            failureThreshold: 3
-          
-          # Readiness probe: Remove from service if not ready
-          readinessProbe:
-            httpGet:
-              path: /api/health
-              port: http
-              scheme: HTTP
-            initialDelaySeconds: 5
-            periodSeconds: 10
-            timeoutSeconds: 3
-            successThreshold: 1
-            failureThreshold: 2
-          
-          # Startup probe: Allow time for slow startup
-          startupProbe:
-            httpGet:
-              path: /health
-              port: http
-              scheme: HTTP
-            initialDelaySeconds: 0
-            periodSeconds: 2
-            timeoutSeconds: 3
-            successThreshold: 1
-            failureThreshold: 30  # 60 seconds total startup time allowed
-          
-          # Volume mounts
-          volumeMounts:
-            - name: logs
-              mountPath: /app/logs
-            - name: tmp
-              mountPath: /app/tmp
-          
-          # Security context
-          securityContext:
-            allowPrivilegeEscalation: false
-            capabilities:
-              drop:
-                - ALL
-            readOnlyRootFilesystem: false
-            runAsNonRoot: true
-            runAsUser: 1001
-      
-      # Volumes
-      volumes:
-        - name: logs
-          emptyDir:
-            sizeLimit: 500Mi
-        - name: tmp
-          emptyDir:
-            sizeLimit: 100Mi
-      
-      # Affinity rules for pod distribution
+      # Pod affinity: spread replicas across nodes
       affinity:
-        # Prefer pods on different nodes (for HA)
         podAntiAffinity:
           preferredDuringSchedulingIgnoredDuringExecution:
             - weight: 100
@@ -341,152 +129,146 @@ spec:
                     - key: app
                       operator: In
                       values:
-                        - signaling
+                        - airisdrop-signaling
                 topologyKey: kubernetes.io/hostname
-        
-        # Prefer pods on different zones (for geo-redundancy)
-        nodeAffinity:
-          preferredDuringSchedulingIgnoredDuringExecution:
-            - weight: 50
-              preference:
-                matchExpressions:
-                  - key: topology.kubernetes.io/zone
-                    operator: In
-                    values:
-                      - us-east-1a
-                      - us-east-1b
-                      - us-east-1c
+
+      # Containers
+      containers:
+        - name: signaling
+          image: airisdrop/signaling:1.1.0
+          imagePullPolicy: IfNotPresent
+          
+          # Ports
+          ports:
+            - name: http
+              containerPort: 8000
+              protocol: TCP
+          
+          # Environment variables
+          envFrom:
+            - configMapRef:
+                name: airisdrop-signaling-config
+            - secretRef:
+                name: airisdrop-signaling-secrets
+          
+          # Resource requests and limits
+          resources:
+            requests:
+              cpu: "500m"           # Guaranteed 0.5 CPU core
+              memory: "512Mi"       # Guaranteed 512MB RAM
+            limits:
+              cpu: "2000m"          # Hard cap at 2 cores
+              memory: "2Gi"         # Hard cap at 2GB RAM
+          
+          # Startup probe (wait until ready before liveness/readiness checks)
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 0
+            periodSeconds: 5
+            timeoutSeconds: 3
+            successThreshold: 1
+            failureThreshold: 12  # 60 seconds total (5s × 12)
+          
+          # Liveness probe (restart if unresponsive)
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 3
+            successThreshold: 1
+            failureThreshold: 3   # Restart after 3 consecutive failures
+          
+          # Readiness probe (remove from load balancer if not ready)
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 3
+            timeoutSeconds: 2
+            successThreshold: 1
+            failureThreshold: 1   # Remove from LB immediately on failure
+          
+          # Lifecycle hooks
+          lifecycle:
+            preStop:
+              exec:
+                # 30-second grace period for graceful shutdown
+                command: ["/bin/sh", "-c", "sleep 30"]
+          
+          # Security context for container
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          
+          # Volume mounts
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: var-tmp
+              mountPath: /var/tmp
+            - name: var-run
+              mountPath: /var/run
+
+      # Volumes
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: var-tmp
+          emptyDir: {}
+        - name: var-run
+          emptyDir: {}
+
+      # Termination grace period (time to drain connections)
+      terminationGracePeriodSeconds: 30
 
 ---
-# ── HorizontalPodAutoscaler: Auto-scale based on CPU/Memory ─
 
-apiVersion: autoscaling/v2
-kind: HorizontalPodAutoscaler
+apiVersion: v1
+kind: Service
 metadata:
-  name: signaling-hpa
+  name: airisdrop-signaling
   namespace: airisdrop
   labels:
-    app: signaling
+    app: airisdrop-signaling
 spec:
-  scaleTargetRef:
-    apiVersion: apps/v1
-    kind: Deployment
-    name: signaling
-  
-  minReplicas: 3  # Minimum pods to always run
-  maxReplicas: 10 # Maximum pods allowed
-  
-  # Primary metrics: CPU utilization
-  metrics:
-    - type: Resource
-      resource:
-        name: cpu
-        target:
-          type: Utilization
-          averageUtilization: 70  # Scale up at 70% CPU
-    
-    # Secondary metric: Memory utilization
-    - type: Resource
-      resource:
-        name: memory
-        target:
-          type: Utilization
-          averageUtilization: 70  # Scale up at 70% memory
-  
-  # Behavior: Control scale-up/down speed
-  behavior:
-    scaleDown:
-      stabilizationWindowSeconds: 300  # Wait 5 min before scaling down
-      policies:
-        - type: Percent
-          value: 50  # Scale down by 50% max per step
-          periodSeconds: 60
-        - type: Pods
-          value: 2  # Scale down max 2 pods per step
-          periodSeconds: 60
-      selectPolicy: Min  # Use the policy that scales down least
-    
-    scaleUp:
-      stabilizationWindowSeconds: 0  # Scale up immediately
-      policies:
-        - type: Percent
-          value: 100  # Scale up by 100% per step
-          periodSeconds: 30
-        - type: Pods
-          value: 2  # Scale up max 2 pods per step
-          periodSeconds: 30
-      selectPolicy: Max  # Use the policy that scales up most
+  type: ClusterIP
+  selector:
+    app: airisdrop-signaling
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+      protocol: TCP
+  sessionAffinity: ClientIP        # Sticky sessions for WebSocket
+  sessionAffinityConfig:
+    clientIP:
+      timeoutSeconds: 10800        # 3 hours
 
 ---
-# ── NetworkPolicy: Restrict traffic (optional) ─────────────
 
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
+apiVersion: v1
+kind: ServiceAccount
 metadata:
-  name: signaling-netpol
+  name: airisdrop-signaling
+  namespace: airisdrop
+
+---
+
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: airisdrop-signaling
   namespace: airisdrop
 spec:
-  podSelector:
+  minAvailable: 1
+  selector:
     matchLabels:
-      app: signaling
-  
-  policyTypes:
-    - Ingress
-    - Egress
-  
-  # Allow inbound traffic from ingress controller and vision service
-  ingress:
-    - from:
-        - namespaceSelector:
-            matchLabels:
-              name: ingress-nginx
-        - podSelector:
-            matchLabels:
-              app: vision
-      ports:
-        - protocol: TCP
-          port: 3000
-    
-    # Allow Prometheus scraping
-    - from:
-        - namespaceSelector:
-            matchLabels:
-              name: monitoring
-      ports:
-        - protocol: TCP
-          port: 3000
-  
-  # Allow outbound traffic to databases, Redis, vision, and internet
-  egress:
-    - to:
-        - podSelector:
-            matchLabels:
-              app: mysql
-      ports:
-        - protocol: TCP
-          port: 3306
-    
-    - to:
-        - podSelector:
-            matchLabels:
-              app: redis
-      ports:
-        - protocol: TCP
-          port: 6379
-        - protocol: TCP
-          port: 26379
-    
-    - to:
-        - podSelector:
-            matchLabels:
-              app: vision
-      ports:
-        - protocol: TCP
-          port: 5000
-    
-    # Allow DNS
-    - to:
-        - namespaceSelector: {}
-      ports:
-        - protocol: UDP
-          port: 53
+      app: airisdrop-signaling
