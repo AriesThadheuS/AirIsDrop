@@ -63,7 +63,7 @@ function createSessionBinding(sessionId, sessionType) {
     .digest('hex');
 
   console.debug('[sessionAuth] Session binding created:', {
-    sessionId: sessionId.slice(0, 8) + '...',
+    sessionId: sessionId.slice(0, 4) + '...',
     sessionType,
     bindingHex: binding.slice(0, 16) + '...',
   });
@@ -83,24 +83,42 @@ function createSessionBinding(sessionId, sessionType) {
  * @returns {boolean} - true if binding matches, false otherwise
  */
 function verifySessionBinding(providedBinding, sessionId, sessionType) {
-  const computedBinding = createSessionBinding(sessionId, sessionType);
-  
-  // Constant-time comparison to prevent timing attacks
-  const isValid = crypto.timingSafeEqual(
-    Buffer.from(providedBinding, 'hex'),
-    Buffer.from(computedBinding, 'hex')
-  );
-
-  if (!isValid) {
-    console.warn('[sessionAuth] Session binding verification failed:', {
-      sessionId: sessionId.slice(0, 8) + '...',
-      sessionType,
-      providedBinding: providedBinding.slice(0, 16) + '...',
-      computedBinding: computedBinding.slice(0, 16) + '...',
-    });
+  // BUG-039 FIX: Validate hex format BEFORE calling timingSafeEqual.
+  // Buffer.from(nonHexString, 'hex') returns a zero-length Buffer silently.
+  // timingSafeEqual() then throws RangeError (length mismatch) → server crash.
+  // We now validate the format first and return false (not throw) on bad input.
+  if (!providedBinding || typeof providedBinding !== 'string') {
+    console.warn('[sessionAuth] verifySessionBinding: providedBinding is missing or not a string');
+    return false;
+  }
+  if (!/^[0-9a-fA-F]{64}$/.test(providedBinding)) {
+    console.warn('[sessionAuth] verifySessionBinding: invalid hex format in session_binding claim');
+    return false;
   }
 
-  return isValid;
+  const computedBinding = createSessionBinding(sessionId, sessionType);
+
+  // Constant-time comparison to prevent timing attacks
+  try {
+    const isValid = crypto.timingSafeEqual(
+      Buffer.from(providedBinding, 'hex'),
+      Buffer.from(computedBinding, 'hex')
+    );
+
+    if (!isValid) {
+      // BUG-040 FIX: Log only a 4-char prefix — not 8 — to reduce session-ID enumeration surface.
+      console.warn('[sessionAuth] Session binding verification failed:', {
+        sessionId:   sessionId.slice(0, 4) + '****',
+        sessionType,
+      });
+    }
+
+    return isValid;
+  } catch (err) {
+    // Should never happen after the hex-format guard above, but be defensive.
+    console.warn('[sessionAuth] timingSafeEqual threw unexpectedly:', err.message);
+    return false;
+  }
 }
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -225,8 +243,8 @@ async function verifySessionOwnership(req, res, next) {
     } catch (dbErr) {
       console.error('[sessionAuth] Database query failed:', {
         error: dbErr.message,
-        sessionId: sessionId.slice(0, 8) + '...',
-        userId: String(userId).slice(0, 8) + '...',
+        sessionId: sessionId.slice(0, 4) + '...',
+        userId: String(userId).slice(0, 4) + '...',
       });
       return res.status(500).json({
         error: 'Internal Server Error',
@@ -238,8 +256,8 @@ async function verifySessionOwnership(req, res, next) {
     // Step 5: Check if session exists
     if (!sessionRows || sessionRows.length === 0) {
       console.warn('[sessionAuth] Session not found', {
-        sessionId: sessionId.slice(0, 8) + '...',
-        userId: String(userId).slice(0, 8) + '...',
+        sessionId: sessionId.slice(0, 4) + '...',
+        userId: String(userId).slice(0, 4) + '...',
         ip: req.ip,
       });
       return res.status(404).json({
@@ -258,11 +276,9 @@ async function verifySessionOwnership(req, res, next) {
 
     const isSessionOwner = jwtUserId === senderId || jwtUserId === receiverId;
     if (!isSessionOwner) {
+      // BUG-040 FIX: Reduced prefix from 8 to 4 chars to limit session ID enumeration via logs.
       console.warn('[sessionAuth] Unauthorized session access attempt', {
-        jwtUserId,
-        sessionId: sessionId.slice(0, 8) + '...',
-        senderId: senderId.slice(0, 8) + '...',
-        receiverId: receiverId.slice(0, 8) + '...',
+        sessionId:  sessionId.slice(0, 4) + '****',
         ip: req.ip,
       });
       return res.status(403).json({
@@ -278,8 +294,8 @@ async function verifySessionOwnership(req, res, next) {
         const bindingValid = verifySessionBinding(sessionBinding, sessionId, sessionType);
         if (!bindingValid) {
           console.warn('[sessionAuth] Session binding mismatch (possible tampering)', {
-            sessionId: sessionId.slice(0, 8) + '...',
-            userId: jwtUserId.slice(0, 8) + '...',
+            sessionId: sessionId.slice(0, 4) + '...',
+            userId: jwtUserId.slice(0, 4) + '...',
             ip: req.ip,
           });
           return res.status(401).json({
@@ -301,7 +317,7 @@ async function verifySessionOwnership(req, res, next) {
     // Step 8: Check session expiration
     if (session.expires_at && new Date(session.expires_at) < new Date()) {
       console.warn('[sessionAuth] Session has expired', {
-        sessionId: sessionId.slice(0, 8) + '...',
+        sessionId: sessionId.slice(0, 4) + '...',
         expiresAt: session.expires_at,
       });
       return res.status(410).json({
@@ -331,8 +347,8 @@ async function verifySessionOwnership(req, res, next) {
     };
 
     console.info('[sessionAuth] Session ownership verified', {
-      userId: jwtUserId.slice(0, 8) + '...',
-      sessionId: sessionId.slice(0, 8) + '...',
+      userId: jwtUserId.slice(0, 4) + '...',
+      sessionId: sessionId.slice(0, 4) + '...',
       role: req.session.currentUserRole,
       status: session.status,
     });
@@ -368,7 +384,7 @@ function verifySenderOnly(req, res, next) {
   if (req.session.currentUserRole !== 'SENDER') {
     console.warn('[sessionAuth] Non-sender attempted sender-only operation', {
       userId: req.user.id,
-      sessionId: req.session.sessionId.slice(0, 8) + '...',
+      sessionId: req.session.sessionId.slice(0, 4) + '...',
       role: req.session.currentUserRole,
     });
     return res.status(403).json({
@@ -400,7 +416,7 @@ function verifyReceiverOnly(req, res, next) {
   if (req.session.currentUserRole !== 'RECEIVER') {
     console.warn('[sessionAuth] Non-receiver attempted receiver-only operation', {
       userId: req.user.id,
-      sessionId: req.session.sessionId.slice(0, 8) + '...',
+      sessionId: req.session.sessionId.slice(0, 4) + '...',
       role: req.session.currentUserRole,
     });
     return res.status(403).json({

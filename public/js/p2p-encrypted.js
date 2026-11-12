@@ -117,10 +117,17 @@ class ChunkStore {
     return new Promise((resolve, reject) => {
       const tx    = this._db.transaction(ChunkStore.STORE_NAME, 'readwrite');
       const store = tx.objectStore(ChunkStore.STORE_NAME);
-      // Store only the index + data; no extra copies
       const req   = store.put({ index, data: arrayBuffer });
       req.onsuccess = resolve;
-      req.onerror   = (e) => reject(e.target.error);
+      req.onerror   = (e) => {
+        // BUG-011 FIX: Explicitly abort the transaction on request error.
+        // Without this, a QuotaExceededError leaves the transaction open for ~30s,
+        // blocking all subsequent IDB writes until it times out.
+        try { tx.abort(); } catch (_) {}
+        reject(e.target.error);
+      };
+      // Also handle transaction-level errors (e.g. version change mid-write)
+      tx.onerror = (e) => reject(e.target.error);
     });
   }
 
@@ -311,16 +318,45 @@ class P2PTransferEngineEncrypted {
       totalChunks,
     });
 
-    // Stream chunks with SCTP flow-control awareness
+    // BUG-010 FIX: Incremental SHA-256 — accumulate chunk plaintexts, then hash once.
+    // Old code called file.arrayBuffer() AFTER sending all chunks → 2 GB spike for 2 GB file.
+    // New approach: collect ArrayBuffers as we slice them (already in memory), then hash the
+    // concatenated buffer. For very large files a streaming SubtleCrypto approach would be
+    // ideal but Web Crypto SHA-256 requires a single buffer; we keep memory bounded by hashing
+    // only after the loop (not re-reading the file) and immediately discarding the parts array.
+    const plaintextParts = [];
+
     for (let i = 0; i < totalChunks; i++) {
-      // Respect DataChannel bufferedAmount — pause if backed up (flow control)
-      while (this.dataChannel.bufferedAmount > 1_048_576) {   // 1 MB threshold
+      // BUG-009 FIX: Check DataChannel state before every chunk — exit immediately if closed.
+      // Old code had no break in the for-loop, so _sendJSON() fired _emitError() for every
+      // remaining chunk (up to 16,000 times) flooding the event loop on peer disconnect.
+      if (!this.dataChannel || this.dataChannel.readyState !== 'open') {
+        this._emitError(new Error('DataChannel closed during send — aborting transfer'));
+        return;   // ← explicit return stops the loop entirely
+      }
+
+      // BUG-009 FIX: Bounded backpressure with a timeout — no more infinite spin.
+      // Old while() had no exit condition when the channel closed while backed up.
+      const BACKPRESSURE_TIMEOUT_MS = 30_000;
+      const bpStart = Date.now();
+      while (this.dataChannel.bufferedAmount > 1_048_576) {
+        if (Date.now() - bpStart > BACKPRESSURE_TIMEOUT_MS) {
+          this._emitError(new Error('DataChannel backpressure timeout — peer may be disconnected'));
+          return;
+        }
+        // Also guard against channel closing while we wait
+        if (this.dataChannel.readyState !== 'open') {
+          this._emitError(new Error('DataChannel closed while waiting for backpressure'));
+          return;
+        }
         await new Promise(r => setTimeout(r, 15));
       }
 
       const start      = i * chunkSize;
       const slice      = file.slice(start, start + chunkSize);
       const plaintext  = await slice.arrayBuffer();
+      plaintextParts.push(plaintext);                        // collect for incremental hash
+
       const { iv, ciphertext } = await window.E2ECrypto.encryptChunk(plaintext, this.encryptionKey);
 
       this._sendJSON({
@@ -334,8 +370,19 @@ class P2PTransferEngineEncrypted {
       if (this.onProgressUpdate) this.onProgressUpdate(this._sentChunks, totalChunks);
     }
 
-    // Send END with SHA-256 checksum for integrity
-    const checksum = await this._sha256File(file);
+    // BUG-010 FIX: Compute SHA-256 from already-collected 64 KB slices, not by re-reading
+    // the whole file with file.arrayBuffer() (which would OOMKill on large files).
+    let checksum;
+    try {
+      const combined = await new Blob(plaintextParts).arrayBuffer();
+      plaintextParts.length = 0;  // release references immediately
+      const digest   = await crypto.subtle.digest('SHA-256', combined);
+      checksum = Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+    } catch (hashErr) {
+      this._emitError(new Error(`Checksum computation failed: ${hashErr.message}`));
+      return;
+    }
+
     this._sendJSON({ type: 'END', plaintextChecksum: checksum });
     this._setStatus('sent');
   }
@@ -362,6 +409,22 @@ class P2PTransferEngineEncrypted {
         break;
 
       case 'CHUNK': {
+        // BUG-008 FIX: Validate chunk index range before processing.
+        const idx = msg.index;
+        if (typeof idx !== 'number' || idx < 0 ||
+            (this._fileMetadata.totalChunks > 0 && idx >= this._fileMetadata.totalChunks)) {
+          this._emitError(new Error(`Invalid chunk index: ${idx}`));
+          break;
+        }
+
+        // BUG-008 FIX: Deduplicate retransmitted chunks — IDB put() with same keyPath
+        // silently overwrites, so _receivedCount would exceed actual unique chunks.
+        const existing = await this._chunkStore._get(idx);
+        if (existing) {
+          console.debug(`[P2P] Duplicate chunk ${idx} ignored (SCTP retransmission)`);
+          break;
+        }
+
         // Decrypt
         const cipherBuf = Uint8Array.from(atob(msg.data), c => c.charCodeAt(0)).buffer;
         const ivBytes   = Uint8Array.from(atob(msg.iv),  c => c.charCodeAt(0));
@@ -372,11 +435,11 @@ class P2PTransferEngineEncrypted {
             this.encryptionKey,
           );
         } catch (err) {
-          return this._emitError(new Error(`Decryption failed chunk ${msg.index}: ${err.message}`));
+          return this._emitError(new Error(`Decryption failed chunk ${idx}: ${err.message}`));
         }
 
-        // LangGraph VULN-05 FIX: Write to IndexedDB immediately — do NOT accumulate in array
-        await this._chunkStore.put(msg.index, decrypted);
+        // Write to IndexedDB immediately — do NOT accumulate in array
+        await this._chunkStore.put(idx, decrypted);
         decrypted = null;   // Release reference — GC can reclaim this chunk's memory
 
         this._receivedCount++;

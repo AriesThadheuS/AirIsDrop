@@ -57,6 +57,19 @@ const _iceBatchTimers   = new Map();   // sessionId:role → flush timer
 /** @type {Map<string, Array>} */
 const _iceBatchQueues   = new Map();   // sessionId:role → candidate[]
 
+// BUG-013 FIX: Buffer for ICE candidates arriving before the peer has joined.
+// Old code logged "buffer will be flushed" but contained NO buffering code at all.
+// Candidates sent before the second peer connects were silently discarded → ICE failure.
+/** @type {Map<string, Array>} */
+const _pendingCandidates = new Map();  // `${sessionId}:${fromRole}:pending` → candidate[]
+
+// BUG-015 FIX: Track the cleanup interval so it can be cleared on re-creation.
+// Old code left the previous interval running on hot-reload, causing duplicate cleanup.
+let _cleanupIntervalRef = null;
+
+// BUG-014 FIX: Pre-increment connections in middleware (not in connection handler) to
+// make the capacity check and counter update atomic. The old pattern allowed a burst of
+// connections to all pass the check before any handler ran, over-filling the server.
 let _totalConnections   = 0;
 let _peakConnections    = 0;
 let _totalSessionsCreated = 0;
@@ -194,10 +207,23 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
   const ns = io.of(SIGNAL_NAMESPACE);
 
   // ── Connection limiter middleware ─────────────────────────────────────
+  // BUG-014 FIX: Pre-increment in middleware so check+increment are atomic.
+  // Old pattern: check → (burst of N connections all pass) → N handlers each increment.
+  // New pattern: middleware increments immediately; if over cap it decrements + rejects.
   ns.use((socket, next) => {
-    if (_totalConnections >= MAX_CONCURRENT_SESSIONS * 2) {
+    _totalConnections++;
+    if (_totalConnections > _peakConnections) _peakConnections = _totalConnections;
+
+    if (_totalConnections > MAX_CONCURRENT_SESSIONS * 2) {
+      _totalConnections--;   // undo the pre-increment
       return next(new Error('Server at capacity — please retry'));
     }
+
+    // Attach the decrement to this socket so disconnect always releases the slot
+    socket.on('disconnect', () => {
+      _totalConnections = Math.max(0, _totalConnections - 1);
+    });
+
     next();
   });
 
@@ -222,9 +248,7 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
 
   // ── Event Handlers ─────────────────────────────────────────────────────
   ns.on('connection', (socket) => {
-    _totalConnections++;
-    if (_totalConnections > _peakConnections) _peakConnections = _totalConnections;
-
+    // BUG-014 FIX: Counter increment moved to middleware above — do NOT increment here again.
     log('info', 'Socket connected', {
       socketId: socket.id,
       userId: socket.userId,
@@ -276,6 +300,21 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
 
       // Notify peer that partner arrived
       socket.to(sessionId).emit('peer_joined', { role, sessionId });
+
+      // BUG-013 FIX: Flush any ICE candidates that arrived before this peer joined.
+      // Old code logged "buffering" but had no buffer — all early candidates were lost.
+      const peerRole   = role === 'receiver' ? 'sender' : 'receiver';
+      const bufferKey  = `${sessionId}:${peerRole}:pending`;
+      const pending    = _pendingCandidates.get(bufferKey);
+      if (pending && pending.length > 0) {
+        log('info', 'Flushing buffered ICE candidates to newly joined peer', {
+          sessionId, role, count: pending.length,
+        });
+        for (const candidate of pending) {
+          _queueIceCandidate(ns, sessionId, peerRole, role, candidate, socket.id);
+        }
+        _pendingCandidates.delete(bufferKey);
+      }
     });
 
     // ── EVENT: sdp_offer ──────────────────────────────────────────────────
@@ -320,8 +359,18 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
       const targetId  = toRole === 'receiver' ? sess.receiverId : sess.senderId;
 
       if (!targetId) {
-        // Peer not yet joined — buffer will be flushed when they join
-        log('info', 'Buffering ICE candidate (peer not yet present)', { sessionId, fromRole });
+        // BUG-013 FIX: Actually buffer the candidate instead of discarding it.
+        // Old code logged "buffer will be flushed when they join" but stored nothing.
+        const bufferKey = `${sessionId}:${fromRole}:pending`;
+        if (!_pendingCandidates.has(bufferKey)) _pendingCandidates.set(bufferKey, []);
+        const buf = _pendingCandidates.get(bufferKey);
+        // Cap buffer at MAX_CANDIDATES_PER_SESSION to prevent DoS via pre-join flooding
+        if (buf.length < MAX_CANDIDATES_PER_SESSION) {
+          buf.push(candidate);
+          log('info', 'ICE candidate buffered (peer not yet present)', {
+            sessionId, fromRole, buffered: buf.length,
+          });
+        }
         return;
       }
 
@@ -345,7 +394,8 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
 
     // ── DISCONNECT ────────────────────────────────────────────────────────
     socket.on('disconnect', (reason) => {
-      _totalConnections = Math.max(0, _totalConnections - 1);
+      // BUG-014 FIX: Counter decrement now handled by the middleware-attached listener.
+      // This handler only does session cleanup.
       const sessionId = socket.sessionId;
 
       log('info', 'Socket disconnected', {
@@ -384,7 +434,16 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
   });
 
   // ── Stale session cleanup (runs every 60 seconds) ──────────────────────
-  const _cleanupInterval = setInterval(() => {
+  // BUG-015 FIX: Clear any existing interval before creating a new one.
+  // On hot-reload (--watch), createSignalingServer() is called again while the old
+  // interval is still running. Each restart added another interval → N intervals
+  // after N restarts, all iterating _sessions simultaneously.
+  if (_cleanupIntervalRef) {
+    clearInterval(_cleanupIntervalRef);
+    _cleanupIntervalRef = null;
+  }
+
+  _cleanupIntervalRef = setInterval(() => {
     const now = Date.now();
     let cleaned = 0;
     for (const [sessionId, sess] of _sessions.entries()) {
@@ -400,7 +459,7 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
   }, 60_000);
 
   // Prevent interval from blocking graceful shutdown
-  if (_cleanupInterval.unref) _cleanupInterval.unref();
+  if (_cleanupIntervalRef.unref) _cleanupIntervalRef.unref();
 
   // ── Internal helpers ───────────────────────────────────────────────────
 
@@ -419,6 +478,10 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
   function _destroySession(sessionId) {
     _cleanupIceBatch(sessionId);
     _sessions.delete(sessionId);
+    // BUG-013 FIX: Clean up any pending (pre-join) ICE candidate buffers for this session
+    for (const role of ['sender', 'receiver']) {
+      _pendingCandidates.delete(`${sessionId}:${role}:pending`);
+    }
     log('info', 'Session destroyed', { sessionId });
   }
 
@@ -426,14 +489,23 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
 
   function getMetrics() {
     return {
-      activeSessions:        _sessions.size,
-      activeConnections:     _totalConnections,
-      peakConnections:       _peakConnections,
-      totalSessionsCreated:  _totalSessionsCreated,
-      iceBatchQueuesActive:  _iceBatchQueues.size,
-      maxConcurrentSessions: MAX_CONCURRENT_SESSIONS,
-      timestamp:             new Date().toISOString(),
+      activeSessions:          _sessions.size,
+      activeConnections:       _totalConnections,
+      peakConnections:         _peakConnections,
+      totalSessionsCreated:    _totalSessionsCreated,
+      iceBatchQueuesActive:    _iceBatchQueues.size,
+      pendingCandidateBuffers: _pendingCandidates.size,
+      maxConcurrentSessions:   MAX_CONCURRENT_SESSIONS,
+      timestamp:               new Date().toISOString(),
     };
+  }
+
+  // BUG-015 FIX: Expose shutdown so callers can clear the interval on graceful shutdown
+  function shutdown() {
+    if (_cleanupIntervalRef) {
+      clearInterval(_cleanupIntervalRef);
+      _cleanupIntervalRef = null;
+    }
   }
 
   log('info', 'Socket.io signaling server created', {
@@ -443,7 +515,7 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
     redisBacked: !!(redisPub && redisSub),
   });
 
-  return { io, ns, getMetrics };
+  return { io, ns, getMetrics, shutdown };
 }
 
 module.exports = { createSignalingServer };

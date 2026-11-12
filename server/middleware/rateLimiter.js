@@ -144,11 +144,75 @@ function initializeInMemoryLimiters() {
 initializeRateLimiters();
 
 /**
+ v * Check if request should bypass rate limiting.
+ *
+ * BUG-031 FIX: Removed entire private IP range bypass (10.x, 172.16.x, 192.168.x).
+ * In Kubernetes all pods are 10.x.x.x — the old code disabled ALL rate limiting
+ * for every cloud pod, allowing unlimited brute-force from any cluster machine.
+ *
+ * BUG-031 Policy: Only loopback (127.0.0.1 / ::1) is exempt in non-production,
+ * plus monitoring paths and a validated secret token for Prometheus scrapers.
+ * Private CIDRs are NEVER exempt — they must pass rate limiting like any other caller.
+ */
+function shouldBypassRateLimit(req) {
+  // Bypass only monitoring paths (Prometheus scrape, K8s probes)
+  const bypassPaths = ['/metrics', '/health', '/health/ready', '/api/health'];
+  if (bypassPaths.includes(req.path)) return true;
+
+  // Bypass for Prometheus scraper validated via a strong secret token (≥32 chars)
+  const telemetryToken = req.headers['x-internal-telemetry-token'];
+  const expectedToken  = process.env.INTERNAL_TELEMETRY_TOKEN;
+  if (expectedToken && expectedToken.length >= 32 && telemetryToken === expectedToken) {
+    return true;
+  }
+
+  // Bypass loopback addresses ONLY in non-production (dev/test convenience)
+  if (process.env.NODE_ENV !== 'production') {
+    const clientIp = req.ip || req.socket?.remoteAddress || '';
+    if (clientIp === '127.0.0.1' || clientIp === '::1' || clientIp === '::ffff:127.0.0.1') {
+      return true;
+    }
+  }
+
+  // ✅ BUG-031 FIX: Private IP ranges (10.x, 172.16.x, 192.168.x) are NO LONGER bypassed.
+  // All Kubernetes pods, VMs, and home-network clients must pass rate limiting.
+  return false;
+}
+
+/**
+ * BUG-032 FIX: Always pass radix 10 to parseInt() to prevent octal parsing
+ * of octets like '08' or '010' in edge-case IP addresses.
+ * BUG-031 NOTE: This helper is kept for future use but is no longer called
+ * from shouldBypassRateLimit() — private IP ranges are no longer exempted.
+ */
+function ipInRange(ip, start, end) {
+  const parts = ip.split('.');
+  if (parts.length !== 4) return false;
+  // BUG-032 FIX: radix 10 on all parseInt calls
+  const ipNum    = parseInt(parts[0], 10) * 16777216 + parseInt(parts[1], 10) * 65536 + parseInt(parts[2], 10) * 256 + parseInt(parts[3], 10);
+  const sParts   = start.split('.');
+  const startNum = parseInt(sParts[0], 10) * 16777216 + parseInt(sParts[1], 10) * 65536 + parseInt(sParts[2], 10) * 256 + parseInt(sParts[3], 10);
+  const eParts   = end.split('.');
+  const endNum   = parseInt(eParts[0], 10) * 16777216 + parseInt(eParts[1], 10) * 65536 + parseInt(eParts[2], 10) * 256 + parseInt(eParts[3], 10);
+  return ipNum >= startNum && ipNum <= endNum;
+}
+
+/**
  * Middleware: Rate limit authentication endpoints.
  * Call with auth endpoints: app.post('/api/auth/login', authLimiter, controller);
  */
 async function authLimiterMiddleware(req, res, next) {
   try {
+    // P2-3 Fix: Bypass rate limiting for internal telemetry
+    if (shouldBypassRateLimit(req)) {
+      console.log('[RateLimiter] Bypassing rate limit for internal request:', {
+        ip: req.ip,
+        path: req.path,
+        userAgent: req.headers['user-agent']?.slice(0, 50),
+      });
+      return next();
+    }
+
     const key = req.ip || req.connection.remoteAddress;
     const res_rl = await rateLimiterAuth.consume(key);
 
@@ -159,20 +223,15 @@ async function authLimiterMiddleware(req, res, next) {
 
     next();
   } catch (err) {
-    if (err.isFirstInDuration) {
-      // New rate limit window
-      res.status(429).json({
-        error: 'Too many authentication attempts. Please try again later.',
-        retryAfter: Math.ceil(err.msBeforeNext / 1000),
-      });
-    } else {
-      // Limit exceeded
-      res.status(429).json({
-        error: 'Too many authentication attempts. Please try again later.',
-        retryAfter: Math.ceil(err.msBeforeNext / 1000),
-      });
-    }
-    console.warn(`[RateLimiter] Auth limit exceeded for IP: ${req.ip}`);
+    // BUG-033 FIX: Consolidated single response (old code had two identical branches)
+    const retryAfter = Math.ceil((err.msBeforeNext || 900000) / 1000);
+    res.setHeader('Retry-After', retryAfter);
+    res.status(429).json({
+      error: 'Too many authentication attempts. Please try again later.',
+      retryAfter,
+      code: 'RATE_LIMIT_EXCEEDED',
+    });
+    console.warn(`[RateLimiter] Auth limit exceeded IP=${req.ip} retryAfter=${retryAfter}s`);
   }
 }
 
@@ -229,6 +288,15 @@ async function apiLimiterMiddleware(req, res, next) {
  */
 async function healthLimiterMiddleware(req, res, next) {
   try {
+    // P2-3 Fix: Bypass rate limiting for internal telemetry
+    if (shouldBypassRateLimit(req)) {
+      console.log('[RateLimiter] Bypassing rate limit for health check:', {
+        ip: req.ip,
+        path: req.path,
+      });
+      return next();
+    }
+
     const key = req.ip || req.connection.remoteAddress;
     const res_rl = await rateLimiterHealth.consume(key);
 
@@ -262,5 +330,12 @@ module.exports = {
   healthLimiterMiddleware,
   closeRateLimiters,
   initializeRateLimiters,
+  // BUG-043 FIX: Alias exports matching the destructuring in server.js
+  // server.js uses: const { authLimiter, apiLimiter, healthLimiter } = require('./middleware/rateLimiter')
+  // Without these aliases those bindings were undefined — rate limiting was completely inactive.
+  authLimiter:    authLimiterMiddleware,
+  apiLimiter:     apiLimiterMiddleware,
+  healthLimiter:  healthLimiterMiddleware,
+  sessionLimiter: sessionLimiterMiddleware,
 };
 

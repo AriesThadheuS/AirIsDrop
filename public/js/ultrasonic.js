@@ -82,6 +82,11 @@ class UltrasonicFSK {
     this.gain       = gain;         // oscillator amplitude (0.08 = quiet but detectable)
 
     this.audioCtx   = null;
+    // BUG-001 FIX: Track the actual hardware sample rate from AudioContext, not
+    // the hardcoded 44100 constant. Chrome on Windows defaults to 48000 Hz;
+    // using 44100 causes a ~850 Hz bin offset → Goertzel never detects the signal.
+    this._actualSampleRate = null;
+
     this.analyser   = null;
     this.micSource  = null;
     this.micStream  = null;
@@ -111,7 +116,17 @@ class UltrasonicFSK {
     if (this.audioCtx.state === 'suspended') {
       await this.audioCtx.resume();
     }
-    console.info(`[Ultrasonic] Initialized. slot=${this.mySlot} channel=${this.myChannel} freq=${this._channelFreq(this.myChannel)} Hz`);
+    // BUG-001 FIX: Capture actual hardware sample rate — do NOT use the hardcoded 44100 constant.
+    // Windows Chrome defaults to 48000 Hz; macOS uses hardware-negotiated rates (44100, 48000, 96000).
+    // Using the wrong sample rate shifts every Goertzel bin by (actual/assumed) ratio, making detection fail.
+    this._actualSampleRate = this.audioCtx.sampleRate;
+    if (this._actualSampleRate !== UltrasonicFSK.SAMPLE_RATE) {
+      console.warn(
+        `[Ultrasonic] Sample rate mismatch — hardware=${this._actualSampleRate} Hz, ` +
+        `constant=${UltrasonicFSK.SAMPLE_RATE} Hz. Using hardware rate for Goertzel.`
+      );
+    }
+    console.info(`[Ultrasonic] Initialized. slot=${this.mySlot} channel=${this.myChannel} freq=${this._channelFreq(this.myChannel)} Hz sampleRate=${this._actualSampleRate}`);
   }
 
   /**
@@ -121,6 +136,13 @@ class UltrasonicFSK {
   async startListening() {
     await this.init();
     if (this._listening) return;
+
+    // BUG-003 FIX: Reset accumulator state on every new session start.
+    // If the same instance is reused across sessions, _bufFill may start mid-block
+    // causing a phase shift in the first Goertzel window and missing the preamble.
+    this._bufFill = 0;
+    this._goertzelBuf.fill(0);
+    this._detectionState.clear();
 
     try {
       this.micStream = await navigator.mediaDevices.getUserMedia({
@@ -135,9 +157,8 @@ class UltrasonicFSK {
     this.micSource = this.audioCtx.createMediaStreamSource(this.micStream);
 
     // ScriptProcessorNode: feeds raw samples into Goertzel accumulator
-    // Using 256-sample buffer for low latency (≈5.8ms @44100)
-    const bufSize       = 256;
-    this._scriptNode    = this.audioCtx.createScriptProcessor(bufSize, 1, 1);
+    const bufSize    = 256;
+    this._scriptNode = this.audioCtx.createScriptProcessor(bufSize, 1, 1);
     this._scriptNode.onaudioprocess = (e) => this._onAudioBlock(e.inputBuffer.getChannelData(0));
 
     this.micSource.connect(this._scriptNode);
@@ -161,6 +182,13 @@ class UltrasonicFSK {
     if (this.micStream) {
       this.micStream.getTracks().forEach(t => t.stop());
       this.micStream = null;
+    }
+    // BUG-002 FIX: Suspend (not close) the AudioContext so the OS mic indicator
+    // turns off. stopListening() was leaving AudioContext in 'running' state even
+    // after all tracks were stopped, keeping the mic hardware handle open.
+    // We suspend (not close) so the context can be resumed cheaply if needed.
+    if (this.audioCtx && this.audioCtx.state === 'running') {
+      this.audioCtx.suspend().catch(() => {});
     }
     console.info('[Ultrasonic] Microphone listening stopped');
   }
@@ -232,7 +260,10 @@ class UltrasonicFSK {
    * @param {Float32Array} block
    */
   _processGoertzelBlock(block) {
-    const sr          = UltrasonicFSK.SAMPLE_RATE;
+    // BUG-001 FIX: Use the actual hardware sample rate captured in init(), not the
+    // hardcoded 44100 constant. On Windows Chrome (48000 Hz), using 44100 shifts every
+    // Goertzel bin by ~850 Hz — the filter never detects the signal.
+    const sr          = this._actualSampleRate || UltrasonicFSK.SAMPLE_RATE;
     const N           = UltrasonicFSK.GOERTZEL_BLOCK;
     const snrArr      = new Float32Array(UltrasonicFSK.NUM_CHANNELS);
     const noiseFloor  = this._estimateNoise(block);
@@ -288,7 +319,8 @@ class UltrasonicFSK {
    * @returns {number}
    */
   _estimateNoise(block) {
-    const sr       = UltrasonicFSK.SAMPLE_RATE;
+    // BUG-001 FIX: Use actual hardware sample rate here too
+    const sr       = this._actualSampleRate || UltrasonicFSK.SAMPLE_RATE;
     const N        = UltrasonicFSK.GOERTZEL_BLOCK;
     const noiseRef = 17000;  // Hz — below target band
     return UltrasonicFSK._goertzel(block, N, noiseRef, sr) + 1e-9;  // avoid /0

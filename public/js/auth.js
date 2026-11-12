@@ -341,20 +341,45 @@ function getAuthHeader () {
     'hand-registration', 'profile',
   ]);
 
-  const AUTH_ONLY = new Set(['login', 'signup']);   // redirect away if already authed
+  const AUTH_ONLY = new Set(['login', 'signup']);
 
   const token = localStorage.getItem('airisdrop_token');
-  const isAuthed = !!token;
+
+  // BUG-020 FIX: Check JWT expiry client-side — not just token presence.
+  // Old code: `const isAuthed = !!token` — a truthy non-empty string is treated as
+  // authenticated even after the 15-minute JWT has expired.
+  // Fix: decode the payload (no verification — just UX guard) and check exp.
+  // The server still verifies on every API call, so this is defense-in-depth only.
+  let isAuthed = false;
+  if (token) {
+    try {
+      const parts   = token.split('.');
+      const payload = parts.length === 3
+        ? JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')))
+        : null;
+      const nowSec  = Math.floor(Date.now() / 1000);
+
+      if (payload && payload.exp && payload.exp < nowSec) {
+        // Token is expired — clear it so the user gets a clean redirect to login
+        localStorage.removeItem('airisdrop_token');
+        isAuthed = false;
+      } else {
+        isAuthed = true;
+      }
+    } catch (_) {
+      // Malformed token — treat as unauthenticated
+      localStorage.removeItem('airisdrop_token');
+      isAuthed = false;
+    }
+  }
 
   if (PROTECTED.has(page) && !isAuthed) {
-    // Preserve intended destination for post-login redirect
     sessionStorage.setItem('airisdrop_redirect_after_login', window.location.href);
     window.location.replace('login.html');
     return;
   }
 
   if (AUTH_ONLY.has(page) && isAuthed) {
-    // Check if there's a pending redirect destination
     const dest = sessionStorage.getItem('airisdrop_redirect_after_login') || 'sender.html';
     sessionStorage.removeItem('airisdrop_redirect_after_login');
     window.location.replace(dest);

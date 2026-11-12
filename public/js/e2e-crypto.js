@@ -97,19 +97,20 @@ const E2ECrypto = {
   async encryptChunk(chunkBuffer, key) {
     try {
       const iv = crypto.getRandomValues(new Uint8Array(12));  // 96-bit IV (NIST SP 800-38D)
-      
+
       const encrypted = await crypto.subtle.encrypt(
-        {
-          name: 'AES-GCM',
-          iv: iv,
-          tagLength: 128,  // 128-bit authentication tag
-        },
+        { name: 'AES-GCM', iv, tagLength: 128 },
         key,
         chunkBuffer
       );
 
+      // BUG-038 FIX: Return iv as Uint8Array consistently — not Array<number>.
+      // Old code returned `Array.from(iv)` which is a plain JS array; callers that passed
+      // this directly to decryptChunk (expecting Uint8Array) got silent type coercion bugs.
+      // The JSON serialization path in p2p-encrypted.js uses btoa(String.fromCharCode(...iv))
+      // which works with both, but the in-memory path (encryptFile → decryptFile) broke.
       return {
-        iv: Array.from(iv),  // Convert to plain array for JSON serialization
+        iv,          // Uint8Array — consistent type, no copy
         ciphertext: encrypted,
       };
     } catch (err) {
@@ -153,21 +154,32 @@ const E2ECrypto = {
   },
 
   /**
-   * High-level file encryption wrapper
-   * Splits file into chunks, encrypts each chunk, returns encrypted payload
-   * 
+   * BUG-037 FIX: encryptFile() now validates file.size before processing.
+   * Old code accepted a File of any size and would attempt to load all chunks
+   * into memory via encryptedChunks[], causing OOMKill for large files.
+   * Now: reject files > 2 GB (browser memory limit), and log a clear error.
+   *
+   * BUG-037 FIX: Also guard against chunkSize = 0 to prevent an infinite loop.
+   *
    * @param {File} file - File object from <input type="file">
    * @param {CryptoKey} key - AES-GCM key (generated via generateKey())
    * @param {number} chunkSize - Chunk size in bytes (default: 64KB)
    * @returns {Promise<Array>} Array of encrypted chunks [{iv, ciphertext}, ...]
    */
   async encryptFile(file, key, chunkSize = 64 * 1024) {
+    // BUG-037 FIX: validate inputs
+    if (!file || file.size === undefined) throw new Error('[E2ECrypto] encryptFile: invalid file');
+    if (file.size > 2 * 1024 * 1024 * 1024) {  // 2 GB hard cap
+      throw new Error('[E2ECrypto] encryptFile: file exceeds 2 GB limit for in-memory encryption. Use P2PTransferEngineEncrypted for streaming.');
+    }
+    if (!chunkSize || chunkSize <= 0) throw new Error('[E2ECrypto] encryptFile: chunkSize must be > 0');
+
     const encryptedChunks = [];
     let offset = 0;
 
     while (offset < file.size) {
-      const chunk = file.slice(offset, offset + chunkSize);
-      const buffer = await chunk.arrayBuffer();
+      const chunk     = file.slice(offset, offset + chunkSize);
+      const buffer    = await chunk.arrayBuffer();
       const encrypted = await this.encryptChunk(buffer, key);
       encryptedChunks.push(encrypted);
       offset += chunkSize;

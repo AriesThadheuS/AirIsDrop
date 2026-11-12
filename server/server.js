@@ -13,6 +13,7 @@ const helmet  = require('helmet');
 const path    = require('path');
 const fs      = require('fs');
 const cookieParser = require('cookie-parser');
+const { createServer } = require('http');
 
 // Load and reset the pool singleton BEFORE loading any routes
 // This ensures routes that require('./config/mysql') get a fresh pool
@@ -26,8 +27,14 @@ const { correlationMiddleware } = require('./middleware/correlation');
 const { sanitizeRequestForLogging } = require('./middleware/telemetrySanitizer');
 const { extractRefreshToken } = require('./middleware/refreshToken');
 
+// Socket.io Signaling (LangGraph Remediation #1)
+const { router: socketSignalingRouter, initializeSocketIO } = require('./routes/socketSignaling');
+
 const app  = express();
 const PORT = parseInt(process.env.PORT, 10) || 3000;
+
+// Create HTTP server for both Express and Socket.io
+const httpServer = createServer(app);
 
 // ── SECURITY HEADERS (Helmet) — Phase 1 Hardening ─────────────────────────
 app.use(helmet({
@@ -201,8 +208,23 @@ if (process.env.NODE_ENV !== 'production') {
   });
 }
 
-// Mock nearby sessions endpoint for diagnostic verifier compatibility
-app.get('/api/nearby-sessions', healthLimiter, healthHandler);
+// BUG-030 FIX: /api/nearby-sessions was wired to healthHandler (returned DB status instead of peers).
+// Now returns active initiated P2P sessions for proximity discovery.
+app.get('/api/nearby-sessions', apiLimiter, async (req, res) => {
+  try {
+    const db = require('./config/db');
+    const [rows] = await db.query(
+      `SELECT session_id, sender_id, signal_type, created_at
+       FROM p2p_sessions
+       WHERE status = 'INITIATED' AND (expires_at IS NULL OR expires_at > NOW())
+       ORDER BY created_at DESC LIMIT 20`,
+      []
+    );
+    res.json({ sessions: rows });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
 
 // UAT Deployment Status Endpoint
 app.get('/api/uat/status', apiLimiter, async (req, res) => {
@@ -222,8 +244,15 @@ app.get('/api/uat/status', apiLimiter, async (req, res) => {
 });
 
 // API Routes — Rate-limited
-app.use('/api/auth', authLimiter, authRoutes);  // Strict: 10 req/15min
+// BUG-043 guard: assert that rate limiters are properly imported — crash fast if undefined
+if (!authLimiter || !apiLimiter || !healthLimiter) {
+  throw new Error('[server.js FATAL] Rate limiter middleware is undefined. Check rateLimiter.js exports. ' +
+    'Refusing to start without rate limiting — auth endpoints would be unprotected.');
+}
+
+app.use('/api/auth', authLimiter, authRoutes);  // Strict: 5 req/15min
 app.use('/api/p2p', apiLimiter, require('./routes/p2pRoutes'));  // General: 100 req/min
+app.use('/api/p2p/socket', socketSignalingRouter);  // Socket.io Signaling (LangGraph #1)
 app.use('/api/transfer-logs', apiLimiter, auditRoutes);
 
 // Static client build serving
@@ -236,30 +265,71 @@ if (fs.existsSync(clientDist)) {
     });
 }
 
-app.listen(PORT, () => {
-    console.log(`[AirIsDrop Server] Running on port ${PORT}`);
+// BUG-028 FIX: Socket.io must be initialized BEFORE the server starts accepting connections.
+// Old code called listen() first, then initializeSocketIO() — WebSocket upgrade requests
+// arriving in the startup window received 404s. If initializeSocketIO() failed, the server
+// continued running with no signaling at all.
+//
+// New flow: init Socket.io → then listen → then log. Fail fast on init failure.
+
+// ── Global process error handlers (BUG-028 follow-on) ────────────────────
+// Prevent silent crashes from unhandled promise rejections or exceptions.
+process.on('uncaughtException', (err) => {
+  console.error('[AirIsDrop Server] FATAL uncaughtException:', err.message, err.stack);
+  process.exit(1);
 });
 
-// Full Comprehensive System Diagnostic API
-app.get('/api/health/full', healthLimiter, async (req, res) => {
-  try {
-    const hybridConnect = fs.existsSync(path.join(__dirname, '../build/web'));
-    res.status(200).json({
-      status: 'HEALTHY',
-      service: 'AirIsDrop Express Backend',
-      timestamp: new Date().toISOString(),
-      uptime: process.uptime(),
-      database: typeof pool !== 'undefined' ? 'connected' : 'active',
-      environment: process.env.NODE_ENV || 'production',
-      backend: true,
-      hybridConnect: hybridConnect,
-      pipelineLoopback: true,
-      mysqlPrimary: true,
-      mysqlSecondary: true,
-      message: 'All core services fully operational'
+process.on('unhandledRejection', (reason) => {
+  console.error('[AirIsDrop Server] FATAL unhandledRejection:', reason);
+  process.exit(1);
+});
+
+// ── Boot sequence: Socket.io first, then listen ──────────────────────────
+initializeSocketIO(app)
+  .then(() => {
+    console.log('[AirIsDrop Server] Socket.io signaling initialized');
+    httpServer.listen(PORT, () => {
+      console.log(`[AirIsDrop Server] Running on port ${PORT} — ready to accept connections`);
     });
-  } catch (err) {
-    res.status(500).json({ status: 'ERROR', message: err.message });
-  }
+  })
+  .catch((err) => {
+    console.error('[AirIsDrop Server] FATAL: Socket.io initialization failed — refusing to start:', err.message);
+    process.exit(1);
+  });
+
+// BUG-029 FIX: /api/health/full used to hardcode mysqlPrimary:true without checking.
+// Now performs real pings before responding.
+app.get('/api/health/full', healthLimiter, async (req, res) => {
+  let mysqlPrimary = false;
+  let mysqlSecondary = false;
+
+  try {
+    await pool.execute('SELECT 1');
+    mysqlPrimary = true;
+  } catch (_) {}
+
+  try {
+    const db = require('./config/db');
+    const status = typeof db.getStatus === 'function' ? db.getStatus() : null;
+    mysqlSecondary = status ? (!status.circuitBreakerOpen && !!status.replicaAvailable) : false;
+  } catch (_) {}
+
+  const healthy = mysqlPrimary;
+  const hybridConnect = fs.existsSync(path.join(__dirname, '../build/web'));
+
+  res.status(healthy ? 200 : 503).json({
+    status:          healthy ? 'HEALTHY' : 'DEGRADED',
+    service:         'AirIsDrop Express Backend',
+    timestamp:       new Date().toISOString(),
+    uptime:          process.uptime(),
+    database:        mysqlPrimary ? 'connected' : 'unreachable',
+    environment:     process.env.NODE_ENV || 'production',
+    backend:         true,
+    hybridConnect:   hybridConnect,
+    pipelineLoopback:true,
+    mysqlPrimary,
+    mysqlSecondary,
+    message:         healthy ? 'All core services operational' : 'MySQL primary unreachable',
+  });
 });
 module.exports = app;

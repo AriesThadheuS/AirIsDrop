@@ -82,19 +82,32 @@
 
     const EDGE = 0.08;
 
-    // ── Log throttler ────────────────────────────────────────────────────────
-    const _logThrottleMap = {};
+    // BUG-027 FIX: Use a Map with a size cap instead of a plain object that grows forever.
+    // Old code: _logThrottleMap[key] = now — keys NEVER deleted. At 30 FPS with unique
+    // per-frame keys, 108,000 entries accumulate per hour → unbounded memory leak.
+    const _logThrottleMap = new Map();
+    const LOG_THROTTLE_MAX_KEYS = 200;
+
     function _throttledWarn(key, msg, intervalMs = 5000) {
         const now = Date.now();
-        if (!_logThrottleMap[key] || now - _logThrottleMap[key] >= intervalMs) {
-            _logThrottleMap[key] = now;
+        const last = _logThrottleMap.get(key);
+        if (!last || now - last >= intervalMs) {
+            _logThrottleMap.set(key, now);
+            if (_logThrottleMap.size > LOG_THROTTLE_MAX_KEYS) {
+                // Prune oldest entry (Map preserves insertion order)
+                _logThrottleMap.delete(_logThrottleMap.keys().next().value);
+            }
             console.warn(msg);
         }
     }
     function _throttledError(key, msg, intervalMs = 5000) {
         const now = Date.now();
-        if (!_logThrottleMap[key] || now - _logThrottleMap[key] >= intervalMs) {
-            _logThrottleMap[key] = now;
+        const last = _logThrottleMap.get(key);
+        if (!last || now - last >= intervalMs) {
+            _logThrottleMap.set(key, now);
+            if (_logThrottleMap.size > LOG_THROTTLE_MAX_KEYS) {
+                _logThrottleMap.delete(_logThrottleMap.keys().next().value);
+            }
             console.error(msg);
         }
     }
@@ -134,7 +147,7 @@
      * @param {string} chirality - 'LEFT' | 'RIGHT'
      * @returns {Object} Biometric result object containing ratios, open hand status, hash, and confidence
      */
-    function _extractBiometricFeatures(lm, chirality) {
+    async function _extractBiometricFeatures(lm, chirality) {
         if (!lm || lm.length < 21) {
             return {
                 isOpenHand: false,
@@ -209,8 +222,8 @@
             ikRingPinky.toFixed(3),
         ].join(':');
 
-        // 5. Unique SHA-256 Biometric Key Generator (Deterministic 64-char hex)
-        const biometricHash = _generateSHA256Sync(featureVector);
+        // 5. BUG-024 FIX: Real SHA-256 (async) replaces the fake FNV-1a collage
+        const biometricHash = await _generateBiometricHash(featureVector);
 
         // Calculate Biometric Confidence Percentage (e.g. 98.4%)
         const confNum = Math.min(99.9, Math.max(70.0, 85.0 + (dPalm - 0.05) * 45.0 + (rMiddle - 1.30) * 12.0));
@@ -229,36 +242,35 @@
     }
 
     /**
-     * Synchronous 64-char SHA-256 hash generator with FNV-1a mixing fallback.
+     * BUG-024 FIX: Replace fake "SHA-256" (dual FNV-1a XOR collage, 64-bit entropy)
+     * with real SHA-256 via SubtleCrypto. The old function produced a 64-char hex
+     * string that LOOKED like SHA-256 but had only 64 bits of entropy — birthday
+     * collision at ~65,536 users. Real SHA-256 gives 256-bit entropy.
+     *
+     * NOTE: This is now async — callers must await it.
+     * @param {string} text
+     * @returns {Promise<string>} 64-char hex SHA-256 digest
      */
-    function _generateSHA256Sync(text) {
-        let h1 = 0x811c9dc5 >>> 0;
-        let h2 = 0xCBF29CE4 >>> 0;
-        for (let i = 0; i < text.length; i++) {
-            const ch = text.charCodeAt(i);
-            h1 = Math.imul(h1 ^ ch, 0x01000193) >>> 0;
-            h2 = Math.imul(h2 ^ ch, 0x811c9dc5) >>> 0;
-        }
-
-        const p1 = h1.toString(16).padStart(8, '0');
-        const p2 = h2.toString(16).padStart(8, '0');
-        const m1 = ((h1 ^ (h2 >>> 4)) >>> 0).toString(16).padStart(8, '0');
-        const m2 = ((h2 ^ (h1 >>> 4)) >>> 0).toString(16).padStart(8, '0');
-        const m3 = ((h1 + h2) >>> 0).toString(16).padStart(8, '0');
-        const m4 = ((h1 * 31 + h2 * 7) >>> 0).toString(16).padStart(8, '0');
-        const m5 = ((h1 ^ h2 ^ 0xDEADBEEF) >>> 0).toString(16).padStart(8, '0');
-        const m6 = ((h2 ^ h1 ^ 0xCAFEBABE) >>> 0).toString(16).padStart(8, '0');
-
-        return (p1 + p2 + m1 + m2 + m3 + m4 + m5 + m6).substring(0, 64);
+    async function _generateBiometricHash(text) {
+        const msgBuffer  = new TextEncoder().encode(text);
+        const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
+        const hashArray  = Array.from(new Uint8Array(hashBuffer));
+        return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
     }
 
     /**
-     * Use-and-Throw Zero-Trace RAM Purge Policy.
+     * BUG-025 FIX: Old _useAndThrowPurge() was a complete no-op — window.gc() is
+     * never available in production browsers, so it did nothing at all while
+     * claiming to be a "Zero-Trace RAM Purge". JavaScript strings are immutable
+     * primitives; we cannot zero them. The correct approach is to avoid holding
+     * the featureVector in long-lived scope, which we enforce by keeping it inside
+     * the async _extractBiometricFeatures() stack frame only.
+     * This stub is kept for call-site compatibility but no longer pretends to purge.
      */
-    function _useAndThrowPurge(dataStr) {
-        if (typeof window.gc === 'function') {
-            try { window.gc(); } catch (_) { }
-        }
+    function _useAndThrowPurge(_dataStr) {
+        // No-op: JS strings are value types. Release is handled by GC once the
+        // calling stack frame exits and no other references to _dataStr remain.
+        // Callers must NOT store featureVector outside of the local scope.
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -634,8 +646,14 @@
             _video = null;
         }
 
-        // Zero-trace: clear canvas and null the context
+        // BUG-026 FIX: Zero-trace — clear canvas backing bitmap before nulling references.
+        // Simply nulling _canvas keeps the backing bitmap in GPU/CPU memory until GC.
+        // Setting width=1 forces the browser to immediately release the pixel buffer.
         _clearFrameBuffer();
+        if (_canvas) {
+            _canvas.width  = 1;
+            _canvas.height = 1;
+        }
         _canvas = null;
         _ctx = null;
 

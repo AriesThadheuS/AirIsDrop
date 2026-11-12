@@ -107,16 +107,29 @@ async function startHandDetection(videoElement, options = {}) {
 }
 
 function stopHandDetection() {
-    if (HandTrackingState.camera) {
-        HandTrackingState.camera.stop();
-        HandTrackingState.camera = null;
+  if (HandTrackingState.camera) {
+    HandTrackingState.camera.stop();
+    // BUG-004 FIX: MediaPipe Camera.stop() only stops the frame loop — it does NOT
+    // release the underlying getUserMedia stream. We must explicitly stop all tracks
+    // on the video element's srcObject to turn off the OS camera indicator.
+    const videoEl = HandTrackingState._videoElement;
+    if (videoEl && videoEl.srcObject) {
+      videoEl.srcObject.getTracks().forEach(t => t.stop());
+      videoEl.srcObject = null;
     }
-    HandTrackingState.isDetecting = false;
-    HandTrackingState.currentGesture = null;
-    HandTrackingState.landmarks = null;
-    
-    console.log('Hand detection stopped');
+    HandTrackingState.camera = null;
+  }
+  HandTrackingState.isDetecting = false;
+  HandTrackingState.currentGesture = null;
+  HandTrackingState.landmarks = null;
+
+  console.log('Hand detection stopped');
 }
+
+// BUG-004 FIX: Attach beforeunload / pagehide guards so the camera is always
+// released even when the user navigates away without calling stopHandDetection().
+window.addEventListener('beforeunload', () => stopHandDetection(), { once: true });
+window.addEventListener('pagehide',     () => stopHandDetection(), { once: true });
 
 // Process hand detection results
 function onHandResults(results) {
@@ -303,18 +316,24 @@ function classifyGesture(landmarks) {
 }
 
 function isFingerExtended(landmarks, indices) {
-    // Check if finger tip is further from wrist than PIP joint
+    // BUG-006 FIX: Guard against missing landmarks (< 21 points from partial occlusion).
+    // If any required landmark is undefined, Math.sqrt(undefined²) → NaN → wrong gesture.
+    if (!landmarks || !landmarks[0] || !landmarks[indices[3]] || !landmarks[indices[4]]) {
+        return false;
+    }
+
     const wrist = landmarks[0];
-    const tip = landmarks[indices[4]];
-    const pip = landmarks[indices[3]];
-    
-    // For thumb, use different logic (compare to IP joint)
+    const tip   = landmarks[indices[4]];
+    const pip   = landmarks[indices[3]];
+
+    // Thumb: use the indices array entries, not hardcoded landmarks[2]/[3].
+    // BUG-006 FIX: Old code used `landmarks[3]` and `landmarks[2]` (always thumb anatomy)
+    // regardless of which finger was being tested, corrupting non-thumb classifications.
     if (indices[0] === 0 && indices[1] === 1) {
-        const ip = landmarks[3];
-        const mcp = landmarks[2];
+        const ip = landmarks[indices[3]];   // ← use indices[3], not hardcoded landmark[3]
         return distance(tip, wrist) > distance(ip, wrist) * 1.2;
     }
-    
+
     return distance(tip, wrist) > distance(pip, wrist) * 1.1;
 }
 
@@ -353,66 +372,54 @@ function cancelEnrollment() {
     console.log('Enrollment cancelled');
 }
 
-// Generate biometric hash from landmarks
-function generateBiometricHash(landmarks) {
-    // Create a deterministic hash from landmark positions
-    const data = landmarks.map(l => 
-        Math.round(l.x * 10000).toString() + 
-        Math.round(l.y * 10000).toString() + 
-        Math.round(l.z * 10000).toString()
-    ).join('');
-    
-    // Simple hash - in production use crypto.subtle.digest('SHA-256', ...)
-    let hash = 0;
-    for (let i = 0; i < data.length; i++) {
-        const char = data.charCodeAt(i);
-        hash = ((hash << 5) - hash) + char;
-        hash = hash & hash; // Convert to 32bit integer
-    }
-    
-    // Convert to hex string
-    return '0x' + Math.abs(hash).toString(16).padStart(8, '0');
+// BUG-005 FIX: Replace 32-bit djb2 hash with real SHA-256 via Web Crypto API.
+// Old code: hash & hash → 32-bit integer → 8 hex chars → 2^31 possible values.
+// Birthday collision at ~65,536 users. NOT cryptographically safe for biometrics.
+// New code: SHA-256 → 256-bit → 64 hex chars → 2^256 entropy. Collision-resistant.
+async function generateBiometricHash(landmarks) {
+    const data = landmarks.map(l =>
+        l.x.toFixed(6) + ',' + l.y.toFixed(6) + ',' + (l.z || 0).toFixed(6)
+    ).join('|');
+
+    const msgBuffer  = new TextEncoder().encode(data);
+    const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
+    const hashArray  = Array.from(new Uint8Array(hashBuffer));
+    return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
-// Generate combined biometric hash from both gestures
-function generateCombinedBiometricHash() {
-    if (!HandTrackingState.enrolledLandmarks.openHand || 
+// Generate combined biometric hash from both enrolled gestures.
+async function generateCombinedBiometricHash() {
+    if (!HandTrackingState.enrolledLandmarks.openHand ||
         !HandTrackingState.enrolledLandmarks.closedFist) {
         return null;
     }
-    
-    const openHash = generateBiometricHash(HandTrackingState.enrolledLandmarks.openHand);
-    const closedHash = generateBiometricHash(HandTrackingState.enrolledLandmarks.closedFist);
-    
-    // Combine hashes
-    const combined = openHash + closedHash.slice(2);
-    
-    // Final hash
-    let hash = 0;
-    for (let i = 0; i < combined.length; i++) {
-        const char = combined.charCodeAt(i);
-        hash = ((hash << 5) - hash) + char;
-        hash = hash & hash;
-    }
-    
-    return '0x' + Math.abs(hash).toString(16).padStart(16, '0');
+
+    const openHash   = await generateBiometricHash(HandTrackingState.enrolledLandmarks.openHand);
+    const closedHash = await generateBiometricHash(HandTrackingState.enrolledLandmarks.closedFist);
+
+    // Combine the two 64-char hashes by hashing them together (deterministic)
+    const combined   = openHash + '|' + closedHash;
+    const msgBuffer  = new TextEncoder().encode(combined);
+    const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
+    const hashArray  = Array.from(new Uint8Array(hashBuffer));
+    return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
 // Save biometrics to backend
 async function saveBiometrics() {
-    const hash = generateCombinedBiometricHash();
-    
+    const hash = await generateCombinedBiometricHash();
+
     if (!hash) {
         throw new Error('No biometrics enrolled');
     }
-    
+
     const biometricData = {
         hash,
-        openHandHash: generateBiometricHash(HandTrackingState.enrolledLandmarks.openHand),
-        closedFistHash: generateBiometricHash(HandTrackingState.enrolledLandmarks.closedFist),
+        openHandHash:   await generateBiometricHash(HandTrackingState.enrolledLandmarks.openHand),
+        closedFistHash: await generateBiometricHash(HandTrackingState.enrolledLandmarks.closedFist),
         timestamp: Date.now(),
         landmarks: {
-            openHand: HandTrackingState.enrolledLandmarks.openHand,
+            openHand:   HandTrackingState.enrolledLandmarks.openHand,
             closedFist: HandTrackingState.enrolledLandmarks.closedFist
         }
     };

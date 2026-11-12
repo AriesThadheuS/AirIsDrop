@@ -147,32 +147,73 @@ function sanitizeDOM(root) {
   }
 }
 
-// Observe future DOM mutations for underscore-free text
+// BUG-021 FIX: Throttle the MutationObserver callback so it doesn't run
+// sanitizeDOM on EVERY DOM mutation (which fires 30+ times/sec with live hand
+// tracking and progress updates). Use rAF-based debounce: at most once per frame.
+// Also attach a pagehide listener so the observer is disconnected on navigation.
+let _sanitizeScheduled = false;
+
 (function observeDOM() {
-  const obs = new MutationObserver(() => sanitizeDOM(document.body));
+  const obs = new MutationObserver(() => {
+    if (_sanitizeScheduled) return;
+    _sanitizeScheduled = true;
+    requestAnimationFrame(() => {
+      sanitizeDOM(document.body);
+      _sanitizeScheduled = false;
+    });
+  });
   window.__globalObserver = obs;
-  if (document.body) {
+
+  function startObs() {
     obs.observe(document.body, { childList: true, subtree: true, characterData: true });
-  } else {
-    document.addEventListener('DOMContentLoaded', () =>
-      obs.observe(document.body, { childList: true, subtree: true, characterData: true })
-    );
   }
+
+  if (document.body) {
+    startObs();
+  } else {
+    document.addEventListener('DOMContentLoaded', startObs, { once: true });
+  }
+
+  // BUG-021 FIX: Disconnect on page navigation so the observer doesn't
+  // accumulate across SPA-style route changes.
+  window.addEventListener('pagehide', () => {
+    obs.disconnect();
+    window.__globalObserver = null;
+  }, { once: true });
 })();
 
 // ── 7. MINI TOAST ─────────────────────────────────────────────────────────────
+// BUG-022 FIX: Old showToast used innerHTML with the raw `msg` string — an attacker
+// could send a file named `<img src=x onerror="...">` and exfiltrate auth tokens.
+// Fixed by building the toast element via safe DOM APIs (textContent only).
 function showToast(msg, type = 'info', duration = 4000) {
   const root = document.getElementById('toast-root');
   if (!root) return;
+
+  const icons = { info: 'info', success: 'check_circle', error: 'error_outline', warning: 'warning' };
+
   const item = document.createElement('div');
   item.className = `toast-item ${type}`;
-  const icons = { info: 'info', success: 'check_circle', error: 'error_outline', warning: 'warning' };
-  item.innerHTML = `
-    <span class="material-symbols-outlined" style="font-size:17px">${icons[type] || 'info'}</span>
-    <span>${msg}</span>
-  `;
+
+  // BUG-022 FIX: Use textContent (never innerHTML) for user-controlled content
+  const iconEl = document.createElement('span');
+  iconEl.className = 'material-symbols-outlined';
+  iconEl.style.fontSize = '17px';
+  iconEl.textContent = icons[type] || 'info';   // ← textContent: safe
+
+  const msgEl = document.createElement('span');
+  msgEl.textContent = String(msg);               // ← textContent: safe, coerces to string
+
+  item.appendChild(iconEl);
+  item.appendChild(msgEl);
   root.appendChild(item);
-  setTimeout(() => { item.style.opacity = '0'; item.style.transform = 'translateX(12px)'; item.style.transition = 'all 0.3s ease'; setTimeout(() => item.remove(), 320); }, duration);
+
+  setTimeout(() => {
+    item.style.opacity = '0';
+    item.style.transform = 'translateX(12px)';
+    item.style.transition = 'all 0.3s ease';
+    setTimeout(() => item.remove(), 320);
+  }, duration);
 }
 
 // ── 8. EXPOSE GLOBALS ─────────────────────────────────────────────────────────
