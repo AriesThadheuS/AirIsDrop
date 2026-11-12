@@ -2,25 +2,18 @@
 # ============================================================
 # AirIsDrop — k8s/deployment-signaling.yaml
 # Phase 3 Observability: Node.js Signaling Server Deployment
+# LANGGRAPH REMEDIATION: Hardened for 10k concurrent users
 # ============================================================
 #
-# Declarative Kubernetes deployment for AirIsDrop Express
-# signaling/P2P coordination server with observability hooks.
-#
-# FEATURES:
-# ✓ Replicas: 3-10 (managed by HPA based on CPU/memory)
-# ✓ Liveness probe: /health (5s interval, 3 failures = restart)
-# ✓ Readiness probe: /health (3s interval, 1 failure = remove from LB)
-# ✓ Resource requests/limits (CPU, memory for scheduling)
-# ✓ Environment variables (DB pools, Redis, metrics token)
-# ✓ Pod disruption budget (PDB) for graceful drains
-# ✓ Service account, RBAC (optional)
+# LANGGRAPH BOTTLENECK #6 FIXES:
+# - Pod RAM: requests 2Gi, limits 4Gi (from 512Mi/2Gi) for bcrypt/auth spikes
+# - CPU: requests 1000m, limits 4000m for signaling throughput
+# - Horizontal scaling: 5-25 replicas via HPA
 #
 # DEPLOYMENT:
 #   kubectl apply -f k8s/deployment-signaling.yaml
 #   kubectl get pods -l app=airisdrop-signaling
 #   kubectl logs -f deployment/airisdrop-signaling
-#
 # ============================================================
 
 apiVersion: v1
@@ -37,24 +30,31 @@ metadata:
 data:
   NODE_ENV: "production"
   LOG_LEVEL: "INFO"
-  # Database pool configuration (Phase 2)
-  DB_POOL_MIN_SIZE: "10"
-  DB_POOL_MAX_SIZE: "100"
-  DB_POOL_ACQUIRE_TIMEOUT: "5000"
+  # Database pool configuration (LangGraph remediation: 200 max connections)
+  DB_POOL_MIN_SIZE: "20"
+  DB_POOL_MAX_SIZE: "200"
+  DB_POOL_ACQUIRE_TIMEOUT: "2000"
   DB_IDLE_CONNECTION_TIMEOUT: "30000"
   DB_KEEP_ALIVE_INTERVAL: "45000"
+  # ProxySQL configuration
+  PROXYSQL_HOST: "proxysql.airisdrop.svc.cluster.local"
+  PROXYSQL_PORT: "6033"
+  USE_PROXYSQL_READS: "true"
   # Redis pool configuration
-  REDIS_POOL_READ_MIN: "5"
-  REDIS_POOL_READ_MAX: "20"
-  REDIS_POOL_WRITE_MIN: "3"
-  REDIS_POOL_WRITE_MAX: "10"
+  REDIS_POOL_READ_MIN: "10"
+  REDIS_POOL_READ_MAX: "50"
+  REDIS_POOL_WRITE_MIN: "5"
+  REDIS_POOL_WRITE_MAX: "20"
   REDIS_PIPELINE_BATCH_SIZE: "100"
   REDIS_PIPELINE_TIMEOUT_MS: "50"
-  # Memory management
-  MEMORY_WARNING_MB: "1200"
-  MEMORY_CRITICAL_MB: "1500"
+  # Memory management (LangGraph remediation: higher thresholds for 4Gi pods)
+  MEMORY_WARNING_MB: "3000"
+  MEMORY_CRITICAL_MB: "3500"
   # OpenTelemetry (optional OTLP exporter)
   OTEL_EXPORTER_OTLP_ENDPOINT: "http://jaeger-collector:4318/v1/traces"
+  # Socket.io signaling
+  SOCKET_IO_ENABLED: "true"
+  REDIS_URL: "redis://redis-master.airisdrop.svc.cluster.local:6379"
 
 ---
 
@@ -71,12 +71,23 @@ stringData:
   DB_USER: "airisdrop_user"
   DB_PASSWORD: "CHANGE_ME_IN_PRODUCTION"
   DB_NAME: "airisdrop"
+  # Replica (optional - ProxySQL handles read splitting)
+  DB_REPLICA_HOST: "mysql-replica-1.airisdrop.svc.cluster.local"
+  DB_REPLICA_PORT: "3306"
+  DB_REPLICA_USER: "airisdrop_user"
+  DB_REPLICA_PASS: "CHANGE_ME_IN_PRODUCTION"
+  # Multi-AZ
+  DB_CLUSTER_ENDPOINT: "airisdrop-cluster.cluster-xyz.us-east-1.rds.amazonaws.com"
   # Redis credentials
   REDIS_HOST: "redis-master.airisdrop.svc.cluster.local"
   REDIS_PORT: "6379"
   REDIS_PASSWORD: "CHANGE_ME_IN_PRODUCTION"
   # Metrics authentication
   METRICS_AUTH_TOKEN: "CHANGE_ME_IN_PRODUCTION"
+  # TURN server credentials
+  TURN_STATIC_SECRET: "CHANGE_ME_IN_PRODUCTION"
+  # ProxySQL admin
+  PROXYSQL_ADMIN_PASSWORD: "CHANGE_ME_IN_PRODUCTION"
 
 ---
 
@@ -88,14 +99,14 @@ metadata:
   labels:
     app: airisdrop-signaling
     component: signaling
-    version: "1.1.0"
+    version: "2.0.0"
 spec:
-  replicas: 3
+  replicas: 5
   strategy:
     type: RollingUpdate
     rollingUpdate:
-      maxSurge: 1        # Max pods exceeding replicas during update
-      maxUnavailable: 0  # Maintain availability during rolling update
+      maxSurge: 2
+      maxUnavailable: 0
   selector:
     matchLabels:
       app: airisdrop-signaling
@@ -109,16 +120,13 @@ spec:
         prometheus.io/port: "8000"
         prometheus.io/path: "/metrics"
     spec:
-      # Service account for RBAC (optional, for inter-pod communication)
       serviceAccountName: airisdrop-signaling
       
-      # Security context
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
         fsGroup: 1000
       
-      # Pod affinity: spread replicas across nodes
       affinity:
         podAntiAffinity:
           preferredDuringSchedulingIgnoredDuringExecution:
@@ -132,35 +140,34 @@ spec:
                         - airisdrop-signaling
                 topologyKey: kubernetes.io/hostname
 
-      # Containers
       containers:
         - name: signaling
-          image: airisdrop/signaling:1.1.0
+          image: airisdrop/signaling:2.0.0
           imagePullPolicy: IfNotPresent
           
-          # Ports
           ports:
             - name: http
               containerPort: 8000
               protocol: TCP
+            - name: ws
+              containerPort: 8001
+              protocol: TCP
           
-          # Environment variables
           envFrom:
             - configMapRef:
                 name: airisdrop-signaling-config
             - secretRef:
                 name: airisdrop-signaling-secrets
           
-          # Resource requests and limits
+          # LANGGRAPH REMEDIATION: Expanded resources for 10k concurrent users
           resources:
             requests:
-              cpu: "500m"           # Guaranteed 0.5 CPU core
-              memory: "512Mi"       # Guaranteed 512MB RAM
+              cpu: "1000m"           # Guaranteed 1 CPU core
+              memory: "2Gi"          # Guaranteed 2GB RAM (was 512Mi)
             limits:
-              cpu: "2000m"          # Hard cap at 2 cores
-              memory: "2Gi"         # Hard cap at 2GB RAM
+              cpu: "4000m"           # Hard cap at 4 cores (was 2)
+              memory: "4Gi"          # Hard cap at 4GB RAM (was 2Gi)
           
-          # Startup probe (wait until ready before liveness/readiness checks)
           startupProbe:
             httpGet:
               path: /health
@@ -169,10 +176,19 @@ spec:
             periodSeconds: 5
             timeoutSeconds: 3
             successThreshold: 1
-            failureThreshold: 12  # 60 seconds total (5s × 12)
+            failureThreshold: 24    # 120 seconds
           
-          # Liveness probe (restart if unresponsive)
           livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 5
+            successThreshold: 1
+            failureThreshold: 3
+          
+          readinessProbe:
             httpGet:
               path: /health
               port: http
@@ -180,27 +196,13 @@ spec:
             periodSeconds: 5
             timeoutSeconds: 3
             successThreshold: 1
-            failureThreshold: 3   # Restart after 3 consecutive failures
+            failureThreshold: 1
           
-          # Readiness probe (remove from load balancer if not ready)
-          readinessProbe:
-            httpGet:
-              path: /health
-              port: http
-            initialDelaySeconds: 5
-            periodSeconds: 3
-            timeoutSeconds: 2
-            successThreshold: 1
-            failureThreshold: 1   # Remove from LB immediately on failure
-          
-          # Lifecycle hooks
           lifecycle:
             preStop:
               exec:
-                # 30-second grace period for graceful shutdown
                 command: ["/bin/sh", "-c", "sleep 30"]
           
-          # Security context for container
           securityContext:
             readOnlyRootFilesystem: true
             allowPrivilegeEscalation: false
@@ -208,7 +210,6 @@ spec:
               drop:
                 - ALL
           
-          # Volume mounts
           volumeMounts:
             - name: tmp
               mountPath: /tmp
@@ -217,7 +218,6 @@ spec:
             - name: var-run
               mountPath: /var/run
 
-      # Volumes
       volumes:
         - name: tmp
           emptyDir: {}
@@ -226,8 +226,7 @@ spec:
         - name: var-run
           emptyDir: {}
 
-      # Termination grace period (time to drain connections)
-      terminationGracePeriodSeconds: 30
+      terminationGracePeriodSeconds: 60
 
 ---
 
@@ -247,10 +246,14 @@ spec:
       port: 8000
       targetPort: http
       protocol: TCP
-  sessionAffinity: ClientIP        # Sticky sessions for WebSocket
+    - name: ws
+      port: 8001
+      targetPort: ws
+      protocol: TCP
+  sessionAffinity: ClientIP
   sessionAffinityConfig:
     clientIP:
-      timeoutSeconds: 10800        # 3 hours
+      timeoutSeconds: 10800
 
 ---
 
@@ -268,7 +271,60 @@ metadata:
   name: airisdrop-signaling
   namespace: airisdrop
 spec:
-  minAvailable: 1
+  minAvailable: 3
   selector:
     matchLabels:
       app: airisdrop-signaling
+
+---
+
+# NetworkPolicy for signaling pods
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: airisdrop-signaling-netpol
+  namespace: airisdrop
+spec:
+  podSelector:
+    matchLabels:
+      app: airisdrop-signaling
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              name: ingress-nginx
+        - podSelector:
+            matchLabels:
+              app: proxysql
+        - podSelector:
+            matchLabels:
+              app: airisdrop-vision
+      ports:
+        - protocol: TCP
+          port: 8000
+        - protocol: TCP
+          port: 8001
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              name: airisdrop
+      ports:
+        - protocol: TCP
+          port: 3306   # MySQL/ProxySQL
+        - protocol: TCP
+          port: 6033   # ProxySQL
+        - protocol: TCP
+          port: 6379   # Redis
+        - protocol: TCP
+          port: 53     # DNS
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - protocol: TCP
+          port: 443    # External APIs (Firebase, etc.)
+        - protocol: UDP
+          port: 53     # DNS

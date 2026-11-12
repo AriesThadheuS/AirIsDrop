@@ -12,28 +12,74 @@
       "trailingSlash": false,
       "headers": [
         {
-          "source": "**/*.@(html|js|css)",
+          "source": "**/*.@(css|js)",
+          "headers": [
+            {"key": "Content-Type", "value": "application/octet-stream"},
+            {"key": "Cache-Control", "value": "public, max-age=3600, must-revalidate"},
+            {"key": "Access-Control-Allow-Origin", "value": "*"}
+          ]
+        },
+        {
+          "source": "**/*.@(html)",
           "headers": [
             {"key": "Cache-Control", "value": "no-cache, no-store, must-revalidate"},
             {"key": "Pragma",        "value": "no-cache"},
-            {"key": "Expires",       "value": "0"}
+            {"key": "Expires",       "value": "0"},
+            {"key": "X-Content-Type-Options", "value": "nosniff"}
+          ]
+        },
+        {
+          "source": "**/*.@(png|jpg|jpeg|gif|svg|webp|ico|woff|woff2|ttf|eot)",
+          "headers": [
+            {"key": "Cache-Control", "value": "public, max-age=86400"}
           ]
         }
       ],
       "redirects": [
         {
           "source":      "/",
-          "destination": "/landingpage",
+          "destination": "/landingpage.html",
           "type":        302
         },
         {
           "source":      "/landing",
-          "destination": "/landingpage",
+          "destination": "/landingpage.html",
           "type":        302
         }
       ],
       "rewrites": [
-        {"source": "/landingpage", "destination": "/landingpage.html"}
+        {
+          "source": "/landingpage",
+          "destination": "/landingpage.html"
+        },
+        {
+          "source": "/login",
+          "destination": "/login.html"
+        },
+        {
+          "source": "/signup",
+          "destination": "/signup.html"
+        },
+        {
+          "source": "/profile",
+          "destination": "/profile.html"
+        },
+        {
+          "source": "/sender",
+          "destination": "/sender.html"
+        },
+        {
+          "source": "/receiver",
+          "destination": "/receiver.html"
+        },
+        {
+          "source": "/api/**",
+          "destination": "/api/index.html"
+        },
+        {
+          "source": "/**",
+          "destination": "/landingpage.html"
+        }
       ]
     }
   ]

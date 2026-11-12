@@ -127,21 +127,24 @@ router.post('/refresh', authLimiter, verifyToken.validateRefreshToken, async (re
 
 /**
  * POST /api/auth/logout
- * Phase 1 Logout + Cookie Cleanup
+ * Phase 1 Logout + Token Revocation (P0 Fix)
  * 
- * Clears refresh token cookie and marks refresh token for revocation.
- * Does NOT revoke access token — client should discard it.
+ * Clears refresh token cookie and revokes both access + refresh tokens.
+ * Extracts JTI from access token and adds to Redis revocation blacklist.
  * 
  * Request:
  *   - Cookie: refresh_token=<JWT> (optional)
+ *   - Header: Authorization: Bearer <accessToken>
  * 
  * Response (200):
  *   - Set-Cookie: refresh_token="" (clear)
- *   - Body: { message: "Logged out successfully" }
+ *   - Body: { message: "Logged out successfully", tokensRevoked: true }
  */
-router.post('/logout', (req, res) => {
+router.post('/logout', async (req, res) => {
   try {
     const refreshToken = req.cookies?.refresh_token;
+    const authHeader = req.headers['authorization'] || '';
+    const accessToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
 
     // Clear refresh token cookie
     res.clearCookie('refresh_token', {
@@ -151,19 +154,53 @@ router.post('/logout', (req, res) => {
       path: '/',
     });
 
-    // TODO: Add refresh token to revocation list (Redis set for fast lookups)
-    // if (refreshToken) {
-    //   await tokenRevocationService.revokeToken(refreshToken);
-    // }
+    // P0 FIX: Revoke tokens in Redis blacklist
+    const tokenBlacklist = require('../services/tokenBlacklist');
+    let tokensRevoked = false;
 
-    console.info('[authRoutes] User logged out:', {
+    if (accessToken) {
+      try {
+        // Extract token expiry to calculate remaining TTL
+        const decoded = require('jsonwebtoken').decode(accessToken);
+        if (decoded && decoded.jti) {
+          const currentTime = Math.floor(Date.now() / 1000);
+          const expiresIn = Math.max((decoded.exp || currentTime + 3600) - currentTime, 60);
+          
+          // Revoke access token with remaining TTL
+          await tokenBlacklist.revokeToken(decoded.jti, `logout-access-token`, expiresIn);
+          tokensRevoked = true;
+        }
+      } catch (decodeErr) {
+        console.warn('[authRoutes /logout] Failed to decode access token for revocation:', decodeErr.message);
+      }
+    }
+
+    if (refreshToken) {
+      try {
+        const decoded = require('jsonwebtoken').decode(refreshToken);
+        if (decoded && decoded.jti) {
+          const currentTime = Math.floor(Date.now() / 1000);
+          const expiresIn = Math.max((decoded.exp || currentTime + 604800) - currentTime, 60);
+          
+          // Revoke refresh token with remaining TTL
+          await tokenBlacklist.revokeToken(decoded.jti, `logout-refresh-token`, expiresIn);
+          tokensRevoked = true;
+        }
+      } catch (decodeErr) {
+        console.warn('[authRoutes /logout] Failed to decode refresh token for revocation:', decodeErr.message);
+      }
+    }
+
+    console.info('[authRoutes] User logged out with token revocation:', {
       userId: req.user?.id || req.user?.uid,
       ip: req.ip,
+      tokensRevoked,
       correlationId: req.correlationId,
     });
 
     res.status(200).json({
-      message: 'Logged out successfully. Please discard your access token.',
+      message: 'Logged out successfully. Tokens have been revoked.',
+      tokensRevoked,
     });
 
   } catch (err) {
@@ -182,6 +219,7 @@ router.post('/logout', (req, res) => {
 
     res.status(200).json({
       message: 'Logout processed. Refresh token cookie cleared.',
+      tokensRevoked: false,
     });
   }
 });

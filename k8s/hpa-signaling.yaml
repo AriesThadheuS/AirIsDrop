@@ -2,28 +2,27 @@
 # ============================================================
 # AirIsDrop — k8s/hpa-signaling.yaml
 # Phase 3 Observability: Horizontal Pod Autoscaler (HPA)
+# LANGGRAPH REMEDIATION: Aggressive scaling for 10k concurrent users
 # ============================================================
 #
-# Auto-scaling policy for signaling pods based on CPU/memory
-# utilization. Scales from 3 to 10 replicas to handle variable
-# load while maintaining cost efficiency.
+# LANGGRAPH BOTTLENECK #6 FIXES:
+# - Target CPU: 65% (was 70%) - scale up earlier
+# - Target Memory: 70% (was 75%) - scale up earlier
+# - Min replicas: 5 (was 3) - baseline capacity for bursts
+# - Max replicas: 25 (was 10) - handle 10k concurrent users
+# - Scale-up stabilization: 30s (was 60s) - faster response
+# - Scale-down stabilization: 120s (was 180s) - faster scale-in
 #
-# SCALING LOGIC:
-#   - Target CPU: 70% (when avg CPU hits 70%, scale up)
-#   - Target memory: 75% (when avg memory hits 75%, scale up)
-#   - Scale-up: Add 1 pod, wait 1 minute before next decision
-#   - Scale-down: Remove 1 pod, wait 3 minutes before next decision
-#
-# EXAMPLE BEHAVIOR:
-#   - 3 pods at 40% CPU → no action
-#   - 3 pods at 75% CPU → scale to 4 (wait 1 min)
-#   - 4 pods at 50% CPU (after 3 min idle) → scale to 3
+# SCALING LOGICS:
+#   - 5 pods at 40% CPU → no action
+#   - 5 pods at 65% CPU → scale to 7 (wait 30s)
+#   - 10 pods at 50% CPU (after 2 min idle) → scale to 8
+#   - 25 pods max for 10k user burst capacity
 #
 # METRICS:
 #   kubectl get hpa
 #   kubectl describe hpa airisdrop-signaling
 #   kubectl get hpa -w  # Watch scaling decisions
-#
 # ============================================================
 
 apiVersion: autoscaling/v2
@@ -36,76 +35,82 @@ spec:
     apiVersion: apps/v1
     kind: Deployment
     name: airisdrop-signaling
-  
-  # Replica range: minimum 3, maximum 10
-  minReplicas: 3
-  maxReplicas: 10
-  
-  # Scaling metrics
+
+  # Replica range: minimum 5, maximum 25 (LangGraph remediation)
+  minReplicas: 5
+  maxReplicas: 25
+
+  # Scaling metrics - dual CPU + Memory
   metrics:
-    # CPU utilization metric
+    # CPU utilization metric (LangGraph: 65% target)
     - type: Resource
       resource:
         name: cpu
         target:
           type: Utilization
-          averageUtilization: 70
-    
-    # Memory utilization metric
+          averageUtilization: 65
+
+    # Memory utilization metric (LangGraph: 70% target)
     - type: Resource
       resource:
         name: memory
         target:
           type: Utilization
-          averageUtilization: 75
-  
-  # Behavior: scale-up and scale-down policies
+          averageUtilization: 70
+
+  # Behavior: aggressive scale-up, controlled scale-down
   behavior:
     scaleUp:
-      stabilizationWindowSeconds: 60
+      stabilizationWindowSeconds: 30    # Was 60s - faster scale-up
       policies:
         - type: Percent
-          value: 50                 # Increase by 50% (1 pod → 1.5 = 2)
-          periodSeconds: 60         # Evaluate every 60 seconds
+          value: 100                    # Double pods (5 → 10)
+          periodSeconds: 30
         - type: Pods
-          value: 1                  # Or add 1 pod
+          value: 4                      # Or add 4 pods
+          periodSeconds: 30
+        - type: Percent
+          value: 50                     # Or increase by 50%
           periodSeconds: 60
-      selectPolicy: Max             # Choose policy that scales up most
-    
+      selectPolicy: Max                 # Choose policy that scales up most
+
     scaleDown:
-      stabilizationWindowSeconds: 180   # Wait 180s before scaling down
+      stabilizationWindowSeconds: 120   # Was 180s - faster scale-down
       policies:
         - type: Percent
-          value: 50                 # Decrease by 50%
+          value: 25                     # Reduce by 25%
           periodSeconds: 60
         - type: Pods
-          value: 1                  # Or remove 1 pod
-          periodSeconds: 180        # Evaluate every 180 seconds
-      selectPolicy: Min             # Choose policy that scales down least
+          value: 2                      # Or remove 2 pods
+          periodSeconds: 120
+        - type: Percent
+          value: 10                     # Conservative: 10% per minute
+          periodSeconds: 60
+      selectPolicy: Min                 # Choose policy that scales down least
 
 ---
-
 # Vertical Pod Autoscaler (optional: auto-adjusts resource requests/limits)
 # Uncomment to enable VPA for automatic right-sizing
-
-#apiVersion: autoscaling.k8s.io/v1
-#kind: VerticalPodAutoscaler
-#metadata:
-#  name: airisdrop-signaling
-#  namespace: airisdrop
-#spec:
-#  targetRef:
-#    apiVersion: "apps/v1"
-#    kind: Deployment
-#    name: airisdrop-signaling
-#  updatePolicy:
-#    updateMode: "Auto"
-#  resourcePolicy:
-#    containerPolicies:
-#      - containerName: "signaling"
-#        minAllowed:
-#          cpu: 250m
-#          memory: 256Mi
-#        maxAllowed:
-#          cpu: 4
-#          memory: 4Gi
+#
+# apiVersion: autoscaling.k8s.io/v1
+# kind: VerticalPodAutoscaler
+# metadata:
+#   name: airisdrop-signaling
+#   namespace: airisdrop
+# spec:
+#   targetRef:
+#     apiVersion: "apps/v1"
+#     kind: Deployment
+#     name: airisdrop-signaling
+#   updatePolicy:
+#     updateMode: "Auto"
+#   resourcePolicy:
+#     containerPolicies:
+#       - containerName: "signaling"
+#         minAllowed:
+#           cpu: 500m
+#           memory: 1Gi
+#         maxAllowed:
+#           cpu: 8
+#           memory: 8Gi
+#         controlledResources: ["cpu", "memory"]

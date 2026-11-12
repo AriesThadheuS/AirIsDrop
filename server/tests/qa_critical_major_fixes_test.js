@@ -18,13 +18,27 @@
 
 const assert = require('assert');
 const crypto = require('crypto');
+
+// Mock database module before importing sessionAuth
+const Module = require('module');
+const originalRequire = Module.prototype.require;
+Module.prototype.require = function(id) {
+  if (id === '../config/db' || id === './config/db') {
+    return {
+      query: async (sql) => [],
+      pool: { getConnection: async () => ({ release: () => {} }) },
+    };
+  }
+  return originalRequire.apply(this, arguments);
+};
+
 const { LivenessDetector } = require('../middleware/biometricLiveness');
 const {
   generateSessionToken,
   validateSessionToken,
   sessionAuthMiddleware,
 } = require('../middleware/sessionAuth');
-const { ToFDistanceCalibrator } = require('../public/js/ultrasonic_tof_calibration.js');
+const { ToFDistanceCalibrator } = require('../../public/js/ultrasonic_tof_calibration.js');
 
 // ============================================================
 // P1-1: BIOMETRIC LIVENESS DETECTION TESTS
