@@ -126,10 +126,18 @@ function populateUserName() {
 }
 
 function checkProtectedRoute() {
-  const PROTECTED = ['home', 'sender', 'receiver', 'hand-registration', 'profile'];
-  if (PROTECTED.includes(AppState.currentPage) && !AppState.isAuthenticated) {
-    window.location.href = 'login.html';
-  }
+  // BUG-A / BUG-B FIX: auth.js is the SINGLE authority for route guards.
+  // This function previously used window.location.href (adds to history),
+  // competing with auth.js which correctly uses window.location.replace.
+  // The double-redirect between login/signup was caused by BOTH firing.
+  //
+  // auth.js _routeGuard() IIFE already ran synchronously before this DOMContentLoaded
+  // callback. Running a second guard check here 20-80ms later caused the loop.
+  //
+  // This function is intentionally left as a no-op. All navigation guards live in auth.js.
+  //
+  // If you need to add a future app-level guard here, use window.location.replace()
+  // and check sessionStorage.__AIRISDROP_NAV_GUARD first to prevent double-redirect.
 }
 
 // ── 6. DOM TEXT SANITIZER ─────────────────────────────────────────────────────

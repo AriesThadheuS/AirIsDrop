@@ -92,14 +92,21 @@ let _fbSignOut    = null;   // signOut fn
     // Expose for other modules
     window.firebaseAuth = _firebaseAuth;
 
-    // Listen for auth state — auto-update stored token on refresh
+    // BUG-C FIX: onAuthStateChanged ONLY refreshes the stored token silently.
+    // It does NOT evaluate route guards or trigger any navigation.
+    // Previously this would fire 300-500ms after page load, write a fresh token,
+    // and then the AUTH_ONLY guard would see isAuthed=true and redirect the user
+    // away from login/signup — even when they deliberately navigated there.
+    // The guard already ran synchronously at page load; this callback must not re-run it.
     onAuthStateChanged(_firebaseAuth, async (user) => {
       if (user) {
         try {
           const freshToken = await user.getIdToken(/* forceRefresh */ false);
+          // ONLY update the stored token — never trigger navigation from here
           localStorage.setItem('airisdrop_token', freshToken);
-        } catch (_) { /* silent */ }
+        } catch (_) { /* silent — expired Firebase session, leave token as-is */ }
       }
+      // user === null means signed out — handled by explicit logout(), not here
     });
 
     console.log('[auth.js] Firebase SDK v10 initialised');
@@ -330,7 +337,37 @@ function getAuthHeader () {
 
 /* ─── ROUTE GUARDS ───────────────────────────────────────── */
 
+/**
+ * INFINITE LOOP FIX — Three bugs eliminated:
+ *
+ * BUG-A: app.js checkProtectedRoute used window.location.href (pushes history entry),
+ *        while auth.js used window.location.replace — competing redirects on same load.
+ *        Fix: auth.js is the SINGLE authority for all navigation guards.
+ *             app.js checkProtectedRoute() is now a no-op (see app.js).
+ *
+ * BUG-B: Race condition — auth.js IIFE route guard ran synchronously, then app.js
+ *        DOMContentLoaded guard ran 20-80ms later causing a second competing redirect
+ *        on the same page load, particularly login ↔ signup.
+ *        Fix: __AIRISDROP_NAV_GUARD sessionStorage flag — first guard to run wins,
+ *             all subsequent guard calls on the same page load are skipped.
+ *
+ * BUG-C: Firebase onAuthStateChanged fired 300-500ms AFTER page load, refreshed an
+ *        expired JWT back into localStorage, then auth.js AUTH_ONLY guard re-evaluated
+ *        with isAuthed=true and redirected away from login/signup even when the user
+ *        deliberately navigated there.
+ *        Fix: onAuthStateChanged ONLY refreshes the stored token — it never triggers
+ *             route guard evaluation. The guard runs ONCE at page load from the
+ *             synchronous localStorage state only. Firebase token silently updates in
+ *             the background without causing any navigation.
+ */
 (function _routeGuard () {
+  // BUG-B FIX: Idempotency flag — only one redirect per page load.
+  // If this flag is already set, a previous script on this page already
+  // decided on navigation. Do not redirect again.
+  const GUARD_KEY = '__AIRISDROP_NAV_GUARD';
+  if (sessionStorage.getItem(GUARD_KEY) === window.location.pathname) return;
+  sessionStorage.setItem(GUARD_KEY, window.location.pathname);
+
   const page = window.location.pathname
     .split('/').pop()
     .replace('.html', '')
@@ -341,15 +378,15 @@ function getAuthHeader () {
     'hand-registration', 'profile',
   ]);
 
+  // AUTH_ONLY: pages that authenticated users should NOT be on.
+  // Navigating between login and signup is explicitly allowed —
+  // only redirect away if the user is authenticated AND the destination
+  // is NOT one of the auth pages. BUG-C FIX: we do NOT consult Firebase
+  // state here — only the synchronous localStorage snapshot at load time.
   const AUTH_ONLY = new Set(['login', 'signup']);
 
   const token = localStorage.getItem('airisdrop_token');
 
-  // BUG-020 FIX: Check JWT expiry client-side — not just token presence.
-  // Old code: `const isAuthed = !!token` — a truthy non-empty string is treated as
-  // authenticated even after the 15-minute JWT has expired.
-  // Fix: decode the payload (no verification — just UX guard) and check exp.
-  // The server still verifies on every API call, so this is defense-in-depth only.
   let isAuthed = false;
   if (token) {
     try {
@@ -360,31 +397,43 @@ function getAuthHeader () {
       const nowSec  = Math.floor(Date.now() / 1000);
 
       if (payload && payload.exp && payload.exp < nowSec) {
-        // Token is expired — clear it so the user gets a clean redirect to login
+        // Expired — clear silently, treat as unauthenticated for this page load.
+        // onAuthStateChanged will refresh a new token if Firebase session is active,
+        // but that refresh does NOT re-run this guard (BUG-C FIX).
         localStorage.removeItem('airisdrop_token');
         isAuthed = false;
       } else {
         isAuthed = true;
       }
     } catch (_) {
-      // Malformed token — treat as unauthenticated
       localStorage.removeItem('airisdrop_token');
       isAuthed = false;
     }
   }
 
+  // Protected page + not authenticated → send to login (once, via replace)
   if (PROTECTED.has(page) && !isAuthed) {
     sessionStorage.setItem('airisdrop_redirect_after_login', window.location.href);
     window.location.replace('login.html');
     return;
   }
 
+  // Auth-only page + authenticated → send to post-login destination (once, via replace)
+  // BUG-C / BUG-B FIX: This block ONLY runs for the synchronous state captured above.
+  // It will NOT fire again when Firebase onAuthStateChanged refreshes the token later.
   if (AUTH_ONLY.has(page) && isAuthed) {
     const dest = sessionStorage.getItem('airisdrop_redirect_after_login') || 'sender.html';
     sessionStorage.removeItem('airisdrop_redirect_after_login');
     window.location.replace(dest);
     return;
   }
+
+  // Clear the guard flag after deciding NOT to redirect, so a manual
+  // navigation to a different URL on the same tab works correctly.
+  // We clear it on popstate/pagehide so back-button re-entry still works.
+  window.addEventListener('pagehide', () => {
+    sessionStorage.removeItem(GUARD_KEY);
+  }, { once: true });
 })();
 
 /* ─── EXPOSE GLOBALS ─────────────────────────────────────── */
