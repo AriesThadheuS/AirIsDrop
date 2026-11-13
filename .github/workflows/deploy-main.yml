@@ -311,3 +311,156 @@ jobs:
             fi
           done
         continue-on-error: true
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # JOB 7 — GKE Production Cluster Rollout
+  # Deploys ProxySQL, Signaling, Vision, HPA manifests to airisdrop-prod
+  # Requires GitHub Secrets:
+  #   GCP_SA_KEY       — base64-encoded service account JSON (roles: container.developer)
+  #   GCP_PROJECT_ID   — GCP project ID (e.g. airdrop-e819e)
+  #   GKE_CLUSTER      — GKE cluster name (e.g. airisdrop-prod)
+  #   GKE_REGION       — GKE region (e.g. us-central1)
+  # ──────────────────────────────────────────────────────────────────────────
+  deploy-gke-prod:
+    name: "Deploy — GKE Production Cluster (airisdrop-prod)"
+    runs-on: ubuntu-24.04
+    needs: [ backend-ci-prod ]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && secrets.GCP_SA_KEY != ''
+
+    env:
+      GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID || 'airdrop-e819e' }}
+      GKE_CLUSTER:    ${{ secrets.GKE_CLUSTER    || 'airisdrop-prod' }}
+      GKE_REGION:     ${{ secrets.GKE_REGION     || 'us-central1' }}
+
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      # ── Authenticate to GCP ────────────────────────────────────────────────
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: '${{ secrets.GCP_SA_KEY }}'
+
+      # ── Install gcloud + kubectl ───────────────────────────────────────────
+      - name: Set up gcloud CLI
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ env.GCP_PROJECT_ID }}
+
+      - name: Install kubectl and gke-gcloud-auth-plugin
+        run: |
+          gcloud components install kubectl gke-gcloud-auth-plugin --quiet
+
+      # ── Get cluster credentials ────────────────────────────────────────────
+      - name: Get GKE cluster credentials
+        run: |
+          gcloud container clusters get-credentials ${{ env.GKE_CLUSTER }} \
+            --region ${{ env.GKE_REGION }} \
+            --project ${{ env.GCP_PROJECT_ID }}
+
+      # ── Namespace (idempotent) ─────────────────────────────────────────────
+      - name: Ensure namespace airisdrop-prod exists
+        run: |
+          kubectl get ns airisdrop-prod 2>/dev/null || kubectl create ns airisdrop-prod
+          echo "✅ Namespace airisdrop-prod ready"
+
+      # ── Create/Update K8s Secrets from GitHub Secrets ─────────────────────
+      - name: Sync production secrets to K8s
+        run: |
+          kubectl create secret generic airisdrop-signaling-secrets \
+            --from-literal=JWT_SECRET="${{ secrets.PROD_JWT_SECRET }}" \
+            --from-literal=DB_PASSWORD="${{ secrets.PROD_DB_PASSWORD }}" \
+            --from-literal=REDIS_PASSWORD="${{ secrets.PROD_REDIS_PASSWORD }}" \
+            --from-literal=TURN_STATIC_SECRET="${{ secrets.TURN_STATIC_SECRET }}" \
+            --from-literal=METRICS_AUTH_TOKEN="${{ secrets.METRICS_AUTH_TOKEN }}" \
+            --from-literal=INTERNAL_TELEMETRY_TOKEN="${{ secrets.INTERNAL_TELEMETRY_TOKEN }}" \
+            --from-literal=DB_HOST="${{ secrets.PROD_DB_HOST }}" \
+            --from-literal=DB_USER="${{ secrets.PROD_DB_USER }}" \
+            --from-literal=DB_NAME="airisdrop" \
+            -n airisdrop-prod \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+          kubectl create secret generic airisdrop-db-secrets \
+            --from-literal=db-password="${{ secrets.PROD_DB_PASSWORD }}" \
+            --from-literal=monitor-password="${{ secrets.PROD_DB_MONITOR_PASSWORD || 'monitor_pass' }}" \
+            -n airisdrop-prod \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+          echo "✅ K8s secrets synced"
+
+      # ── Apply manifests in dependency order ────────────────────────────────
+      - name: Apply ProxySQL manifest
+        run: |
+          kubectl apply -f k8s/proxysql.yaml -n airisdrop-prod
+          echo "✅ ProxySQL applied"
+
+      - name: Apply Signaling Deployment
+        run: |
+          kubectl apply -f k8s/deployment-signaling.yaml -n airisdrop-prod
+          echo "✅ Signaling deployment applied"
+
+      - name: Apply Vision Deployment
+        run: |
+          kubectl apply -f k8s/deployment-vision.yaml -n airisdrop-prod
+          echo "✅ Vision deployment applied"
+
+      - name: Apply HPA
+        run: |
+          kubectl apply -f k8s/hpa-signaling.yaml -n airisdrop-prod
+          echo "✅ HPA applied"
+
+      - name: Apply Ingress TLS
+        run: |
+          kubectl apply -f k8s/ingress-tls-security.yaml -n airisdrop-prod
+          echo "✅ Ingress TLS applied"
+
+      # ── Wait for rollout completion ────────────────────────────────────────
+      - name: Wait for signaling rollout
+        run: |
+          kubectl rollout status deployment/airisdrop-signaling \
+            -n airisdrop-prod --timeout=300s
+          echo "✅ Signaling rollout complete"
+
+      - name: Wait for vision rollout
+        run: |
+          kubectl rollout status deployment/airisdrop-vision \
+            -n airisdrop-prod --timeout=300s
+          echo "✅ Vision rollout complete"
+
+      - name: Wait for ProxySQL rollout
+        run: |
+          kubectl rollout status deployment/proxysql \
+            -n airisdrop-prod --timeout=120s
+          echo "✅ ProxySQL rollout complete"
+
+      # ── Pod & HPA health summary ───────────────────────────────────────────
+      - name: Show pod and HPA status
+        run: |
+          echo "=== Pods ==="
+          kubectl get pods -n airisdrop-prod -o wide
+          echo ""
+          echo "=== HPA ==="
+          kubectl get hpa -n airisdrop-prod
+          echo ""
+          echo "=== Services ==="
+          kubectl get svc -n airisdrop-prod
+
+      # ── Liveness probe smoke check via port-forward ────────────────────────
+      - name: Smoke check signaling /health (port-forward)
+        run: |
+          kubectl port-forward svc/airisdrop-signaling 8888:8000 \
+            -n airisdrop-prod &
+          PF_PID=$!
+          sleep 5
+          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8888/health)
+          kill $PF_PID 2>/dev/null || true
+          if [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "503" ]; then
+            echo "✅ Signaling /health responded with $HTTP_CODE (200=healthy, 503=degraded-but-alive)"
+          else
+            echo "❌ Signaling /health returned $HTTP_CODE — check pod logs"
+            exit 1
+          fi
+        continue-on-error: true
