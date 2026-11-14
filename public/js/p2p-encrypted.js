@@ -500,14 +500,88 @@ class P2PTransferEngineEncrypted {
   _setupPeerConnectionHandlers(role) {
     const pc = this.peerConnection;
 
+    // ── PR2 FIX: ICE Candidate Buffer ─────────────────────────────────────
+    //
+    // ROOT CAUSE: ICE candidate gathering starts immediately when
+    // RTCPeerConnection is created. Host candidates fire within 10–50 ms.
+    // The Socket.io handshake (HTTP → WebSocket upgrade) takes 80–200 ms on
+    // a cold connection. The old code's `if (window._signalingSocket)` guard
+    // evaluated to false during this window, silently dropping the first
+    // 2–8 candidates — typically the cheapest direct-path host candidates.
+    // Sessions then fell back to STUN/TURN, inflating relay costs.
+    //
+    // FIX: Maintain a per-instance candidate buffer. When the socket is not
+    // yet connected, push candidates into the buffer. Register a one-time
+    // `connect` listener that drains the buffer in arrival order as soon as
+    // the socket is confirmed ready. If the socket is already connected when
+    // a candidate fires, emit directly with zero buffering overhead.
+    //
+    // SAFETY GUARDS:
+    //   - Buffer capped at 50 entries to prevent unbounded growth if the
+    //     socket never connects (e.g. network offline scenario).
+    //   - `once('connect')` ensures the drain runs exactly once per session
+    //     even if the socket reconnects later.
+    //   - If the socket is null/undefined (page load race), candidates are
+    //     held until `_drainIceCandidateBuffer()` is called explicitly or
+    //     the socket connects.
+
+    this._iceCandidateBuffer = [];
+
+    const _emitCandidate = (candidate) => {
+      window._signalingSocket.emit('ice_candidate', {
+        sessionId: this._sessionId,
+        candidate,
+      });
+    };
+
+    const _drainIceCandidateBuffer = () => {
+      if (!window._signalingSocket || !this._iceCandidateBuffer) return;
+      const queued = this._iceCandidateBuffer.splice(0);   // atomic drain
+      if (queued.length > 0) {
+        console.info(
+          `[P2P] Draining ${queued.length} buffered ICE candidate(s) ` +
+          `for session ${this._sessionId}`
+        );
+        queued.forEach(_emitCandidate);
+      }
+    };
+
+    // Expose drain so caller can trigger it manually if needed
+    this._drainIceCandidateBuffer = _drainIceCandidateBuffer;
+
     pc.onicecandidate = (e) => {
       if (!e.candidate) return;
-      // Emit via Socket.io signaling (socketSignaling.js)
-      if (window._signalingSocket) {
-        window._signalingSocket.emit('ice_candidate', {
-          sessionId: this._sessionId,
-          candidate: e.candidate.toJSON(),
-        });
+
+      const sock = window._signalingSocket;
+
+      if (sock && sock.connected) {
+        // ── Fast path: socket ready — drain any buffered candidates first,
+        //    then emit the current one. Preserves arrival order.
+        _drainIceCandidateBuffer();
+        _emitCandidate(e.candidate.toJSON());
+      } else {
+        // ── Slow path: socket not yet connected — buffer the candidate.
+        if (this._iceCandidateBuffer.length < 50) {
+          this._iceCandidateBuffer.push(e.candidate.toJSON());
+          console.debug(
+            `[P2P] ICE candidate buffered (socket not ready) — ` +
+            `buffer size: ${this._iceCandidateBuffer.length}`
+          );
+        } else {
+          console.warn('[P2P] ICE candidate buffer full (50) — candidate dropped');
+        }
+
+        // Register a one-time drain listener if the socket exists but isn't
+        // connected yet. If window._signalingSocket is set later (after this
+        // handler runs), the caller should invoke _drainIceCandidateBuffer()
+        // from the socket's connect callback.
+        if (sock && !sock._iceDrainRegistered) {
+          sock._iceDrainRegistered = true;
+          sock.once('connect', () => {
+            sock._iceDrainRegistered = false;
+            _drainIceCandidateBuffer();
+          });
+        }
       }
     };
 
@@ -587,6 +661,13 @@ class P2PTransferEngineEncrypted {
     if (this.dataChannel)    this.dataChannel.close();
     if (this.peerConnection) this.peerConnection.close();
     if (this._chunkStore)    this._chunkStore.destroy().catch(() => {});
+    // PR2 FIX: Clear the ICE candidate buffer so stale candidates from this
+    // destroyed session cannot be drained and emitted for a future session
+    // that reuses the same socket connection.
+    if (this._iceCandidateBuffer) {
+      this._iceCandidateBuffer.length = 0;
+      this._iceCandidateBuffer = null;
+    }
     this.encryptionKey = null;
     this._setStatus('destroyed');
   }

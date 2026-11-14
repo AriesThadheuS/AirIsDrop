@@ -27,8 +27,39 @@ const { correlationMiddleware } = require('./middleware/correlation');
 const { sanitizeRequestForLogging } = require('./middleware/telemetrySanitizer');
 const { extractRefreshToken } = require('./middleware/refreshToken');
 
-// Socket.io Signaling (LangGraph Remediation #1)
-const { router: socketSignalingRouter, initializeSocketIO } = require('./routes/socketSignaling');
+// Socket.io Signaling — PR1: Redis Pub/Sub adapter for PM2 multi-worker support
+// createSignalingServer accepts (httpServer, redisPub, redisSub) and attaches the
+// @socket.io/redis-adapter so ICE candidates are routed across ALL PM2 workers.
+const { createSignalingServer } = require('./routes/socketSignaling');
+const Redis = require('ioredis');
+
+/**
+ * PR1 FIX: Create two dedicated ioredis clients for Socket.io pub/sub.
+ * Socket.io's Redis adapter requires separate publish + subscribe connections
+ * because a Redis client in SUBSCRIBE mode cannot issue other commands.
+ * We create them here — before the server starts — so they are ready when
+ * createSignalingServer() is called in the boot sequence below.
+ *
+ * Falls back gracefully: if Redis is unreachable, the server starts in
+ * single-instance mode (no multi-worker signaling) rather than crashing.
+ */
+const _redisSignalingOpts = {
+  host:                 process.env.REDIS_HOST || 'localhost',
+  port:                 parseInt(process.env.REDIS_PORT, 10) || 6379,
+  db:                   2,          // DB 2 — isolated from rate-limiter (DB 1) and sessions (DB 0)
+  retryStrategy:        (times) => Math.min(times * 100, 3000),
+  enableOfflineQueue:   false,      // Don't queue commands while disconnected
+  lazyConnect:          true,       // Don't connect until .connect() is called
+  connectTimeout:       5000,
+};
+const _redisPub = new Redis({ ..._redisSignalingOpts, connectionName: 'sio-pub' });
+const _redisSub = new Redis({ ..._redisSignalingOpts, connectionName: 'sio-sub' });
+
+// Log Redis adapter connection events for observability
+_redisPub.on('connect', () => console.log('[SocketIO/Redis] Publisher connected'));
+_redisPub.on('error',   (e) => console.warn('[SocketIO/Redis] Publisher error (single-instance fallback):', e.message));
+_redisSub.on('connect', () => console.log('[SocketIO/Redis] Subscriber connected'));
+_redisSub.on('error',   (e) => console.warn('[SocketIO/Redis] Subscriber error (single-instance fallback):', e.message));
 
 const app  = express();
 const PORT = parseInt(process.env.PORT, 10) || 3000;
@@ -251,8 +282,7 @@ if (!authLimiter || !apiLimiter || !healthLimiter) {
 }
 
 app.use('/api/auth', authLimiter, authRoutes);  // Strict: 5 req/15min
-app.use('/api/p2p', apiLimiter, require('./routes/p2pRoutes'));  // General: 100 req/min
-app.use('/api/p2p/socket', socketSignalingRouter);  // Socket.io Signaling (LangGraph #1)
+app.use('/api/p2p',  apiLimiter, require('./routes/p2pRoutes'));  // General: 100 req/min
 app.use('/api/transfer-logs', apiLimiter, auditRoutes);
 
 // Static client build serving
@@ -284,18 +314,47 @@ process.on('unhandledRejection', (reason) => {
   process.exit(1);
 });
 
-// ── Boot sequence: Socket.io first, then listen ──────────────────────────
-initializeSocketIO(app)
-  .then(() => {
-    console.log('[AirIsDrop Server] Socket.io signaling initialized');
-    httpServer.listen(PORT, () => {
-      console.log(`[AirIsDrop Server] Running on port ${PORT} — ready to accept connections`);
-    });
-  })
-  .catch((err) => {
-    console.error('[AirIsDrop Server] FATAL: Socket.io initialization failed — refusing to start:', err.message);
-    process.exit(1);
+// ── Boot sequence: Redis connect → Socket.io init → HTTP listen ──────────────
+// PR1 FIX: Connect Redis pub/sub clients FIRST, then create the signaling server
+// with the adapter already attached. This guarantees the adapter is ready before
+// the first WebSocket upgrade request arrives, eliminating the race that caused
+// signaling failures in the brief window between listen() and adapter attachment.
+Promise.all([
+  _redisPub.connect().catch((e) => {
+    console.warn('[SocketIO/Redis] Pub connect failed — single-instance mode:', e.message);
+    return null;
+  }),
+  _redisSub.connect().catch((e) => {
+    console.warn('[SocketIO/Redis] Sub connect failed — single-instance mode:', e.message);
+    return null;
+  }),
+]).then(() => {
+  // createSignalingServer attaches the Redis adapter if both clients connected.
+  // If either is null (connection failed), it falls back to single-instance mode.
+  const { io, getMetrics, shutdown } = createSignalingServer(httpServer, _redisPub, _redisSub);
+
+  // Expose io globally so other modules can emit events if needed
+  app.locals.io         = io;
+  app.locals.sioMetrics = getMetrics;
+
+  // Graceful shutdown: close Redis signaling connections on SIGTERM/SIGINT
+  const _shutdownSignaling = () => {
+    shutdown();
+    _redisPub.disconnect();
+    _redisSub.disconnect();
+  };
+  process.once('SIGTERM', _shutdownSignaling);
+  process.once('SIGINT',  _shutdownSignaling);
+
+  console.log('[AirIsDrop Server] Socket.io signaling initialized — Redis adapter:', !!(_redisPub.status === 'ready'));
+
+  httpServer.listen(PORT, () => {
+    console.log(`[AirIsDrop Server] Running on port ${PORT} — ready to accept connections`);
   });
+}).catch((err) => {
+  console.error('[AirIsDrop Server] FATAL: Signaling boot failed — refusing to start:', err.message);
+  process.exit(1);
+});
 
 // BUG-029 FIX: /api/health/full used to hardcode mysqlPrimary:true without checking.
 // Now performs real pings before responding.

@@ -413,6 +413,43 @@ async function saveBiometrics() {
         throw new Error('No biometrics enrolled');
     }
 
+    // ── PR3 FIX: Resolve auth token from the correct global ───────────────
+    //
+    // ROOT CAUSE: The old code called `Auth.getAuthToken?.()` where `Auth`
+    // is never defined in this file (or anywhere on window). The optional
+    // chain silently evaluates to undefined, the fallback `|| ''` produces
+    // an empty string, and every request is sent as `Authorization: Bearer `
+    // (empty token). verifyToken.js explicitly rejects empty tokens with 401.
+    // Result: 100% of biometric saves fail silently — the UI shows success
+    // but nothing is persisted.
+    //
+    // FIX STRATEGY (two-tier fallback):
+    //   1. window.getAuthToken()  — defined by app.js; returns the current
+    //      in-memory token, refreshed by onAuthStateChanged if Firebase is live.
+    //   2. localStorage.getItem('airisdrop_token') — direct storage read as
+    //      a fallback for page loads where app.js hasn't fully initialised.
+    //
+    // If NEITHER source has a token, the user is not logged in. We surface a
+    // clear, actionable error via showToast (defined in app.js) instead of
+    // silently sending a request that will fail — sparing the user confusion.
+    const token = window.getAuthToken?.() || localStorage.getItem('airisdrop_token') || null;
+
+    // Guard: halt immediately if unauthenticated — no silent 401
+    if (!token) {
+        const msg = 'You are not logged in. Please log in again to save your biometrics.';
+        console.error('[HandTracking] saveBiometrics: no auth token found');
+
+        // Use app.js showToast if available, otherwise fall back to alert()
+        // so the user ALWAYS sees a visible message regardless of page context.
+        if (typeof window.showToast === 'function') {
+            window.showToast(msg, 'error', 8000);
+        } else {
+            alert(msg);
+        }
+
+        throw new Error('Not authenticated — biometric save aborted');
+    }
+
     const biometricData = {
         hash,
         openHandHash:   await generateBiometricHash(HandTrackingState.enrolledLandmarks.openHand),
@@ -423,29 +460,67 @@ async function saveBiometrics() {
             closedFist: HandTrackingState.enrolledLandmarks.closedFist
         }
     };
-    
+
     try {
         const response = await fetch('/api/user/hand-biometrics', {
             method: 'POST',
             headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${Auth.getAuthToken?.() || ''}`
+                'Content-Type':  'application/json',
+                // PR3 FIX: use the resolved token, not the undefined Auth reference
+                'Authorization': `Bearer ${token}`
             },
             body: JSON.stringify(biometricData)
         });
-        
+
+        // ── PR3 FIX: Handle 401 explicitly with a visible UI message ──────
+        //
+        // A 401 at this point means the token exists locally but was rejected
+        // by the server (expired Firebase token, revoked JWT, etc.). The user
+        // is in a "ghost session" — they think they're logged in but aren't.
+        // Silently re-throwing gives no guidance; we surface a clear action.
+        if (response.status === 401) {
+            const msg = 'Your session has expired. Please log in again to save your biometrics.';
+            console.warn('[HandTracking] saveBiometrics: 401 — token rejected by server');
+
+            if (typeof window.showToast === 'function') {
+                window.showToast(msg, 'error', 8000);
+            } else {
+                alert(msg);
+            }
+
+            throw new Error('Session expired — biometric save aborted (401)');
+        }
+
         const data = await response.json();
-        
+
         if (data.success) {
             HandTrackingState.enrollmentMode = false;
             HandTrackingState.enrollmentStep = 0;
-            console.log('Biometrics saved successfully');
+            console.log('[HandTracking] Biometrics saved successfully');
+
+            // Confirm success visually — user just completed a multi-step
+            // enrollment flow and deserves clear positive feedback.
+            if (typeof window.showToast === 'function') {
+                window.showToast('Biometrics enrolled successfully! ✓', 'success', 5000);
+            }
+
             return data;
         }
-        
+
         throw new Error(data.message || 'Failed to save biometrics');
+
     } catch (error) {
-        console.error('Save biometrics error:', error);
+        console.error('[HandTracking] Save biometrics error:', error.message);
+
+        // Only show generic toast for errors NOT already handled above
+        // (token missing and 401 already showed specific messages).
+        if (!error.message.includes('aborted')) {
+            const msg = `Biometric save failed: ${error.message}. Please try again.`;
+            if (typeof window.showToast === 'function') {
+                window.showToast(msg, 'error', 7000);
+            }
+        }
+
         throw error;
     }
 }
