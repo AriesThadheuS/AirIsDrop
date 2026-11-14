@@ -6,87 +6,93 @@
 <meta name="description" content="AirIsDrop — Zero-Knowledge Biometric P2P AirGap Transfer">
 <title>AirIsDrop — Zero-Knowledge Biometric P2P AirGap Transfer</title>
 
-<!-- Google Fonts -->
-<link href="https://fonts.googleapis.com" rel="preconnect">
-<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
+<!-- Google Fonts: preconnect only — preload removed because Google Fonts
+     woff2 file hashes rotate and stale preload URLs return 404 -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
+<!-- Block FOUC on Material Symbols -->
+<style>@font-face{font-family:'Material Symbols Outlined';font-display:block}</style>
 
 <!-- Tailwind CDN -->
 <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
 
-<!-- Stitch UI CSS Bundles -->
-<link rel="stylesheet" href="/css/stitch.css?v=2026_stitch_v1">
-<link rel="stylesheet" href="/css/tailwind-compiled.css?v=2026_tailwind_v1">
+<!-- Stitch UI CSS — ONLY stitch.css is loaded.
+     tailwind-compiled.css is intentionally excluded because it was defining
+     custom component classes (.nav-brand, .cta-btn etc.) using wrong tokens
+     (slate-950 / cyan-400 instead of Stitch surface-container-lowest / primary-container).
+     All styling uses inline Tailwind utility classes with the correct Stitch tokens below. -->
+<link rel="stylesheet" href="css/stitch.css?v=2026_stitch_v1">
 
 <!-- Manifest & Favicon -->
-<link rel="manifest" href="/manifest.json">
-<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="favicon.png">
 
-<!-- Tailwind Config Override -->
+<!-- CULPRIT FIX #5: Restored missing spacing tokens margin-desktop + margin -->
 <script id="tailwind-config">
 tailwind.config = {
   darkMode: "class",
   theme: {
     extend: {
       colors: {
-        "outline": "#849495",
-        "surface-variant": "#33343c",
-        "on-surface": "#e2e2ec",
+        "outline":                "#849495",
+        "surface-variant":        "#33343c",
+        "on-surface":             "#e2e2ec",
         "surface-container-high": "#282a31",
-        "outline-variant": "#3b494b",
-        "secondary-container": "#6b13af",
-        "primary-fixed-dim": "#00dbe9",
-        "on-tertiary": "#003919",
-        "tertiary-container": "#00f985",
-        "primary-container": "#00f0ff",
+        "outline-variant":        "#3b494b",
+        "secondary-container":    "#6b13af",
+        "primary-fixed-dim":      "#00dbe9",
+        "on-tertiary":            "#003919",
+        "tertiary-container":     "#00f985",
+        "primary-container":      "#00f0ff",
         "on-secondary-container": "#d4a5ff",
-        "secondary": "#deb7ff",
-        "surface-container-lowest": "#0c0e15",
-        "background": "#11131a",
-        "error-container": "#93000a",
-        "on-surface-variant": "#b9cacb",
-        "on-primary": "#00363a",
-        "primary": "#dbfcff",
-        "surface-container": "#1d1f27",
-        "tertiary": "#daffde",
-        "surface-bright": "#373941",
-        "error": "#ffb4ab"
+        "secondary":              "#deb7ff",
+        "surface-container-lowest":"#0c0e15",
+        "background":             "#11131a",
+        "error-container":        "#93000a",
+        "on-surface-variant":     "#b9cacb",
+        "on-primary":             "#00363a",
+        "primary":                "#dbfcff",
+        "surface-container":      "#1d1f27",
+        "tertiary":               "#daffde",
+        "surface-bright":         "#373941",
+        "error":                  "#ffb4ab"
       },
       fontFamily: {
-        "label-lg": ["Outfit"],
+        "label-lg":    ["Outfit"],
         "headline-lg": ["Outfit"],
         "headline-xl": ["Outfit"],
         "headline-sm": ["Outfit"],
         "headline-md": ["Outfit"],
-        "label-md": ["Outfit"],
-        "label-sm": ["Outfit"],
-        "body-md": ["Inter"],
-        "body-sm": ["Inter"],
-        "body-lg": ["Inter"]
+        "label-md":    ["Outfit"],
+        "label-sm":    ["Outfit"],
+        "body-md":     ["Inter"],
+        "body-sm":     ["Inter"],
+        "body-lg":     ["Inter"]
       },
       fontSize: {
-        "label-lg": ["14px", { lineHeight: "20px", letterSpacing: "0.08em", fontWeight: "700" }],
+        "label-lg":    ["14px", { lineHeight: "20px", letterSpacing: "0.08em", fontWeight: "700" }],
         "headline-lg": ["32px", { lineHeight: "40px", letterSpacing: "-0.01em", fontWeight: "700" }],
         "headline-xl": ["48px", { lineHeight: "56px", letterSpacing: "-0.02em", fontWeight: "700" }],
         "headline-sm": ["20px", { lineHeight: "28px", letterSpacing: "0.01em", fontWeight: "600" }],
-        "headline-md": ["24px", { lineHeight: "32px", letterSpacing: "0em", fontWeight: "600" }],
-        "label-md": ["12px", { lineHeight: "16px", letterSpacing: "0.06em", fontWeight: "600" }],
-        "label-sm": ["10px", { lineHeight: "14px", letterSpacing: "0.1em", fontWeight: "600" }],
-        "body-md": ["14px", { lineHeight: "20px", letterSpacing: "0em", fontWeight: "400" }],
-        "body-sm": ["12px", { lineHeight: "16px", letterSpacing: "0.01em", fontWeight: "400" }],
-        "body-lg": ["16px", { lineHeight: "24px", letterSpacing: "0em", fontWeight: "400" }]
+        "headline-md": ["24px", { lineHeight: "32px", letterSpacing: "0em",    fontWeight: "600" }],
+        "label-md":    ["12px", { lineHeight: "16px", letterSpacing: "0.06em", fontWeight: "600" }],
+        "label-sm":    ["10px", { lineHeight: "14px", letterSpacing: "0.1em",  fontWeight: "600" }],
+        "body-md":     ["14px", { lineHeight: "20px", letterSpacing: "0em",    fontWeight: "400" }],
+        "body-sm":     ["12px", { lineHeight: "16px", letterSpacing: "0.01em", fontWeight: "400" }],
+        "body-lg":     ["16px", { lineHeight: "24px", letterSpacing: "0em",    fontWeight: "400" }]
       },
       spacing: {
         "gutter-desktop": "1.5rem",
         "margin-desktop": "2.5rem",
-        "space-xl": "2rem",
-        "gutter": "1.5rem",
-        "space-xs": "0.25rem",
-        "space-sm": "0.5rem",
-        "margin": "2rem",
-        "space-md": "1rem",
-        "space-lg": "1.5rem"
+        "space-xl":       "2rem",
+        "gutter":         "1.5rem",
+        "space-xs":       "0.25rem",
+        "space-sm":       "0.5rem",
+        "margin":         "2rem",
+        "space-md":       "1rem",
+        "space-lg":       "1.5rem"
       }
     }
   }
@@ -94,111 +100,90 @@ tailwind.config = {
 </script>
 
 <style>
-/* Enhanced animations for Stitch UI */
-@keyframes pulseGlow {
-  0%, 100% { opacity: 0.35; transform: scale(1); }
-  50% { opacity: 0.75; transform: scale(1.05); }
-}
-
-@keyframes rippleWave {
-  0% { transform: scale(0.92); opacity: 0.8; }
-  50% { transform: scale(1.15); opacity: 0.25; }
-  100% { transform: scale(1.38); opacity: 0; }
-}
-
-@keyframes blinkCursor {
-  0%, 49% { opacity: 1; }
-  50%, 100% { opacity: 0; }
-}
-
-.neon-cursor { animation: blinkCursor 1s infinite; }
-.ripple-ring-1 { animation: rippleWave 3.5s cubic-bezier(0.2, 0.8, 0.4, 1) infinite; }
-.ripple-ring-2 { animation: rippleWave 3.5s cubic-bezier(0.2, 0.8, 0.4, 1) infinite 1.1s; }
-.ripple-ring-3 { animation: rippleWave 3.5s cubic-bezier(0.2, 0.8, 0.4, 1) infinite 2.2s; }
-.handshake-glow { filter: drop-shadow(0 0 16px rgba(0, 240, 255, 0.35)) drop-shadow(0 0 35px rgba(107, 19, 175, 0.25)); }
+/* CULPRIT FIX #4: Restored missing keyframe animations from reference snapshot */
+@keyframes pulseGlow   { 0%,100%{opacity:.35;transform:scale(1)} 50%{opacity:.75;transform:scale(1.05)} }
+@keyframes rippleWave  { 0%{transform:scale(.92);opacity:.8} 50%{transform:scale(1.15);opacity:.25} 100%{transform:scale(1.38);opacity:0} }
+@keyframes blinkCursor { 0%,49%{opacity:1} 50%,100%{opacity:0} }
+.neon-cursor    { animation: blinkCursor 1s infinite; }
+.ripple-ring-1  { animation: rippleWave 3.5s cubic-bezier(.2,.8,.4,1) infinite; }
+.ripple-ring-2  { animation: rippleWave 3.5s cubic-bezier(.2,.8,.4,1) infinite 1.1s; }
+.ripple-ring-3  { animation: rippleWave 3.5s cubic-bezier(.2,.8,.4,1) infinite 2.2s; }
+.handshake-glow { filter: drop-shadow(0 0 16px rgba(0,240,255,.35)) drop-shadow(0 0 35px rgba(107,19,175,.25)); }
 </style>
 
-<!-- Service Worker & Cache Purge -->
 <script>
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.getRegistrations().then(registrations => {
-    registrations.forEach(registration => registration.unregister());
-  });
-}
-if ('caches' in window) {
-  caches.keys().then(keys => keys.forEach(name => caches.delete(name)));
-}
+if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then(r => r.forEach(x => x.unregister()));
+if ('caches' in window) caches.keys().then(k => k.forEach(n => caches.delete(n)));
 </script>
 </head>
 
 <body class="bg-[#0B0D14] text-on-surface antialiased overflow-x-hidden min-h-screen relative selection:bg-primary-container selection:text-surface-container-lowest">
 
-<!-- ════════════════════════════════════════════════════════════ -->
-<!-- AMBIENT BACKDROP                                              -->
-<!-- ════════════════════════════════════════════════════════════ -->
+<!-- Ambient Backdrop -->
 <div class="fixed inset-0 pointer-events-none z-0 overflow-hidden">
   <div class="absolute -top-[15%] left-1/2 -translate-x-1/2 w-[1100px] h-[650px] bg-gradient-to-b from-[#00f0ff]/15 via-[#6b13af]/10 to-transparent blur-[140px] rounded-full"></div>
   <div class="absolute top-[35%] -left-[10%] w-[550px] h-[550px] bg-[#6b13af]/15 blur-[120px] rounded-full"></div>
   <div class="absolute top-[25%] -right-[10%] w-[600px] h-[600px] bg-[#00f0ff]/10 blur-[130px] rounded-full"></div>
-  <div class="absolute inset-0 opacity-[0.07]" style="background-image: linear-gradient(to right, #00f0ff 1px, transparent 1px), linear-gradient(to bottom, #00f0ff 1px, transparent 1px); background-size: 56px 56px;"></div>
+  <div class="absolute inset-0 opacity-[0.07]" style="background-image:linear-gradient(to right,#00f0ff 1px,transparent 1px),linear-gradient(to bottom,#00f0ff 1px,transparent 1px);background-size:56px 56px"></div>
 </div>
 
-<!-- ════════════════════════════════════════════════════════════ -->
-<!-- NAVIGATION HEADER (Stitch UI Glassmorphic)                   -->
-<!-- ════════════════════════════════════════════════════════════ -->
-<header class="navbar-stitch" role="banner">
-  <div class="flex items-center gap-space-md max-w-[1600px] mx-auto w-full">
-    <!-- Logo & Brand -->
+<!-- ══ TOP NAV — inline Stitch token classes ══ -->
+<header class="docked full-width top-0 sticky z-50 bg-surface-container-lowest/80 backdrop-blur-xl border-b border-outline-variant/40 shadow-[0_0_25px_rgba(0,240,255,0.08)]" role="banner">
+  <div class="flex justify-between items-center w-full px-gutter-desktop py-space-sm max-w-[1600px] mx-auto">
+
+    <!-- Logo -->
     <div class="flex items-center gap-space-md">
-      <a class="navbar-brand flex items-center gap-space-xs hover:opacity-80 transition-opacity" href="/landingpage.html" aria-label="AirIsDrop Home">
-        AirIsDrop
+      <a class="flex items-center gap-space-xs group" href="landingpage.html" aria-label="AirIsDrop Home">
+        <span class="text-headline-md font-headline-md font-bold tracking-tight text-primary-container drop-shadow-[0_0_12px_rgba(0,240,255,0.4)]">AirIsDrop</span>
       </a>
-      
-      <!-- Live Status Badge -->
-      <div class="hidden sm:flex items-center gap-1.5 px-2.5 py-0.5 rounded-full navbar-badge">
-        <span class="badge-live-dot"></span>
-        <span class="font-label-sm text-label-sm text-emerald-400 tracking-widest uppercase">System Live</span>
+      <!-- Live Badge — Stitch token colours, not emerald-400 -->
+      <div class="hidden sm:flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border border-[rgba(0,255,136,0.35)] bg-[rgba(0,255,136,0.06)] shadow-[0_0_10px_rgba(0,255,136,0.15)]">
+        <span class="relative flex h-2 w-2">
+          <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-tertiary-container opacity-75"></span>
+          <span class="relative inline-flex rounded-full h-2 w-2 bg-[#00FF88]"></span>
+        </span>
+        <span class="font-label-sm text-label-sm text-[#00FF88] tracking-widest uppercase">System Live</span>
       </div>
     </div>
 
-    <!-- Navigation Links (Desktop) -->
-    <nav class="hidden md:flex items-center gap-space-lg flex-1 justify-center" role="navigation">
-      <a class="navbar-link" href="#features" data-scroll-target="features">Features</a>
-      <a class="navbar-link" href="#how-it-works" data-scroll-target="how-it-works">How It Works</a>
+    <!-- Desktop Nav -->
+    <nav class="hidden md:flex items-center gap-space-lg" role="navigation">
+      <a class="text-on-surface-variant hover:text-primary-container transition-colors text-label-md font-label-md" href="#features">Features</a>
+      <a class="text-on-surface-variant hover:text-primary-container transition-colors text-label-md font-label-md" href="#how-it-works">How It Works</a>
     </nav>
 
-    <!-- CTA Buttons -->
-    <div class="flex items-center gap-space-sm ml-auto">
-      <a class="navbar-link px-4 py-1.5 rounded-lg border border-primary-container/40 hover:bg-primary-container/15 transition-all" href="/login.html" data-route="login">Login</a>
-      <a class="navbar-cta" href="/signup.html" data-route="signup">Sign Up</a>
+    <!-- CTA Buttons — Stitch token classes (CULPRIT FIX #2: replaced .navbar-cta) -->
+    <div class="flex items-center gap-space-sm">
+      <a class="px-4 py-1.5 rounded-lg font-label-md text-label-md tracking-wider text-primary-container bg-white/[0.04] backdrop-blur-[12px] border border-primary-container/40 hover:bg-primary-container/15 hover:border-primary-container transition-all duration-200 active:scale-95 shadow-[0_0_12px_rgba(0,240,255,0.1)]" href="login.html" data-route="login">Login</a>
+      <a class="px-4 py-1.5 rounded-lg font-label-md text-label-md tracking-wider text-surface-container-lowest font-bold bg-primary-container hover:bg-white border border-primary-container shadow-[0_0_16px_rgba(0,240,255,0.35)] hover:shadow-[0_0_24px_rgba(0,240,255,0.6)] transition-all duration-200 active:scale-95" href="signup.html" data-route="signup">Sign Up</a>
     </div>
   </div>
 </header>
 
-<!-- ════════════════════════════════════════════════════════════ -->
-<!-- MAIN CONTENT                                                  -->
-<!-- ════════════════════════════════════════════════════════════ -->
+<!-- ══ HERO ══ -->
 <main class="relative z-10 max-w-[1440px] mx-auto px-gutter-desktop pt-24 pb-20 md:pt-32 md:pb-28 flex flex-col items-center justify-center text-center">
 
   <!-- Hero Badge -->
   <div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full border border-primary-container/30 bg-white/[0.04] backdrop-blur-[16px] shadow-[0_0_18px_rgba(0,240,255,0.15)] mb-8">
-    <span class="material-symbols-outlined text-primary-container text-[16px]" style="font-variation-settings: 'FILL' 1">lock</span>
+    <span class="material-symbols-outlined text-primary-container text-[16px]" style="font-variation-settings:'FILL' 1">lock</span>
     <span class="font-label-sm text-label-sm text-primary tracking-widest uppercase">Next-Gen AirGap Mesh v4.8</span>
     <span class="w-1 h-1 rounded-full bg-primary-container"></span>
     <span class="font-label-sm text-label-sm text-on-surface-variant">Autonomous Direct Pipe</span>
   </div>
 
-  <!-- Hero Illustration & Title -->
+  <!-- Hero Illustration & Giant Title -->
   <div class="relative w-full max-w-[980px] flex items-center justify-center mb-8">
     <div class="absolute inset-0 -top-12 flex items-center justify-center pointer-events-none opacity-40 handshake-glow">
-      <svg class="w-full max-w-[760px] h-[380px]" fill="none" viewBox="0 0 800 400" xmlns="http://www.w3.org/2000/svg">
+      <svg class="w-full max-w-[760px] h-[380px]" fill="none" viewBox="0 0 800 400" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
         <circle cx="400" cy="200" opacity=".4" r="140" stroke="#00F0FF" stroke-dasharray="4 8" stroke-width=".75"/>
         <circle cx="400" cy="200" opacity=".3" r="190" stroke="#7B2CBF" stroke-width=".75"/>
         <circle cx="400" cy="200" opacity=".6" r="80" stroke="#00F0FF" stroke-dasharray="2 4" stroke-width="1"/>
         <g opacity=".65" stroke="#00F0FF" stroke-width="1.2">
           <path d="M220 280L260 210L300 170L340 180" stroke-linecap="round"/>
           <path d="M260 210L305 130L345 145" stroke-linecap="round"/>
-          <circle cx="260" cy="210" fill="#00F0FF" r="3"/><circle cx="305" cy="130" fill="#00F0FF" r="3.5"/><circle cx="340" cy="180" fill="#00F0FF" r="3"/>
+          <circle cx="260" cy="210" fill="#00F0FF" r="3"/>
+          <circle cx="305" cy="130" fill="#00F0FF" r="3.5"/>
+          <circle cx="340" cy="180" fill="#00F0FF" r="3"/>
         </g>
         <g opacity=".65" stroke="#9d4edd" stroke-width="1.2">
           <path d="M580 280L540 210L500 175L450 185" stroke-linecap="round"/>
@@ -206,8 +191,6 @@ if ('caches' in window) {
         </g>
       </svg>
     </div>
-
-    <!-- Hero Title -->
     <div class="relative z-10 py-6">
       <h1 class="font-headline-xl text-[64px] sm:text-[84px] md:text-[104px] lg:text-[120px] font-extrabold tracking-tight leading-none uppercase bg-gradient-to-r from-primary-container via-[#82E9FF] to-[#BD6BFF] bg-clip-text text-transparent drop-shadow-[0_0_35px_rgba(0,240,255,0.45)] select-none">airisdrop</h1>
     </div>
@@ -227,8 +210,7 @@ if ('caches' in window) {
     <div class="absolute w-[360px] h-[120px] rounded-full border border-primary-container/40 pointer-events-none ripple-ring-1"></div>
     <div class="absolute w-[440px] h-[150px] rounded-full border border-[#7B2CBF]/45 pointer-events-none ripple-ring-2"></div>
     <div class="absolute w-[520px] h-[180px] rounded-full border border-primary-container/20 pointer-events-none ripple-ring-3"></div>
-    
-    <a class="relative z-20 group flex items-center justify-center gap-3 px-10 py-5 rounded-2xl btn-neon-cyan active:scale-95 transition-all duration-300" href="/signup.html" data-route="signup" role="button">
+    <a class="relative z-20 group flex items-center justify-center gap-3 px-10 py-5 rounded-2xl bg-gradient-to-r from-primary-container via-[#3388ff] to-[#7B2CBF] text-white font-label-lg text-label-lg tracking-[0.08em] border border-white/30 shadow-[0_0_22px_rgba(0,240,255,0.35)] hover:shadow-[0_0_40px_rgba(0,240,255,0.6)] hover:brightness-110 active:scale-95 transition-all duration-300" href="signup.html" data-route="signup" role="button">
       <span class="material-symbols-outlined text-[24px] text-white drop-shadow-[0_0_8px_rgba(255,255,255,0.8)]">fingerprint</span>
       <span class="drop-shadow-[0_2px_4px_rgba(0,0,0,0.5)]">EXPLORE SECURE SPACE</span>
       <span class="material-symbols-outlined text-[24px] group-hover:translate-x-1.5 transition-transform duration-200">arrow_forward_ios</span>
@@ -237,19 +219,29 @@ if ('caches' in window) {
 
   <!-- Telemetry Badge -->
   <div class="mt-14 inline-flex flex-wrap items-center justify-center gap-space-sm px-6 py-3 rounded-full bg-white/[0.03] backdrop-blur-[20px] border border-primary-container/25 shadow-[0_0_25px_rgba(0,240,255,0.12),inset_0_1px_0_rgba(255,255,255,0.15)] text-body-sm font-body-sm text-on-surface">
-    <div class="flex items-center gap-2"><span class="material-symbols-outlined text-primary-container text-[16px]" style="font-variation-settings: 'FILL' 1">verified</span><span class="font-label-md text-label-md tracking-wider text-primary">ZK-SNARK Verified</span></div>
+    <div class="flex items-center gap-2">
+      <span class="material-symbols-outlined text-primary-container text-[16px]" style="font-variation-settings:'FILL' 1">verified</span>
+      <span class="font-label-md text-label-md tracking-wider text-primary">ZK-SNARK Verified</span>
+    </div>
     <span class="text-outline-variant font-bold select-none">•</span>
-    <div class="flex items-center gap-2"><span class="material-symbols-outlined text-tertiary-container text-[16px]">sync_alt</span><span class="font-label-md text-label-md tracking-wider text-on-surface">Browser-to-Browser WebRTC</span></div>
+    <div class="flex items-center gap-2">
+      <span class="material-symbols-outlined text-tertiary-container text-[16px]">sync_alt</span>
+      <span class="font-label-md text-label-md tracking-wider text-on-surface">Browser-to-Browser WebRTC</span>
+    </div>
     <span class="text-outline-variant font-bold select-none">•</span>
-    <div class="flex items-center gap-2"><span class="material-symbols-outlined text-[#deb7ff] text-[16px]">cloud_off</span><span class="font-label-md text-label-md tracking-wider text-on-surface">Zero Cloud Intermediary</span></div>
+    <div class="flex items-center gap-2">
+      <span class="material-symbols-outlined text-[#deb7ff] text-[16px]">cloud_off</span>
+      <span class="font-label-md text-label-md tracking-wider text-on-surface">Zero Cloud Intermediary</span>
+    </div>
   </div>
 
-  <!-- Feature Cards Grid -->
+  <!-- Feature Cards Grid — CULPRIT FIX #2: replaced .feature-card and .icon-container -->
   <div class="grid grid-cols-1 md:grid-cols-3 gap-space-md w-full max-w-[1200px] mt-16 text-left" id="features" role="region" aria-label="Key Features">
+
     <!-- Card 1: P2P AirGap -->
-    <div class="feature-card group">
+    <div class="group relative p-5 rounded-2xl bg-white/[0.04] backdrop-blur-[20px] border border-primary-container/20 shadow-[0_0_20px_rgba(0,240,255,0.08)] hover:border-primary-container/45 hover:shadow-[0_0_35px_rgba(0,240,255,0.18)] transition-all duration-300">
       <div class="flex items-center justify-between mb-3">
-        <div class="icon-container">
+        <div class="inline-flex items-center justify-center p-2 rounded-xl bg-primary-container/10 border border-primary-container/40">
           <span class="material-symbols-outlined text-[22px] text-primary-container">contactless</span>
         </div>
         <span class="font-label-sm text-label-sm uppercase px-2 py-0.5 rounded border border-primary-container/30 text-primary-container bg-primary-container/5">P2P AirGap</span>
@@ -257,12 +249,13 @@ if ('caches' in window) {
       <h2 class="font-headline-sm text-headline-sm text-primary mb-1">Optical Ultrasound Sync</h2>
       <p class="font-body-sm text-body-sm text-on-surface-variant">Devices handshake instantaneously using localized acoustic wave packets and rolling dynamic QR optical bursts.</p>
       <div class="mt-4 pt-3 border-t border-outline-variant/20 flex items-center justify-between font-label-sm text-label-sm text-primary-container/80">
-        <span>Latency: &lt; 4.2ms</span><span class="flex items-center gap-1">Direct Tunnel <span class="material-symbols-outlined text-[13px]">bolt</span></span>
+        <span>Latency: &lt; 4.2ms</span>
+        <span class="flex items-center gap-1">Direct Tunnel <span class="material-symbols-outlined text-[13px]">bolt</span></span>
       </div>
     </div>
 
     <!-- Card 2: Biometric Seed -->
-    <div class="feature-card group">
+    <div class="group relative p-5 rounded-2xl bg-white/[0.04] backdrop-blur-[20px] border border-[#6b13af]/30 shadow-[0_0_20px_rgba(107,19,175,0.08)] hover:border-[#6b13af]/55 hover:shadow-[0_0_35px_rgba(107,19,175,0.18)] transition-all duration-300">
       <div class="flex items-center justify-between mb-3">
         <div class="inline-flex items-center justify-center p-2 rounded-xl bg-[#6b13af]/20 border border-[#6b13af]/50">
           <span class="material-symbols-outlined text-[22px] text-secondary">fingerprint</span>
@@ -272,12 +265,13 @@ if ('caches' in window) {
       <h2 class="font-headline-sm text-headline-sm text-secondary mb-1">Local Enclave Entropy</h2>
       <p class="font-body-sm text-body-sm text-on-surface-variant">Private asymmetric keypairs regenerate per-payload on local hardware security enclaves without remote trace.</p>
       <div class="mt-4 pt-3 border-t border-outline-variant/20 flex items-center justify-between font-label-sm text-label-sm text-secondary">
-        <span>Proof Type: Groth16 ZK</span><span class="flex items-center gap-1">Hardware Shield <span class="material-symbols-outlined text-[13px]">shield</span></span>
+        <span>Proof Type: Groth16 ZK</span>
+        <span class="flex items-center gap-1">Hardware Shield <span class="material-symbols-outlined text-[13px]">shield</span></span>
       </div>
     </div>
 
     <!-- Card 3: Stateless P2P -->
-    <div class="feature-card group">
+    <div class="group relative p-5 rounded-2xl bg-white/[0.04] backdrop-blur-[20px] border border-[#00FF88]/20 shadow-[0_0_20px_rgba(0,255,136,0.06)] hover:border-[#00FF88]/40 hover:shadow-[0_0_35px_rgba(0,255,136,0.14)] transition-all duration-300">
       <div class="flex items-center justify-between mb-3">
         <div class="inline-flex items-center justify-center p-2 rounded-xl bg-[#00FF88]/10 border border-[#00FF88]/30">
           <span class="material-symbols-outlined text-[22px] text-[#00FF88]">hub</span>
@@ -287,16 +281,15 @@ if ('caches' in window) {
       <h2 class="font-headline-sm text-headline-sm text-tertiary mb-1">Stateless P2P Conduit</h2>
       <p class="font-body-sm text-body-sm text-on-surface-variant">Zero byte persistence. Packets stream through ephemeral encrypted memory queues and disintegrate upon ACK.</p>
       <div class="mt-4 pt-3 border-t border-outline-variant/20 flex items-center justify-between font-label-sm text-label-sm text-[#00FF88]">
-        <span>Payload Retain: 0%</span><span class="flex items-center gap-1">RAM Shredded <span class="material-symbols-outlined text-[13px]">delete_sweep</span></span>
+        <span>Payload Retain: 0%</span>
+        <span class="flex items-center gap-1">RAM Shredded <span class="material-symbols-outlined text-[13px]">delete_sweep</span></span>
       </div>
     </div>
   </div>
 </main>
 
-<!-- ════════════════════════════════════════════════════════════ -->
-<!-- FOOTER                                                         -->
-<!-- ════════════════════════════════════════════════════════════ -->
-<footer class="footer-stitch">
+<!-- ══ FOOTER — CULPRIT FIX #2: replaced .footer-stitch ══ -->
+<footer class="w-full bg-surface-container-lowest/90 backdrop-blur-2xl border-t border-outline-variant/30 mt-auto">
   <div class="flex flex-col md:flex-row justify-between items-center w-full px-gutter-desktop py-space-lg max-w-[1600px] mx-auto gap-space-md">
     <div class="flex items-center gap-space-sm">
       <span class="text-headline-sm font-headline-sm font-bold text-primary-container">AirIsDrop</span>
@@ -315,9 +308,9 @@ if ('caches' in window) {
 <!-- Toast Container -->
 <div id="toast-root" aria-live="polite" aria-atomic="true"></div>
 
-<!-- Scripts -->
-<script src="/js/ux-engine.js"></script>
-<script src="/js/app.js" defer></script>
+<!-- Scripts — relative paths (CULPRIT FIX #3) -->
+<script src="js/ux-engine.js"></script>
+<script src="js/app.js" defer></script>
 
 </body>
 </html>
