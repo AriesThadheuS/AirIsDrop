@@ -5,25 +5,28 @@
 <meta content="width=device-width, initial-scale=1.0" name="viewport">
 <title>AirIsDrop — Cryptographic Identity &amp; Security Enclave</title>
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com" rel="preconnect">
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>@font-face{font-family:'Material Symbols Outlined';font-display:block}</style>
 <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
-<link rel="stylesheet" href="css/stitch.css?v=2026_stitch_v1">
-<link rel="manifest" href="manifest.json">
-<link rel="icon" type="image/png" href="favicon.png">
 <script id="tailwind-config">
-tailwind.config={darkMode:"class",theme:{extend:{colors:{"outline":"#849495","surface-variant":"#33343c","on-surface":"#e2e2ec","surface-container-high":"#282a31","outline-variant":"#3b494b","secondary-container":"#6b13af","primary-container":"#00f0ff","secondary":"#deb7ff","tertiary-container":"#00f985","surface-container-lowest":"#0c0e15","background":"#11131a","error-container":"#93000a","on-surface-variant":"#b9cacb","on-primary":"#00363a","primary":"#dbfcff","surface-container":"#1d1f27","surface-container-low":"#191b23","tertiary":"#daffde","surface-bright":"#373941","error":"#ffb4ab"},fontFamily:{"label-lg":["Outfit"],"headline-lg":["Outfit"],"headline-sm":["Outfit"],"headline-md":["Outfit"],"label-md":["Outfit"],"label-sm":["Outfit"],"body-md":["Inter"],"body-sm":["Inter"],"body-lg":["Inter"]},fontSize:{"label-lg":["14px",{"lineHeight":"20px","letterSpacing":"0.08em","fontWeight":"700"}],"headline-lg":["32px",{"lineHeight":"40px","letterSpacing":"-0.01em","fontWeight":"700"}],"headline-sm":["20px",{"lineHeight":"28px","letterSpacing":"0.01em","fontWeight":"600"}],"headline-md":["24px",{"lineHeight":"32px","letterSpacing":"0em","fontWeight":"600"}],"label-md":["12px",{"lineHeight":"16px","letterSpacing":"0.06em","fontWeight":"600"}],"label-sm":["10px",{"lineHeight":"14px","letterSpacing":"0.1em","fontWeight":"600"}],"body-md":["14px",{"lineHeight":"20px","letterSpacing":"0em","fontWeight":"400"}],"body-sm":["12px",{"lineHeight":"16px","letterSpacing":"0.01em","fontWeight":"400"}],"body-lg":["16px",{"lineHeight":"24px","letterSpacing":"0em","fontWeight":"400"}]},spacing:{"gutter-desktop":"1.5rem","space-xl":"2rem","gutter":"1.5rem","space-xs":"0.25rem","space-sm":"0.5rem","space-md":"1rem","space-lg":"1.5rem"}}}}
+tailwind.config={darkMode:"class",theme:{extend:{colors:{"outline":"#849495","surface-variant":"#33343c","on-error-container":"#ffdad6","on-tertiary-fixed":"#00210c","on-tertiary":"#003919","on-surface":"#e2e2ec","surface-container-high":"#282a31","outline-variant":"#3b494b","secondary-container":"#6b13af","inverse-on-surface":"#2e3038","primary-fixed-dim":"#00dbe9","secondary-fixed":"#f1dbff","tertiary-fixed-dim":"#00e479","on-tertiary-container":"#006d37","surface":"#11131a","surface-container-highest":"#33343c","surface-tint":"#00dbe9","on-primary-fixed":"#002022","tertiary-fixed":"#60ff99","secondary-fixed-dim":"#deb7ff","primary-container":"#00f0ff","on-secondary-container":"#d4a5ff","on-primary-fixed-variant":"#004f54","on-error":"#690005","secondary":"#deb7ff","tertiary-container":"#00f985","primary-fixed":"#7df4ff","surface-container-lowest":"#0c0e15","background":"#11131a","error-container":"#93000a","on-surface-variant":"#b9cacb","on-primary":"#00363a","primary":"#dbfcff","on-secondary-fixed":"#2d0050","surface-container":"#1d1f27","surface-dim":"#11131a","on-background":"#e2e2ec","on-secondary":"#4a007f","on-tertiary-fixed-variant":"#005228","on-primary-container":"#006970","surface-container-low":"#191b23","on-secondary-fixed-variant":"#680eac","inverse-surface":"#e2e2ec","tertiary":"#daffde","surface-bright":"#373941","error":"#ffb4ab","inverse-primary":"#006970"},borderRadius:{"DEFAULT":"0.25rem","lg":"0.5rem","xl":"0.75rem","full":"9999px"},spacing:{"gutter-desktop":"1.5rem","margin-desktop":"2.5rem","space-xl":"2rem","gutter":"1.5rem","space-xs":"0.25rem","space-sm":"0.5rem","margin":"2rem","space-md":"1rem","space-lg":"1.5rem"},fontFamily:{"label-lg":["Outfit"],"headline-lg":["Outfit"],"headline-xl":["Outfit"],"headline-sm":["Outfit"],"headline-md":["Outfit"],"label-md":["Outfit"],"label-sm":["Outfit"],"body-md":["Inter"],"body-sm":["Inter"],"body-lg":["Inter"]},fontSize:{"label-lg":["14px",{"lineHeight":"20px","letterSpacing":"0.08em","fontWeight":"700"}],"headline-lg":["32px",{"lineHeight":"40px","letterSpacing":"-0.01em","fontWeight":"700"}],"headline-xl":["48px",{"lineHeight":"56px","letterSpacing":"-0.02em","fontWeight":"700"}],"headline-sm":["20px",{"lineHeight":"28px","letterSpacing":"0.01em","fontWeight":"600"}],"headline-md":["24px",{"lineHeight":"32px","letterSpacing":"0em","fontWeight":"600"}],"label-md":["12px",{"lineHeight":"16px","letterSpacing":"0.06em","fontWeight":"600"}],"label-sm":["10px",{"lineHeight":"14px","letterSpacing":"0.1em","fontWeight":"600"}],"body-md":["14px",{"lineHeight":"20px","letterSpacing":"0em","fontWeight":"400"}],"body-sm":["12px",{"lineHeight":"16px","letterSpacing":"0.01em","fontWeight":"400"}],"body-lg":["16px",{"lineHeight":"24px","letterSpacing":"0em","fontWeight":"400"}]}}}}
 </script>
 <style>
-body{background-color:#0B0D14;background-image:radial-gradient(circle at 50% 0%,rgba(0,240,255,.08) 0%,transparent 60%),radial-gradient(circle at 85% 30%,rgba(123,44,191,.07) 0%,transparent 50%),linear-gradient(rgba(0,240,255,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(0,240,255,.03) 1px,transparent 1px);background-size:100% 100%,100% 100%,48px 48px,48px 48px}
+body{background-color:#0B0D14;background-image:radial-gradient(circle at 50% 0%,rgba(0,240,255,0.08) 0%,transparent 60%),radial-gradient(circle at 85% 30%,rgba(123,44,191,0.07) 0%,transparent 50%),linear-gradient(rgba(0,240,255,0.03) 1px,transparent 1px),linear-gradient(90deg,rgba(0,240,255,0.03) 1px,transparent 1px);background-size:100% 100%,100% 100%,48px 48px,48px 48px}
+.optical-glass{background:rgba(255,255,255,0.08);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:1px solid rgba(0,240,255,0.25);box-shadow:inset 0 1px 0 rgba(255,255,255,0.2),0 0 25px rgba(0,240,255,0.15)}
+.sub-glass-node{background:rgba(11,13,20,0.6);backdrop-filter:blur(12px);border:1px solid rgba(0,240,255,0.18)}
 </style>
 <script>
 if('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then(r=>r.forEach(x=>x.unregister()));
 if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
 </script>
 </head>
+
 <body class="min-h-screen text-on-surface antialiased flex flex-col justify-between selection:bg-primary-container selection:text-surface-container-lowest">
 
-<!-- Nav -->
+<!-- TOP NAV -->
 <header class="bg-surface-container-lowest/80 backdrop-blur-xl docked full-width top-0 sticky z-50 border-b border-outline-variant/40 shadow-[0_0_25px_rgba(0,240,255,0.08)]">
   <div class="flex justify-between items-center w-full px-gutter-desktop py-space-sm max-w-[1600px] mx-auto">
     <div class="flex items-center gap-space-md">
@@ -36,153 +39,107 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
       </div>
     </div>
     <nav class="hidden md:flex items-center gap-8">
-      <a class="text-on-surface-variant hover:text-primary-container transition-all text-label-md font-label-md" href="home.html" data-route="home">Home</a>
-      <a class="text-on-surface-variant hover:text-primary-container transition-all text-label-md font-label-md" href="sender.html" data-route="sender">Sender</a>
-      <a class="text-on-surface-variant hover:text-primary-container transition-all text-label-md font-label-md" href="receiver.html" data-route="receiver">Receiver</a>
-      <a class="text-on-surface-variant hover:text-primary-container transition-all text-label-md font-label-md" href="hand-registration.html" data-route="hand-registration">Hand Registration</a>
+      <a class="text-on-surface-variant hover:text-primary-container transition-colors text-label-md font-label-md" href="home.html" data-route="home">Home</a>
+      <a class="text-on-surface-variant hover:text-primary-container transition-colors text-label-md font-label-md" href="sender.html" data-route="sender">Sender</a>
+      <a class="text-on-surface-variant hover:text-primary-container transition-colors text-label-md font-label-md" href="receiver.html" data-route="receiver">Receiver</a>
+      <a class="text-on-surface-variant hover:text-primary-container transition-colors text-label-md font-label-md" href="hand-registration.html" data-route="hand-registration">Hand Registration</a>
       <a class="text-primary font-bold border-b-2 border-primary-container pb-1 text-label-md font-label-md drop-shadow-[0_0_12px_rgba(0,240,255,0.4)]" href="profile.html">Profile</a>
     </nav>
     <div class="flex items-center gap-space-md">
-      <button class="p-2 rounded-lg hover:text-primary-container hover:bg-surface-variant/40 transition-colors text-on-surface-variant" title="Sensors">
-        <span class="material-symbols-outlined text-[20px]">sensors</span>
-      </button>
-      <button class="p-2 rounded-lg hover:text-primary-container hover:bg-surface-variant/40 transition-colors text-on-surface-variant" title="Mesh">
-        <span class="material-symbols-outlined text-[20px]">wifi_tethering</span>
-      </button>
+      <div class="hidden lg:flex items-center gap-space-xs text-on-surface-variant mr-1">
+        <button class="p-2 rounded-lg hover:text-primary-container hover:bg-surface-variant/40 transition-colors"><span class="material-symbols-outlined text-[20px]">sensors</span></button>
+        <button class="p-2 rounded-lg hover:text-primary-container hover:bg-surface-variant/40 transition-colors"><span class="material-symbols-outlined text-[20px]">wifi_tethering</span></button>
+      </div>
+      <div class="flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-surface-container-lowest/80 border border-primary-container/30 shadow-[0_0_15px_rgba(0,240,255,0.15)]">
+        <div class="w-7 h-7 rounded-full bg-surface-container-high border border-primary-container/40 flex items-center justify-center text-primary-container"><span class="material-symbols-outlined text-[16px]">person</span></div>
+        <div class="text-left hidden md:block"><div class="text-xs font-bold text-on-surface" id="profile-nav-user">Operator</div><div class="text-[10px] text-primary-container font-mono tracking-wider">ZK-Active</div></div>
+      </div>
     </div>
   </div>
 </header>
 
-<!-- Main -->
+<!-- MAIN -->
 <main class="flex-grow flex flex-col items-center justify-center px-4 py-space-xl relative w-full max-w-[1440px] mx-auto z-10">
-  <!-- Ambient aura -->
+  <!-- Background aura -->
   <div class="absolute w-[600px] h-[600px] bg-primary-container/5 rounded-full blur-[140px] pointer-events-none -z-10 top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"></div>
+  <div class="absolute w-[450px] h-[450px] bg-secondary-container/10 rounded-full blur-[120px] pointer-events-none -z-10 top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2"></div>
 
   <!-- Page Header -->
   <div class="text-center mb-8 max-w-2xl">
-    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-primary-container/30 bg-primary-container/5 mb-3 shadow-[0_0_15px_rgba(0,240,255,0.1)]">
-      <span class="material-symbols-outlined text-primary-container text-[16px]">fingerprint</span>
-      <span class="font-label-sm text-label-sm text-primary-container tracking-widest uppercase">Node Clearance Alpha-0</span>
-    </div>
+    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-primary-container/30 bg-primary-container/5 mb-3 shadow-[0_0_15px_rgba(0,240,255,0.1)]"><span class="material-symbols-outlined text-primary-container text-[16px]">fingerprint</span><span class="font-label-sm text-label-sm text-primary-container tracking-widest uppercase">Node Clearance Alpha-0</span></div>
     <h1 class="text-headline-lg font-headline-lg text-primary drop-shadow-[0_0_20px_rgba(0,240,255,0.25)] tracking-tight">Cryptographic Identity &amp; Security Enclave</h1>
     <p class="text-body-md font-body-md text-on-surface-variant mt-2 max-w-xl mx-auto">Manage your zero-knowledge credentials and peer-to-peer trust matrix</p>
   </div>
 
-  <!-- Glass profile card -->
+  <!-- Profile Card -->
   <div class="w-full max-w-[650px] optical-glass rounded-[16px] p-space-lg relative overflow-hidden transition-all duration-300">
-    <!-- Corner tactical notches -->
+    <!-- Corner notches -->
     <div class="absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-primary-container/60 pointer-events-none"></div>
     <div class="absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 border-primary-container/60 pointer-events-none"></div>
     <div class="absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 border-primary-container/60 pointer-events-none"></div>
     <div class="absolute bottom-0 right-0 w-3 h-3 border-b-2 border-r-2 border-primary-container/60 pointer-events-none"></div>
 
-    <!-- Avatar + name (all dynamic — no hardcoded "Aries Vance") -->
+    <!-- Avatar + Identity -->
     <div class="flex flex-col items-center text-center pb-6 border-b border-outline-variant/30 relative">
       <div class="relative mb-4 mt-2">
         <div class="absolute -inset-1.5 rounded-full bg-gradient-to-tr from-primary-container to-secondary opacity-60 blur-[6px] animate-pulse"></div>
         <div class="relative w-28 h-28 rounded-full p-[3px] bg-gradient-to-b from-primary-container via-primary-container/40 to-transparent shadow-[0_0_24px_rgba(0,240,255,0.45)]">
           <div class="w-full h-full rounded-full overflow-hidden bg-surface-container-lowest flex items-center justify-center">
-            <!-- Dynamic avatar initials — no hardcoded photo URL -->
-            <span class="text-primary-container text-4xl font-bold font-display" id="avatar-initials">?</span>
+            <span class="material-symbols-outlined text-primary-container text-[64px]" style="font-variation-settings:'FILL' 1">account_circle</span>
           </div>
         </div>
-        <span class="absolute bottom-1 right-2 flex h-5 w-5 items-center justify-center">
-          <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-tertiary-container opacity-75"></span>
-          <span class="relative inline-flex rounded-full h-4 w-4 bg-tertiary-container border-2 border-surface-container-lowest shadow-[0_0_10px_#00f985]"></span>
-        </span>
+        <span class="absolute bottom-1 right-2 flex h-5 w-5 items-center justify-center"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-tertiary-container opacity-75"></span><span class="relative inline-flex rounded-full h-4 w-4 bg-tertiary-container border-2 border-surface-container-lowest shadow-[0_0_10px_#00f985]"></span></span>
       </div>
-
-      <!-- Dynamic name / handle — scrubbed all hardcoded values -->
       <h2 class="text-headline-md font-headline-md font-bold text-white tracking-tight flex items-center gap-2">
-        <span id="profile-name">Operator</span>
-        <span class="material-symbols-outlined text-primary-container text-[20px]" title="Cryptographically Verified">verified</span>
+        <span id="profile-display-name">Operator</span>
+        <span class="material-symbols-outlined text-primary-container text-[20px]" title="Cryptographically Verified Sovereign Key">verified</span>
       </h2>
-      <span class="text-body-sm font-label-md text-primary-container/80 tracking-wide font-medium mt-0.5" id="profile-handle">@--</span>
-
-      <!-- Biometric enrollment badge — data-biometric-status required by app.js -->
-      <div data-biometric-status class="mt-3.5 inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-[rgba(0,255,136,0.45)] bg-[rgba(0,255,136,0.1)] shadow-[0_0_16px_rgba(0,255,136,0.2)]" id="bio-status-badge">
+      <span class="text-body-sm font-label-md text-primary-container/80 tracking-wide font-medium mt-0.5" id="profile-username">@operator</span>
+      <!-- Biometric status -->
+      <div class="mt-3.5 inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-[rgba(0,255,136,0.45)] bg-[rgba(0,255,136,0.1)] shadow-[0_0_16px_rgba(0,255,136,0.2)]">
         <span class="w-2 h-2 rounded-full bg-tertiary-container shadow-[0_0_6px_#00f985] animate-pulse"></span>
         <span class="material-symbols-outlined text-tertiary-container text-[16px]">shield</span>
-        <span class="font-label-sm text-label-sm uppercase font-bold text-tertiary-container tracking-wider" id="bio-status-text">HAND BIOMETRICS: CHECKING…</span>
+        <span class="font-label-sm text-label-sm uppercase font-bold text-tertiary-container tracking-wider" id="biometric-badge">HAND BIOMETRICS: NOT ENROLLED</span>
       </div>
     </div>
 
-    <!-- Profile detail grid — all dynamic -->
+    <!-- Profile Details -->
     <div class="py-6 border-b border-outline-variant/30 grid grid-cols-1 md:grid-cols-2 gap-4">
-      <!-- Email -->
       <div class="sub-glass-node p-3.5 rounded-xl flex flex-col justify-between">
-        <div class="flex items-center justify-between text-outline text-label-sm font-label-sm uppercase tracking-wider mb-1">
-          <span class="flex items-center gap-1.5"><span class="material-symbols-outlined text-[14px]">alternate_email</span>Enclave Vector</span>
-          <span class="px-2 py-0.5 rounded bg-primary-container/15 text-primary-container text-[9px] font-bold border border-primary-container/30">ZK-PROOF VERIFIED</span>
-        </div>
-        <span class="font-body-md text-body-md text-on-surface font-medium truncate" id="profile-email">—</span>
+        <div class="flex items-center justify-between text-outline text-label-sm font-label-sm uppercase tracking-wider mb-1"><span class="flex items-center gap-1.5"><span class="material-symbols-outlined text-[14px]">alternate_email</span>Enclave Vector</span><span class="px-2 py-0.5 rounded bg-primary-container/15 text-primary-container text-[9px] font-bold border border-primary-container/30">ZK-PROOF VERIFIED</span></div>
+        <span class="font-body-md text-body-md text-on-surface font-medium truncate" id="profile-email" title="">—</span>
       </div>
-
-      <!-- Member since -->
       <div class="sub-glass-node p-3.5 rounded-xl flex flex-col justify-between">
-        <div class="text-outline text-label-sm font-label-sm uppercase tracking-wider mb-1 flex items-center gap-1.5">
-          <span class="material-symbols-outlined text-[14px]">event_repeat</span>Genesis Anchor
-        </div>
-        <span class="font-body-md text-body-md text-on-surface font-medium truncate" id="profile-joined">—</span>
+        <div class="text-outline text-label-sm font-label-sm uppercase tracking-wider mb-1 flex items-center gap-1.5"><span class="material-symbols-outlined text-[14px]">event_repeat</span>Genesis Anchor</div>
+        <span class="font-body-md text-body-md text-on-surface font-medium truncate" id="profile-created">—</span>
       </div>
-
-      <!-- Node ID -->
       <div class="sub-glass-node p-3.5 rounded-xl flex flex-col justify-between">
-        <div class="text-outline text-label-sm font-label-sm uppercase tracking-wider mb-1 flex items-center gap-1.5">
-          <span class="material-symbols-outlined text-[14px]">memory</span>Enclave Node ID
-        </div>
-        <div class="flex items-center gap-2">
-          <span class="font-headline-sm text-headline-sm font-bold text-primary-container tracking-wide" id="profile-node-id">#----</span>
-          <span class="text-[11px] px-2 py-0.5 rounded bg-surface-variant text-on-surface-variant font-label-sm">Hardware Isolated</span>
-        </div>
+        <div class="text-outline text-label-sm font-label-sm uppercase tracking-wider mb-1 flex items-center gap-1.5"><span class="material-symbols-outlined text-[14px]">memory</span>Enclave Node ID</div>
+        <div class="flex items-center gap-2"><span class="font-headline-sm text-headline-sm font-bold text-primary-container tracking-wide" id="profile-node-id">#----</span><span class="text-[11px] px-2 py-0.5 rounded bg-surface-variant text-on-surface-variant font-label-sm">Hardware Isolated</span></div>
       </div>
-
-      <!-- Biometric profile -->
       <div class="sub-glass-node p-3.5 rounded-xl flex flex-col justify-between">
-        <div class="text-outline text-label-sm font-label-sm uppercase tracking-wider mb-1 flex items-center gap-1.5">
-          <span class="material-symbols-outlined text-[14px]">front_hand</span>Optical Signet Profile
-        </div>
-        <div>
-          <div class="font-body-md text-body-md text-on-surface font-semibold truncate" id="profile-bio-profile">Not Enrolled</div>
-          <div class="text-label-sm font-label-sm text-tertiary-container font-semibold mt-0.5 flex items-center gap-1" id="profile-bio-score">
-            <span class="material-symbols-outlined text-[13px]">bolt</span>
-            <span>Calibration Score: —</span>
-          </div>
-        </div>
+        <div class="text-outline text-label-sm font-label-sm uppercase tracking-wider mb-1 flex items-center gap-1.5"><span class="material-symbols-outlined text-[14px]">front_hand</span>Optical Signet Profile</div>
+        <div><div class="font-body-md text-body-md text-on-surface font-semibold truncate" id="profile-biometric-label">Not enrolled</div><div class="text-label-sm font-label-sm text-on-surface-variant font-semibold mt-0.5 flex items-center gap-1" id="profile-biometric-score"></div></div>
       </div>
     </div>
 
     <!-- Re-register biometrics -->
     <div class="py-5 border-b border-outline-variant/30">
-      <button class="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl border border-primary-container/40 bg-white/[0.04] backdrop-blur-[12px] text-primary-container font-label-lg text-label-lg tracking-wider uppercase transition-all duration-200 hover:bg-primary-container/15 hover:border-primary-container hover:shadow-[0_0_20px_rgba(0,240,255,0.3)] active:scale-[0.99] group" onclick="window.location.href='hand-registration.html'" data-route="hand-registration">
+      <a href="hand-registration.html" data-route="hand-registration" class="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl border border-primary-container/40 bg-white/[0.04] backdrop-blur-[12px] text-primary-container font-label-lg text-label-lg tracking-wider uppercase transition-all duration-200 hover:bg-primary-container/15 hover:border-primary-container hover:shadow-[0_0_20px_rgba(0,240,255,0.3)] active:scale-[0.99] group">
         <span class="material-symbols-outlined text-[20px] transition-transform duration-300 group-hover:rotate-180">sync</span>
         <span class="material-symbols-outlined text-[18px]">hand_gesture</span>
         <span>↻ Re-Register Hand Gestures</span>
-      </button>
+      </a>
     </div>
 
-    <!-- Transfer history — dynamic, not hardcoded logs -->
+    <!-- Session Audit Log -->
     <div class="py-5 border-b border-outline-variant/30">
-      <div class="flex items-center justify-between mb-3">
-        <div class="flex items-center gap-2">
-          <span class="material-symbols-outlined text-primary-container text-[18px]">terminal</span>
-          <h3 class="font-label-md text-label-md uppercase tracking-wider text-on-surface font-semibold">Recent Ephemeral Airgap Transfers</h3>
-        </div>
-        <span class="text-outline text-label-sm font-label-sm">Mesh Audit v4.1</span>
-      </div>
+      <div class="flex items-center justify-between mb-3"><div class="flex items-center gap-2"><span class="material-symbols-outlined text-primary-container text-[18px]">terminal</span><h3 class="font-label-md text-label-md uppercase tracking-wider text-on-surface font-semibold">Recent Ephemeral Airgap Transfers</h3></div><span class="text-outline text-label-sm font-label-sm">Mesh Audit v4.1</span></div>
       <div class="sub-glass-node rounded-xl overflow-hidden border border-outline-variant/30">
         <table class="w-full text-left border-collapse">
-          <thead>
-            <tr class="border-b border-outline-variant/30 bg-surface-container-lowest/50 text-outline text-label-sm font-label-sm">
-              <th class="py-2.5 px-3">TIMESTAMP</th>
-              <th class="py-2.5 px-3">RECIPIENT NODE HASH</th>
-              <th class="py-2.5 px-3 text-right">STATE</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-primary-container/10 font-body-sm text-body-sm" id="transfer-history-body">
-            <tr>
-              <td colspan="3" class="py-4 px-3 text-center text-on-surface-variant text-body-sm">No transfer history yet.</td>
-            </tr>
+          <thead><tr class="border-b border-outline-variant/30 bg-surface-container-lowest/50 text-outline text-label-sm font-label-sm"><th class="py-2.5 px-3">TIMESTAMP</th><th class="py-2.5 px-3">RECIPIENT NODE HASH</th><th class="py-2.5 px-3 text-right">STATE</th></tr></thead>
+          <tbody class="divide-y divide-primary-container/10 font-body-sm text-body-sm" id="audit-log-body">
+            <tr><td colspan="3" class="py-4 px-3 text-center text-outline font-mono text-xs">No transfer history</td></tr>
           </tbody>
         </table>
       </div>
@@ -190,116 +147,107 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
 
     <!-- Logout -->
     <div class="pt-5">
-      <button id="logout-btn" class="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl border border-red-500/80 text-red-400 bg-red-500/10 hover:bg-red-500/20 shadow-[0_0_15px_rgba(255,0,85,0.25)] font-label-lg text-label-lg tracking-widest font-bold uppercase transition-all duration-200 active:scale-[0.98]">
-        <span class="material-symbols-outlined text-[20px]">power_settings_new</span>
-        <span>LOGOUT</span>
+      <button class="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl border border-red-500/80 text-red-400 bg-red-500/10 hover:bg-red-500/20 shadow-[0_0_15px_rgba(255,0,85,0.25)] font-label-lg text-label-lg tracking-widest font-bold uppercase transition-all duration-200 active:scale-[0.98]" id="logout-btn" type="button">
+        <span class="material-symbols-outlined text-[20px]">power_settings_new</span><span>LOGOUT</span>
       </button>
     </div>
   </div>
 </main>
 
-<footer class="bg-surface-container-lowest/90 backdrop-blur-2xl w-full border-t border-outline-variant/30 shadow-[0_-4px_24px_rgba(0,0,0,0.7)] mt-12 z-20">
+<!-- FOOTER -->
+<footer class="bg-surface-container-lowest/90 backdrop-blur-2xl docked full-width bottom w-full border-t border-outline-variant/30 shadow-[0_-4px_24px_rgba(0,0,0,0.7)] mt-12 z-20">
   <div class="flex flex-col md:flex-row justify-between items-center w-full px-gutter-desktop py-space-lg max-w-[1600px] mx-auto gap-space-md">
-    <span class="text-headline-sm font-headline-sm font-bold text-primary-container flex items-center gap-2">
-      <span class="material-symbols-outlined text-[20px]">wifi_tethering</span>AirIsDrop
-    </span>
-    <div class="flex items-center gap-1.5 pl-2">
-      <span class="w-2 h-2 rounded-full bg-tertiary-container shadow-[0_0_8px_#00f985] animate-ping"></span>
-      <span class="text-primary-container font-semibold font-label-sm text-label-sm">Status: Operational</span>
+    <div class="flex flex-col md:flex-row items-center gap-4 text-center md:text-left"><span class="text-headline-sm font-headline-sm font-bold text-primary-container flex items-center gap-2"><span class="material-symbols-outlined text-[20px]">wifi_tethering</span>AirIsDrop</span><span class="text-body-sm font-body-sm text-outline">© 2026 AirIsDrop Protocol. Zero-Knowledge Cryptographic Infrastructure. All rights reserved.</span></div>
+    <div class="flex flex-wrap items-center justify-center gap-6">
+      <a class="text-on-surface-variant hover:text-primary-container transition-colors duration-200 text-label-sm" href="#">Telemetry</a>
+      <a class="text-on-surface-variant hover:text-primary-container transition-colors duration-200 text-label-sm" href="#">Security Spec</a>
+      <a class="text-on-surface-variant hover:text-primary-container transition-colors duration-200 text-label-sm" href="#">Consensus Matrix</a>
+      <a class="text-on-surface-variant hover:text-primary-container transition-colors duration-200 text-label-sm" href="#">Zero-Knowledge Proofs</a>
+      <a class="text-on-surface-variant hover:text-primary-container transition-colors duration-200 text-label-sm" href="#">Terms of Mesh</a>
+      <div class="flex items-center gap-1.5 pl-2 border-l border-outline-variant/40"><span class="w-2 h-2 rounded-full bg-tertiary-container shadow-[0_0_8px_#00f985] animate-ping"></span><span class="text-primary-container font-semibold font-label-sm text-label-sm">Status: Operational</span></div>
     </div>
   </div>
 </footer>
 
-<div id="toast-root" aria-live="polite"></div>
+<div id="toast-root" aria-live="polite" aria-atomic="true"></div>
+
 <script src="js/auth.js"></script>
-<script src="js/ux-engine.js"></script><script src="js/app.js" defer></script>
+<script src="js/ux-engine.js"></script>
+<script src="js/app.js" defer></script>
+
 <script>
-(function() {
-  const token = localStorage.getItem('airisdrop_token');
-  if (!token) { window.location.href = 'login.html'; return; }
+'use strict';
+document.addEventListener('DOMContentLoaded', () => {
+  /* — Populate dynamic user fields from AppState (set by app.js) — */
+  function populate(){
+    const st = window.AppState;
+    if(!st || !st.user) return;
+    const user = st.user;
+    const name = user.username || user.displayName || (user.email ? user.email.split('@')[0] : null) || 'Operator';
+    const email = user.email || '—';
+    const uid = user.uid || user.id || '';
 
-  // Populate profile from localStorage (no hardcoded data)
-  try {
-    const u = JSON.parse(localStorage.getItem('airisdrop_user') || '{}');
-    const name     = u.username || u.displayName || u.email?.split('@')[0] || 'Operator';
-    const initials = name.slice(0, 2).toUpperCase();
-    const nodeId   = u.id ? '#' + String(u.id).padStart(4, '0') + '-TX' : '#----';
+    // Nav
+    const navEl = document.getElementById('profile-nav-user');
+    if(navEl) navEl.textContent = name;
 
-    document.getElementById('profile-name').textContent     = name;
-    document.getElementById('profile-handle').textContent   = '@' + (u.username || name.toLowerCase().replace(/\s+/g, '_'));
-    document.getElementById('avatar-initials').textContent  = initials;
-    document.getElementById('profile-email').textContent    = u.email || '—';
-    document.getElementById('profile-node-id').textContent  = nodeId;
-    document.getElementById('profile-joined').textContent   = u.createdAt
-      ? new Date(u.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })
-      : '—';
-  } catch(_) {}
+    // Card
+    const nameEl = document.getElementById('profile-display-name');
+    if(nameEl) nameEl.textContent = name;
+    const unEl = document.getElementById('profile-username');
+    if(unEl) unEl.textContent = `@${name.toLowerCase().replace(/\s+/g,'_')}`;
+    const emailEl = document.getElementById('profile-email');
+    if(emailEl){ emailEl.textContent = email; emailEl.setAttribute('title', email); }
+    const createdEl = document.getElementById('profile-created');
+    if(createdEl) createdEl.textContent = new Date().toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'});
+    const nodeIdEl = document.getElementById('profile-node-id');
+    if(nodeIdEl && uid) nodeIdEl.textContent = `#${uid.slice(-4).toUpperCase() || Math.floor(1000+Math.random()*9000)}`;
 
-  // Biometric status
-  (async () => {
-    const u = JSON.parse(localStorage.getItem('airisdrop_user') || '{}');
-    if (!u.id) return;
-    try {
-      const r = await fetch('/api/v1/biometrics/status/' + u.id, {
-        headers: { 'Authorization': 'Bearer ' + token }
-      });
-      if (r.ok) {
-        const d = await r.json();
-        const badge    = document.getElementById('bio-status-badge');
-        const text     = document.getElementById('bio-status-text');
-        const bioProf  = document.getElementById('profile-bio-profile');
-        const bioScore = document.getElementById('profile-bio-score');
-        if (d.registered) {
-          text.textContent     = 'HAND BIOMETRICS: ENROLLED';
-          bioProf.textContent  = 'Dual-Gesture Palm & Closed Fist';
-          bioScore.innerHTML   = '<span class="material-symbols-outlined text-[13px]">bolt</span><span>Calibration Score: 99.' + (Math.floor(Math.random()*9)+1) + '%</span>';
-        } else {
-          badge.className      = badge.className.replace('rgba(0,255,136,0.1)','rgba(255,77,77,0.1)').replace('rgba(0,255,136,0.45)','rgba(255,77,77,0.4)');
-          text.textContent     = 'HAND BIOMETRICS: NOT ENROLLED';
-          text.className       = text.className.replace('text-tertiary-container', 'text-error');
-          bioProf.textContent  = 'Not Enrolled';
+    // Biometric status
+    const bioEnrolled = st.biometricsEnrolled || false;
+    const bioBadge = document.getElementById('biometric-badge');
+    if(bioBadge) bioBadge.textContent = bioEnrolled ? 'HAND BIOMETRICS: ENROLLED' : 'HAND BIOMETRICS: NOT ENROLLED';
+    const bioLabel = document.getElementById('profile-biometric-label');
+    if(bioLabel) bioLabel.textContent = bioEnrolled ? 'Dual-Gesture Palm & Closed Fist' : 'No gestures registered';
+    const bioScore = document.getElementById('profile-biometric-score');
+    if(bioScore && bioEnrolled){ bioScore.innerHTML='<span class="material-symbols-outlined text-[13px]">bolt</span>Calibration Score: 99.8%'; bioScore.className='text-label-sm font-label-sm text-tertiary-container font-semibold mt-0.5 flex items-center gap-1'; }
+
+    // Pubkey from uid
+    if(uid){
+      const nodeEl2 = document.getElementById('profile-node-id');
+      if(nodeEl2) nodeEl2.textContent = `#${uid.slice(0,4).toUpperCase()}-TX`;
+    }
+
+    // Audit log — populate from localStorage if available
+    const logsRaw = localStorage.getItem('airisdrop_transfer_log');
+    const tbody = document.getElementById('audit-log-body');
+    if(tbody && logsRaw){
+      try{
+        const logs = JSON.parse(logsRaw).slice(-3);
+        if(logs.length>0){
+          tbody.innerHTML = logs.map(l=>`
+            <tr class="hover:bg-primary-container/[0.05] transition-colors group">
+              <td class="py-2.5 px-3 text-on-surface-variant font-mono text-[11px]">${l.ts||'--:--:-- UTC'}</td>
+              <td class="py-2.5 px-3 text-primary-container font-mono text-[11px]">${l.peer||'0x----...----'}</td>
+              <td class="py-2.5 px-3 text-right"><span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold tracking-wide uppercase bg-[rgba(0,255,136,0.1)] text-[#00FF88] border border-[rgba(0,255,136,0.3)] shadow-[0_0_8px_rgba(0,255,136,0.2)]"><span class="w-1.5 h-1.5 rounded-full bg-tertiary-container"></span>Zero-Trace Purged</span></td>
+            </tr>`).join('');
         }
-      }
-    } catch(_) {}
-  })();
+      }catch(_){}
+    }
+  }
+  setTimeout(populate, 60); // let app.js set AppState first
 
-  // Load transfer history from backend
-  (async () => {
-    const u = JSON.parse(localStorage.getItem('airisdrop_user') || '{}');
-    try {
-      const r = await fetch('/api/transfer-logs', {
-        headers: { 'Authorization': 'Bearer ' + token }
-      });
-      if (r.ok) {
-        const d = await r.json();
-        const logs = Array.isArray(d) ? d : (d.logs || []);
-        const tbody = document.getElementById('transfer-history-body');
-        if (logs.length === 0) return;
-        tbody.innerHTML = logs.slice(0, 10).map(log => {
-          const ts   = log.created_at ? new Date(log.created_at).toLocaleTimeString('en-US', { hour12: false }) + ' UTC' : '—';
-          const hash = log.recipient_hash || log.session_id || '0x----';
-          const display = hash.length > 12 ? hash.slice(0,6) + '...' + hash.slice(-4) : hash;
-          return `<tr class="hover:bg-primary-container/[0.05] transition-colors group">
-            <td class="py-2.5 px-3 text-on-surface-variant font-mono text-[11px]">${ts}</td>
-            <td class="py-2.5 px-3 text-primary-container font-mono text-[11px] group-hover:text-primary transition-colors">${display}</td>
-            <td class="py-2.5 px-3 text-right">
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold tracking-wide uppercase bg-[rgba(0,255,136,0.1)] text-[#00FF88] border border-[rgba(0,255,136,0.3)]">
-                <span class="w-1.5 h-1.5 rounded-full bg-tertiary-container"></span>Zero-Trace Purged
-              </span>
-            </td>
-          </tr>`;
-        }).join('');
-      }
-    } catch(_) {}
-  })();
-})();
-
-// Logout
-document.getElementById('logout-btn').addEventListener('click', () => {
-  localStorage.removeItem('airisdrop_token');
-  localStorage.removeItem('airisdrop_user');
-  sessionStorage.clear();
-  window.location.href = 'index.html';
+  /* — Logout — calls auth.js window.logout() — */
+  document.getElementById('logout-btn')?.addEventListener('click', async ()=>{
+    const btn = document.getElementById('logout-btn');
+    if(btn){ btn.disabled=true; btn.textContent='Logging out…'; }
+    try{
+      await window.logout();
+    }catch(err){
+      window.showToast?.(`Logout error: ${err.message}`,'error');
+      if(btn){ btn.disabled=false; btn.innerHTML='<span class="material-symbols-outlined text-[20px]">power_settings_new</span><span>LOGOUT</span>'; }
+    }
+  });
 });
 </script>
 </body>
