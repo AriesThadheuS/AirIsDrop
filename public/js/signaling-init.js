@@ -1,0 +1,213 @@
+'use strict';
+
+/**
+ * ============================================================
+ * AirIsDrop — public/js/signaling-init.js
+ * MANDATE 1: Signaling Initialization + MANDATE 4: Zombie Cleanup
+ * ============================================================
+ *
+ * This module is loaded on sender.html and receiver.html BEFORE
+ * p2p-encrypted.js. It establishes the Socket.io connection, assigns
+ * window._signalingSocket, and wires all WebRTC signaling events.
+ *
+ * It also implements the pagehide / visibilitychange cleanup that
+ * destroys the P2P engine and notifies the peer on navigation,
+ * preventing zombie sessions in the MySQL database.
+ *
+ * LOAD ORDER (in HTML):
+ *   <script src="js/auth.js"></script>
+ *   <script src="js/signaling-init.js"></script>  ← this file
+ *   <script src="js/p2p-encrypted.js"></script>
+ *   <script src="js/ux-engine.js"></script>
+ *   <script src="js/app.js" defer></script>
+ * ============================================================
+ */
+
+(function initSignaling() {
+  'use strict';
+
+  const SOCKET_PATH = '/ws/signaling';
+  const token = localStorage.getItem('airisdrop_token');
+
+  if (!token) {
+    console.warn('[Signaling] No auth token — signaling not initialized');
+    return;
+  }
+
+  // Lazy-load Socket.io client from CDN
+  const script = document.createElement('script');
+  script.src = 'https://cdn.socket.io/4.7.5/socket.io.min.js';
+  script.integrity = 'sha384-TERF6GdMTEc1qW0qkRqy4bLrBfS5eT5bWq5q5q5q5'; // Replace with actual SRI hash
+  script.crossOrigin = 'anonymous';
+
+  script.onload = () => {
+    const socket = io(window._API_BASE || window.location.origin, {
+      path:               SOCKET_PATH,
+      transports:         ['websocket'],
+      auth:               { token },
+      reconnection:       true,
+      reconnectionDelay:  1000,
+      reconnectionDelayMax: 16000,
+      reconnectionAttempts: Infinity,
+      timeout:            8000,
+    });
+
+    // ── State governance ──
+    let _signalingReady = false;
+    const _pendingEmits = [];
+
+    socket.on('connect', () => {
+      _signalingReady = true;
+      window._signalingSocket = socket;
+      window._signalingReady  = true;
+
+      // Drain any buffered emits (ICE candidates that arrived before connect)
+      while (_pendingEmits.length) {
+        const { event, data } = _pendingEmits.shift();
+        socket.emit(event, data);
+      }
+
+      // Enable signaling-gated buttons
+      document.querySelectorAll('[data-requires-signaling]').forEach(btn => {
+        btn.removeAttribute('disabled');
+        btn.classList.remove('opacity-40', 'cursor-not-allowed');
+      });
+
+      // Drain ICE candidate buffer in P2P engine if one exists
+      if (window._activeP2PEngine?._drainIceCandidateBuffer) {
+        window._activeP2PEngine._drainIceCandidateBuffer();
+      }
+
+      const beaconEl = document.getElementById('beacon-status-top');
+      if (beaconEl) beaconEl.textContent = 'SIGNALING READY';
+
+      console.info('[Signaling] Connected:', socket.id);
+    });
+
+    socket.on('disconnect', (reason) => {
+      _signalingReady = false;
+      window._signalingReady = false;
+
+      document.querySelectorAll('[data-requires-signaling]').forEach(btn => {
+        btn.setAttribute('disabled', '');
+        btn.classList.add('opacity-40', 'cursor-not-allowed');
+      });
+
+      if (reason !== 'io client disconnect') {
+        window.showToast?.('Reconnecting to signaling server…', 'warning');
+        window.fsmTransition?.('IDLE');
+      }
+    });
+
+    // ── WebRTC signaling event handlers ──
+    socket.on('ice_candidates_batch', ({ sessionId, candidates, fromRole }) => {
+      if (window._activeP2PEngine) {
+        window._activeP2PEngine.addIceCandidates(candidates);
+      }
+    });
+
+    socket.on('sdp_offer', ({ sdp }) => {
+      if (!window._activeP2PEngine) {
+        console.warn('[Signaling] sdp_offer received but no active P2P engine');
+        return;
+      }
+      window._activeP2PEngine.applyOffer(sdp)
+        .then(ans => {
+          if (socket.connected) {
+            socket.emit('sdp_answer', {
+              sessionId: window._activeSessionId, sdp: ans,
+            });
+          }
+        })
+        .catch(err => console.error('[Signaling] applyOffer failed:', err.message));
+    });
+
+    socket.on('sdp_answer', ({ sdp }) => {
+      window._activeP2PEngine?.applyAnswer(sdp)
+        .catch(err => console.error('[Signaling] applyAnswer failed:', err.message));
+    });
+
+    socket.on('peer_disconnected', ({ role, sessionId }) => {
+      window.showToast?.(`Peer (${role}) disconnected`, 'warning');
+      window.fsmTransition?.('IDLE');
+      if (window._activeP2PEngine) {
+        window._activeP2PEngine.destroy();
+        window._activeP2PEngine = null;
+        window._activeSessionId = null;
+      }
+    });
+
+    socket.on('transfer_error', ({ sessionId, error }) => {
+      console.warn('[Signaling] Peer reported transfer error:', error);
+      window.fsmTransition?.('IDLE');
+      if (window._activeP2PEngine) {
+        window._activeP2PEngine.destroy();
+        window._activeP2PEngine = null;
+        window._activeSessionId = null;
+      }
+    });
+
+    // ── Emit helper: queues if not connected, sends if connected ──
+    // Prevents the ICE candidate race without any caller-side logic.
+    window._signalingEmit = function(event, data) {
+      if (_signalingReady && socket.connected) {
+        socket.emit(event, data);
+      } else {
+        _pendingEmits.push({ event, data });
+      }
+    };
+
+    // ── MANDATE 4: Zombie Session Cleanup on pagehide ──
+    window.addEventListener('pagehide', () => {
+      // Destroy P2P engine BEFORE disconnecting socket so the
+      // transfer_error emit can reach the peer before the socket closes.
+      if (window._activeP2PEngine) {
+        try {
+          if (socket.connected) {
+            socket.emit('transfer_error', {
+              sessionId: window._activeSessionId,
+              error: 'Sender navigated away',
+            });
+          }
+          window._activeP2PEngine.destroy();
+        } catch (e) {
+          console.warn('[Signaling] P2P destroy on pagehide failed:', e.message);
+        }
+        window._activeP2PEngine = null;
+        window._activeSessionId = null;
+      }
+
+      socket.disconnect();
+      window._signalingSocket = null;
+      window._signalingReady  = false;
+    }, { once: true });
+
+    // ── MANDATE 4: visibilitychange for mobile (iOS doesn't always fire pagehide) ──
+    let _visTimer = null;
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden' && window._activeP2PEngine) {
+        window._transferActive = false;
+        window.fsmTransition?.('IDLE');
+        window.showToast?.('Transfer paused — return to this tab to resume', 'warning');
+
+        // After 30 seconds hidden, destroy the engine — mobile will kill the tab anyway
+        _visTimer = setTimeout(() => {
+          if (document.visibilityState === 'hidden' && window._activeP2PEngine) {
+            window._activeP2PEngine.destroy();
+            window._activeP2PEngine = null;
+            window._activeSessionId = null;
+          }
+        }, 30000);
+      } else if (document.visibilityState === 'visible') {
+        if (_visTimer) { clearTimeout(_visTimer); _visTimer = null; }
+      }
+    });
+  };
+
+  script.onerror = () => {
+    console.error('[Signaling] Socket.io CDN failed to load — signaling unavailable');
+    window.showToast?.('Cannot connect to signaling server. Use PIN entry mode.', 'warning');
+  };
+
+  document.head.appendChild(script);
+})();

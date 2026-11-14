@@ -106,6 +106,31 @@ class UltrasonicFSK {
     this.onError         = null;    // (Error)
     /** @type {Function|null} Diagnostic: raw SNR readings per channel. */
     this.onSnrUpdate     = null;    // (snrByChannel: Float32Array)
+
+    // MANDATE 6: GPU contention coordination state
+    this._skipEveryOtherBlock = false;
+    this._skipBlock           = false;
+    this._processing          = false;
+
+    // MANDATE 6: BroadcastChannel for cross-tab GPU coordination.
+    // When a sibling tab activates the MediaPipe camera, it broadcasts
+    // 'camera_active' so this tab's Goertzel scan can halve its frequency.
+    // BroadcastChannel is supported on all modern browsers (Chrome 54+,
+    // Firefox 38+, Safari 15.4+, Edge 79+).
+    this._gpuChannel = null;
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        this._gpuChannel = new BroadcastChannel('gpu-contention-lock');
+        this._gpuChannel.onmessage = (e) => {
+          if (e.data?.type === 'camera_active') {
+            this._skipEveryOtherBlock = !!e.data.active;
+            console.info(`[Ultrasonic] Goertzel ${e.data.active ? 'throttled' : 'restored'} — camera ${e.data.active ? 'active' : 'released'} in sibling tab`);
+          }
+        };
+      } catch (e) {
+        console.warn('[Ultrasonic] BroadcastChannel unavailable:', e.message);
+      }
+    }
   }
 
   // ── Public API ─────────────────────────────────────────────────────────
@@ -317,6 +342,11 @@ class UltrasonicFSK {
     }
     this._listening    = false;
     this._transmitting = false;
+    // MANDATE 6: Close the BroadcastChannel so no stale messages arrive after stop
+    if (this._gpuChannel) {
+      this._gpuChannel.close();
+      this._gpuChannel = null;
+    }
     console.info('[Ultrasonic] Stopped and resources released');
   }
 
@@ -330,6 +360,29 @@ class UltrasonicFSK {
   _onAudioBlock(samples) {
     if (!this._listening) return;
 
+    // MANDATE 6: Re-entrancy guard — if the main thread is busy (IDB write,
+    // DOM update, crypto operation), a second block may arrive before the
+    // first Goertzel scan completes. Drop the second block rather than
+    // processing a stale one with reduced accuracy.
+    if (this._processing) {
+      console.debug('[Ultrasonic] Block dropped (processing previous)');
+      return;
+    }
+    this._processing = true;
+
+    // MANDATE 6: GPU contention coordination via BroadcastChannel.
+    // If a sibling tab has the MediaPipe camera active, halve the Goertzel
+    // scan frequency to free GPU cycles for MediaPipe WebGL inference.
+    // Discovery latency doubles (1.6s → 3.2s) but the beacon is still
+    // detected within the TDMA cycle window.
+    if (this._skipEveryOtherBlock) {
+      this._skipBlock = !this._skipBlock;
+      if (this._skipBlock) {
+        this._processing = false;
+        return;
+      }
+    }
+
     for (let i = 0; i < samples.length; i++) {
       this._goertzelBuf[this._bufFill++] = samples[i];
 
@@ -338,6 +391,8 @@ class UltrasonicFSK {
         this._bufFill = 0;
       }
     }
+
+    this._processing = false;
   }
 
   /**

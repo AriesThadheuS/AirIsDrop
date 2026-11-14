@@ -285,6 +285,43 @@ app.use('/api/auth', authLimiter, authRoutes);  // Strict: 5 req/15min
 app.use('/api/p2p',  apiLimiter, require('./routes/p2pRoutes'));  // General: 100 req/min
 app.use('/api/transfer-logs', apiLimiter, auditRoutes);
 
+// MANDATE 4: Zombie session cleanup — expires stale sessions every 5 minutes.
+// Prevents zombie p2p_sessions rows from accumulating when users navigate away
+// mid-transfer without calling POST /complete. Also hard-deletes old rows
+// after 7 days to prevent unbounded table growth.
+const SESSION_CLEANUP_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
+const SESSION_MAX_AGE_HOURS       = 24;              // hard expiry
+const SESSION_HARD_DELETE_DAYS    = 7;               // delete old completed/expired/failed
+
+setInterval(async () => {
+  try {
+    const [expireResult] = await pool.execute(
+      `UPDATE p2p_sessions
+       SET status = 'EXPIRED'
+       WHERE status IN ('INITIATED', 'CONNECTED', 'TRANSFERRING')
+         AND expires_at IS NOT NULL
+         AND expires_at < NOW()
+         AND created_at < DATE_SUB(NOW(), INTERVAL ? HOUR)`,
+      [SESSION_MAX_AGE_HOURS]
+    );
+    if (expireResult.affectedRows > 0) {
+      console.info(`[Cleanup] Expired ${expireResult.affectedRows} zombie sessions`);
+    }
+
+    const [deleteResult] = await pool.execute(
+      `DELETE FROM p2p_sessions
+       WHERE created_at < DATE_SUB(NOW(), INTERVAL ? DAY)
+         AND status IN ('COMPLETED', 'EXPIRED', 'FAILED')`,
+      [SESSION_HARD_DELETE_DAYS]
+    );
+    if (deleteResult.affectedRows > 0) {
+      console.info(`[Cleanup] Hard-deleted ${deleteResult.affectedRows} old sessions`);
+    }
+  } catch (e) {
+    console.warn('[Cleanup] Session cleanup failed:', e.message);
+  }
+}, SESSION_CLEANUP_INTERVAL_MS);
+
 // Static client build serving
 const clientDist = path.join(__dirname, '..', 'public');
 if (fs.existsSync(clientDist)) {

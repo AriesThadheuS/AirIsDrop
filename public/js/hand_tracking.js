@@ -461,34 +461,41 @@ async function saveBiometrics() {
         }
     };
 
-    try {
+    // MANDATE 5: Retry with exponential backoff for pool exhaustion (500 errors).
+    // If ProxySQL pool drops the connection during high concurrency, retry
+    // up to 3 times before falling back to localStorage for later sync.
+    const MAX_RETRIES = 3;
+    const BASE_DELAY  = 500; // ms
+
+    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+      try {
         const response = await fetch('/api/user/hand-biometrics', {
             method: 'POST',
             headers: {
                 'Content-Type':  'application/json',
-                // PR3 FIX: use the resolved token, not the undefined Auth reference
                 'Authorization': `Bearer ${token}`
             },
             body: JSON.stringify(biometricData)
         });
 
-        // ── PR3 FIX: Handle 401 explicitly with a visible UI message ──────
-        //
-        // A 401 at this point means the token exists locally but was rejected
-        // by the server (expired Firebase token, revoked JWT, etc.). The user
-        // is in a "ghost session" — they think they're logged in but aren't.
-        // Silently re-throwing gives no guidance; we surface a clear action.
         if (response.status === 401) {
             const msg = 'Your session has expired. Please log in again to save your biometrics.';
-            console.warn('[HandTracking] saveBiometrics: 401 — token rejected by server');
-
-            if (typeof window.showToast === 'function') {
-                window.showToast(msg, 'error', 8000);
-            } else {
-                alert(msg);
-            }
-
+            if (typeof window.showToast === 'function') { window.showToast(msg, 'error', 8000); }
+            else { alert(msg); }
             throw new Error('Session expired — biometric save aborted (401)');
+        }
+
+        if (response.status === 429) {
+            window.showToast?.('Too many requests — please wait', 'warning', 6000);
+            throw new Error('Rate limited (429)');
+        }
+
+        if (response.status >= 500 && attempt < MAX_RETRIES) {
+            const delay = BASE_DELAY * Math.pow(2, attempt);
+            console.warn(`[HandTracking] Biometric save retry ${attempt + 1}/${MAX_RETRIES} in ${delay}ms`);
+            window.showToast?.(`Save retrying… (${attempt + 1}/${MAX_RETRIES})`, 'info', 2000);
+            await new Promise(r => setTimeout(r, delay));
+            continue;
         }
 
         const data = await response.json();
@@ -496,32 +503,33 @@ async function saveBiometrics() {
         if (data.success) {
             HandTrackingState.enrollmentMode = false;
             HandTrackingState.enrollmentStep = 0;
-            console.log('[HandTracking] Biometrics saved successfully');
-
-            // Confirm success visually — user just completed a multi-step
-            // enrollment flow and deserves clear positive feedback.
+            // MANDATE 5: Persist gesture count to localStorage for offline badge display
+            const count = parseInt(localStorage.getItem('airis_gestures') || '0') + 1;
+            localStorage.setItem('airis_gestures', String(count));
             if (typeof window.showToast === 'function') {
                 window.showToast('Biometrics enrolled successfully! ✓', 'success', 5000);
             }
-
             return data;
         }
 
         throw new Error(data.message || 'Failed to save biometrics');
 
-    } catch (error) {
-        console.error('[HandTracking] Save biometrics error:', error.message);
+      } catch (error) {
+        // Non-retryable errors (401, 429) should not retry
+        if (error.message.includes('401') || error.message.includes('429')) throw error;
 
-        // Only show generic toast for errors NOT already handled above
-        // (token missing and 401 already showed specific messages).
-        if (!error.message.includes('aborted')) {
-            const msg = `Biometric save failed: ${error.message}. Please try again.`;
-            if (typeof window.showToast === 'function') {
-                window.showToast(msg, 'error', 7000);
-            }
+        if (attempt === MAX_RETRIES) {
+            // MANDATE 5: Final fallback — save to localStorage for later sync
+            localStorage.setItem('airis_pending_biometrics', JSON.stringify(biometricData));
+            window.showToast?.(
+                'Biometrics saved locally — will sync when connection improves',
+                'warning', 8000
+            );
+            console.error('[HandTracking] Biometric save exhausted retries:', error.message);
+            throw error;
         }
-
-        throw error;
+        // Retryable errors continue the loop
+      }
     }
 }
 

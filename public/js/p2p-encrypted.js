@@ -342,13 +342,15 @@ class P2PTransferEngineEncrypted {
       totalChunks,
     });
 
-    // BUG-010 FIX: Incremental SHA-256 — accumulate chunk plaintexts, then hash once.
-    // Old code called file.arrayBuffer() AFTER sending all chunks → 2 GB spike for 2 GB file.
-    // New approach: collect ArrayBuffers as we slice them (already in memory), then hash the
-    // concatenated buffer. For very large files a streaming SubtleCrypto approach would be
-    // ideal but Web Crypto SHA-256 requires a single buffer; we keep memory bounded by hashing
-    // only after the loop (not re-reading the file) and immediately discarding the parts array.
-    const plaintextParts = [];
+    // MANDATE 2: Sender-side OOM mitigation.
+    // Files ≤ 50 MB: accumulate plaintexts for SHA-256 (bounded heap).
+    // Files > 50 MB: skip accumulation entirely, send 'AEAD_ONLY' sentinel.
+    //   - Peak heap: 64 KB per iteration (one slice), not O(fileSize).
+    //   - AES-GCM per-chunk authentication tags are the integrity guarantee.
+    //   - The receiver validates the sentinel against file size to detect tampering.
+    const SENDER_HASH_LIMIT = 50 * 1024 * 1024;  // 50 MB
+    const shouldHash = file.size <= SENDER_HASH_LIMIT;
+    const plaintextParts = shouldHash ? [] : null;
 
     for (let i = 0; i < totalChunks; i++) {
       // BUG-009 FIX: Check DataChannel state before every chunk — exit immediately if closed.
@@ -379,7 +381,7 @@ class P2PTransferEngineEncrypted {
       const start      = i * chunkSize;
       const slice      = file.slice(start, start + chunkSize);
       const plaintext  = await slice.arrayBuffer();
-      plaintextParts.push(plaintext);                        // collect for incremental hash
+      if (shouldHash) plaintextParts.push(plaintext);
 
       const { iv, ciphertext } = await window.E2ECrypto.encryptChunk(plaintext, this.encryptionKey);
 
@@ -394,17 +396,26 @@ class P2PTransferEngineEncrypted {
       if (this.onProgressUpdate) this.onProgressUpdate(this._sentChunks, totalChunks);
     }
 
-    // BUG-010 FIX: Compute SHA-256 from already-collected 64 KB slices, not by re-reading
-    // the whole file with file.arrayBuffer() (which would OOMKill on large files).
+    // MANDATE 2: Integrity finalisation — sentinel-aware.
+    // Small files: compute SHA-256 over collected plaintexts (bounded by 50 MB).
+    // Large files: send 'AEAD_ONLY' sentinel — receiver skips full-file hash and
+    //   trusts per-chunk AES-GCM authentication tags (128-bit GHASH per chunk).
     let checksum;
-    try {
-      const combined = await new Blob(plaintextParts).arrayBuffer();
-      plaintextParts.length = 0;  // release references immediately
-      const digest   = await crypto.subtle.digest('SHA-256', combined);
-      checksum = Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
-    } catch (hashErr) {
-      this._emitError(new Error(`Checksum computation failed: ${hashErr.message}`));
-      return;
+    if (shouldHash && plaintextParts && plaintextParts.length > 0) {
+      try {
+        const combined = await new Blob(plaintextParts).arrayBuffer();
+        plaintextParts.length = 0;  // release references immediately
+        const digest   = await crypto.subtle.digest('SHA-256', combined);
+        checksum = Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+        console.info('[P2P] Sender SHA-256 computed ✓');
+      } catch (hashErr) {
+        this._emitError(new Error(`Checksum computation failed: ${hashErr.message}`));
+        return;
+      }
+    } else {
+      // Large file — AEAD-only integrity (per-chunk AES-GCM auth tags)
+      checksum = 'AEAD_ONLY';
+      console.info(`[P2P] File > ${SENDER_HASH_LIMIT/1048576}MB — using AEAD_ONLY sentinel`);
     }
 
     this._sendJSON({ type: 'END', plaintextChecksum: checksum });
@@ -670,21 +681,91 @@ class P2PTransferEngineEncrypted {
 
   async applyAnswer(sdpAnswer) {
     await this.peerConnection.setRemoteDescription(new RTCSessionDescription(sdpAnswer));
+    // MANDATE 3: Flush any ICE candidates that arrived before RD was set
+    await this._flushPendingCandidates();
   }
 
   async applyOffer(sdpOffer) {
     await this.peerConnection.setRemoteDescription(new RTCSessionDescription(sdpOffer));
+    // MANDATE 3: Flush queued candidates before creating the answer
+    await this._flushPendingCandidates();
     const answer = await this.peerConnection.createAnswer();
     await this.peerConnection.setLocalDescription(answer);
     return answer;
   }
 
+  // MANDATE 3: Queue ICE candidates that arrive before setRemoteDescription().
+  // If applyOffer/applyAnswer hasn't been called yet, the peer connection
+  // has no remote description and addIceCandidate() will throw. We queue
+  // candidates and flush them after the remote description is set.
+  // Bounded at 100 to prevent unbounded growth if RD never arrives.
   async addIceCandidates(candidates) {
+    const MAX_PENDING = 100;
     for (const c of (Array.isArray(candidates) ? candidates : [candidates])) {
+      if (!this.peerConnection.remoteDescription) {
+        // Queue for later — remote description not yet set
+        this._pendingRemoteCandidates = this._pendingRemoteCandidates || [];
+        if (this._pendingRemoteCandidates.length < MAX_PENDING) {
+          this._pendingRemoteCandidates.push(c);
+        } else {
+          // Evict oldest to prevent unbounded growth
+          this._pendingRemoteCandidates.shift();
+          this._pendingRemoteCandidates.push(c);
+        }
+        continue;
+      }
       try {
         await this.peerConnection.addIceCandidate(new RTCIceCandidate(c));
       } catch (err) {
         console.warn('[P2P] Failed to add ICE candidate:', err.message);
+      }
+    }
+  }
+
+  async _flushPendingCandidates() {
+    if (!this._pendingRemoteCandidates?.length) return;
+    const pending = this._pendingRemoteCandidates.splice(0);
+    console.info(`[P2P] Flushing ${pending.length} queued ICE candidates after RD set`);
+    await this.addIceCandidates(pending);
+  }
+
+  // MANDATE 5: Retry-with-backoff for POST /complete.
+  // If ProxySQL pool drops the connection during high concurrency,
+  // retry up to 3 times with exponential backoff before giving up.
+  // The server-side cleanup job (Loop 1) catches sessions where
+  // completion retry fails.
+  async _markComplete() {
+    const MAX_RETRIES = 3;
+    const BASE_DELAY  = 500; // ms
+
+    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+      try {
+        const res = await fetch(`${API_BASE_P2P}/api/p2p/complete`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
+          body: JSON.stringify({ session_id: this._sessionId }),
+          signal: AbortSignal.timeout(5000),
+        });
+        if (res.ok) {
+          console.info('[P2P] Session marked complete ✓');
+          return;
+        }
+        if (res.status === 500 && attempt < MAX_RETRIES) {
+          const delay = BASE_DELAY * Math.pow(2, attempt);
+          console.warn(`[P2P] POST /complete retry ${attempt + 1}/${MAX_RETRIES} in ${delay}ms`);
+          await new Promise(r => setTimeout(r, delay));
+          continue;
+        }
+        console.warn(`[P2P] POST /complete returned ${res.status}`);
+        return;
+      } catch (e) {
+        if (attempt < MAX_RETRIES) {
+          const delay = BASE_DELAY * Math.pow(2, attempt);
+          console.warn(`[P2P] POST /complete error retry in ${delay}ms:`, e.message);
+          await new Promise(r => setTimeout(r, delay));
+        } else {
+          console.warn('[P2P] POST /complete failed after retries — server cleanup will expire the session');
+        }
       }
     }
   }
@@ -723,12 +804,15 @@ class P2PTransferEngineEncrypted {
     if (this.dataChannel)    this.dataChannel.close();
     if (this.peerConnection) this.peerConnection.close();
     if (this._chunkStore)    this._chunkStore.destroy().catch(() => {});
-    // PR2 FIX: Clear the ICE candidate buffer so stale candidates from this
-    // destroyed session cannot be drained and emitted for a future session
-    // that reuses the same socket connection.
+    // PR2 FIX: Clear the ICE candidate buffer
     if (this._iceCandidateBuffer) {
       this._iceCandidateBuffer.length = 0;
       this._iceCandidateBuffer = null;
+    }
+    // MANDATE 3: Clear pending remote candidates
+    if (this._pendingRemoteCandidates) {
+      this._pendingRemoteCandidates.length = 0;
+      this._pendingRemoteCandidates = null;
     }
     this.encryptionKey = null;
     this._setStatus('destroyed');
