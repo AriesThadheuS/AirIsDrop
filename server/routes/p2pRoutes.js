@@ -29,9 +29,15 @@ router.post('/stage', verifyToken, async (req, res) => {
   }
 
   try {
+    // PR4 FIX: Use correct snake_case column name 'encryption_key' matching the
+    // MySQL schema defined in create-p2p-sessions-table.js.
+    // The old camelCase 'encryptionKey' caused mysql2 to either create a phantom
+    // column (strict mode OFF) or throw "Unknown column" (strict mode ON).
+    // On a correctly-migrated database, every INSERT silently stored NULL for the
+    // key, causing initReceiver() to throw "Encryption key not in session".
     await db.query(
       `INSERT INTO p2p_sessions
-         (session_id, sender_id, status, expires_at, signal_type, encryptionKey)
+         (session_id, sender_id, status, expires_at, signal_type, encryption_key)
        VALUES (?, ?, "INITIATED", ?, "ULTRASONIC_FSK", ?)
        ON DUPLICATE KEY UPDATE status = "INITIATED"`,
       [
@@ -50,8 +56,13 @@ router.post('/stage', verifyToken, async (req, res) => {
 // BUG-012: Auth required. BUG-018: Encryption key only returned to the receiver.
 router.get('/session/:sessionId', verifyToken, async (req, res) => {
   try {
+    // PR4 FIX: SELECT with AS alias so mysql2 always returns the camelCase key
+    // 'encryptionKey' that the frontend's initReceiver() reads. The schema column
+    // is snake_case 'encryption_key'; without the alias session.encryptionKey would
+    // be undefined and every receiver would throw "Encryption key not in session".
     const [rows] = await db.query(
-      `SELECT session_id, sender_id, receiver_id, status, expires_at, signal_type, encryptionKey
+      `SELECT session_id, sender_id, receiver_id, status, expires_at,
+              signal_type, encryption_key AS encryptionKey
        FROM p2p_sessions
        WHERE session_id = ? AND status = "INITIATED"
          AND (expires_at IS NULL OR expires_at > NOW())`,

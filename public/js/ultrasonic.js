@@ -97,6 +97,7 @@ class UltrasonicFSK {
     this._goertzelBuf    = new Float32Array(UltrasonicFSK.GOERTZEL_BLOCK);
     this._bufFill        = 0;
     this._scriptNode     = null;
+    this._workletNode    = null;    // PR6: AudioWorkletNode (preferred over ScriptProcessorNode)
 
     // ── Callbacks ──────────────────────────────────────────────────────────
     /** @type {Function|null} Called when a beacon is decoded. */
@@ -156,13 +157,90 @@ class UltrasonicFSK {
 
     this.micSource = this.audioCtx.createMediaStreamSource(this.micStream);
 
-    // ScriptProcessorNode: feeds raw samples into Goertzel accumulator
-    const bufSize    = 256;
-    this._scriptNode = this.audioCtx.createScriptProcessor(bufSize, 1, 1);
-    this._scriptNode.onaudioprocess = (e) => this._onAudioBlock(e.inputBuffer.getChannelData(0));
+    // ── PR6 FIX: AudioWorklet replaces deprecated ScriptProcessorNode ─────
+    //
+    // ScriptProcessorNode (createScriptProcessor) was removed from Safari 17.4
+    // (March 2024). It ran on the main thread and was deprecated since Web Audio
+    // Level 2. Any call to createScriptProcessor on Safari 17.4+ returns
+    // undefined and onaudioprocess is never called — _onAudioBlock never fires —
+    // so the receiver shows "SPECTRUM LISTENING" forever and no beacon is decoded.
+    //
+    // FIX: Prefer AudioWorkletNode (Safari 14.1+, Chrome 66+, Firefox 76+).
+    // Fall back to ScriptProcessorNode ONLY as a last resort for browsers that
+    // support Web Audio but not AudioWorklet (pre-2020 browsers, <1% of users).
+    // If both fail, call _emitError so the UI can surface a QR-code fallback.
+    //
+    // goertzel-processor.js (same directory) is the AudioWorkletProcessor that
+    // relays raw PCM samples back to the main thread for Goertzel DSP.
 
-    this.micSource.connect(this._scriptNode);
-    this._scriptNode.connect(this.audioCtx.destination);
+    const WORKLET_PATH   = '/js/goertzel-processor.js';
+    const PROCESSOR_NAME = 'goertzel-processor';
+    const BUF_SIZE       = 256;  // must match ScriptProcessor fallback size
+
+    let audioNodeAttached = false;
+
+    // ── Path A: AudioWorkletNode (all modern browsers, including Safari 14.1+) ──
+    if (typeof AudioWorkletNode !== 'undefined' && this.audioCtx.audioWorklet) {
+      try {
+        await this.audioCtx.audioWorklet.addModule(WORKLET_PATH);
+
+        this._workletNode = new AudioWorkletNode(this.audioCtx, PROCESSOR_NAME, {
+          processorOptions: { bufferSize: BUF_SIZE },
+        });
+
+        // The worklet posts { samples: Float32Array } when a full block is ready
+        this._workletNode.port.onmessage = (e) => {
+          if (this._listening && e.data?.samples) {
+            this._onAudioBlock(e.data.samples);
+          }
+        };
+
+        this.micSource.connect(this._workletNode);
+        // AudioWorkletNode does not need to connect to destination to process audio —
+        // connecting to destination only matters if we want to hear the mic output.
+        // We do NOT connect to destination here: microphone audio is not played back.
+
+        audioNodeAttached = true;
+        console.info('[Ultrasonic] AudioWorkletNode active (Safari-compatible)');
+      } catch (workletErr) {
+        // addModule() can fail if the file 404s, CSP blocks it, or the browser
+        // rejects the module for any reason. Fall through to ScriptProcessorNode.
+        console.warn(
+          '[Ultrasonic] AudioWorklet failed — falling back to ScriptProcessorNode:',
+          workletErr.message
+        );
+        this._workletNode = null;
+      }
+    }
+
+    // ── Path B: ScriptProcessorNode (legacy Chrome/Firefox, pre-2020 builds) ──
+    if (!audioNodeAttached) {
+      if (typeof this.audioCtx.createScriptProcessor === 'function') {
+        this._scriptNode = this.audioCtx.createScriptProcessor(BUF_SIZE, 1, 1);
+        this._scriptNode.onaudioprocess = (e) => this._onAudioBlock(e.inputBuffer.getChannelData(0));
+
+        this.micSource.connect(this._scriptNode);
+        this._scriptNode.connect(this.audioCtx.destination);
+
+        audioNodeAttached = true;
+        console.warn('[Ultrasonic] ScriptProcessorNode active (legacy fallback — not supported on Safari 17.4+)');
+      }
+    }
+
+    // ── Path C: Both methods unavailable — surface error for UI fallback ──────
+    if (!audioNodeAttached) {
+      // Stop the mic stream — no point holding the hardware open
+      this.micStream.getTracks().forEach(t => t.stop());
+      this.micStream  = null;
+      this.micSource  = null;
+
+      this._emitError(new Error(
+        '[Ultrasonic] Neither AudioWorklet nor ScriptProcessorNode is available. ' +
+        'Web Audio processing is unsupported on this browser. ' +
+        'Use the QR code or manual PIN entry to connect.'
+      ));
+      return;  // do NOT set _listening = true — discovery cannot function
+    }
 
     this._listening = true;
     console.info('[Ultrasonic] Microphone listening started');
@@ -171,6 +249,14 @@ class UltrasonicFSK {
   /** Stop microphone capture. */
   stopListening() {
     this._listening = false;
+
+    // PR6 FIX: Disconnect whichever audio node was used (WorkletNode or ScriptProcessorNode)
+    if (this._workletNode) {
+      // Close the message port so no further samples are posted after stop
+      this._workletNode.port.onmessage = null;
+      this._workletNode.disconnect();
+      this._workletNode = null;
+    }
     if (this._scriptNode) {
       this._scriptNode.disconnect();
       this._scriptNode = null;
