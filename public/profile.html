@@ -250,5 +250,55 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 });
 </script>
+<script>
+/* INLINE ICON FIX v3 — overrides cached app.js sanitizeDOM.
+ * The Firebase CDN may serve stale app.js (without the FILTER_REJECT
+ * TreeWalker fix). This inline script patches sanitizeDOM directly in
+ * the HTML so it always runs with the correct icon-safe logic, bypassing
+ * JS file CDN caching. HTML files are served with no-cache headers. */
+(function() {
+  'use strict';
+  function safeSanitizeDOM(root) {
+    if (!root) return;
+    var filter = {
+      acceptNode: function(node) {
+        var el = node.parentNode, depth = 0;
+        while (el && depth < 3) {
+          if (el.classList && el.classList.contains('material-symbols-outlined'))
+            return NodeFilter.FILTER_REJECT;
+          var tag = el.tagName && el.tagName.toLowerCase();
+          if (tag === 'script' || tag === 'style' || tag === 'input' || tag === 'textarea')
+            return NodeFilter.FILTER_REJECT;
+          el = el.parentNode; depth++;
+        }
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    };
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, filter, false);
+    var node;
+    while ((node = walker.nextNode())) {
+      if (node.nodeValue && node.nodeValue.includes('_'))
+        node.nodeValue = node.nodeValue.replace(/_/g, ' ');
+    }
+  }
+  /* Override window.sanitizeDOM immediately so the MutationObserver
+   * in app.js uses this safe version instead of the stale cached one. */
+  window.sanitizeDOM = safeSanitizeDOM;
+
+  /* Also disconnect any stale MutationObserver that may already be running
+   * the broken version, then re-run the safe sanitize once on load. */
+  if (window.__globalObserver) {
+    window.__globalObserver.disconnect();
+    window.__globalObserver = null;
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function() {
+      safeSanitizeDOM(document.body);
+    }, { once: true });
+  } else {
+    safeSanitizeDOM(document.body);
+  }
+})();
+</script>
 </body>
 </html>
