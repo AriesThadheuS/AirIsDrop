@@ -141,14 +141,48 @@ function checkProtectedRoute() {
 }
 
 // ── 6. DOM TEXT SANITIZER ─────────────────────────────────────────────────────
-// Strips underscore_tokens from visible text nodes
+// Strips underscore_tokens from visible text nodes.
+//
+// BUG-ICON FIX: Material Symbols Outlined renders via CSS font ligatures.
+// The ligature text (e.g. "arrow_forward", "chevron_right") is stored as a
+// text node inside <span class="material-symbols-outlined">. The underscore
+// is part of the ligature name — replacing it with a space destroys the
+// icon and renders it as literal text ("arrow forward", "chevron right").
+//
+// The old TreeWalker had NO filter to exclude Material Symbol spans, so
+// every sanitizeDOM() call wiped out all icons on the page. The MutationObserver
+// then fired again (DOM changed), triggering sanitizeDOM again → infinite loop.
+//
+// Fix: TreeWalker NodeFilter.acceptNode() now REJECTS any text node whose
+// parent (or any ancestor up to 3 levels) has the class
+// 'material-symbols-outlined'. Those text nodes are never touched.
 function sanitizeDOM(root) {
   if (!root) return;
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null, false);
+
+  const filter = {
+    acceptNode: function(node) {
+      // Skip text inside Material Symbols icon spans
+      let el = node.parentNode;
+      let depth = 0;
+      while (el && depth < 3) {
+        if (el.classList && el.classList.contains('material-symbols-outlined')) {
+          return NodeFilter.FILTER_REJECT;
+        }
+        // Also skip script/style/input parents
+        const tag = el.tagName?.toLowerCase();
+        if (tag === 'script' || tag === 'style' || tag === 'input' || tag === 'textarea') {
+          return NodeFilter.FILTER_REJECT;
+        }
+        el = el.parentNode;
+        depth++;
+      }
+      return NodeFilter.FILTER_ACCEPT;
+    }
+  };
+
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, filter, false);
   let node;
   while ((node = walker.nextNode())) {
-    const tag = node.parentNode?.tagName?.toLowerCase() || '';
-    if (tag === 'script' || tag === 'style') continue;
     if (node.nodeValue && node.nodeValue.includes('_')) {
       node.nodeValue = node.nodeValue.replace(/_/g, ' ');
     }

@@ -12,6 +12,13 @@
       "trailingSlash": false,
       "headers": [
         {
+          "source": "**/goertzel-processor.js",
+          "headers": [
+            {"key": "Content-Type", "value": "application/javascript; charset=utf-8"},
+            {"key": "Cache-Control", "value": "public, max-age=3600, must-revalidate"}
+          ]
+        },
+        {
           "source": "**/*.@(css|js)",
           "headers": [
             {"key": "Content-Type", "value": "application/octet-stream"},
@@ -45,6 +52,16 @@
           "source":      "/landing",
           "destination": "/landingpage.html",
           "type":        302
+        },
+        {
+          "source":      "/omega-prototype",
+          "destination": "/landingpage.html",
+          "type":        301
+        },
+        {
+          "source":      "/omega-prototype.html",
+          "destination": "/landingpage.html",
+          "type":        301
         }
       ],
       "rewrites": [
