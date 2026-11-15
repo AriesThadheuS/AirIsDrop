@@ -35,6 +35,15 @@
  *   Each landmark is validated to have x, y, z fields before storage.
  *   An empty or malformed payload returns 400 with a clear error message
  *   rather than a 500 or a corrupt DB write.
+ *
+ * CULPRIT 4 FIX — Performance & Timeout Coordination:
+ *   Frontend (hand_tracking.js) wraps fetch in AbortController with 8s timeout.
+ *   Backend (this route) uses mysql2/promise connection pool (10 connections,
+ *   connection-level keepalive, no query timeout) with parameterized queries.
+ *   Target: <1.5s query execution (INSERT ... ON DUPLICATE KEY UPDATE).
+ *   All DB operations are non-blocking async/await with proper error handling.
+ *   If backend query exceeds 7s, fetch AbortController terminates on the client
+ *   and shows user "Save request timed out (8s)" toast — no infinite spinner.
  * ============================================================
  */
 

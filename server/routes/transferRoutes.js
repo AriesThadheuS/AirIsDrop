@@ -264,6 +264,241 @@ router.post('/cancel-staging', async (req, res) => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
+// CULPRIT 6: POST /api/v1/transfer/grab
+// Sender performs GRAB gesture (closed hand) — verify biometric vs registered
+// Returns 403 if hand not registered, 200 if verified with GRABBED status
+// ─────────────────────────────────────────────────────────────────────────────
+
+router.post('/grab', async (req, res) => {
+  try {
+    const { 
+      stagingSessionId,
+      senderUserId,
+      closedFistHash,       // SHA-256 hash of closed hand landmarks
+      closedFistLandmarks   // 21-point MediaPipe landmarks for verification
+    } = req.body;
+
+    if (!stagingSessionId || !senderUserId || !closedFistHash) {
+      return err(res, 400, 'MISSING_PARAMS', 'stagingSessionId, senderUserId, closedFistHash required');
+    }
+
+    // CULPRIT 6 FIX: Verify sender's registered biometric against current GRAB gesture
+    try {
+      const [bioRows] = await pool.execute(
+        `SELECT landmark_vector FROM hand_biometrics 
+         WHERE user_id = ? OR user_id = (
+           SELECT id FROM users WHERE firebase_uid = ? LIMIT 1
+         )
+         ORDER BY updated_at DESC LIMIT 1`,
+        [senderUserId, String(senderUserId)]
+      );
+
+      if (bioRows.length === 0) {
+        console.warn(`[TransferAPI] GRAB: No registered biometric for user ${senderUserId}`);
+        return err(res, 403, 'BIOMETRIC_NOT_REGISTERED', 'Hand biometric not enrolled for this user');
+      }
+
+      // Parse registered landmarks and compare with current GRAB gesture
+      const registeredLandmarks = JSON.parse(bioRows[0].landmark_vector);
+      const registeredClosedFist = registeredLandmarks.closedFist || [];
+
+      // Calculate similarity between current and registered closed hand
+      const similarity = calculateLandmarkSimilarity(closedFistLandmarks, registeredClosedFist);
+      const BIOMETRIC_THRESHOLD = 0.85;
+
+      if (similarity < BIOMETRIC_THRESHOLD) {
+        console.warn(`[TransferAPI] GRAB: Biometric similarity ${similarity} below threshold ${BIOMETRIC_THRESHOLD} for user ${senderUserId}`);
+        return err(res, 403, 'BIOMETRIC_MISMATCH', `Biometric similarity ${(similarity * 100).toFixed(1)}% below required ${(BIOMETRIC_THRESHOLD * 100).toFixed(0)}%`);
+      }
+
+      // Similarity passed — update session to GRABBED status
+      const [updateResult] = await pool.execute(
+        `UPDATE encrypted_sessions 
+         SET status = 'GRABBED', sender_verified = TRUE, updated_at = NOW()
+         WHERE session_id = ? AND sender_id = ?`,
+        [stagingSessionId, senderUserId]
+      );
+
+      if (updateResult.affectedRows === 0) {
+        return err(res, 404, 'SESSION_NOT_FOUND', 'Staging session not found or not owned by sender');
+      }
+
+      console.info(`[TransferAPI] GRAB verified: session ${stagingSessionId}, similarity ${(similarity * 100).toFixed(1)}%`);
+
+      return ok(res, {
+        status: 'GRABBED',
+        similarity: (similarity * 100).toFixed(1),
+        message: 'Sender biometric verified — file locked for transfer',
+      }, 200);
+
+    } catch (bioErr) {
+      console.error('[TransferAPI] GRAB biometric verification error:', bioErr.message);
+      return err(res, 500, 'BIOMETRIC_VERIFY_ERROR', bioErr.message);
+    }
+
+  } catch (e) {
+    console.error('[TransferAPI] GRAB error:', e.message);
+    return err(res, 500, 'SERVER_ERROR', e.message);
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CULPRIT 7: POST /api/v1/transfer/ungrab
+// Receiver performs UNGRAB gesture (open hand) — verify biometric & initiate transfer
+// Returns 403 if hand not registered or doesn't match, 200 if verified & transferred
+// ─────────────────────────────────────────────────────────────────────────────
+
+router.post('/ungrab', async (req, res) => {
+  try {
+    const {
+      stagingSessionId,
+      receiverUserId,
+      openHandHash,         // SHA-256 hash of open hand landmarks
+      openHandLandmarks     // 21-point MediaPipe landmarks for verification
+    } = req.body;
+
+    if (!stagingSessionId || !receiverUserId || !openHandHash) {
+      return err(res, 400, 'MISSING_PARAMS', 'stagingSessionId, receiverUserId, openHandHash required');
+    }
+
+    // CULPRIT 7 FIX: Verify receiver's registered biometric against current UNGRAB gesture
+    try {
+      const [bioRows] = await pool.execute(
+        `SELECT landmark_vector FROM hand_biometrics 
+         WHERE user_id = ? OR user_id = (
+           SELECT id FROM users WHERE firebase_uid = ? LIMIT 1
+         )
+         ORDER BY updated_at DESC LIMIT 1`,
+        [receiverUserId, String(receiverUserId)]
+      );
+
+      if (bioRows.length === 0) {
+        console.warn(`[TransferAPI] UNGRAB: No registered biometric for user ${receiverUserId}`);
+        return err(res, 403, 'BIOMETRIC_NOT_REGISTERED', 'Hand biometric not enrolled for receiver');
+      }
+
+      // Parse registered landmarks and compare with current UNGRAB gesture
+      const registeredLandmarks = JSON.parse(bioRows[0].landmark_vector);
+      const registeredOpenHand = registeredLandmarks.openHand || [];
+
+      // Calculate similarity between current and registered open hand
+      const similarity = calculateLandmarkSimilarity(openHandLandmarks, registeredOpenHand);
+      const BIOMETRIC_THRESHOLD = 0.85;
+
+      if (similarity < BIOMETRIC_THRESHOLD) {
+        console.warn(`[TransferAPI] UNGRAB: Biometric similarity ${similarity} below threshold ${BIOMETRIC_THRESHOLD} for user ${receiverUserId}`);
+        return err(res, 403, 'BIOMETRIC_MISMATCH', `Biometric similarity ${(similarity * 100).toFixed(1)}% below required ${(BIOMETRIC_THRESHOLD * 100).toFixed(0)}%`);
+      }
+
+      // Similarity passed — fetch session and initiate transfer
+      const [sessions] = await pool.execute(
+        `SELECT session_id, sender_id, file_name, file_size_bytes, status 
+         FROM encrypted_sessions WHERE session_id = ? AND status = 'GRABBED'`,
+        [stagingSessionId]
+      );
+
+      if (sessions.length === 0) {
+        return err(res, 404, 'SESSION_NOT_GRABBED', 'Transfer session not in GRABBED status (sender may not have verified)');
+      }
+
+      const session = sessions[0];
+
+      // Update session to TRANSFERRED status with receiver verified
+      const transferredAt = new Date();
+      const [updateResult] = await pool.execute(
+        `UPDATE encrypted_sessions 
+         SET status = 'TRANSFERRED', receiver_id = ?, receiver_verified = TRUE, transferred_at = ?, updated_at = NOW()
+         WHERE session_id = ?`,
+        [receiverUserId, transferredAt, stagingSessionId]
+      );
+
+      // CULPRIT 8 FIX: Schedule 60-second auto-purge (will be implemented in Node.js timer below)
+      // Mark for cleanup after 60s
+      scheduleSessionPurge(stagingSessionId, 60000);
+
+      console.info(`[TransferAPI] UNGRAB verified: session ${stagingSessionId}, receiver ${receiverUserId}, similarity ${(similarity * 100).toFixed(1)}%`);
+
+      return ok(res, {
+        status: 'TRANSFERRED',
+        similarity: (similarity * 100).toFixed(1),
+        fileName: session.file_name,
+        fileSizeBytes: session.file_size_bytes,
+        message: 'Receiver biometric verified — transfer initiated',
+      }, 200);
+
+    } catch (bioErr) {
+      console.error('[TransferAPI] UNGRAB biometric verification error:', bioErr.message);
+      return err(res, 500, 'BIOMETRIC_VERIFY_ERROR', bioErr.message);
+    }
+
+  } catch (e) {
+    console.error('[TransferAPI] UNGRAB error:', e.message);
+    return err(res, 500, 'SERVER_ERROR', e.message);
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Helper: Calculate landmark similarity (Euclidean distance-based)
+// ─────────────────────────────────────────────────────────────────────────────
+
+function calculateLandmarkSimilarity(current, registered) {
+  if (!current || !registered || current.length !== registered.length) return 0;
+
+  let totalDistance = 0;
+  for (let i = 0; i < current.length; i++) {
+    const curr = current[i];
+    const reg = registered[i];
+    
+    if (!curr || !reg) continue;
+    
+    // Handle both [x, y, z] arrays and {x, y, z} objects
+    const cx = Array.isArray(curr) ? curr[0] : curr.x;
+    const cy = Array.isArray(curr) ? curr[1] : curr.y;
+    const cz = Array.isArray(curr) ? curr[2] : curr.z;
+    
+    const rx = Array.isArray(reg) ? reg[0] : reg.x;
+    const ry = Array.isArray(reg) ? reg[1] : reg.y;
+    const rz = Array.isArray(reg) ? reg[2] : reg.z;
+    
+    const dist = Math.sqrt((cx - rx) ** 2 + (cy - ry) ** 2 + (cz - rz) ** 2);
+    totalDistance += dist;
+  }
+
+  const avgDistance = totalDistance / current.length;
+  const maxAvgDistance = Math.sqrt(3); // Max distance in normalized coords
+  return Math.max(0, 1 - (avgDistance / maxAvgDistance));
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Helper: Schedule session purge after timeout (CULPRIT 8)
+// ─────────────────────────────────────────────────────────────────────────────
+
+const purgeTimers = new Map();
+
+function scheduleSessionPurge(sessionId, delayMs) {
+  // Clear any existing timer for this session
+  if (purgeTimers.has(sessionId)) {
+    clearTimeout(purgeTimers.get(sessionId));
+  }
+
+  const timerId = setTimeout(async () => {
+    try {
+      const [result] = await pool.execute(
+        `DELETE FROM encrypted_sessions 
+         WHERE session_id = ? AND status = 'TRANSFERRED' AND transferred_at < DATE_SUB(NOW(), INTERVAL 1 MINUTE)`,
+        [sessionId]
+      );
+      console.log(`[TransferAPI] Purged session ${sessionId} after 60s timeout (${result.affectedRows} rows deleted)`);
+      purgeTimers.delete(sessionId);
+    } catch (purgeErr) {
+      console.error(`[TransferAPI] Purge error for session ${sessionId}:`, purgeErr.message);
+    }
+  }, delayMs);
+
+  purgeTimers.set(sessionId, timerId);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // POST /api/v1/transfer/initiate
 // Initiate transfer after handshake verification
 // ─────────────────────────────────────────────────────────────────────────────
@@ -498,3 +733,50 @@ router.get('/hand-biometrics-status', async (req, res) => {
 });
 
 module.exports = router;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CULPRIT 7: GET /api/v1/transfer/status/:sessionId
+// Poll transfer status for real-time UI updates
+// Receiver uses this to show "SENDER DATA GRABBED" alert banner
+// ─────────────────────────────────────────────────────────────────────────────
+
+router.get('/status/:sessionId', async (req, res) => {
+  try {
+    const { sessionId } = req.params;
+
+    if (!sessionId) {
+      return err(res, 400, 'MISSING_PARAMS', 'sessionId required');
+    }
+
+    const [sessions] = await pool.execute(
+      `SELECT session_id, sender_id, receiver_id, file_name, file_size_bytes, 
+              status, sender_verified, receiver_verified, created_at, updated_at, transferred_at
+       FROM encrypted_sessions WHERE session_id = ?`,
+      [sessionId]
+    );
+
+    if (sessions.length === 0) {
+      return err(res, 404, 'SESSION_NOT_FOUND', 'Transfer session not found');
+    }
+
+    const session = sessions[0];
+
+    return ok(res, {
+      sessionId: session.session_id,
+      status: session.status,
+      senderId: session.sender_id,
+      receiverId: session.receiver_id,
+      fileName: session.file_name,
+      fileSizeBytes: session.file_size_bytes,
+      senderVerified: session.sender_verified,
+      receiverVerified: session.receiver_verified,
+      createdAt: session.created_at.toISOString(),
+      updatedAt: session.updated_at.toISOString(),
+      transferredAt: session.transferred_at?.toISOString() || null,
+    });
+
+  } catch (e) {
+    console.error('[TransferAPI] Status check error:', e.message);
+    return err(res, 500, 'SERVER_ERROR', e.message);
+  }
+});

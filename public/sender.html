@@ -142,15 +142,7 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
           <div class="relative mt-1"><span class="relative flex h-3.5 w-3.5"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-tertiary-container opacity-80"></span><span class="relative inline-flex rounded-full h-3.5 w-3.5 bg-tertiary-container shadow-[0_0_12px_#00f985]"></span></span></div>
           <div class="flex flex-col"><span class="text-label-md font-label-md text-on-surface-variant uppercase tracking-wider">PEER STATUS</span><p class="text-body-md font-body-md text-tertiary font-medium" id="peer-status-text">Ready to Pair (Ultrasonic Beacon Armed)</p><span class="text-body-sm font-body-sm text-outline mt-0.5">Emitting acoustic signature for nearby device handshakes</span></div>
         </div>
-        <!-- Session PIN -->
-        <div class="rounded-xl p-space-md bg-surface-container-lowest/80 border border-primary-container/40 flex flex-col gap-space-xs relative overflow-hidden group">
-          <div class="flex items-center justify-between"><span class="text-label-sm font-label-sm text-primary uppercase tracking-wider">SESSION PIN</span><span class="text-label-sm font-label-sm text-on-surface-variant">Ephemeral Acoustic Fallback PIN</span></div>
-          <div class="flex items-center justify-between mt-1">
-            <div class="font-headline-xl text-primary-container font-mono tracking-widest drop-shadow-[0_0_15px_rgba(0,240,255,0.6)]" id="session-pin">--- ---</div>
-            <button class="p-2.5 rounded-lg bg-surface-container-high border border-primary-container/40 hover:border-primary-container text-primary-container hover:shadow-[0_0_12px_rgba(0,240,255,0.4)] transition-all" id="copy-pin-btn" title="Copy Session PIN" type="button"><span class="material-symbols-outlined text-lg">content_copy</span></button>
-          </div>
-          <div class="h-0.5 w-full bg-surface-container-high mt-1 rounded-full overflow-hidden"><div class="h-full bg-primary-container shadow-[0_0_8px_#00F0FF]" id="pin-ttl-bar" style="width:100%"></div></div>
-        </div>
+        <!-- CULPRIT 5 FIX: PIN section removed — 100% biometric-only Grab/Ungrab pipeline -->
         <!-- Transfer Pipeline -->
         <div class="flex flex-col gap-space-xs">
           <div class="flex items-center justify-between text-label-sm font-label-sm"><span class="text-on-surface-variant uppercase tracking-wider">TRANSFER PIPELINE</span><span class="text-primary font-mono" id="transfer-status-text">Standby (0% Chunked)</span></div>
@@ -210,7 +202,7 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
 <script src="js/hand_tracking.js"></script>
 <script src="js/ultrasonic.js"></script>
 <script src="js/ux-engine.js"></script>
-<script src="js/app.v3.js" defer></script>
+<script src="js/app.v4.js" defer></script>
 
 <script>
 'use strict';
@@ -226,22 +218,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if(el) el.textContent = name;
   }
 
-  /* — Generate session PIN — */
-  function generatePIN(){
-    const a = Math.floor(100 + Math.random()*900);
-    const b = Math.floor(100 + Math.random()*900);
-    const pinEl = document.getElementById('session-pin');
-    if(pinEl) pinEl.textContent = `${a} ${b}`;
-    return `${a}${b}`;
-  }
-  const sessionPin = generatePIN();
+  /* — CULPRIT 5 FIX: PIN code removed — 100% biometric-only pipeline (no fallback PINs) — */
   const nodeId = Math.floor(1000 + Math.random()*9000);
   ['sender-node-id','cockpit-node-id'].forEach(id=>{const el=document.getElementById(id);if(el)el.textContent=el.id.includes('cockpit')?`#${nodeId}`:`SENDER_${nodeId}`;});
-
-  /* — Copy PIN — */
-  document.getElementById('copy-pin-btn')?.addEventListener('click', ()=>{
-    navigator.clipboard?.writeText(sessionPin).then(()=>window.showToast?.('PIN copied to clipboard','success')).catch(()=>{});
-  });
 
   /* — File Drop Zone — */
   const dropZone = document.getElementById('file-drop-zone');
@@ -298,29 +277,72 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   /* — Hand Grab Button — fires when user performs gesture or clicks
-   * Connects to hand_tracking.js (window.HandTracking), ultrasonic.js (window.UltrasonicFSK),
-   * and p2p-encrypted.js (window.P2PTransferEngineEncrypted) —
-   * actual file transfer lifecycle managed by those modules.
-   * This button acts as the manual trigger fallback.
+   * CULPRIT 6 FIX: GRAB verification endpoint triggered on closed fist gesture
+   * Connects to hand_tracking.js (window.HandTracking), p2p-encrypted.js
    */
   document.getElementById('hand-grab-btn')?.addEventListener('click', async ()=>{
     if(stagedFiles.length===0 && (!textArea?.value.trim())){
       window.showToast?.('Stage at least one file or text to send','warning');
       return;
     }
-    const statusEl=document.getElementById('peer-status-text');
-    if(statusEl)statusEl.textContent='Broadcasting ultrasonic beacon…';
-    const beaconEl=document.getElementById('beacon-status-top');
-    if(beaconEl)beaconEl.textContent='ACOUSTIC BEACON: ACTIVE';
-    // Trigger ultrasonic beacon if UltrasonicFSK is available
-    if(window.UltrasonicFSK){
-      try{
-        const ult=new UltrasonicFSK({deviceId: String(nodeId)});
-        await ult.init();
-        await ult.transmitBeacon(sessionPin);
-      }catch(err){console.warn('[Sender] Ultrasonic beacon error:',err.message);}
+    
+    window.showToast?.('Awaiting GRAB gesture (closed fist) to lock transfer…','info',4000);
+    
+    // Listen for closed fist gesture from hand_tracking.js
+    const grabHandler = async (e) => {
+      if(e.detail?.gesture === 'closed_fist') {
+        window.removeEventListener('handGesture', grabHandler);
+        await performGrab(e.detail);
+      }
+    };
+    window.addEventListener('handGesture', grabHandler);
+    
+    // Timeout after 30s
+    setTimeout(() => window.removeEventListener('handGesture', grabHandler), 30000);
+  });
+
+  /**
+   * CULPRIT 6: Perform GRAB verification by sending closed fist biometric to backend
+   */
+  async function performGrab(gestureDetail) {
+    const sessionId = 'session_' + Date.now(); // TODO: Get actual staging session ID
+    
+    try {
+      window.showToast?.('Verifying GRAB biometric…','info');
+      
+      const response = await fetch('/api/v1/transfer/grab', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          stagingSessionId: sessionId,
+          senderUserId: window.AppState?.user?.id || window.AppState?.user?.uid,
+          closedFistHash: gestureDetail.hash || 'pending',
+          closedFistLandmarks: gestureDetail.landmarks || []
+        })
+      });
+
+      const data = await response.json();
+
+      if (response.status === 403) {
+        window.showToast?.(`GRAB Rejected: ${data.message}`, 'error', 6000);
+        console.warn('[Sender] GRAB biometric verification failed:', data.message);
+        return;
+      }
+
+      if (!response.ok) {
+        window.showToast?.(`GRAB Error: ${data.message}`, 'error', 6000);
+        return;
+      }
+
+      window.showToast?.(`GRAB Locked ✓ — Biometric similarity ${data.similarity}%`, 'success', 5000);
+      console.log('[Sender] GRAB successful:', data);
+      
+      // TODO: Proceed with file transfer initiation
+    } catch (err) {
+      window.showToast?.(`GRAB Error: ${err.message}`, 'error', 6000);
+      console.error('[Sender] GRAB error:', err.message);
     }
-    window.showToast?.('Handshake beacon transmitted — waiting for receiver','info');
+  }?.('Handshake beacon transmitted — waiting for receiver','info');
     if(statusEl)statusEl.textContent='Beacon sent — awaiting receiver confirmation';
   });
 
@@ -333,7 +355,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 </script>
 <script>
-/* INLINE ICON FIX v3 � overrides cached app.js sanitizeDOM.
+/* INLINE ICON FIX v3 � overrides cached app.js sanitizeDOM.
  * The Firebase CDN may serve stale app.js (without the FILTER_REJECT
  * TreeWalker fix). This inline script patches sanitizeDOM directly in
  * the HTML so it always runs with the correct icon-safe logic, bypassing

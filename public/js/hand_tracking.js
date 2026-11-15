@@ -12,6 +12,7 @@ const HandTrackingState = {
     isDetecting: false,
     currentGesture: null,
     landmarks: null,
+    handedness: null, // CULPRIT 2 FIX: Track LEFT/RIGHT hand
     enrollmentMode: false, // true when enrolling biometrics
     enrollmentStep: 0, // 0: open hand, 1: closed fist
     enrolledLandmarks: {
@@ -152,6 +153,14 @@ function onHandResults(results) {
         const landmarks = results.multiHandLandmarks[0];
         HandTrackingState.landmarks = landmarks;
         
+        // CULPRIT 2 FIX: Capture handedness label (LEFT or RIGHT)
+        // MediaPipe returns results.multiHandedness[0].label which accounts for camera mirror.
+        // For selfie mode (mirror), this already returns the user's actual hand, not the mirrored one.
+        if (results.multiHandedness && results.multiHandedness[0]) {
+            HandTrackingState.handedness = results.multiHandedness[0].label; // 'Left' or 'Right'
+            updateHandednessBadge(HandTrackingState.handedness);
+        }
+        
         // Draw landmarks and connections
         drawLandmarks(landmarks);
         drawConnections(landmarks);
@@ -170,11 +179,28 @@ function onHandResults(results) {
         
         // Dispatch gesture event
         window.dispatchEvent(new CustomEvent('handGesture', {
-            detail: { gesture, landmarks, confidence: results.multiHandedness?.[0]?.score || 0 }
+            detail: { gesture, landmarks, handedness: HandTrackingState.handedness, confidence: results.multiHandedness?.[0]?.score || 0 }
         }));
     } else {
         HandTrackingState.landmarks = null;
         HandTrackingState.currentGesture = null;
+        HandTrackingState.handedness = null;
+        updateHandednessBadge(null);
+    }
+}
+
+// CULPRIT 2 FIX: Update handedness badge display (LEFT/RIGHT HAND DETECTED)
+function updateHandednessBadge(handedness) {
+    const badge = document.getElementById('handedness-badge');
+    const label = document.getElementById('handedness-label');
+    
+    if (handedness && badge && label) {
+        // Capitalize: 'Left' → 'LEFT HAND', 'Right' → 'RIGHT HAND'
+        const displayText = `${handedness.toUpperCase()} HAND`;
+        label.textContent = displayText;
+        badge.classList.remove('hidden');
+    } else if (badge) {
+        badge.classList.add('hidden');
     }
 }
 
@@ -469,54 +495,75 @@ async function saveBiometrics() {
 
     for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
       try {
-        const response = await fetch('/api/user/hand-biometrics', {
-            method: 'POST',
-            headers: {
-                'Content-Type':  'application/json',
-                'Authorization': `Bearer ${token}`
-            },
-            body: JSON.stringify(biometricData)
-        });
+        // CULPRIT 4 FIX: Wrap fetch in AbortController with 8s timeout to prevent infinite spinner
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 8000); // 8s timeout
+        
+        try {
+          const response = await fetch('/api/user/hand-biometrics', {
+              method: 'POST',
+              headers: {
+                  'Content-Type':  'application/json',
+                  'Authorization': `Bearer ${token}`
+              },
+              body: JSON.stringify(biometricData),
+              signal: controller.signal  // Abort signal
+          });
 
-        if (response.status === 401) {
-            const msg = 'Your session has expired. Please log in again to save your biometrics.';
-            if (typeof window.showToast === 'function') { window.showToast(msg, 'error', 8000); }
-            else { alert(msg); }
-            throw new Error('Session expired — biometric save aborted (401)');
+          clearTimeout(timeoutId); // Clear timeout on successful response
+
+          if (response.status === 401) {
+              const msg = 'Your session has expired. Please log in again to save your biometrics.';
+              if (typeof window.showToast === 'function') { window.showToast(msg, 'error', 8000); }
+              else { alert(msg); }
+              throw new Error('Session expired — biometric save aborted (401)');
+          }
+
+          if (response.status === 429) {
+              window.showToast?.('Too many requests — please wait', 'warning', 6000);
+              throw new Error('Rate limited (429)');
+          }
+
+          if (response.status >= 500 && attempt < MAX_RETRIES) {
+              const delay = BASE_DELAY * Math.pow(2, attempt);
+              console.warn(`[HandTracking] Biometric save retry ${attempt + 1}/${MAX_RETRIES} in ${delay}ms`);
+              window.showToast?.(`Save retrying… (${attempt + 1}/${MAX_RETRIES})`, 'info', 2000);
+              await new Promise(r => setTimeout(r, delay));
+              continue;
+          }
+
+          const data = await response.json();
+
+          if (data.success) {
+              HandTrackingState.enrollmentMode = false;
+              HandTrackingState.enrollmentStep = 0;
+              // MANDATE 5: Persist gesture count to localStorage for offline badge display
+              const count = parseInt(localStorage.getItem('airis_gestures') || '0') + 1;
+              localStorage.setItem('airis_gestures', String(count));
+              if (typeof window.showToast === 'function') {
+                  window.showToast('Biometrics enrolled successfully! ✓', 'success', 5000);
+              }
+              return data;
+          }
+
+          throw new Error(data.message || 'Failed to save biometrics');
+
+        } catch (fetchError) {
+          clearTimeout(timeoutId); // Always clear timeout on error
+          
+          // Handle AbortController timeout specifically
+          if (fetchError.name === 'AbortError') {
+              console.error('[HandTracking] Biometric save timeout (8s) — fetch aborted');
+              window.showToast?.('Save request timed out (8s). Please try again.', 'error', 6000);
+              throw new Error('Request timeout (8s AbortController)');
+          }
+          
+          throw fetchError;
         }
-
-        if (response.status === 429) {
-            window.showToast?.('Too many requests — please wait', 'warning', 6000);
-            throw new Error('Rate limited (429)');
-        }
-
-        if (response.status >= 500 && attempt < MAX_RETRIES) {
-            const delay = BASE_DELAY * Math.pow(2, attempt);
-            console.warn(`[HandTracking] Biometric save retry ${attempt + 1}/${MAX_RETRIES} in ${delay}ms`);
-            window.showToast?.(`Save retrying… (${attempt + 1}/${MAX_RETRIES})`, 'info', 2000);
-            await new Promise(r => setTimeout(r, delay));
-            continue;
-        }
-
-        const data = await response.json();
-
-        if (data.success) {
-            HandTrackingState.enrollmentMode = false;
-            HandTrackingState.enrollmentStep = 0;
-            // MANDATE 5: Persist gesture count to localStorage for offline badge display
-            const count = parseInt(localStorage.getItem('airis_gestures') || '0') + 1;
-            localStorage.setItem('airis_gestures', String(count));
-            if (typeof window.showToast === 'function') {
-                window.showToast('Biometrics enrolled successfully! ✓', 'success', 5000);
-            }
-            return data;
-        }
-
-        throw new Error(data.message || 'Failed to save biometrics');
 
       } catch (error) {
-        // Non-retryable errors (401, 429) should not retry
-        if (error.message.includes('401') || error.message.includes('429')) throw error;
+        // Non-retryable errors (401, 429, timeout) should not retry
+        if (error.message.includes('401') || error.message.includes('429') || error.message.includes('timeout')) throw error;
 
         if (attempt === MAX_RETRIES) {
             // MANDATE 5: Final fallback — save to localStorage for later sync

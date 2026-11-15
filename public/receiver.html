@@ -147,21 +147,7 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
         </div>
       </div>
 
-      <!-- Manual PIN Entry -->
-      <div class="w-full mt-space-lg flex flex-col items-center gap-space-md">
-        <div class="glass-tier-1 w-full max-w-sm rounded-xl p-space-md border border-outline-variant/40 flex items-start gap-space-md relative overflow-hidden">
-          <div class="p-space-xs rounded-lg bg-primary-container/10 border border-primary-container/20 text-primary-container shrink-0 mt-0.5"><span class="material-symbols-outlined text-[20px]">info</span></div>
-          <p class="font-body-md text-body-md text-on-surface-variant leading-relaxed">AirIsDrop is monitoring local acoustic range (18.5kHz–20kHz). Keep this tab open while the sender initiates transfer.</p>
-        </div>
-        <div class="flex items-center gap-2 mt-2">
-          <input type="text" id="pin-input" class="rounded-lg bg-surface-container-lowest/70 border border-outline-variant/40 focus:border-primary-container text-primary-container font-mono text-headline-sm placeholder-outline/50 px-4 py-2 w-32 text-center focus:outline-none focus:ring-0 tracking-[0.2em]" placeholder="--- ---" maxlength="7">
-          <button class="px-4 py-2 rounded-lg bg-primary-container/10 border border-primary-container/40 text-primary-container font-label-md font-bold hover:bg-primary-container/20 transition-all" id="connect-pin-btn" type="button">Connect PIN</button>
-        </div>
-        <button class="group inline-flex items-center gap-space-xs px-space-md py-space-sm rounded-lg text-primary-container hover:text-white font-label-md text-label-md tracking-wide transition-all duration-200 hover:bg-surface-container-high/40 active:scale-95" type="button" id="open-hand-btn">
-          <span class="material-symbols-outlined animate-bounce">pan_tool</span>
-          <span>Or show <strong>Open Hand</strong> gesture to quick-accept</span>
-        </button>
-      </div>
+      <!-- CULPRIT 5 FIX: PIN entry removed — 100% biometric-only UNGRAB pipeline -->
     </section>
 
     <!-- INCOMING REQUEST PANEL + TRANSFER VISUALIZER -->
@@ -301,7 +287,7 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
 <script src="js/p2p-encrypted.js"></script>
 <script src="js/ultrasonic.js"></script>
 <script src="js/ux-engine.js"></script>
-<script src="js/app.v3.js" defer></script>
+<script src="js/app.v4.js" defer></script>
 
 <script>
 'use strict';
@@ -392,12 +378,7 @@ document.addEventListener('DOMContentLoaded', () => {
     window.showToast?.('Transfer declined','info');
   });
 
-  /* — PIN connect button — */
-  document.getElementById('connect-pin-btn')?.addEventListener('click', ()=>{
-    const pin = document.getElementById('pin-input')?.value?.replace(/\s/g,'');
-    if(!pin||pin.length<6){ window.showToast?.('Enter a valid 6-digit PIN','warning'); return; }
-    showIncomingRequest({sessionId: pin, nodeId:'peer', filename:'incoming_payload', size:'--'});
-  });
+  /* — CULPRIT 5 FIX: PIN connect removed — 100% biometric-only UNGRAB pipeline — */
 
   /* — Open Hand gesture quick-accept — */
   document.getElementById('open-hand-btn')?.addEventListener('click', async ()=>{ 
@@ -406,10 +387,12 @@ document.addEventListener('DOMContentLoaded', () => {
   
   /**
    * When user shows open hand gesture, validate transfer prerequisites
-   * before auto-accepting. If validation fails, show alert banner instead.
+   * and perform UNGRAB verification before auto-accepting. If validation fails, 
+   * show alert banner instead.
+   * CULPRIT 7 FIX: UNGRAB verification endpoint triggered on open hand gesture
    */
-  async function validateGestureAndAccept() {
-    // First check transfer status
+  async function validateGestureAndAccept(gestureDetail) {
+    // First check transfer status via polling
     const validation = await window.HandTracking?.validateTransferStatus?.();
     
     if (!validation?.canReceive) {
@@ -419,15 +402,61 @@ document.addEventListener('DOMContentLoaded', () => {
       navigator.vibrate?.(200);
       return;
     }
+
+    // Transfer is ready (sender has GRABBED) — perform UNGRAB verification
+    await performUngrab(gestureDetail);
+  }
+
+  /**
+   * CULPRIT 7: Perform UNGRAB verification by sending open hand biometric to backend
+   */
+  async function performUngrab(gestureDetail) {
+    const sessionId = 'session_' + Date.now(); // TODO: Get actual staging session ID from polling
     
-    // Prerequisites met — proceed with transfer
-    document.getElementById('accept-transfer-btn')?.click();
+    try {
+      window.showToast?.('Verifying UNGRAB biometric…','info');
+      
+      const response = await fetch('/api/v1/transfer/ungrab', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          stagingSessionId: sessionId,
+          receiverUserId: window.AppState?.user?.id || window.AppState?.user?.uid,
+          openHandHash: gestureDetail.hash || 'pending',
+          openHandLandmarks: gestureDetail.landmarks || []
+        })
+      });
+
+      const data = await response.json();
+
+      if (response.status === 403) {
+        window.showToast?.(`UNGRAB Rejected: ${data.message}`, 'error', 6000);
+        console.warn('[Receiver] UNGRAB biometric verification failed:', data.message);
+        return;
+      }
+
+      if (!response.ok) {
+        window.showToast?.(`UNGRAB Error: ${data.message}`, 'error', 6000);
+        return;
+      }
+
+      window.showToast?.(`UNGRAB Verified ✓ — Transfer initiated (${data.similarity}% biometric match)`, 'success', 5000);
+      console.log('[Receiver] UNGRAB successful:', data);
+      
+      // Proceed with file transfer
+      const panel = document.getElementById('incoming-request-panel');
+      if(panel) panel.classList.add('hidden');
+      document.getElementById('accept-transfer-btn')?.click();
+    } catch (err) {
+      window.showToast?.(`UNGRAB Error: ${err.message}`, 'error', 6000);
+      console.error('[Receiver] UNGRAB error:', err.message);
+    }
   }
   
-  // Wire gesture event to validation + accept flow
+  // Wire gesture event to validation + accept flow (CULPRIT 7: UNGRAB on open hand)
   window.addEventListener('handGesture', async (e)=>{ 
     if(e.detail?.gesture==='open_hand') { 
-      await validateGestureAndAccept();
+      await validateGestureAndAccept(e.detail);
     } 
   });
 });

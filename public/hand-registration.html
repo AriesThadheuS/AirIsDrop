@@ -86,24 +86,37 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
   </div>
 
   <!-- Camera preview (hidden — activated by Live Camera mode) -->
-  <video id="bio-video" class="hidden w-full max-w-sm rounded-xl border border-primary-container/40 shadow-[0_0_20px_rgba(0,240,255,0.2)] mb-space-md" playsinline autoplay muted></video>
-  <canvas id="bio-canvas" class="hidden w-full max-w-sm rounded-xl mb-space-md"></canvas>
-  <div id="bio-gesture-label" class="hidden mb-space-md px-4 py-2 rounded-full bg-surface-container border border-primary-container/40 text-primary-container font-mono text-label-md text-center">GESTURE: DETECTING…</div>
+  <!-- CULPRIT 1 FIX: Single centered viewport w-full max-w-2xl aspect-video with MediaPipe overlay only -->
+  <div id="camera-container" class="hidden w-full max-w-2xl mx-auto mb-space-md">
+    <div class="relative w-full aspect-video rounded-xl overflow-hidden border border-primary-container/40 shadow-[0_0_20px_rgba(0,240,255,0.2)] bg-surface-container-lowest flex items-center justify-center">
+      <video id="bio-video" class="absolute inset-0 w-full h-full object-cover" playsinline autoplay muted></video>
+      <canvas id="bio-canvas" class="absolute inset-0 w-full h-full"></canvas>
+      <!-- CULPRIT 2 FIX: Live handedness badge (RIGHT/LEFT HAND DETECTED) -->
+      <div id="handedness-badge" class="absolute top-4 right-4 hidden px-4 py-2 rounded-full bg-surface-container-lowest/90 border border-primary-container/60 backdrop-blur-md shadow-[0_0_12px_rgba(0,240,255,0.4)] font-mono text-label-md font-bold text-primary-container tracking-wider">
+        <span id="handedness-label">LEFT HAND</span>
+      </div>
+      <!-- Gesture label overlay -->
+      <div id="bio-gesture-label" class="absolute bottom-4 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-surface-container-lowest/90 border border-primary-container/40 backdrop-blur-md text-primary-container font-mono text-label-md text-center font-bold">
+        GESTURE: DETECTING…
+      </div>
+    </div>
+  </div>
 
-  <!-- Upload Cards -->
+  <!-- Upload Cards — Now with 2-Stage Sequential UI (CULPRIT 3 FIX) -->
+  <!-- STAGE 1: OPEN HAND (Active first, locked after capture) -->
+  <!-- STAGE 2: CLOSED HAND (Locked until Stage 1 complete, then enabled) -->
   <div class="w-full grid grid-cols-1 lg:grid-cols-2 gap-space-lg mb-space-lg" id="upload-cards-section">
-    <!-- Open Hand -->
-    <div class="tactical-glass rounded-2xl p-space-lg flex flex-col justify-between relative overflow-hidden group">
+    <!-- STAGE 1: Open Hand (ACTIVE by default) -->
+    <div class="tactical-glass rounded-2xl p-space-lg flex flex-col justify-between relative overflow-hidden group" id="stage-1-card">
       <div class="flex items-center justify-between border-b border-outline-variant/30 pb-space-sm mb-space-md">
-        <div class="flex items-center gap-2"><span class="w-2 h-2 rounded-sm bg-primary-container shadow-[0_0_8px_#00F0FF]"></span><span class="text-label-md font-label-lg text-primary uppercase tracking-wider">Channel A // Primary Enclave</span></div>
+        <div class="flex items-center gap-2"><span class="w-2 h-2 rounded-sm bg-primary-container shadow-[0_0_8px_#00F0FF]"></span><span class="text-label-md font-label-lg text-primary uppercase tracking-wider">STAGE 1 / OPEN HAND</span></div>
         <span class="text-label-sm font-label-sm text-outline font-mono">POSE_ID: OPEN_PALM_01</span>
       </div>
-      <h3 class="text-headline-sm font-headline-sm text-on-surface font-semibold mb-space-xs flex items-center justify-between"><span>Upload Image 1: Open Hand</span><span class="material-symbols-outlined text-primary-container">pan_tool</span></h3>
-      <p class="text-body-sm font-body-sm text-on-surface-variant mb-space-md">Capture high-fidelity extensor telemetry. Ensure all five metacarpophalangeal joints are clear.</p>
+      <h3 class="text-headline-sm font-headline-sm text-on-surface font-semibold mb-space-xs flex items-center justify-between"><span>Capture: Open Hand</span><span class="material-symbols-outlined text-primary-container">pan_tool</span></h3>
+      <p class="text-body-sm font-body-sm text-on-surface-variant mb-space-md">Show your open palm with all 5 fingers extended. Ensure clear visibility.</p>
       <!-- Drop zone -->
       <div class="border-2 border-dashed border-primary-container/40 hover:border-primary-container rounded-xl p-8 flex flex-col items-center justify-center text-center bg-surface-container-lowest/50 hover:bg-primary-container/5 transition-all cursor-pointer relative overflow-hidden min-h-[260px]" id="open-hand-dropzone">
         <div class="absolute inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-primary-container to-transparent opacity-40 radar-beam pointer-events-none"></div>
-        <!-- SVG hand outline -->
         <div class="relative w-32 h-32 mb-4 flex items-center justify-center">
           <svg class="w-28 h-28 text-primary-container drop-shadow-[0_0_15px_rgba(0,240,255,0.7)]" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 100 100">
             <path d="M50 88 C40 88 35 78 35 70 L35 48 C35 45 38 43 41 43 C44 43 47 45 47 48 L47 32 C47 29 50 27 53 27 C56 27 59 29 59 32 L59 35 C59 32 62 30 65 30 C68 30 71 32 71 35 L71 42 C71 39 74 37 77 37 C80 37 83 40 83 43 L83 62 C83 75 75 88 50 88 Z" fill="rgba(0,240,255,0.05)" stroke="rgba(0,240,255,0.7)" stroke-width="1.8"/>
@@ -123,15 +136,16 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
       </div>
     </div>
 
-    <!-- Closed Fist -->
-    <div class="tactical-glass rounded-2xl p-space-lg flex flex-col justify-between relative overflow-hidden group">
+    <!-- STAGE 2: Closed Fist (LOCKED until Stage 1 complete) -->
+    <!-- CULPRIT 3 FIX: Disabled state with grayscale until open hand locked -->
+    <div class="tactical-glass rounded-2xl p-space-lg flex flex-col justify-between relative overflow-hidden group opacity-50 pointer-events-none" id="stage-2-card">
       <div class="flex items-center justify-between border-b border-outline-variant/30 pb-space-sm mb-space-md">
-        <div class="flex items-center gap-2"><span class="w-2 h-2 rounded-sm bg-secondary shadow-[0_0_8px_#DEB7FF]"></span><span class="text-label-md font-label-lg text-secondary uppercase tracking-wider">Channel B // Gesture Bound</span></div>
+        <div class="flex items-center gap-2"><span class="w-2 h-2 rounded-sm bg-secondary shadow-[0_0_8px_#DEB7FF]"></span><span class="text-label-md font-label-lg text-secondary uppercase tracking-wider">STAGE 2 / CLOSED HAND</span></div>
         <span class="text-label-sm font-label-sm text-outline font-mono">POSE_ID: FIST_CONTRACT_02</span>
       </div>
-      <h3 class="text-headline-sm font-headline-sm text-on-surface font-semibold mb-space-xs flex items-center justify-between"><span>Upload Image 2: Closed Hand</span><span class="material-symbols-outlined text-secondary">front_hand</span></h3>
-      <p class="text-body-sm font-body-sm text-on-surface-variant mb-space-md">Record tense grip signet vectors. Flexor digitorum muscle contract coordinates analyzed.</p>
-      <div class="border-2 border-dashed border-secondary/40 hover:border-secondary rounded-xl p-8 flex flex-col items-center justify-center text-center bg-surface-container-lowest/50 hover:bg-secondary-container/10 transition-all cursor-pointer relative overflow-hidden min-h-[260px]" id="closed-fist-dropzone">
+      <h3 class="text-headline-sm font-headline-sm text-on-surface font-semibold mb-space-xs flex items-center justify-between"><span>Capture: Closed Hand</span><span class="material-symbols-outlined text-secondary">front_hand</span></h3>
+      <p class="text-body-sm font-body-sm text-on-surface-variant mb-space-md">Close your hand into a fist. Capture flexed grip position.</p>
+      <div class="border-2 border-dashed border-secondary/40 rounded-xl p-8 flex flex-col items-center justify-center text-center bg-surface-container-lowest/50 relative overflow-hidden min-h-[260px]" id="closed-fist-dropzone">
         <div class="absolute inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-secondary to-transparent opacity-40 radar-beam pointer-events-none" style="animation-delay:1.5s"></div>
         <div class="relative w-32 h-32 mb-4 flex items-center justify-center">
           <svg class="w-28 h-28 text-secondary drop-shadow-[0_0_15px_rgba(222,183,255,0.7)]" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 100 100">
@@ -147,10 +161,10 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
         </div>
         <p class="text-body-md font-body-md text-on-surface font-medium">Drag &amp; drop closed fist image or <span class="text-secondary underline underline-offset-4 font-semibold">browse</span></p>
         <span class="text-label-sm font-label-sm text-outline mt-1 font-mono">PNG, JPG, RAW (MAX 25MB)</span>
-        <input type="file" id="closed-fist-input" accept="image/*" class="hidden">
+        <input type="file" id="closed-fist-input" accept="image/*" class="hidden" disabled>
       </div>
       <div id="closed-fist-status" class="mt-space-md pt-space-sm border-t border-outline-variant/30 flex items-center justify-between">
-        <div class="flex items-center gap-2 px-3 py-1 rounded-md bg-surface-container-high/80 border border-outline-variant/40 text-outline"><span class="text-label-sm font-label-sm uppercase font-bold tracking-wider">Awaiting image</span></div>
+        <div class="flex items-center gap-2 px-3 py-1 rounded-md bg-surface-container-high/80 border border-outline-variant/40 text-outline"><span class="text-label-sm font-label-sm uppercase font-bold tracking-wider">Locked - Complete Stage 1</span></div>
         <span class="text-label-sm font-label-sm text-outline font-mono" id="closed-fist-conf">CONF: --</span>
       </div>
     </div>
@@ -185,7 +199,7 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
 <script src="js/auth.js"></script>
 <script src="js/hand_tracking.js"></script>
 <script src="js/ux-engine.js"></script>
-<script src="js/app.v3.js" defer></script>
+<script src="js/app.v4.js" defer></script>
 
 <script>
 'use strict';
@@ -193,21 +207,19 @@ document.addEventListener('DOMContentLoaded', () => {
   /* — Mode toggle — */
   document.getElementById('btn-image-mode')?.addEventListener('click', ()=>{
     document.getElementById('upload-cards-section')?.classList.remove('hidden');
-    document.getElementById('bio-video')?.classList.add('hidden');
-    document.getElementById('bio-canvas')?.classList.add('hidden');
-    document.getElementById('bio-gesture-label')?.classList.add('hidden');
+    const cameraContainer = document.getElementById('camera-container');
+    if(cameraContainer) cameraContainer.classList.add('hidden');
     if(window.HandTracking) window.HandTracking.stopHandDetection();
   });
   document.getElementById('btn-camera-mode')?.addEventListener('click', async ()=>{
     document.getElementById('upload-cards-section')?.classList.add('hidden');
-    const video = document.getElementById('bio-video');
-    const canvas = document.getElementById('bio-canvas');
-    if(video) video.classList.remove('hidden');
-    if(canvas) canvas.classList.remove('hidden');
-    document.getElementById('bio-gesture-label')?.classList.remove('hidden');
+    const cameraContainer = document.getElementById('camera-container');
+    if(cameraContainer) cameraContainer.classList.remove('hidden');
     // Start hand tracking via hand_tracking.js
     if(window.HandTracking){
       window.HandTracking.startEnrollment();
+      const video = document.getElementById('bio-video');
+      const canvas = document.getElementById('bio-canvas');
       await window.HandTracking.startHandDetection(video, {canvas});
     }
   });
@@ -228,11 +240,29 @@ document.addEventListener('DOMContentLoaded', () => {
     const labelEl = document.getElementById(labelContainerId);
     const confEl = document.getElementById(confId);
     if(labelEl){
-      labelEl.innerHTML=`<div class="flex items-center gap-2 px-3 py-1 rounded-md bg-[rgba(0,255,136,0.08)] border border-[rgba(0,255,136,0.35)] text-[#00FF88]"><span class="w-1.5 h-1.5 rounded-full bg-[#00FF88] animate-pulse"></span><span class="text-label-sm font-label-sm uppercase font-bold tracking-wider">${file.name.slice(0,30)} — Loaded</span></div>`;
+      labelEl.innerHTML=`<div class="flex items-center gap-2 px-3 py-1 rounded-md bg-[rgba(0,255,136,0.08)] border border-[rgba(0,255,136,0.35)] text-[#00FF88]"><span class="w-1.5 h-1.5 rounded-full bg-[#00FF88] animate-pulse"></span><span class="text-label-sm font-label-sm uppercase font-bold tracking-wider">${file.name.slice(0,30)} ✓ Locked</span></div>`;
     }
     if(confEl) confEl.textContent = 'CONF: Processing…';
     // Simulate landmark extraction via hand_tracking.js (in real usage, server-side vision pipeline processes this)
     setTimeout(()=>{ if(confEl) confEl.textContent = 'CONF: 99.4%'; checkEnableButton(); }, 800);
+    
+    // CULPRIT 3 FIX: After Stage 1 (open hand) completes, unlock Stage 2 (closed hand)
+    if(gestureType === 'OPEN_PALM'){
+      setTimeout(()=>{
+        const stage2Card = document.getElementById('stage-2-card');
+        const closedFistDropzone = document.getElementById('closed-fist-dropzone');
+        const closedFistInput = document.getElementById('closed-fist-input');
+        const closedFistStatus = document.getElementById('closed-fist-status');
+        if(stage2Card){
+          stage2Card.classList.remove('opacity-50','pointer-events-none');
+          closedFistDropzone?.classList.remove('hover:border-secondary','hover:bg-secondary-container/10');
+          closedFistDropzone?.classList.add('hover:border-secondary','hover:bg-secondary-container/10');
+          closedFistInput?.removeAttribute('disabled');
+          if(closedFistStatus) closedFistStatus.innerHTML='<div class="flex items-center gap-2 px-3 py-1 rounded-md bg-surface-container-high/80 border border-outline-variant/40 text-on-surface-variant"><span class="text-label-sm font-label-sm uppercase font-bold tracking-wider">Awaiting image</span></div><span class="text-label-sm font-label-sm text-outline font-mono" id="closed-fist-conf">CONF: --</span>';
+        }
+        window.showToast?.('Stage 1 ✓ Complete — Stage 2 Unlocked','success',4000);
+      }, 1200);
+    }
   }
 
   wireDropZone('open-hand-dropzone','open-hand-input','open-hand-status','open-hand-conf','OPEN_PALM');
@@ -243,7 +273,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if(!btn) return;
     const oh = document.getElementById('open-hand-conf')?.textContent?.includes('99');
     const cf = document.getElementById('closed-fist-conf')?.textContent?.includes('99');
-    btn.disabled = !(oh || cf);  // enable if at least one gesture loaded
+    // CULPRIT 3 FIX: Enable save button when BOTH stages complete (sequential flow)
+    btn.disabled = !(oh && cf);  // require both open hand AND closed fist
   }
 
   /* — Enrollment event from hand_tracking.js camera mode — */
@@ -298,7 +329,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 </script>
 <script>
-/* INLINE ICON FIX v3 � overrides cached app.js sanitizeDOM.
+/* INLINE ICON FIX v3 � overrides cached app.js sanitizeDOM.
  * The Firebase CDN may serve stale app.js (without the FILTER_REJECT
  * TreeWalker fix). This inline script patches sanitizeDOM directly in
  * the HTML so it always runs with the correct icon-safe logic, bypassing
