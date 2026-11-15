@@ -20,7 +20,7 @@ const express        = require('express');
 const router         = express.Router();
 const authController = require('../controllers/authController');
 const verifyToken    = require('../middleware/verifyToken');
-const { rateLimiterMiddleware: authLimiter } = require('../middleware/rateLimiter');
+const { authLimiterMiddleware: authLimiter } = require('../middleware/rateLimiter');
 const { issueAccessToken, issueRefreshToken, setRefreshCookie } = require('../middleware/refreshToken');
 
 /* Optional Firebase token verification (non-blocking) */
@@ -57,6 +57,12 @@ async function tryVerifyFirebase (req, res, next) {
 }
 
 /**
+ * POST /api/auth/signup
+ * User registration with email + password
+ */
+router.post('/signup', authLimiter, tryVerifyFirebase, authController.signup);
+
+/**
  * POST /api/auth/login
  * Phase 1 Login + Session Token Binding
  *
@@ -64,6 +70,7 @@ async function tryVerifyFirebase (req, res, next) {
  * PART 3 FIX: Single-Device Session Lock — checks if user already has active session
  * on another device. If yes, returns 409 ACTIVE_SESSION_EXISTS with option to force takeover.
  */
+router.post('/login', authLimiter, tryVerifyFirebase, authController.login);
 
 /**
  * POST /api/auth/refresh
