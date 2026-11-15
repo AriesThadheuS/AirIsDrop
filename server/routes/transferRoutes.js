@@ -382,4 +382,119 @@ router.post('/complete', async (req, res) => {
   }
 });
 
+// ─────────────────────────────────────────────────────────────────────────────
+// GET /api/v1/transfer/status
+// Receiver queries this to validate:
+//   (a) User's hand biometrics are registered
+//   (b) Active sender payload is staged and ready
+// Returns deterministic status codes for UI alerting
+// ─────────────────────────────────────────────────────────────────────────────
+
+router.get('/status', async (req, res) => {
+  try {
+    const userId = req.user?.uid || req.query?.userId;
+
+    if (!userId) {
+      return err(res, 401, 'UNAUTHORIZED', 'User not authenticated');
+    }
+
+    // Check 1: Is user's hand biometric registered?
+    const [biometricRows] = await pool.execute(
+      `SELECT COUNT(*) as count FROM hand_biometrics 
+       WHERE user_id = ? AND status = 'REGISTERED' LIMIT 1`,
+      [userId]
+    );
+
+    const handRegistered = biometricRows[0].count > 0;
+
+    if (!handRegistered) {
+      console.log(`[TransferAPI] Hand NOT registered for user ${userId}`);
+      return ok(res, {
+        status: 'HAND_NOT_REGISTERED',
+        message: '⚠️ Your hand biometric is not registered. Complete Step 1: Hand Registration first.',
+        canReceive: false,
+      }, 200);
+    }
+
+    // Check 2: Is there an active sender payload staged?
+    // Query for staged files from OTHER users (senders) that are NOT owned by this receiver
+    const [stagedRows] = await pool.execute(
+      `SELECT COUNT(*) as count FROM encrypted_sessions 
+       WHERE status IN ('STAGED_FOR_TRANSFER', 'PENDING_HANDSHAKE')
+       AND sender_id != ?
+       LIMIT 1`,
+      [userId]
+    );
+
+    const activeSenderPayload = stagedRows[0].count > 0;
+
+    if (!activeSenderPayload) {
+      console.log(`[TransferAPI] No active sender payload for receiver ${userId}`);
+      return ok(res, {
+        status: 'NO_SENDER_PAYLOAD',
+        message: '⚠️ No active sender data: The sender has not selected/staged any files yet. Sender must complete Step 2: Select Data to Send.',
+        canReceive: false,
+      }, 200);
+    }
+
+    // Both checks passed: ready to receive
+    console.log(`[TransferAPI] Receiver ${userId} is READY — hand registered + sender payload active`);
+    return ok(res, {
+      status: 'READY',
+      message: '✓ System ready: Your hand is registered and sender data is staged. Show open hand gesture to receive.',
+      canReceive: true,
+    }, 200);
+
+  } catch (e) {
+    console.error('[TransferAPI] Transfer status error:', e.message);
+    return err(res, 500, 'SERVER_ERROR', e.message);
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// GET /api/v1/transfer/hand-biometrics-status
+// Check if user's hand biometric is registered (simpler endpoint)
+// Returns: { registered: boolean, message: string }
+// ─────────────────────────────────────────────────────────────────────────────
+
+router.get('/hand-biometrics-status', async (req, res) => {
+  try {
+    const userId = req.user?.uid || req.query?.userId;
+
+    if (!userId) {
+      return err(res, 401, 'UNAUTHORIZED', 'User not authenticated');
+    }
+
+    const [biometricRows] = await pool.execute(
+      `SELECT status FROM hand_biometrics 
+       WHERE user_id = ? ORDER BY created_at DESC LIMIT 1`,
+      [userId]
+    );
+
+    if (biometricRows.length === 0) {
+      console.log(`[BiometricAPI] Hand biometrics NOT found for user ${userId}`);
+      return ok(res, {
+        registered: false,
+        status: 'NOT_REGISTERED',
+        message: 'Hand biometrics not registered. Complete hand registration to proceed.',
+      }, 200);
+    }
+
+    const biometricStatus = biometricRows[0].status;
+    const isRegistered = biometricStatus === 'REGISTERED';
+
+    return ok(res, {
+      registered: isRegistered,
+      status: biometricStatus,
+      message: isRegistered
+        ? 'Hand biometrics registered and active.'
+        : `Hand biometrics in status: ${biometricStatus}`,
+    }, 200);
+
+  } catch (e) {
+    console.error('[BiometricAPI] Hand biometrics status error:', e.message);
+    return err(res, 500, 'SERVER_ERROR', e.message);
+  }
+});
+
 module.exports = router;

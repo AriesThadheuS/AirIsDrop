@@ -301,7 +301,7 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
 <script src="js/p2p-encrypted.js"></script>
 <script src="js/ultrasonic.js"></script>
 <script src="js/ux-engine.js"></script>
-<script src="js/app.v2.js" defer></script>
+<script src="js/app.v3.js" defer></script>
 
 <script>
 'use strict';
@@ -400,12 +400,40 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   /* — Open Hand gesture quick-accept — */
-  document.getElementById('open-hand-btn')?.addEventListener('click', ()=>{ document.getElementById('accept-transfer-btn')?.click(); });
-  window.addEventListener('handGesture', e=>{ if(e.detail?.gesture==='open_hand') document.getElementById('accept-transfer-btn')?.click(); });
+  document.getElementById('open-hand-btn')?.addEventListener('click', async ()=>{ 
+    await validateGestureAndAccept(); 
+  });
+  
+  /**
+   * When user shows open hand gesture, validate transfer prerequisites
+   * before auto-accepting. If validation fails, show alert banner instead.
+   */
+  async function validateGestureAndAccept() {
+    // First check transfer status
+    const validation = await window.HandTracking?.validateTransferStatus?.();
+    
+    if (!validation?.canReceive) {
+      // Show cyberpunk alert banner with explicit message
+      window.HandTracking?.showAlertBanner?.(validation?.status || 'ERROR', validation?.message || 'Cannot validate transfer status');
+      // Play error sound or vibrate
+      navigator.vibrate?.(200);
+      return;
+    }
+    
+    // Prerequisites met — proceed with transfer
+    document.getElementById('accept-transfer-btn')?.click();
+  }
+  
+  // Wire gesture event to validation + accept flow
+  window.addEventListener('handGesture', async (e)=>{ 
+    if(e.detail?.gesture==='open_hand') { 
+      await validateGestureAndAccept();
+    } 
+  });
 });
 </script>
 <script>
-/* INLINE ICON FIX v3 � overrides cached app.js sanitizeDOM.
+/* INLINE ICON FIX v3 � overrides cached app.js sanitizeDOM.
  * The Firebase CDN may serve stale app.js (without the FILTER_REJECT
  * TreeWalker fix). This inline script patches sanitizeDOM directly in
  * the HTML so it always runs with the correct icon-safe logic, bypassing

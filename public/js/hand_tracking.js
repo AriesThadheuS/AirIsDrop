@@ -601,5 +601,187 @@ window.HandTracking = {
     generateBiometricHash,
     generateCombinedBiometricHash,
     getState,
-    GESTURES
+    GESTURES,
+    // NEW: Transfer Status Validation
+    validateTransferStatus,
+    showAlertBanner,
+    dismissAlertBanner
 };
+
+/**
+ * ────────────────────────────────────────────────────────────────────────────
+ * TRANSFER STATUS VALIDATION MODULE — Receiver-side checks
+ * ────────────────────────────────────────────────────────────────────────────
+ * 
+ * When receiver performs a gesture on receiver.html, query the backend to
+ * validate:
+ *   (a) User's hand biometric is registered
+ *   (b) Active sender has staged data
+ * 
+ * If validation fails, show high-visibility cyberpunk alert banner + toast.
+ * ────────────────────────────────────────────────────────────────────────────
+ */
+
+/**
+ * Query /api/v1/transfer/status and validate receiver prerequisites
+ * Returns: { canReceive: bool, status: string, message: string }
+ */
+async function validateTransferStatus() {
+  try {
+    const token = localStorage.getItem('airisdrop_token');
+    if (!token) {
+      console.warn('[HandTracking] No auth token — cannot validate transfer status');
+      return { canReceive: false, status: 'UNAUTHORIZED', message: 'Not authenticated' };
+    }
+
+    const response = await fetch('/api/v1/transfer/status', {
+      method: 'GET',
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      }
+    });
+
+    if (!response.ok) {
+      console.warn('[HandTracking] Transfer status API error:', response.status);
+      return { canReceive: false, status: 'ERROR', message: 'Cannot validate transfer status' };
+    }
+
+    const data = await response.json();
+    const result = data.data || data;
+
+    console.log('[HandTracking] Transfer status:', result.status, '→', result.message);
+
+    return {
+      canReceive: result.canReceive === true,
+      status: result.status,
+      message: result.message,
+      details: result
+    };
+
+  } catch (err) {
+    console.error('[HandTracking] Transfer validation error:', err.message);
+    return { canReceive: false, status: 'ERROR', message: 'Network error validating transfer status' };
+  }
+}
+
+/**
+ * Show high-visibility alert banner when gesture is detected but prerequisites not met
+ * Displays cyberpunk-styled warning with explicit next steps
+ */
+function showAlertBanner(status, message) {
+  // Remove old banner if exists
+  const oldBanner = document.getElementById('receiver-alert-banner');
+  if (oldBanner) oldBanner.remove();
+
+  const banner = document.createElement('div');
+  banner.id = 'receiver-alert-banner';
+  banner.style.cssText = `
+    position: fixed;
+    top: 80px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 9999;
+    max-width: 600px;
+    width: calc(100% - 32px);
+    margin: 0 16px;
+    animation: slideInDown 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+  `;
+
+  let bgColor, borderColor, iconName;
+
+  if (status === 'HAND_NOT_REGISTERED') {
+    bgColor = 'rgba(255, 107, 107, 0.1)';
+    borderColor = '#FF6B6B';
+    iconName = 'warning';
+  } else if (status === 'NO_SENDER_PAYLOAD') {
+    bgColor = 'rgba(255, 193, 7, 0.1)';
+    borderColor = '#FFC107';
+    iconName = 'hourglass_empty';
+  } else {
+    bgColor = 'rgba(0, 240, 255, 0.1)';
+    borderColor = '#00F0FF';
+    iconName = 'info';
+  }
+
+  banner.innerHTML = `
+    <div style="
+      background: ${bgColor};
+      border: 2px solid ${borderColor};
+      border-radius: 12px;
+      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      box-shadow: 0 0 30px ${borderColor}40, inset 0 1px 0 rgba(255,255,255,0.1);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+    ">
+      <span class="material-symbols-outlined" style="
+        font-size: 28px;
+        color: ${borderColor};
+        flex-shrink: 0;
+        animation: pulse 2s ease-in-out infinite;
+      " id="alert-icon">${iconName}</span>
+      <div style="flex: 1; min-width: 0;">
+        <div style="
+          font-weight: 700;
+          font-size: 14px;
+          color: ${borderColor};
+          margin-bottom: 4px;
+          text-transform: uppercase;
+          letter-spacing: 0.08em;
+        " id="alert-title">
+          ${status === 'HAND_NOT_REGISTERED' ? '⚠️ Hand Not Registered' : status === 'NO_SENDER_PAYLOAD' ? '⏳ No Sender Data' : 'ℹ️ System Status'}
+        </div>
+        <div style="
+          font-size: 13px;
+          color: #e2e2ec;
+          line-height: 1.5;
+        " id="alert-message">${message}</div>
+      </div>
+      <button id="alert-dismiss-btn" style="
+        background: none;
+        border: none;
+        color: ${borderColor};
+        cursor: pointer;
+        padding: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        font-size: 20px;
+      ">×</button>
+    </div>
+  `;
+
+  document.body.appendChild(banner);
+
+  // Dismiss button listener
+  const dismissBtn = banner.querySelector('#alert-dismiss-btn');
+  if (dismissBtn) {
+    dismissBtn.addEventListener('click', () => {
+      banner.style.animation = 'slideOutUp 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)';
+      setTimeout(() => banner.remove(), 300);
+    });
+  }
+
+  // Auto-dismiss after 8s
+  setTimeout(() => {
+    if (banner.parentNode) {
+      banner.style.animation = 'slideOutUp 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)';
+      setTimeout(() => banner.remove(), 300);
+    }
+  }, 8000);
+}
+
+/**
+ * Dismiss the alert banner
+ */
+function dismissAlertBanner() {
+  const banner = document.getElementById('receiver-alert-banner');
+  if (banner) {
+    banner.style.animation = 'slideOutUp 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)';
+    setTimeout(() => banner.remove(), 300);
+  }
+}

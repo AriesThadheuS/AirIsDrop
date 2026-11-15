@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html class="dark" lang="en">
+<head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>AirIsDrop — Guided Onboarding Dashboard</title>
+<link href="https://fonts.googleapis.com" rel="preconnect">
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
+<style>@font-face{font-family:'Material Symbols Outlined';font-display:block}</style>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+tailwind.config={darkMode:"class",theme:{extend:{colors:{"outline":"#849495","surface-variant":"#33343c","on-error-container":"#ffdad6","on-tertiary-fixed":"#00210c","on-tertiary":"#003919","on-surface":"#e2e2ec","surface-container-high":"#282a31","outline-variant":"#3b494b","secondary-container":"#6b13af","inverse-on-surface":"#2e3038","primary-fixed-dim":"#00dbe9","secondary-fixed":"#f1dbff","tertiary-fixed-dim":"#00e479","on-tertiary-container":"#006d37","surface":"#11131a","surface-container-highest":"#33343c","surface-tint":"#00dbe9","on-primary-fixed":"#002022","tertiary-fixed":"#60ff99","secondary-fixed-dim":"#deb7ff","primary-container":"#00f0ff","on-secondary-container":"#d4a5ff","on-primary-fixed-variant":"#004f54","on-error":"#690005","secondary":"#deb7ff","tertiary-container":"#00f985","primary-fixed":"#7df4ff","surface-container-lowest":"#0c0e15","background":"#11131a","error-container":"#93000a","on-surface-variant":"#b9cacb","on-primary":"#00363a","primary":"#dbfcff","on-secondary-fixed":"#2d0050","surface-container":"#1d1f27","surface-dim":"#11131a","on-background":"#e2e2ec","on-secondary":"#4a007f","on-tertiary-fixed-variant":"#005228","on-primary-container":"#006970","surface-container-low":"#191b23","on-secondary-fixed-variant":"#680eac","inverse-surface":"#e2e2ec","tertiary":"#daffde","surface-bright":"#373941","error":"#ffb4ab","inverse-primary":"#006970"},borderRadius:{"DEFAULT":"0.25rem","lg":"0.5rem","xl":"0.75rem","full":"9999px"},spacing:{"gutter-desktop":"1.5rem","margin-desktop":"2.5rem","space-xl":"2rem","gutter":"1.5rem","space-xs":"0.25rem","space-sm":"0.5rem","margin":"2rem","space-md":"1rem","space-lg":"1.5rem"},fontFamily:{"label-lg":["Outfit"],"headline-lg":["Outfit"],"headline-xl":["Outfit"],"headline-sm":["Outfit"],"headline-md":["Outfit"],"label-md":["Outfit"],"label-sm":["Outfit"],"body-md":["Inter"],"body-sm":["Inter"],"body-lg":["Inter"]},fontSize:{"label-lg":["14px",{"lineHeight":"20px","letterSpacing":"0.08em","fontWeight":"700"}],"headline-lg":["32px",{"lineHeight":"40px","letterSpacing":"-0.01em","fontWeight":"700"}],"headline-xl":["48px",{"lineHeight":"56px","letterSpacing":"-0.02em","fontWeight":"700"}],"headline-sm":["20px",{"lineHeight":"28px","letterSpacing":"0.01em","fontWeight":"600"}],"headline-md":["24px",{"lineHeight":"32px","letterSpacing":"0em","fontWeight":"600"}],"label-md":["12px",{"lineHeight":"16px","letterSpacing":"0.06em","fontWeight":"600"}],"label-sm":["10px",{"lineHeight":"14px","letterSpacing":"0.1em","fontWeight":"600"}],"body-md":["14px",{"lineHeight":"20px","letterSpacing":"0em","fontWeight":"400"}],"body-sm":["12px",{"lineHeight":"16px","letterSpacing":"0.01em","fontWeight":"400"}],"body-lg":["16px",{"lineHeight":"24px","letterSpacing":"0em","fontWeight":"400"}]}}}}
+</script>
+<style>
+@keyframes slideInUp { 0% { opacity: 0; transform: translateY(20px); } 100% { opacity: 1; transform: translateY(0); } }
+@keyframes slideOutDown { 0% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; transform: translateY(20px); } }
+@keyframes fadeIn { 0% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes progressFill { 0% { width: 0%; } 100% { width: var(--progress-width); } }
+@keyframes pulseGlow { 0%, 100% { box-shadow: 0 0 24px rgba(0,240,255,0.4); } 50% { box-shadow: 0 0 48px rgba(0,240,255,0.8); } }
+@keyframes stepCheckmark { 0% { transform: scale(0.5); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+
+.animate-slide-in { animation: slideInUp 0.6s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.animate-slide-out { animation: slideOutDown 0.4s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.animate-fade-in { animation: fadeIn 0.6s ease-out; }
+.animate-progress { animation: progressFill 0.8s cubic-bezier(0.34, 1.56, 0.64, 1) forwards; }
+.animate-pulse-glow { animation: pulseGlow 2s ease-in-out infinite; }
+.animate-checkmark { animation: stepCheckmark 0.6s cubic-bezier(0.34, 1.56, 0.64, 1); }
+
+.tactical-glass { background: rgba(255,255,255,0.05); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border: 1px solid rgba(0,240,255,0.22); box-shadow: 0 0 25px rgba(0,240,255,0.12), inset 0 1px 0 rgba(255,255,255,0.18); }
+.neon-mesh-bg { background-color: #0B0D14; background-image: radial-gradient(circle at 18% 20%, rgba(0,240,255,0.08) 0%, transparent 40%), radial-gradient(circle at 82% 75%, rgba(123,44,191,0.12) 0%, transparent 45%), linear-gradient(rgba(0,240,255,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(0,240,255,0.03) 1px, transparent 1px); background-size: 100% 100%, 100% 100%, 48px 48px, 48px 48px; }
+
+.step-inactive { opacity: 0.5; }
+.step-active { opacity: 1; }
+.step-done { opacity: 0.8; }
+</style>
+<script>
+if('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then(r=>r.forEach(x=>x.unregister()));
+if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
+</script>
+</head>
+
+<body class="neon-mesh-bg text-on-surface min-h-screen flex flex-col font-body-md overflow-x-hidden selection:bg-primary-container selection:text-on-primary-fixed">
+
+<!-- TOP NAV -->
+<header class="bg-surface-container-lowest/80 backdrop-blur-xl docked full-width top-0 sticky z-50 shadow-[0_0_25px_rgba(0,240,255,0.08)]">
+  <div class="flex justify-between items-center w-full px-gutter-desktop py-space-sm max-w-[1600px] mx-auto">
+    <div class="flex items-center gap-space-md">
+      <a class="flex items-center gap-space-sm group" href="dashboard.html" data-route="home">
+        <div class="w-8 h-8 rounded-lg bg-surface-container-high border border-primary-container/40 flex items-center justify-center shadow-[0_0_12px_rgba(0,240,255,0.35)] group-hover:border-primary-container transition-all"><span class="material-symbols-outlined text-primary-container">wifi_tethering</span></div>
+        <span class="text-headline-md font-headline-md font-bold tracking-tight text-primary-container drop-shadow-[0_0_12px_rgba(0,240,255,0.4)]">AirIsDrop</span>
+      </a>
+      <div class="hidden sm:flex items-center gap-2 px-3 py-1 rounded-full border border-tertiary-container/40 bg-tertiary-container/10">
+        <span class="relative flex h-2 w-2"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-tertiary-container opacity-75"></span><span class="relative inline-flex rounded-full h-2 w-2 bg-tertiary-container"></span></span>
+        <span class="text-label-sm font-label-sm text-tertiary-container font-semibold tracking-wider">ONBOARDING FLOW</span>
+      </div>
+    </div>
+    <div class="flex items-center gap-space-md">
+      <div class="flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-surface-container-lowest/80 border border-primary-container/30 shadow-[0_0_15px_rgba(0,240,255,0.15)]">
+        <div class="w-7 h-7 rounded-full bg-surface-container-high border border-primary-container/40 flex items-center justify-center text-primary-container"><span class="material-symbols-outlined text-[16px]">person</span></div>
+        <div class="text-left hidden md:block"><div class="text-xs font-bold text-on-surface" id="dashboard-nav-user">Operator</div><div class="text-[10px] text-primary-container font-mono tracking-wider">Active</div></div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<!-- MAIN -->
+<main class="flex-1 w-full max-w-[1400px] mx-auto px-gutter-desktop py-space-xl flex flex-col justify-between gap-space-lg">
+  <!-- Hero Section -->
+  <div class="text-center animate-fade-in mb-space-xl">
+    <h1 class="font-headline-lg text-headline-lg font-bold text-primary-container drop-shadow-[0_0_12px_rgba(0,240,255,0.4)] mb-space-md tracking-tight">Welcome to AirIsDrop</h1>
+    <p class="font-body-lg text-body-lg text-on-surface-variant max-w-2xl mx-auto">Complete these three mandatory steps to unlock secure peer-to-peer file transfer with hand gesture authentication.</p>
+  </div>
+
+  <!-- Progress Bar -->
+  <div class="w-full max-w-3xl mx-auto mb-space-xl">
+    <div class="flex items-center justify-between mb-space-md">
+      <span class="font-label-md text-label-md text-on-surface-variant uppercase tracking-wider">Setup Progress</span>
+      <span class="font-label-md text-label-md text-primary-container font-mono"><span id="progress-steps">0</span>/3 Complete</span>
+    </div>
+    <div class="relative w-full h-2 bg-surface-container-lowest/60 rounded-full border border-outline-variant/40 overflow-hidden">
+      <div id="progress-bar" class="h-full bg-gradient-to-r from-primary-container to-secondary-container rounded-full transition-all duration-700 ease-out" style="width: 0%"></div>
+      <div class="absolute inset-0 rounded-full shadow-[inset_0_0_12px_rgba(0,240,255,0.2)]"></div>
+    </div>
+  </div>
+
+  <!-- Steps Grid -->
+  <div class="grid grid-cols-1 md:grid-cols-3 gap-space-lg mb-space-xl">
+    <!-- STEP 1: Hand Registration -->
+    <div id="step-1-card" class="step-inactive tactical-glass rounded-2xl p-space-lg border border-primary-container/20 transition-all duration-500 hover:border-primary-container/50 group relative overflow-hidden">
+      <div class="absolute -top-12 -right-12 w-32 h-32 bg-primary-container/10 rounded-full blur-3xl group-hover:bg-primary-container/20 transition-all"></div>
+      <div class="relative z-10">
+        <!-- Step number badge -->
+        <div class="flex items-center justify-between mb-space-md">
+          <div class="flex items-center gap-2">
+            <div class="w-12 h-12 rounded-full bg-surface-container-high border border-primary-container/40 flex items-center justify-center text-primary-container font-headline-sm font-bold group-hover:shadow-[0_0_20px_rgba(0,240,255,0.4)] transition-all">
+              <span id="step-1-badge">1</span>
+            </div>
+            <div>
+              <h3 class="font-headline-sm text-headline-sm font-bold text-on-surface">Hand Registration</h3>
+              <p class="font-label-sm text-label-sm text-on-surface-variant">Register Your Biometrics</p>
+            </div>
+          </div>
+          <div id="step-1-status" class="hidden">
+            <span class="material-symbols-outlined text-tertiary-container text-[28px] animate-checkmark" style="font-variation-settings:'FILL' 1">check_circle</span>
+          </div>
+        </div>
+
+        <!-- Description -->
+        <p class="font-body-md text-body-md text-on-surface-variant mb-space-md leading-relaxed">Capture your open and closed hand gestures to create a unique biometric key. This enables secure, gesture-based file verification.</p>
+
+        <!-- Progress detail -->
+        <div id="step-1-detail" class="hidden space-y-2 mb-space-md pb-space-md border-b border-outline-variant/40">
+          <div class="flex items-center gap-2">
+            <span class="material-symbols-outlined text-tertiary-container text-[20px]">check</span>
+            <span class="font-body-sm text-tertiary-container">Open hand captured ✓</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="material-symbols-outlined text-tertiary-container text-[20px]">check</span>
+            <span class="font-body-sm text-tertiary-container">Closed hand captured ✓</span>
+          </div>
+        </div>
+
+        <!-- CTA Button -->
+        <button id="step-1-btn" class="w-full py-2.5 px-4 rounded-lg bg-primary-container/10 border border-primary-container/40 text-primary-container font-label-md text-label-md tracking-wide uppercase hover:bg-primary-container/20 active:scale-95 transition-all duration-200 flex items-center justify-center gap-2" onclick="navigateTo('hand-registration.html')">
+          <span class="material-symbols-outlined text-[18px]">pan_tool</span>
+          <span>Start Registration</span>
+          <span class="material-symbols-outlined text-[16px] group-hover:translate-x-1 transition-transform">arrow_forward</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- STEP 2: Select Sender Data -->
+    <div id="step-2-card" class="step-inactive tactical-glass rounded-2xl p-space-lg border border-outline-variant/40 transition-all duration-500 hover:border-primary-container/50 group relative overflow-hidden opacity-50">
+      <div class="absolute -top-12 -right-12 w-32 h-32 bg-secondary-container/5 rounded-full blur-3xl group-hover:bg-secondary-container/15 transition-all"></div>
+      <div class="relative z-10">
+        <!-- Step number badge -->
+        <div class="flex items-center justify-between mb-space-md">
+          <div class="flex items-center gap-2">
+            <div class="w-12 h-12 rounded-full bg-surface-container-high border border-outline-variant/40 flex items-center justify-center text-on-surface-variant font-headline-sm font-bold">
+              <span id="step-2-badge">2</span>
+            </div>
+            <div>
+              <h3 class="font-headline-sm text-headline-sm font-bold text-on-surface">Select Data to Send</h3>
+              <p class="font-label-sm text-label-sm text-on-surface-variant">Stage Your Payload</p>
+            </div>
+          </div>
+          <div id="step-2-status" class="hidden">
+            <span class="material-symbols-outlined text-tertiary-container text-[28px]" style="font-variation-settings:'FILL' 1">check_circle</span>
+          </div>
+        </div>
+
+        <!-- Description -->
+        <p class="font-body-md text-body-md text-on-surface-variant mb-space-md leading-relaxed">Choose files and text to transmit. Your payload is staged in memory, encrypted, and ready for peer handshake.</p>
+
+        <!-- Progress detail -->
+        <div id="step-2-detail" class="hidden space-y-2 mb-space-md pb-space-md border-b border-outline-variant/40">
+          <div class="flex items-center gap-2">
+            <span class="material-symbols-outlined text-tertiary-container text-[20px]">check</span>
+            <span class="font-body-sm text-tertiary-container">Files staged</span>
+          </div>
+        </div>
+
+        <!-- CTA Button (disabled until step 1 complete) -->
+        <button id="step-2-btn" class="w-full py-2.5 px-4 rounded-lg bg-outline-variant/20 border border-outline-variant/40 text-on-surface-variant font-label-md text-label-md tracking-wide uppercase cursor-not-allowed transition-all duration-200 flex items-center justify-center gap-2 disabled:opacity-50" onclick="navigateTo('sender.html')" disabled>
+          <span class="material-symbols-outlined text-[18px]">cloud_upload</span>
+          <span>Complete Step 1 First</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- STEP 3: Receiver Ready -->
+    <div id="step-3-card" class="step-inactive tactical-glass rounded-2xl p-space-lg border border-outline-variant/40 transition-all duration-500 hover:border-primary-container/50 group relative overflow-hidden opacity-50">
+      <div class="absolute -top-12 -right-12 w-32 h-32 bg-tertiary-container/5 rounded-full blur-3xl group-hover:bg-tertiary-container/15 transition-all"></div>
+      <div class="relative z-10">
+        <!-- Step number badge -->
+        <div class="flex items-center justify-between mb-space-md">
+          <div class="flex items-center gap-2">
+            <div class="w-12 h-12 rounded-full bg-surface-container-high border border-outline-variant/40 flex items-center justify-center text-on-surface-variant font-headline-sm font-bold">
+              <span id="step-3-badge">3</span>
+            </div>
+            <div>
+              <h3 class="font-headline-sm text-headline-sm font-bold text-on-surface">Receiver Standby</h3>
+              <p class="font-label-sm text-label-sm text-on-surface-variant">Accept Incoming Data</p>
+            </div>
+          </div>
+          <div id="step-3-status" class="hidden">
+            <span class="material-symbols-outlined text-tertiary-container text-[28px]" style="font-variation-settings:'FILL' 1">check_circle</span>
+          </div>
+        </div>
+
+        <!-- Description -->
+        <p class="font-body-md text-body-md text-on-surface-variant mb-space-md leading-relaxed">Open hand to the camera to accept incoming transmissions. The receiver validates your biometric and the sender's payload, then streams encrypted data.</p>
+
+        <!-- Progress detail -->
+        <div id="step-3-detail" class="hidden space-y-2 mb-space-md pb-space-md border-b border-outline-variant/40">
+          <div class="flex items-center gap-2">
+            <span class="material-symbols-outlined text-tertiary-container text-[20px]">check</span>
+            <span class="font-body-sm text-tertiary-container">Receiver ready</span>
+          </div>
+        </div>
+
+        <!-- CTA Button (disabled until step 1 complete) -->
+        <button id="step-3-btn" class="w-full py-2.5 px-4 rounded-lg bg-outline-variant/20 border border-outline-variant/40 text-on-surface-variant font-label-md text-label-md tracking-wide uppercase cursor-not-allowed transition-all duration-200 flex items-center justify-center gap-2 disabled:opacity-50" onclick="navigateTo('receiver.html')" disabled>
+          <span class="material-symbols-outlined text-[18px]">radar</span>
+          <span>Complete Step 1 First</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Info Banner -->
+  <div class="tactical-glass rounded-2xl p-space-lg border border-tertiary-container/30 flex items-start gap-space-md">
+    <div class="p-space-md rounded-lg bg-tertiary-container/10 border border-tertiary-container/20 text-tertiary-container shrink-0"><span class="material-symbols-outlined text-[24px]">info</span></div>
+    <div class="flex-1">
+      <h4 class="font-headline-sm text-headline-sm font-bold text-tertiary-container mb-space-xs">Why These Steps Matter</h4>
+      <p class="font-body-md text-body-md text-on-surface-variant leading-relaxed">Hand biometric registration (Step 1) is <strong>mandatory</strong> before using AirIsDrop. Your unique hand gesture signature becomes your cryptographic key, enabling zero-knowledge verification across all transfers. Complete the steps in order to unlock the full system.</p>
+    </div>
+  </div>
+</main>
+
+<!-- FOOTER -->
+<footer class="bg-surface-container-lowest/90 backdrop-blur-2xl docked full-width bottom w-full border-t border-outline-variant/30 shadow-[0_-4px_24px_rgba(0,0,0,0.7)] mt-space-lg">
+  <div class="flex flex-col md:flex-row justify-between items-center w-full px-gutter-desktop py-space-lg max-w-[1600px] mx-auto gap-space-md">
+    <div class="flex flex-col md:flex-row items-center gap-space-md text-center md:text-left"><span class="text-headline-sm font-headline-sm font-bold text-primary-container">AirIsDrop</span><span class="text-body-sm font-body-sm text-on-surface-variant">© 2026 Guided Onboarding. Zero-Knowledge Hand Biometrics. All rights reserved.</span></div>
+    <div class="flex flex-wrap items-center justify-center gap-space-md text-label-sm font-label-sm">
+      <span class="px-2.5 py-0.5 rounded-full bg-tertiary-container/10 border border-tertiary-container/30 text-tertiary-container font-semibold">Mandatory Flow</span>
+    </div>
+  </div>
+</footer>
+
+<div id="toast-root" aria-live="polite" aria-atomic="true"></div>
+
+<!-- Core JS -->
+<script src="js/auth.js"></script>
+<script src="js/ux-engine.js"></script>
+<script src="js/app.v3.js" defer></script>
+
+<script>
+'use strict';
+/**
+ * Dashboard Onboarding Controller
+ * Manages step-by-step flow with progress tracking & validation
+ */
+
+const STEPS = {
+  STEP_1_HAND_REGISTRATION: 1,
+  STEP_2_SENDER_DATA: 2,
+  STEP_3_RECEIVER_READY: 3,
+};
+
+let currentStep = STEPS.STEP_1_HAND_REGISTRATION;
+let stepsCompleted = {
+  [STEPS.STEP_1_HAND_REGISTRATION]: false,
+  [STEPS.STEP_2_SENDER_DATA]: false,
+  [STEPS.STEP_3_RECEIVER_READY]: false,
+};
+
+/**
+ * Initialize Dashboard
+ */
+function initDashboard() {
+  // Populate nav user
+  const st = window.AppState;
+  if (st && st.user) {
+    const name = st.user.username || st.user.email?.split('@')[0] || 'Operator';
+    const el = document.getElementById('dashboard-nav-user');
+    if (el) el.textContent = name;
+  }
+
+  // Check for completed steps from localStorage or backend
+  checkStepCompletion();
+  updateProgressBar();
+}
+
+/**
+ * Check which steps are already complete (from user's previous session)
+ */
+function checkStepCompletion() {
+  const token = localStorage.getItem('airisdrop_token');
+  if (!token) return;
+
+  // TODO: Query backend API to check if:
+  // 1. User has registered hand biometrics → Step 1 complete
+  // 2. User has staged files → Step 2 complete
+  // For now, default to Step 1 being the first incomplete step
+}
+
+/**
+ * Update Progress Bar and Card States
+ */
+function updateProgressBar() {
+  const completed = Object.values(stepsCompleted).filter(Boolean).length;
+  const progressPct = (completed / 3) * 100;
+
+  // Update progress bar
+  const progressBar = document.getElementById('progress-bar');
+  if (progressBar) {
+    progressBar.style.width = progressPct + '%';
+    progressBar.classList.add('animate-progress');
+  }
+
+  // Update progress text
+  const progressSteps = document.getElementById('progress-steps');
+  if (progressSteps) progressSteps.textContent = completed;
+
+  // Update card states
+  updateCardState(STEPS.STEP_1_HAND_REGISTRATION);
+  updateCardState(STEPS.STEP_2_SENDER_DATA);
+  updateCardState(STEPS.STEP_3_RECEIVER_READY);
+}
+
+/**
+ * Update visual state of a step card
+ */
+function updateCardState(step) {
+  const cardId = `step-${step}-card`;
+  const badgeId = `step-${step}-badge`;
+  const statusId = `step-${step}-status`;
+  const detailId = `step-${step}-detail`;
+  const btnId = `step-${step}-btn`;
+
+  const card = document.getElementById(cardId);
+  const badge = document.getElementById(badgeId);
+  const status = document.getElementById(statusId);
+  const detail = document.getElementById(detailId);
+  const btn = document.getElementById(btnId);
+
+  if (!card) return;
+
+  const isComplete = stepsCompleted[step];
+  const isActive = step === currentStep;
+  const isPending = step > currentStep;
+
+  // Update card styling
+  card.classList.remove('step-inactive', 'step-active', 'step-done');
+  if (isComplete) {
+    card.classList.add('step-done');
+    card.style.opacity = '0.8';
+  } else if (isActive) {
+    card.classList.add('step-active');
+    card.style.opacity = '1';
+  } else if (isPending) {
+    card.classList.add('step-inactive');
+    card.style.opacity = '0.5';
+  }
+
+  // Show/hide completion status
+  if (status) {
+    status.classList.toggle('hidden', !isComplete);
+  }
+
+  // Show completion details
+  if (detail) {
+    detail.classList.toggle('hidden', !isComplete);
+  }
+
+  // Update button state
+  if (btn) {
+    const disabled = isPending;
+    btn.disabled = disabled;
+    btn.style.opacity = disabled ? '0.5' : '1';
+    btn.style.cursor = disabled ? 'not-allowed' : 'pointer';
+  }
+}
+
+/**
+ * Mark a step as complete and advance flow
+ */
+function completeStep(step) {
+  if (!stepsCompleted[step]) {
+    stepsCompleted[step] = true;
+    currentStep = Math.min(step + 1, STEPS.STEP_3_RECEIVER_READY);
+    updateProgressBar();
+
+    // Animate completion
+    const badge = document.getElementById(`step-${step}-badge`);
+    if (badge) {
+      badge.innerHTML = '<span class="material-symbols-outlined text-[20px]" style="font-variation-settings:\'FILL\' 1">check</span>';
+      badge.classList.add('animate-checkmark');
+    }
+  }
+}
+
+/**
+ * Navigate to a page (with validation)
+ */
+function navigateTo(page) {
+  if (page === 'hand-registration.html') {
+    window.location.href = page;
+  } else if (page === 'sender.html' && stepsCompleted[STEPS.STEP_1_HAND_REGISTRATION]) {
+    window.location.href = page;
+  } else if (page === 'receiver.html' && stepsCompleted[STEPS.STEP_1_HAND_REGISTRATION]) {
+    window.location.href = page;
+  } else {
+    console.warn('[Dashboard] Cannot navigate to ' + page + ' — prerequisite steps not complete');
+  }
+}
+
+/**
+ * Listen for step completion events from other pages
+ */
+window.addEventListener('message', (e) => {
+  if (e.data.type === 'STEP_COMPLETED') {
+    completeStep(e.data.step);
+  }
+});
+
+/**
+ * Initialize on load
+ */
+document.addEventListener('DOMContentLoaded', initDashboard);
+</script>
+
+<script>
+/* INLINE ICON FIX v3 — overrides cached app.js sanitizeDOM.
+ * The Firebase CDN may serve stale app.js (without the FILTER_REJECT
+ * TreeWalker fix). This inline script patches sanitizeDOM directly in
+ * the HTML so it always runs with the correct icon-safe logic. */
+(function() {
+  'use strict';
+  function safeSanitizeDOM(root) {
+    if (!root) return;
+    var filter = {
+      acceptNode: function(node) {
+        var el = node.parentNode, depth = 0;
+        while (el && depth < 3) {
+          if (el.classList && el.classList.contains('material-symbols-outlined'))
+            return NodeFilter.FILTER_REJECT;
+          var tag = el.tagName && el.tagName.toLowerCase();
+          if (tag === 'script' || tag === 'style' || tag === 'input' || tag === 'textarea')
+            return NodeFilter.FILTER_REJECT;
+          el = el.parentNode; depth++;
+        }
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    };
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, filter, false);
+    var node;
+    while ((node = walker.nextNode())) {
+      if (node.nodeValue && node.nodeValue.includes('_'))
+        node.nodeValue = node.nodeValue.replace(/_/g, ' ');
+    }
+  }
+  window.sanitizeDOM = safeSanitizeDOM;
+  if (window.__globalObserver) {
+    window.__globalObserver.disconnect();
+    window.__globalObserver = null;
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function() {
+      safeSanitizeDOM(document.body);
+    }, { once: true });
+  } else {
+    safeSanitizeDOM(document.body);
+  }
+})();
+</script>
+</body>
+</html>

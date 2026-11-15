@@ -227,7 +227,7 @@ async function signup (username, email, password) {
       }
     }
 
-    window.location.href = 'sender.html';
+    window.location.href = 'dashboard.html';
     return;
   }
 
@@ -300,7 +300,7 @@ async function login (email, password) {
       }
     }
 
-    window.location.href = 'sender.html';
+    window.location.href = 'dashboard.html';
     return;
   }
 
@@ -315,7 +315,7 @@ async function login (email, password) {
   if (data.token) {
     _storeSession(data.token, data.user || { email });
   }
-  window.location.href = 'sender.html';
+  window.location.href = 'dashboard.html';
 }
 
 /* ─── LOGOUT ─────────────────────────────────────────────── */
