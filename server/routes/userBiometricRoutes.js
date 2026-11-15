@@ -174,6 +174,26 @@ router.post('/hand-biometrics', verifyToken, async (req, res) => {
       ]),
     });
 
+    // ── PART 2: Check Global Unique Hand Lock before save ─────────────────────
+    const uniquenessCheck = await checkHandUniqueness(userId, {
+      openHand: openHand,
+      closedFist: closedFist,
+    });
+
+    if (!uniquenessCheck.isUnique) {
+      console.warn(`[UserBiometric] Hand conflict detected: user ${userId} attempted to register hand already owned by user ${uniquenessCheck.conflictUserId}`);
+      return res.status(409).json({
+        error: 'HAND_ALREADY_REGISTERED',
+        code: 'BIOMETRIC_CONFLICT',
+        message: uniquenessCheck.message,
+        handDetected: uniquenessCheck.handDetected,
+        conflictUserId: uniquenessCheck.conflictUserId,
+        similarity: uniquenessCheck.similarity,
+      });
+    }
+
+    console.info(`[UserBiometric] Hand uniqueness verified for user ${userId} — hand: ${uniquenessCheck.handDetected || 'UNKNOWN'}`);
+
     // ── Upsert into hand_biometrics table ────────────────────────────────────
     // ON DUPLICATE KEY UPDATE so re-enrollment overwrites without creating
     // orphaned rows. The unique constraint is (user_id, gesture_type).
@@ -208,6 +228,7 @@ router.post('/hand-biometrics', verifyToken, async (req, res) => {
       message:   'Biometrics enrolled successfully',
       hash:      hash.slice(0, 16) + '…',  // truncated for logs, never return full hash
       timestamp: timestamp || Date.now(),
+      handDetected: uniquenessCheck.handDetected,
     });
 
   } catch (e) {
@@ -272,5 +293,149 @@ async function getUserLandmarks(userId) {
   }
 }
 
+// ── PART 2 FIX: Global Unique Hand Lock ──────────────────────────────────────
+// Prevents cross-user hand reuse by comparing new biometric vectors against
+// ALL registered users' landmarks using Euclidean similarity (85% threshold).
+// Returns: { isUnique: boolean, conflictUserId: string | null, handDetected: string | null, message: string }
+
+function calculateLandmarkSimilarity(current, registered) {
+  if (!current || !registered || current.length !== registered.length) return 0;
+
+  let totalDistance = 0;
+  for (let i = 0; i < current.length; i++) {
+    const curr = current[i];
+    const reg = registered[i];
+
+    if (!curr || !reg) continue;
+
+    // Handle both [x, y, z] arrays and {x, y, z} objects
+    const cx = Array.isArray(curr) ? curr[0] : curr.x;
+    const cy = Array.isArray(curr) ? curr[1] : curr.y;
+    const cz = Array.isArray(curr) ? curr[2] : curr.z;
+
+    const rx = Array.isArray(reg) ? reg[0] : reg.x;
+    const ry = Array.isArray(reg) ? reg[1] : reg.y;
+    const rz = Array.isArray(reg) ? reg[2] : reg.z;
+
+    const dist = Math.sqrt((cx - rx) ** 2 + (cy - ry) ** 2 + (cz - rz) ** 2);
+    totalDistance += dist;
+  }
+
+  const avgDistance = totalDistance / current.length;
+  const maxAvgDistance = Math.sqrt(3); // Max distance in normalized coords
+  return Math.max(0, 1 - (avgDistance / maxAvgDistance));
+}
+
+function detectHandedness(landmarks) {
+  if (!landmarks || !Array.isArray(landmarks) || landmarks.length < 21) return null;
+
+  // MediaPipe hand indices: 17 (pinky tip) on left side of hand = LEFT HAND
+  // Right side landmarks (index 5, 9, 13, 17) — if pinky (17) is toward left → LEFT HAND
+  // For selfie mode (mirrored), check x-coordinate: x < 0.5 → RIGHT HAND (mirrored left)
+
+  const pinkyTip = landmarks[20]; // Index 20 is pinky tip
+  const indexTip = landmarks[8];  // Index 8 is index finger tip
+
+  if (!pinkyTip || !indexTip) return null;
+
+  // Simplified: if pinky is to the left of index finger, it's a RIGHT HAND (user's right)
+  // In selfie mode (mirrored), coordinates are already corrected by MediaPipe
+  const isRightHand = pinkyTip.x < indexTip.x;
+
+  return isRightHand ? 'RIGHT' : 'LEFT';
+}
+
+async function checkHandUniqueness(userId, landmarks, gestureType = 'COMBINED_OPEN_FIST') {
+  try {
+    const BIOMETRIC_THRESHOLD = 0.85;
+
+    // Convert landmarks to standard format if needed
+    let openHandLandmarks = [];
+    let closedFistLandmarks = [];
+
+    if (gestureType === 'COMBINED_OPEN_FIST' || gestureType === 'OPEN_HAND') {
+      openHandLandmarks = landmarks.openHand || [];
+    }
+    if (gestureType === 'COMBINED_OPEN_FIST' || gestureType === 'CLOSED_FIST') {
+      closedFistLandmarks = landmarks.closedFist || [];
+    }
+
+    // Detect which hand is being registered
+    const detectedHand = detectHandedness(openHandLandmarks.length > 0 ? openHandLandmarks : closedFistLandmarks);
+
+    // Query ALL other users' biometrics
+    const [otherUsersRows] = await pool.execute(
+      `SELECT user_id, landmark_vector FROM hand_biometrics
+       WHERE user_id != ? AND user_id != (
+         SELECT id FROM users WHERE firebase_uid = ? LIMIT 1
+       )`,
+      [userId, String(userId)]
+    );
+
+    // Compare against each other user's landmarks
+    for (const row of otherUsersRows) {
+      try {
+        const otherLandmarks = JSON.parse(row.landmark_vector);
+
+        // Compare open hand (if provided)
+        if (openHandLandmarks.length > 0 && otherLandmarks.openHand) {
+          const similarity = calculateLandmarkSimilarity(openHandLandmarks, otherLandmarks.openHand);
+          if (similarity >= BIOMETRIC_THRESHOLD) {
+            return {
+              isUnique: false,
+              conflictUserId: row.user_id,
+              handDetected: detectedHand,
+              message: detectedHand
+                ? `⚠️ BIOMETRIC CONFLICT: This ${detectedHand} Hand is already registered to another user. Please try registering your ${detectedHand === 'RIGHT' ? 'LEFT' : 'RIGHT'} HAND instead.`
+                : `⚠️ BIOMETRIC CONFLICT: This hand biometric matches another user's registered hand. Please use a different hand.`,
+              similarity: (similarity * 100).toFixed(1),
+            };
+          }
+        }
+
+        // Compare closed fist (if provided)
+        if (closedFistLandmarks.length > 0 && otherLandmarks.closedFist) {
+          const similarity = calculateLandmarkSimilarity(closedFistLandmarks, otherLandmarks.closedFist);
+          if (similarity >= BIOMETRIC_THRESHOLD) {
+            return {
+              isUnique: false,
+              conflictUserId: row.user_id,
+              handDetected: detectedHand,
+              message: detectedHand
+                ? `⚠️ BIOMETRIC CONFLICT: This ${detectedHand} Hand is already registered to another user. Please try registering your ${detectedHand === 'RIGHT' ? 'LEFT' : 'RIGHT'} HAND instead.`
+                : `⚠️ BIOMETRIC CONFLICT: This hand biometric matches another user's registered hand. Please use a different hand.`,
+              similarity: (similarity * 100).toFixed(1),
+            };
+          }
+        }
+      } catch (parseErr) {
+        console.warn('[UserBiometric] JSON.parse failed for user', row.user_id, ':', parseErr.message);
+        continue; // Skip corrupt records
+      }
+    }
+
+    return {
+      isUnique: true,
+      conflictUserId: null,
+      handDetected: detectedHand,
+      message: 'Hand biometric is unique across all registered users ✓',
+      similarity: 0,
+    };
+  } catch (err) {
+    console.error('[UserBiometric] checkHandUniqueness error:', err.message);
+    // Return isUnique=true on error (fail-open, don't block user)
+    return {
+      isUnique: true,
+      conflictUserId: null,
+      handDetected: null,
+      message: 'Uniqueness check skipped (server error)',
+      similarity: 0,
+    };
+  }
+}
+
 module.exports = router;
 module.exports.getUserLandmarks = getUserLandmarks;
+module.exports.checkHandUniqueness = checkHandUniqueness;
+module.exports.calculateLandmarkSimilarity = calculateLandmarkSimilarity;
+module.exports.detectHandedness = detectHandedness;

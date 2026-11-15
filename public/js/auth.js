@@ -160,6 +160,16 @@ async function _syncWithBackend (path, firebaseToken, payload) {
     body: JSON.stringify(payload),
   });
   const data = await res.json().catch(() => ({}));
+  
+  // ── PART 3 FIX: Return 409 responses without throwing ────────────────────
+  // This allows frontend to handle session overlap with Force Logout option
+  if (res.status === 409) {
+    return {
+      ...data,
+      _status: 409,  // Mark for caller to detect
+    };
+  }
+  
   if (!res.ok) {
     throw new Error(data.error || data.message || `Backend error (${res.status})`);
   }
@@ -288,6 +298,39 @@ async function login (email, password) {
           email,
           firebase_uid: fbUser.uid,
         });
+
+        // ── PART 3 FIX: Handle 409 ACTIVE_SESSION_EXISTS response ───────────────
+        if (backendData._status === 409 && backendData.error === 'ACTIVE_SESSION_EXISTS') {
+          // User is already logged in on another device
+          const forceLogoutMsg = backendData.message || 'You are already logged in on another device.';
+          const proceed = confirm(
+            `${forceLogoutMsg}\n\nDo you want to logout from the other device and login here instead?\n\n` +
+            `(Clicking OK will force logout the previous session.)`
+          );
+
+          if (proceed) {
+            // Retry with forceTakeover=true
+            const retryBackendData = await _syncWithBackend('/api/auth/login', idToken, {
+              email,
+              firebase_uid: fbUser.uid,
+              forceTakeover: true,  // Force logout the old session
+            });
+
+            if (retryBackendData.token) {
+              _storeSession(retryBackendData.token, retryBackendData.user || {
+                uid:   fbUser.uid,
+                email: fbUser.email,
+              });
+            }
+
+            window.location.href = 'dashboard.html';
+            return;
+          } else {
+            // User cancelled — throw error to prevent redirect
+            throw new Error('Login cancelled: Cannot login while already logged in on another device. Force logout to continue.');
+          }
+        }
+
         if (backendData.token) {
           _storeSession(backendData.token, backendData.user || {
             uid:   fbUser.uid,

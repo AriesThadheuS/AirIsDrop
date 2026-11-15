@@ -1,0 +1,211 @@
+/**
+ * ============================================================
+ * Tailwind CSS Input File for AirIsDrop
+ * ============================================================
+ *
+ * This file is processed by PostCSS + Tailwind to generate
+ * the compiled CSS with all Stitch UI design tokens.
+ *
+ * Compile: npx postcss public/css/tailwind-input.css -o public/css/tailwind-compiled.css
+ */
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ── Stitch UI Custom Components ─────────────────────────────── */
+
+@layer components {
+  /* Glassmorphic containers */
+  .glass-tier-1 {
+    @apply bg-white/5 backdrop-blur-[20px] border border-cyan-400/20 rounded-lg;
+    box-shadow: 0 0 25px rgba(0, 240, 255, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  }
+
+  .glass-tier-2 {
+    @apply bg-slate-900/80 backdrop-blur-[32px] border border-cyan-400/30 rounded-xl;
+    box-shadow: 0 0 35px rgba(0, 240, 255, 0.18), 0 20px 40px rgba(0, 0, 0, 0.7);
+  }
+
+  .tactical-glass {
+    @apply bg-white/5 backdrop-blur-[20px] border border-cyan-400/25 rounded-lg transition-all duration-300;
+    box-shadow: 0 0 25px rgba(0, 240, 255, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    -webkit-backdrop-filter: blur(20px);
+  }
+
+  .tactical-glass:hover {
+    @apply border-cyan-400/50;
+    box-shadow: 0 0 35px rgba(0, 240, 255, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  }
+
+  /* Neon buttons */
+  .btn-neon-cyan {
+    @apply px-6 py-3 rounded-lg font-semibold text-white bg-gradient-to-r from-cyan-400 to-blue-500 hover:from-cyan-400 hover:to-blue-400 transition-all duration-200;
+    box-shadow: 0 0 20px rgba(0, 240, 255, 0.4), 0 0 40px rgba(0, 240, 255, 0.2);
+  }
+
+  .btn-neon-cyan:hover {
+    box-shadow: 0 0 30px rgba(0, 240, 255, 0.6), 0 0 60px rgba(0, 240, 255, 0.4);
+  }
+
+  .btn-neon-purple {
+    @apply px-6 py-3 rounded-lg font-semibold text-white bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-600 hover:to-purple-500 transition-all duration-200;
+    box-shadow: 0 0 20px rgba(123, 44, 191, 0.4), 0 0 40px rgba(123, 44, 191, 0.2);
+  }
+
+  /* Navbar styling */
+  .navbar-stitch {
+    @apply fixed top-0 w-full z-50 backdrop-blur-xl bg-slate-950/80 border-b border-slate-800/60;
+    padding: 1rem 1.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .navbar-brand {
+    @apply text-xl font-bold bg-gradient-to-r from-cyan-400 to-blue-500 bg-clip-text text-transparent;
+  }
+
+  .navbar-badge {
+    @apply px-2.5 py-1 text-xs font-semibold rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20;
+  }
+
+  .navbar-link {
+    @apply text-sm font-medium text-slate-300 hover:text-cyan-400 transition-colors duration-200;
+  }
+
+  .navbar-cta {
+    @apply px-4 py-1.5 rounded-lg font-semibold text-white bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 transition-all duration-200 shadow-lg shadow-cyan-500/20;
+  }
+
+  /* Ambient grid overlay */
+  .mesh-ambient-grid {
+    background-image:
+      linear-gradient(to right, rgba(0, 240, 255, 0.05) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(0, 240, 255, 0.05) 1px, transparent 1px);
+    background-size: 48px 48px;
+  }
+
+  /* Status badge */
+  .badge-live {
+    @apply inline-flex items-center gap-2 px-3 py-1 rounded-full border border-emerald-500/20 bg-emerald-500/10;
+  }
+
+  .badge-live-dot {
+    @apply relative inline-flex h-2 w-2;
+  }
+
+  .badge-live-dot::before {
+    @apply animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75;
+    content: '';
+  }
+
+  .badge-live-dot::after {
+    @apply relative inline-flex rounded-full h-2 w-2 bg-emerald-400;
+    content: '';
+  }
+
+  /* Gradient text */
+  .text-gradient-cyan-purple {
+    @apply bg-gradient-to-r from-cyan-400 to-purple-600 bg-clip-text text-transparent;
+  }
+
+  .text-gradient-neon {
+    @apply bg-gradient-to-r from-cyan-400 via-blue-500 to-violet-600 bg-clip-text text-transparent;
+  }
+
+  /* Glow effects */
+  .glow-cyan {
+    box-shadow: 0 0 20px rgba(0, 240, 255, 0.4);
+  }
+
+  .glow-purple {
+    box-shadow: 0 0 20px rgba(123, 44, 191, 0.4);
+  }
+
+  .neon-text-cyan {
+    color: #00f0ff;
+    text-shadow: 0 0 10px rgba(0, 240, 255, 0.8);
+  }
+
+  /* Feature cards */
+  .feature-card {
+    @apply relative rounded-2xl bg-white/5 backdrop-blur-xl border border-cyan-400/20 p-6 transition-all duration-300 hover:border-cyan-400/50 hover:shadow-lg;
+    box-shadow: 0 0 20px rgba(0, 240, 255, 0.1);
+  }
+
+  .feature-card:hover {
+    box-shadow: 0 0 30px rgba(0, 240, 255, 0.2);
+  }
+
+  /* Icon container */
+  .icon-container {
+    @apply inline-flex items-center justify-center p-2 rounded-xl bg-cyan-400/10 border border-cyan-400/30;
+  }
+
+  /* Footer */
+  .footer-stitch {
+    @apply w-full bg-slate-950/90 backdrop-blur-2xl border-t border-slate-800/30;
+  }
+}
+
+/* ── Animations ─────────────────────────────────────────────── */
+
+@keyframes pulse-glow {
+  0%, 100% {
+    opacity: 0.35;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.75;
+    transform: scale(1.05);
+  }
+}
+
+@keyframes ripple {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.8;
+  }
+  50% {
+    transform: scale(1.15);
+    opacity: 0.25;
+  }
+  100% {
+    transform: scale(1.38);
+    opacity: 0;
+  }
+}
+
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    transform: translateY(-20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@layer utilities {
+  .animate-pulse-glow {
+    animation: pulse-glow 3s cubic-bezier(0.2, 0.8, 0.4, 1) infinite;
+  }
+
+  .animate-ripple {
+    animation: ripple 3.5s cubic-bezier(0.2, 0.8, 0.4, 1) infinite;
+  }
+
+  .animate-slide-in {
+    animation: slide-in 0.5s ease-out;
+  }
+
+  .backface-hidden {
+    backface-visibility: hidden;
+  }
+
+  .preserve-3d {
+    perspective: 1000px;
+  }
+}

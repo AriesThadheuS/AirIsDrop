@@ -732,8 +732,6 @@ router.get('/hand-biometrics-status', async (req, res) => {
   }
 });
 
-module.exports = router;
-
 // ─────────────────────────────────────────────────────────────────────────────
 // CULPRIT 7: GET /api/v1/transfer/status/:sessionId
 // Poll transfer status for real-time UI updates
@@ -780,3 +778,5 @@ router.get('/status/:sessionId', async (req, res) => {
     return err(res, 500, 'SERVER_ERROR', e.message);
   }
 });
+
+module.exports = router;

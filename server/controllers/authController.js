@@ -168,7 +168,7 @@ exports.signup = async (req, res) => {
 /* ─── LOGIN ─────────────────────────────────────────────── */
 
 exports.login = async (req, res) => {
-  const { email, password, firebase_uid: bodyUid } = req.body;
+  const { email, password, firebase_uid: bodyUid, forceTakeover } = req.body;
   const firebaseUser  = req.user || null;
   const isFirebaseMode = !!firebaseUser;
 
@@ -184,7 +184,7 @@ exports.login = async (req, res) => {
 
   try {
     const [rows] = await db.query(
-      'SELECT id, username, email, password_hash, firebase_uid, status FROM users WHERE email = ?',
+      'SELECT id, username, email, password_hash, firebase_uid, status, active_session_token, last_active_at FROM users WHERE email = ?',
       [effectiveEmail]
     );
 
@@ -211,13 +211,53 @@ exports.login = async (req, res) => {
         user = newRows[0];
       }
 
+      // ── PART 3 FIX: Single-Device Session Lock ──────────────────────────────
+      // Check if user already has active session on another device
+      const currentTime = Date.now();
+      const SESSION_WINDOW_MS = 30 * 60 * 1000; // 30-minute session window
+      const hasActiveSession = user.active_session_token && user.last_active_at
+        && (currentTime - new Date(user.last_active_at).getTime()) < SESSION_WINDOW_MS;
+
+      if (hasActiveSession && !forceTakeover) {
+        // User is already logged in somewhere else — return 409 with Force Logout option
+        console.warn(`[AUTH] Active session detected for user ${user.id} (${effectiveEmail}) — login from new device blocked`);
+        return res.status(409).json({
+          error: 'ACTIVE_SESSION_EXISTS',
+          code: 'SESSION_OVERLAP',
+          message: '⚠️ ACCOUNT IN USE: You are already logged in on another device. Please logout from that device first to prevent session overlap.',
+          forceLogoutOption: true,
+          lastActiveAt: user.last_active_at,
+        });
+      }
+
+      // Generate new session token (UUID v4)
+      const crypto = require('crypto');
+      const newSessionToken = crypto.randomUUID();
+
+      // If forceTakeover=true, invalidate the old session and issue new token
+      if (forceTakeover) {
+        console.info(`[AUTH] Force logout initiated for user ${user.id} — previous session terminated`);
+      }
+
+      // Update session token in database
+      await db.query(
+        `UPDATE users SET active_session_token = ?, last_active_at = NOW() WHERE id = ?`,
+        [newSessionToken, user.id]
+      );
+
       db.query(
         `INSERT INTO audit_logs (user_id, action, ip_address, user_agent) VALUES (?, 'LOGIN_SUCCESS', ?, ?)`,
         [user.id, req.ip || '127.0.0.1', req.get('user-agent') || 'Unknown']
       ).catch(() => {});
 
       const token = issueJWT({ ...user, firebase_uid: effectiveUid });
-      return res.status(200).json({ success: true, token, user: userPayload(user) });
+      return res.status(200).json({ 
+        success: true, 
+        token, 
+        user: userPayload(user),
+        sessionToken: newSessionToken,  // Return for client-side tracking
+        message: forceTakeover ? 'Previous session terminated. New login session established.' : 'Login successful',
+      });
 
     } else {
       // Legacy bcrypt mode
@@ -237,13 +277,50 @@ exports.login = async (req, res) => {
         return res.status(401).json({ error: 'Invalid email or password.' });
       }
 
+      // ── PART 3 FIX: Single-Device Session Lock (bcrypt mode) ────────────────
+      const currentTime = Date.now();
+      const SESSION_WINDOW_MS = 30 * 60 * 1000; // 30-minute session window
+      const hasActiveSession = user.active_session_token && user.last_active_at
+        && (currentTime - new Date(user.last_active_at).getTime()) < SESSION_WINDOW_MS;
+
+      if (hasActiveSession && !forceTakeover) {
+        console.warn(`[AUTH] Active session detected for user ${user.id} (${effectiveEmail}) — login from new device blocked`);
+        return res.status(409).json({
+          error: 'ACTIVE_SESSION_EXISTS',
+          code: 'SESSION_OVERLAP',
+          message: '⚠️ ACCOUNT IN USE: You are already logged in on another device. Please logout from that device first to prevent session overlap.',
+          forceLogoutOption: true,
+          lastActiveAt: user.last_active_at,
+        });
+      }
+
+      // Generate new session token
+      const crypto = require('crypto');
+      const newSessionToken = crypto.randomUUID();
+
+      if (forceTakeover) {
+        console.info(`[AUTH] Force logout initiated for user ${user.id} — previous session terminated`);
+      }
+
+      // Update session token in database
+      await db.query(
+        `UPDATE users SET active_session_token = ?, last_active_at = NOW() WHERE id = ?`,
+        [newSessionToken, user.id]
+      );
+
       db.query(
         `INSERT INTO audit_logs (user_id, action, ip_address, user_agent) VALUES (?, 'LOGIN_SUCCESS', ?, ?)`,
         [user.id, req.ip || '127.0.0.1', req.get('user-agent') || 'Unknown']
       ).catch(() => {});
 
       const token = issueJWT(user);
-      return res.status(200).json({ success: true, token, user: userPayload(user) });
+      return res.status(200).json({ 
+        success: true, 
+        token, 
+        user: userPayload(user),
+        sessionToken: newSessionToken,
+        message: forceTakeover ? 'Previous session terminated. New login session established.' : 'Login successful',
+      });
     }
 
   } catch (err) {

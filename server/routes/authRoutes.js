@@ -56,9 +56,14 @@ async function tryVerifyFirebase (req, res, next) {
   }
 }
 
-/* Routes */
-router.post('/signup',    tryVerifyFirebase, authController.signup);
-router.post('/login',     tryVerifyFirebase, authController.login);
+/**
+ * POST /api/auth/login
+ * Phase 1 Login + Session Token Binding
+ *
+ * Validates user credentials and issues access + refresh tokens with device fingerprint.
+ * PART 3 FIX: Single-Device Session Lock — checks if user already has active session
+ * on another device. If yes, returns 409 ACTIVE_SESSION_EXISTS with option to force takeover.
+ */
 
 /**
  * POST /api/auth/refresh
@@ -128,6 +133,10 @@ router.post('/refresh', authLimiter, verifyToken.validateRefreshToken, async (re
 /**
  * POST /api/auth/logout
  * Phase 1 Logout + Token Revocation (P0 Fix)
+ *
+ * PART 3 FIX: Clear active_session_token when user explicitly logs out.
+ * This allows them to log in from another device immediately without
+ * waiting for the 30-minute session window to expire.
  * 
  * Clears refresh token cookie and revokes both access + refresh tokens.
  * Extracts JTI from access token and adds to Redis revocation blacklist.
@@ -145,6 +154,7 @@ router.post('/logout', async (req, res) => {
     const refreshToken = req.cookies?.refresh_token;
     const authHeader = req.headers['authorization'] || '';
     const accessToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
+    const userId = req.user?.id || req.user?.uid;
 
     // Clear refresh token cookie
     res.clearCookie('refresh_token', {
@@ -153,6 +163,20 @@ router.post('/logout', async (req, res) => {
       sameSite: 'strict',
       path: '/',
     });
+
+    // ── PART 3 FIX: Clear active_session_token from database ─────────────────
+    if (userId) {
+      try {
+        await require('../config/db').query(
+          `UPDATE users SET active_session_token = NULL, last_active_at = NULL WHERE id = ? OR firebase_uid = ?`,
+          [userId, String(userId)]
+        );
+        console.info(`[authRoutes] Session token cleared for user ${userId}`);
+      } catch (dbErr) {
+        console.warn('[authRoutes /logout] Failed to clear session token:', dbErr.message);
+        // Non-fatal — continue with token revocation
+      }
+    }
 
     // P0 FIX: Revoke tokens in Redis blacklist
     const tokenBlacklist = require('../services/tokenBlacklist');
@@ -192,7 +216,7 @@ router.post('/logout', async (req, res) => {
     }
 
     console.info('[authRoutes] User logged out with token revocation:', {
-      userId: req.user?.id || req.user?.uid,
+      userId: userId,
       ip: req.ip,
       tokensRevoked,
       correlationId: req.correlationId,

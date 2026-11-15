@@ -173,7 +173,7 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
 
 <script src="js/auth.js"></script>
 <script src="js/ux-engine.js"></script>
-<script src="js/app.v4.js" defer></script>
+<script src="js/app.v5.js" defer></script>
 
 <script>
 'use strict';
@@ -251,7 +251,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 </script>
 <script>
-/* INLINE ICON FIX v3 — overrides cached app.js sanitizeDOM.
+/* INLINE ICON FIX v3 ï¿½ overrides cached app.js sanitizeDOM.
  * The Firebase CDN may serve stale app.js (without the FILTER_REJECT
  * TreeWalker fix). This inline script patches sanitizeDOM directly in
  * the HTML so it always runs with the correct icon-safe logic, bypassing

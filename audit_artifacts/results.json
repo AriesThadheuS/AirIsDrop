@@ -4,8 +4,10 @@
       "C:\\nvm4w\\nodejs\\node.exe",
       "D:\\AirIsDrop\\node_modules\\@playwright\\test\\cli.js",
       "test",
-      "e2e/routing_ui_audit.spec.ts",
-      "--project=chromium-media-mock"
+      "--config=",
+      "tests/e2e/multi_layer_100x.spec.js",
+      "--workers=4",
+      "--timeout=30000"
     ],
     "configFile": "D:\\AirIsDrop\\playwright.config.ts",
     "rootDir": "D:/AirIsDrop/e2e",
@@ -18,18 +20,14 @@
     "grep": {},
     "grepInvert": null,
     "maxFailures": 0,
-    "metadata": {
-      "actualWorkers": 1
-    },
+    "metadata": {},
     "preserveOutput": "always",
     "projects": [
       {
         "outputDir": "D:/AirIsDrop/test-results",
         "repeatEach": 1,
         "retries": 0,
-        "metadata": {
-          "actualWorkers": 1
-        },
+        "metadata": {},
         "id": "chromium-media-mock",
         "name": "chromium-media-mock",
         "testDir": "D:/AirIsDrop/e2e",
@@ -37,15 +35,13 @@
         "testMatch": [
           "**/*.@(spec|test).?(c|m)[jt]s?(x)"
         ],
-        "timeout": 180000
+        "timeout": 30000
       },
       {
         "outputDir": "D:/AirIsDrop/test-results",
         "repeatEach": 1,
         "retries": 0,
-        "metadata": {
-          "actualWorkers": 1
-        },
+        "metadata": {},
         "id": "chromium",
         "name": "chromium",
         "testDir": "D:/AirIsDrop/e2e",
@@ -53,54 +49,7 @@
         "testMatch": [
           "**/*.@(spec|test).?(c|m)[jt]s?(x)"
         ],
-        "timeout": 180000
-      }
-    ],
-    "filteredProjects": [
-      {
-        "grep": {},
-        "grepInvert": null,
-        "outputDir": "D:\\AirIsDrop\\test-results",
-        "repeatEach": 1,
-        "retries": 0,
-        "metadata": {
-          "actualWorkers": 1
-        },
-        "name": "chromium-media-mock",
-        "testDir": "D:\\AirIsDrop\\e2e",
-        "snapshotDir": "D:\\AirIsDrop\\e2e",
-        "testIgnore": [],
-        "testMatch": "**/*.@(spec|test).?(c|m)[jt]s?(x)",
-        "timeout": 180000,
-        "use": {
-          "baseURL": "https://airisdrop.web.app",
-          "trace": "on-first-retry",
-          "screenshot": "only-on-failure",
-          "video": "retain-on-failure",
-          "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.8078.4 Safari/537.36",
-          "viewport": {
-            "width": 1280,
-            "height": 720
-          },
-          "screen": {
-            "width": 1920,
-            "height": 1080
-          },
-          "deviceScaleFactor": 1,
-          "isMobile": false,
-          "hasTouch": false,
-          "defaultBrowserType": "chromium",
-          "launchOptions": {
-            "args": [
-              "--use-fake-ui-for-media-stream",
-              "--use-fake-device-for-media-stream",
-              "--allow-file-access-from-files"
-            ]
-          }
-        },
-        "dependencies": [],
-        "ignoreSnapshots": false,
-        "__projectId": "chromium-media-mock"
+        "timeout": 30000
       }
     ],
     "quiet": false,
@@ -122,104 +71,23 @@
     },
     "shard": null,
     "tags": [],
-    "updateSnapshots": "default",
+    "updateSnapshots": "missing",
     "updateSourceMethod": "patch",
-    "version": "1.64.1",
-    "workers": 1,
+    "version": "1.63.0",
+    "workers": 4,
     "webServer": null
   },
-  "suites": [
+  "suites": [],
+  "errors": [
     {
-      "title": "routing_ui_audit.spec.ts",
-      "file": "routing_ui_audit.spec.ts",
-      "column": 0,
-      "line": 0,
-      "specs": [],
-      "suites": [
-        {
-          "title": "AirIsDrop Routing & UI Audit",
-          "file": "routing_ui_audit.spec.ts",
-          "line": 3,
-          "column": 6,
-          "specs": [
-            {
-              "title": "Unauthenticated user on / sees Landing Page",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 180000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "chromium-media-mock",
-                  "projectName": "chromium-media-mock",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 4667,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-10-20T08:41:25.488Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "d17ff7f10f4d8eeb3f25-106b07e9a995c78906c5",
-              "file": "routing_ui_audit.spec.ts",
-              "line": 4,
-              "column": 7
-            },
-            {
-              "title": "Unauthenticated deep-link to /receiver redirects to /login",
-              "ok": true,
-              "tags": [],
-              "tests": [
-                {
-                  "timeout": 180000,
-                  "annotations": [],
-                  "expectedStatus": "passed",
-                  "projectId": "chromium-media-mock",
-                  "projectName": "chromium-media-mock",
-                  "results": [
-                    {
-                      "workerIndex": 0,
-                      "parallelIndex": 0,
-                      "status": "passed",
-                      "duration": 1748,
-                      "errors": [],
-                      "stdout": [],
-                      "stderr": [],
-                      "retry": 0,
-                      "startTime": "2026-10-20T08:41:30.769Z",
-                      "annotations": [],
-                      "attachments": []
-                    }
-                  ],
-                  "status": "expected"
-                }
-              ],
-              "id": "d17ff7f10f4d8eeb3f25-7404e87afd70853b079f",
-              "file": "routing_ui_audit.spec.ts",
-              "line": 9,
-              "column": 7
-            }
-          ]
-        }
-      ]
+      "message": "Error: No tests found.\nMake sure that arguments are regular expressions matching test files.\nYou may need to escape symbols like \"$\" or \"*\" and quote the arguments.",
+      "stack": "Error: No tests found.\nMake sure that arguments are regular expressions matching test files.\nYou may need to escape symbols like \"$\" or \"*\" and quote the arguments."
     }
   ],
-  "errors": [],
   "stats": {
-    "startTime": "2026-10-20T08:41:24.469Z",
-    "duration": 8370.124,
-    "expected": 2,
+    "startTime": "2026-11-13T03:26:55.969Z",
+    "duration": 46.80100000000016,
+    "expected": 0,
     "skipped": 0,
     "unexpected": 0,
     "flaky": 0

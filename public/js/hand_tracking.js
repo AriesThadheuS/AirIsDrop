@@ -519,6 +519,30 @@ async function saveBiometrics() {
               throw new Error('Session expired — biometric save aborted (401)');
           }
 
+          if (response.status === 409) {
+              // PART 2 FIX: Global Unique Hand Lock — hand already registered to another user
+              const data = await response.json();
+              const conflictMsg = data.message || 'Hand biometric already registered to another user';
+              const handSuggestion = data.handDetected 
+                ? ` Try registering your ${data.handDetected === 'RIGHT' ? 'LEFT' : 'RIGHT'} HAND instead.`
+                : '';
+              const fullMsg = `⚠️ ${conflictMsg}${handSuggestion}`;
+              
+              if (typeof window.showToast === 'function') { 
+                window.showToast(fullMsg, 'error', 10000); 
+              } else { 
+                alert(fullMsg); 
+              }
+              
+              console.warn('[HandTracking] Biometric conflict detected:', {
+                conflictUserId: data.conflictUserId,
+                similarity: data.similarity,
+                handDetected: data.handDetected,
+              });
+              
+              throw new Error(`Hand conflict: user ${data.conflictUserId} (${data.similarity}% similarity)`);
+          }
+
           if (response.status === 429) {
               window.showToast?.('Too many requests — please wait', 'warning', 6000);
               throw new Error('Rate limited (429)');

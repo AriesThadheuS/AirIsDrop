@@ -118,12 +118,36 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
       <div class="border-2 border-dashed border-primary-container/40 hover:border-primary-container rounded-xl p-8 flex flex-col items-center justify-center text-center bg-surface-container-lowest/50 hover:bg-primary-container/5 transition-all cursor-pointer relative overflow-hidden min-h-[260px]" id="open-hand-dropzone">
         <div class="absolute inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-primary-container to-transparent opacity-40 radar-beam pointer-events-none"></div>
         <div class="relative w-32 h-32 mb-4 flex items-center justify-center">
-          <svg class="w-28 h-28 text-primary-container drop-shadow-[0_0_15px_rgba(0,240,255,0.7)]" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 100 100">
-            <path d="M50 88 C40 88 35 78 35 70 L35 48 C35 45 38 43 41 43 C44 43 47 45 47 48 L47 32 C47 29 50 27 53 27 C56 27 59 29 59 32 L59 35 C59 32 62 30 65 30 C68 30 71 32 71 35 L71 42 C71 39 74 37 77 37 C80 37 83 40 83 43 L83 62 C83 75 75 88 50 88 Z" fill="rgba(0,240,255,0.05)" stroke="rgba(0,240,255,0.7)" stroke-width="1.8"/>
-            <path d="M35 55 L25 50 C22 48 20 51 22 54 L32 70" stroke="rgba(0,240,255,0.6)" stroke-width="1.5"/>
-            <circle class="animate-pulse" cx="50" cy="84" fill="#00F0FF" r="2.5"/>
-            <circle cx="41" cy="45" fill="#00F0FF" r="2"/><circle cx="53" cy="29" fill="#00F0FF" r="2"/>
-            <circle cx="65" cy="32" fill="#00F0FF" r="2"/><circle cx="77" cy="39" fill="#00F0FF" r="2"/>
+          <svg class="w-28 h-28 text-primary-container drop-shadow-[0_0_15px_rgba(0,240,255,0.7)]" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 120 120">
+            <!-- Wrist -->
+            <circle cx="60" cy="105" r="4" fill="currentColor" opacity="0.6"/>
+            <!-- Palm -->
+            <ellipse cx="60" cy="70" rx="18" ry="22" fill="rgba(0,240,255,0.08)" stroke="currentColor" stroke-width="2"/>
+            <!-- Thumb (extended left) -->
+            <path d="M48 72 Q32 68 28 55 Q26 48 32 46" stroke="currentColor" stroke-width="2" fill="none"/>
+            <circle cx="28" cy="55" r="3" fill="currentColor"/>
+            <!-- Index finger (extended up-right) -->
+            <path d="M54 48 L56 20 L58 18" stroke="currentColor" stroke-width="2.2" fill="none"/>
+            <circle cx="56" cy="20" r="3.5" fill="currentColor"/>
+            <!-- Middle finger (extended up, tallest) -->
+            <path d="M60 45 L60 12 L62 8" stroke="currentColor" stroke-width="2.2" fill="none"/>
+            <circle cx="60" cy="12" r="3.5" fill="currentColor"/>
+            <!-- Ring finger (extended up-left) -->
+            <path d="M66 48 L64 20 L62 18" stroke="currentColor" stroke-width="2.2" fill="none"/>
+            <circle cx="64" cy="20" r="3.5" fill="currentColor"/>
+            <!-- Pinky (extended left) -->
+            <path d="M72 72 Q88 68 92 55 Q94 48 88 46" stroke="currentColor" stroke-width="2" fill="none"/>
+            <circle cx="92" cy="55" r="3" fill="currentColor"/>
+            <!-- Finger connections to palm -->
+            <line x1="54" y1="50" x2="52" y2="65" stroke="currentColor" stroke-width="1.5" opacity="0.5"/>
+            <line x1="60" y1="48" x2="60" y2="68" stroke="currentColor" stroke-width="1.5" opacity="0.5"/>
+            <line x1="66" y1="50" x2="68" y2="65" stroke="currentColor" stroke-width="1.5" opacity="0.5"/>
+            <!-- Palm details (joints) -->
+            <circle cx="48" cy="75" r="2" fill="currentColor" opacity="0.5"/>
+            <circle cx="72" cy="75" r="2" fill="currentColor" opacity="0.5"/>
+            <circle cx="60" cy="85" r="2" fill="currentColor" opacity="0.5"/>
+            <!-- Pulsing accent -->
+            <circle class="animate-pulse" cx="60" cy="70" r="2.5" fill="currentColor" opacity="0.7"/>
           </svg>
         </div>
         <p class="text-body-md font-body-md text-on-surface font-medium">Drag &amp; drop open palm image or <span class="text-primary-container underline underline-offset-4 font-semibold">browse</span></p>
@@ -148,15 +172,35 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
       <div class="border-2 border-dashed border-secondary/40 rounded-xl p-8 flex flex-col items-center justify-center text-center bg-surface-container-lowest/50 relative overflow-hidden min-h-[260px]" id="closed-fist-dropzone">
         <div class="absolute inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-secondary to-transparent opacity-40 radar-beam pointer-events-none" style="animation-delay:1.5s"></div>
         <div class="relative w-32 h-32 mb-4 flex items-center justify-center">
-          <svg class="w-28 h-28 text-secondary drop-shadow-[0_0_15px_rgba(222,183,255,0.7)]" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 100 100">
-            <path d="M42 85 C32 85 28 75 28 65 L28 45 C28 42 32 40 36 40 L64 40 C68 40 72 42 72 45 L72 65 C72 75 68 85 42 85 Z" fill="rgba(107,19,175,0.1)" stroke="rgba(222,183,255,0.7)" stroke-width="1.8"/>
-            <path d="M32 46 C32 40 36 36 42 36 L60 36 C66 36 70 40 70 46" stroke="rgba(0,240,255,0.6)" stroke-width="1.5"/>
-            <line stroke="#00F0FF" stroke-dasharray="2 2" stroke-width="1.5" x1="38" x2="38" y1="48" y2="60"/>
-            <line stroke="#00F0FF" stroke-dasharray="2 2" stroke-width="1.5" x1="48" x2="48" y1="46" y2="62"/>
-            <line stroke="#00F0FF" stroke-dasharray="2 2" stroke-width="1.5" x1="58" x2="58" y1="46" y2="62"/>
-            <line stroke="#00F0FF" stroke-dasharray="2 2" stroke-width="1.5" x1="68" x2="68" y1="48" y2="60"/>
-            <circle cx="24" cy="32" fill="#00F0FF" r="2.5"/><circle cx="78" cy="32" fill="#00F0FF" r="2.5"/>
-            <circle cx="24" cy="88" fill="#00F0FF" r="2.5"/><circle cx="78" cy="88" fill="#00F0FF" r="2.5"/>
+          <svg class="w-28 h-28 text-secondary drop-shadow-[0_0_15px_rgba(222,183,255,0.7)]" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 120 120">
+            <!-- Wrist -->
+            <circle cx="60" cy="105" r="4" fill="currentColor" opacity="0.6"/>
+            <!-- Palm (larger, closed position) -->
+            <rect x="42" y="55" width="36" height="40" rx="8" ry="8" fill="rgba(168,85,247,0.08)" stroke="currentColor" stroke-width="2"/>
+            <!-- Thumb (curled inward) -->
+            <path d="M42 70 Q30 72 26 60 Q24 54 32 50" stroke="currentColor" stroke-width="2" fill="none"/>
+            <circle cx="26" cy="60" r="3" fill="currentColor"/>
+            <!-- Index finger (closed/retracted) -->
+            <path d="M50 55 Q48 35 50 25" stroke="currentColor" stroke-width="2.2" fill="none"/>
+            <circle cx="50" cy="25" r="3" fill="currentColor"/>
+            <!-- Middle finger (closed/retracted, slightly longer) -->
+            <path d="M60 54 Q60 30 61 18" stroke="currentColor" stroke-width="2.2" fill="none"/>
+            <circle cx="61" cy="18" r="3" fill="currentColor"/>
+            <!-- Ring finger (closed/retracted) -->
+            <path d="M70 55 Q72 35 70 25" stroke="currentColor" stroke-width="2.2" fill="none"/>
+            <circle cx="70" cy="25" r="3" fill="currentColor"/>
+            <!-- Pinky (curled inward) -->
+            <path d="M78 70 Q90 72 94 60 Q96 54 88 50" stroke="currentColor" stroke-width="2" fill="none"/>
+            <circle cx="94" cy="60" r="3" fill="currentColor"/>
+            <!-- Knuckle lines (fist wrinkles) -->
+            <line x1="42" y1="68" x2="78" y2="68" stroke="currentColor" stroke-width="1.5" opacity="0.4"/>
+            <line x1="42" y1="80" x2="78" y2="80" stroke="currentColor" stroke-width="1.5" opacity="0.3"/>
+            <!-- Palm center details -->
+            <circle cx="60" cy="75" r="2.5" fill="currentColor" opacity="0.6"/>
+            <circle cx="50" cy="72" r="1.8" fill="currentColor" opacity="0.5"/>
+            <circle cx="70" cy="72" r="1.8" fill="currentColor" opacity="0.5"/>
+            <!-- Pulsing accent (fist pressure) -->
+            <circle class="animate-pulse" cx="60" cy="75" r="3" fill="currentColor" opacity="0.5"/>
           </svg>
         </div>
         <p class="text-body-md font-body-md text-on-surface font-medium">Drag &amp; drop closed fist image or <span class="text-secondary underline underline-offset-4 font-semibold">browse</span></p>
@@ -199,7 +243,7 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
 <script src="js/auth.js"></script>
 <script src="js/hand_tracking.js"></script>
 <script src="js/ux-engine.js"></script>
-<script src="js/app.v4.js" defer></script>
+<script src="js/app.v5.js" defer></script>
 
 <script>
 'use strict';
