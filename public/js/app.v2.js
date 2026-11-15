@@ -1,12 +1,13 @@
 /**
- * AirIsDrop — Core App Bootstrap v2
+ * AirIsDrop — Core App Bootstrap v3
  * Runs on every page:
  *   1. Unregisters all service workers
  *   2. Purges all CacheStorage entries
  *   3. Wires global data-route navigation
  *   4. Exposes AppState + helper functions
  *
- * CACHE-BUST: v2 — sanitizeDOM icon fix deployed
+ * v3: Fixed MutationObserver closure-capture trap — now uses
+ * dynamic window.sanitizeDOM() instead of closure-captured reference
  */
 
 'use strict';
@@ -202,7 +203,7 @@ let _sanitizeScheduled = false;
     if (_sanitizeScheduled) return;
     _sanitizeScheduled = true;
     requestAnimationFrame(() => {
-      sanitizeDOM(document.body);
+      window.sanitizeDOM(document.body);  // Dynamic lookup, not closure capture
       _sanitizeScheduled = false;
     });
   });
