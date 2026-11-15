@@ -202,7 +202,7 @@ let _sanitizeScheduled = false;
     if (_sanitizeScheduled) return;
     _sanitizeScheduled = true;
     requestAnimationFrame(() => {
-      sanitizeDOM(document.body);
+      window.sanitizeDOM(document.body);  // Dynamic lookup, not closure capture
       _sanitizeScheduled = false;
     });
   });
