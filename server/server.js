@@ -283,6 +283,7 @@ if (!authLimiter || !apiLimiter || !healthLimiter) {
 
 app.use('/api/auth', authLimiter, authRoutes);  // Strict: 5 req/15min
 app.use('/api/p2p',  apiLimiter, require('./routes/p2pRoutes'));  // General: 100 req/min
+app.use('/api/user', apiLimiter, require('./routes/userBiometricRoutes'));  // User biometrics
 app.use('/api/transfer-logs', apiLimiter, auditRoutes);
 
 // MANDATE 4: Zombie session cleanup — expires stale sessions every 5 minutes.

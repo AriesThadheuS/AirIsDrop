@@ -1,0 +1,232 @@
+'use strict';
+
+/**
+ * ============================================================
+ * AirIsDrop — server/routes/userBiometricRoutes.js
+ *
+ * OMEGA FIX — Biometric Pipeline Hardening:
+ *
+ *   POST /api/user/hand-biometrics
+ *     Called by hand_tracking.js saveBiometrics() on the frontend.
+ *     Stores landmark vectors as JSON in the hand_biometrics table.
+ *     Previously this route did not exist, causing all frontend
+ *     biometric saves to silently 404.
+ *
+ *   GET  /api/user/biometric-status
+ *     Returns the current registration status for the authenticated user.
+ *     Used by home.html to show the biometric badge count.
+ *
+ * Fix 1 — JSON serialization:
+ *   The old hand_tracking.js directly sent landmark objects from
+ *   MediaPipe as a flat JS object. MySQL stores them in a JSON column.
+ *   This route explicitly validates the shape and stores via
+ *   JSON.stringify() so the DB column always contains valid JSON.
+ *   On retrieval, JSON.parse() reconstructs the Float32Array-compatible
+ *   structure for the receiver's comparison matrix.
+ *
+ * Fix 2 — CORS:
+ *   The Express server already sets CORS headers via the global corsOptions
+ *   in server.js. This route inherits those headers. The CORS error Gamma
+ *   observed was because the route did not exist — the browser received a
+ *   404 with no CORS header, which the browser reported as a CORS error.
+ *   Creating the route resolves it.
+ *
+ * Fix 3 — Null/empty landmark safety:
+ *   Each landmark is validated to have x, y, z fields before storage.
+ *   An empty or malformed payload returns 400 with a clear error message
+ *   rather than a 500 or a corrupt DB write.
+ * ============================================================
+ */
+
+const express     = require('express');
+const router      = express.Router();
+const pool        = require('../config/mysql');
+const verifyToken = require('../middleware/verifyToken');
+
+// ── POST /api/user/hand-biometrics ────────────────────────────────────────────
+// Called by hand_tracking.js saveBiometrics()
+// Accepts:
+//   {
+//     hash:            string  — SHA-256 of combined gestures
+//     openHandHash:    string
+//     closedFistHash:  string
+//     timestamp:       number
+//     landmarks: {
+//       openHand:   [ { x, y, z }, ... ]  — 21 MediaPipe landmarks
+//       closedFist: [ { x, y, z }, ... ]  — 21 MediaPipe landmarks
+//     }
+//   }
+router.post('/hand-biometrics', verifyToken, async (req, res) => {
+  try {
+    const userId = req.user?.id || req.user?.uid;
+    if (!userId) {
+      return res.status(401).json({ error: 'Unauthorized', detail: 'User ID not resolved' });
+    }
+
+    const { hash, openHandHash, closedFistHash, timestamp, landmarks } = req.body;
+
+    // ── Input validation ─────────────────────────────────────────────────────
+    if (!hash || typeof hash !== 'string' || hash.length < 32) {
+      return res.status(400).json({
+        error: 'INVALID_PAYLOAD',
+        detail: 'hash field is required and must be a SHA-256 hex string',
+      });
+    }
+
+    // FIX 3: Null/frame-drop safety — reject empty landmark sets
+    if (!landmarks || !landmarks.openHand || !landmarks.closedFist) {
+      return res.status(400).json({
+        error: 'NO_LANDMARKS',
+        detail: 'landmarks.openHand and landmarks.closedFist are required. ' +
+                'If MediaPipe returned null, please retry the gesture.',
+      });
+    }
+
+    const { openHand, closedFist } = landmarks;
+
+    if (!Array.isArray(openHand) || openHand.length !== 21) {
+      return res.status(400).json({
+        error: 'INVALID_LANDMARKS',
+        detail: 'openHand must be an array of exactly 21 MediaPipe landmarks',
+      });
+    }
+    if (!Array.isArray(closedFist) || closedFist.length !== 21) {
+      return res.status(400).json({
+        error: 'INVALID_LANDMARKS',
+        detail: 'closedFist must be an array of exactly 21 MediaPipe landmarks',
+      });
+    }
+
+    // Validate each landmark has x, y, z (guard against partial/corrupt frames)
+    const isValidLandmark = (lm) =>
+      lm && typeof lm.x === 'number' && typeof lm.y === 'number' && typeof lm.z === 'number';
+
+    if (!openHand.every(isValidLandmark)) {
+      return res.status(400).json({
+        error: 'INVALID_LANDMARK_SHAPE',
+        detail: 'openHand landmarks must each have numeric x, y, z fields',
+      });
+    }
+    if (!closedFist.every(isValidLandmark)) {
+      return res.status(400).json({
+        error: 'INVALID_LANDMARK_SHAPE',
+        detail: 'closedFist landmarks must each have numeric x, y, z fields',
+      });
+    }
+
+    // ── FIX 1: Serialize Float32-compatible landmark arrays as JSON ──────────
+    // The MySQL column landmark_vector is JSON NOT NULL.
+    // We store a combined structure so a single row encodes the full biometric.
+    const landmarkVector = JSON.stringify({
+      openHand:    openHand.map(lm => [
+        parseFloat(lm.x.toFixed(8)),
+        parseFloat(lm.y.toFixed(8)),
+        parseFloat(lm.z.toFixed(8)),
+      ]),
+      closedFist:  closedFist.map(lm => [
+        parseFloat(lm.x.toFixed(8)),
+        parseFloat(lm.y.toFixed(8)),
+        parseFloat(lm.z.toFixed(8)),
+      ]),
+    });
+
+    // ── Upsert into hand_biometrics table ────────────────────────────────────
+    // ON DUPLICATE KEY UPDATE so re-enrollment overwrites without creating
+    // orphaned rows. The unique constraint is (user_id, gesture_type).
+    const gestureCombinedHash = hash;
+
+    await pool.execute(
+      `INSERT INTO hand_biometrics
+         (user_id, landmark_vector, gesture_type)
+       VALUES (?, ?, 'COMBINED_OPEN_FIST')
+       ON DUPLICATE KEY UPDATE
+         landmark_vector = VALUES(landmark_vector),
+         updated_at      = CURRENT_TIMESTAMP`,
+      [userId, landmarkVector]
+    );
+
+    // Also store the combined SHA-256 hash in users table if column exists
+    try {
+      await pool.execute(
+        `UPDATE users SET biometric_hash = ?, biometrics_enrolled = TRUE
+         WHERE id = ? OR firebase_uid = ?`,
+        [gestureCombinedHash, userId, String(userId)]
+      );
+    } catch (hashUpdateErr) {
+      // Non-fatal — if the column doesn't exist on this schema version, skip
+      console.warn('[UserBiometric] biometric_hash update skipped:', hashUpdateErr.message);
+    }
+
+    console.info(`[UserBiometric] Landmarks saved for user ${userId} — hash: ${hash.slice(0, 12)}…`);
+
+    return res.json({
+      success:   true,
+      message:   'Biometrics enrolled successfully',
+      hash:      hash.slice(0, 16) + '…',  // truncated for logs, never return full hash
+      timestamp: timestamp || Date.now(),
+    });
+
+  } catch (e) {
+    console.error('[UserBiometric] Save error:', e.message);
+    return res.status(500).json({ error: 'DB_ERROR', detail: e.message });
+  }
+});
+
+// ── GET /api/user/biometric-status ───────────────────────────────────────────
+// Returns enrollment count for the badge on home.html / profile.html
+router.get('/biometric-status', verifyToken, async (req, res) => {
+  try {
+    const userId = req.user?.id || req.user?.uid;
+
+    const [rows] = await pool.execute(
+      `SELECT COUNT(*) AS count FROM hand_biometrics
+       WHERE user_id = ? OR user_id = (
+         SELECT id FROM users WHERE firebase_uid = ? LIMIT 1
+       )`,
+      [userId, String(userId)]
+    );
+
+    const count = rows[0]?.count ?? 0;
+
+    return res.json({
+      enrolled: count > 0,
+      gestureCount: count,
+      message: count > 0
+        ? `${count} gesture set(s) registered`
+        : 'No biometrics enrolled',
+    });
+  } catch (e) {
+    return res.status(500).json({ error: 'DB_ERROR', detail: e.message });
+  }
+});
+
+// ── FIX 2 helper: Retrieve and deserialize for the comparison matrix ─────────
+// Called internally by biometricMatcher.js / receiver_orchestrator for
+// gesture verification. Returns Float32-compatible nested arrays.
+async function getUserLandmarks(userId) {
+  const [rows] = await pool.execute(
+    `SELECT landmark_vector FROM hand_biometrics
+     WHERE user_id = ? OR user_id = (
+       SELECT id FROM users WHERE firebase_uid = ? LIMIT 1
+     )
+     ORDER BY updated_at DESC LIMIT 1`,
+    [userId, String(userId)]
+  );
+
+  if (rows.length === 0) return null;
+
+  try {
+    // JSON.parse reconstructs the array — compatible with Float32Array conversion
+    const parsed = JSON.parse(rows[0].landmark_vector);
+    return {
+      openHand:   parsed.openHand?.map(arr => ({ x: arr[0], y: arr[1], z: arr[2] })) || [],
+      closedFist: parsed.closedFist?.map(arr => ({ x: arr[0], y: arr[1], z: arr[2] })) || [],
+    };
+  } catch (parseErr) {
+    console.error('[UserBiometric] JSON.parse failed on landmark_vector:', parseErr.message);
+    return null;
+  }
+}
+
+module.exports = router;
+module.exports.getUserLandmarks = getUserLandmarks;

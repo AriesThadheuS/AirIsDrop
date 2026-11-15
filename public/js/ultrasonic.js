@@ -171,12 +171,44 @@ class UltrasonicFSK {
     this._detectionState.clear();
 
     try {
-      this.micStream = await navigator.mediaDevices.getUserMedia({
+      // FIX: Deadly Hanging Escape Hatch — 5-second timeout on getUserMedia.
+      // On iOS Safari, getUserMedia can hang indefinitely if the user dismisses
+      // the permission dialog without selecting Allow or Deny (swipes away).
+      // AbortSignal.timeout() is not available on all browsers for getUserMedia,
+      // so we use a manual Promise.race() against a timeout rejection.
+      const micPromise = navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
         video: false,
       });
+
+      const timeoutPromise = new Promise((_, reject) => {
+        setTimeout(() => reject(new Error('Mic access timeout after 5s — UI unblocked')), 5000);
+      });
+
+      this.micStream = await Promise.race([micPromise, timeoutPromise]);
     } catch (err) {
-      this._emitError(new Error(`[Ultrasonic] Mic access denied: ${err.message}`));
+      const isTimeout  = err.message?.includes('timeout');
+      const isDenied   = err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError';
+      const isNotFound = err.name === 'NotFoundError';
+
+      // Update UI status immediately — no more infinite spinning
+      const statusEl = document.getElementById('radar-status-text');
+      if (statusEl) {
+        statusEl.textContent = isDenied
+          ? 'Mic permission denied — use PIN entry below'
+          : isTimeout
+            ? 'Mic access timed out — use PIN entry below'
+            : isNotFound
+              ? 'No microphone found — use PIN entry below'
+              : `Mic error: ${err.message}`;
+      }
+
+      // Show QR/PIN fallback section
+      document.getElementById('qr-fallback-section')?.classList.remove('hidden');
+
+      this._emitError(new Error(
+        `[Ultrasonic] Mic access failed (${err.name}): ${err.message}`
+      ));
       return;
     }
 
