@@ -55,10 +55,20 @@ const API_BASE_P2P = (typeof window._API_BASE !== 'undefined' && window._API_BAS
  * The server generates HMAC-SHA1 dynamic secrets (coturn REST API).
  * Falls back to static config if endpoint unavailable.
  *
- * @returns {Promise<RTCIceServer[]>}
+ * SECURITY FIX — IP Leak Prevention:
+ *   When TURN credentials are available, we set iceTransportPolicy:'relay'
+ *   so the browser ONLY uses TURN relay candidates, never host (real IP)
+ *   or server-reflexive (public IP via STUN) candidates. This is critical
+ *   for a Zero-Knowledge privacy app — the user's real IP must never be
+ *   observable via WebRTC SDP or ICE candidates.
+ *
+ *   When no TURN is configured (staticFallback only), we still use STUN
+ *   but log a privacy warning. Production deployments MUST configure TURN.
+ *
+ * @returns {Promise<{ iceServers: RTCIceServer[], iceTransportPolicy: string }>}
  */
 async function fetchTurnServers() {
-  const staticFallback = [
+  const stunOnly = [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
   ];
@@ -66,19 +76,33 @@ async function fetchTurnServers() {
   try {
     const res = await fetch(`${API_BASE_P2P}/api/p2p/turn-credentials`, {
       headers: { ...getAuthHeader() },
-      signal: AbortSignal.timeout(3000),  // 3s max
+      signal: AbortSignal.timeout(8000),  // Increased from 3s — TURN is critical
     });
 
-    if (!res.ok) return staticFallback;
+    if (!res.ok) {
+      console.warn('[P2P] TURN credentials unavailable (status:', res.status, ') — STUN-only (IP may be visible)');
+      return { iceServers: stunOnly, iceTransportPolicy: 'all' };
+    }
 
     const { iceServers } = await res.json();
-    if (!Array.isArray(iceServers) || iceServers.length === 0) return staticFallback;
+    if (!Array.isArray(iceServers) || iceServers.length === 0) {
+      console.warn('[P2P] TURN credentials empty — STUN-only (IP may be visible)');
+      return { iceServers: stunOnly, iceTransportPolicy: 'all' };
+    }
 
-    // Merge STUN + TURN
-    return [...staticFallback, ...iceServers];
-  } catch {
-    console.warn('[P2P] TURN credential fetch failed — using STUN-only fallback');
-    return staticFallback;
+    // SECURITY FIX: Include STUN in the iceServers list for connectivity
+    // but set iceTransportPolicy:'relay' so only TURN relay candidates are
+    // actually USED. Host/srflx candidates are gathered but filtered out,
+    // meaning the user's real IP is never included in the SDP or emitted
+    // as an ICE candidate to the peer.
+    console.info('[P2P] TURN credentials fetched — relay-only mode (IP hidden) ✓');
+    return {
+      iceServers: [...stunOnly, ...iceServers],
+      iceTransportPolicy: 'relay',   // ← THE IP LEAK FIX: relay-only
+    };
+  } catch (err) {
+    console.warn('[P2P] TURN credential fetch failed:', err.message, '— STUN-only (IP may be visible)');
+    return { iceServers: stunOnly, iceTransportPolicy: 'all' };
   }
 }
 
@@ -245,8 +269,15 @@ class P2PTransferEngineEncrypted {
 
     this._setStatus('initializing');
 
-    // LangGraph VULN-03 FIX: Fetch TURN servers with HMAC credentials
-    this.rtcConfig = { iceServers: await fetchTurnServers(), iceCandidatePoolSize: 10 };
+    // SECURITY FIX — IP Leak: fetchTurnServers now returns { iceServers, iceTransportPolicy }
+    // iceTransportPolicy:'relay' forces relay-only candidates when TURN is available,
+    // hiding the user's real IP address from the peer and from STUN server logs.
+    const turnConfig = await fetchTurnServers();
+    this.rtcConfig = {
+      iceServers:          turnConfig.iceServers,
+      iceTransportPolicy:  turnConfig.iceTransportPolicy,  // 'relay' or 'all'
+      iceCandidatePoolSize: 10,
+    };
 
     // Generate ephemeral AES-GCM 256-bit key (forward secrecy)
     if (!window.E2ECrypto) throw new Error('E2ECrypto not loaded. Include e2e-crypto.js first.');
@@ -304,8 +335,13 @@ class P2PTransferEngineEncrypted {
     const keyBytes        = Uint8Array.from(atob(session.encryptionKey), c => c.charCodeAt(0));
     this.encryptionKey    = await window.E2ECrypto.importKey(keyBytes);
 
-    // LangGraph VULN-03 FIX: Fetch TURN servers
-    this.rtcConfig = { iceServers: await fetchTurnServers(), iceCandidatePoolSize: 10 };
+    // SECURITY FIX — IP Leak: same relay-only config for receiver
+    const turnConfig = await fetchTurnServers();
+    this.rtcConfig = {
+      iceServers:          turnConfig.iceServers,
+      iceTransportPolicy:  turnConfig.iceTransportPolicy,
+      iceCandidatePoolSize: 10,
+    };
 
     this.peerConnection = new RTCPeerConnection(this.rtcConfig);
 

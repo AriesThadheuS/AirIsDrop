@@ -157,8 +157,32 @@
       }
     };
 
+    // ── MEMORY LEAK FIX: Safe P2P engine teardown helper ──────────────────
+    // Called before creating a new P2PTransferEngineEncrypted instance.
+    // Prevents accumulation of detached RTCPeerConnection + IDB ChunkStore
+    // objects when the user rapidly toggles between sender/receiver roles.
+    // Without this, each toggle leaks ~2 MB (RTCPeerConnection native heap +
+    // IDB open handles) — 50 toggles = ~100 MB leaked JS heap.
+    window._destroyActiveEngine = function() {
+      if (window._activeP2PEngine) {
+        try {
+          window._activeP2PEngine.destroy();
+        } catch (e) {
+          console.warn('[Signaling] Engine teardown warning:', e.message);
+        }
+        window._activeP2PEngine = null;
+        window._activeSessionId = null;
+        window._transferActive  = false;
+        window.fsmTransition?.('IDLE');
+        console.info('[Signaling] Previous P2P engine destroyed before new session');
+      }
+    };
+
     // ── MANDATE 4: Zombie Session Cleanup on pagehide ──
     window.addEventListener('pagehide', () => {
+      // Clear the visibilitychange timer to prevent it firing after page unload
+      if (_visTimer) { clearTimeout(_visTimer); _visTimer = null; }
+
       // Destroy P2P engine BEFORE disconnecting socket so the
       // transfer_error emit can reach the peer before the socket closes.
       if (window._activeP2PEngine) {

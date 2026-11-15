@@ -66,11 +66,46 @@ router.post('/hand-biometrics', verifyToken, async (req, res) => {
     const { hash, openHandHash, closedFistHash, timestamp, landmarks } = req.body;
 
     // ── Input validation ─────────────────────────────────────────────────────
-    if (!hash || typeof hash !== 'string' || hash.length < 32) {
+
+    // SECURITY FIX — XSS / Injection via hash field:
+    // The hash is a SHA-256 hex digest (64 lowercase hex chars exactly).
+    // Any deviation — HTML tags, script content, unicode, padding chars —
+    // is a sign of injection attempt. Reject anything that isn't /^[a-f0-9]{64}$/.
+    // This also applies to openHandHash and closedFistHash.
+    const SHA256_HEX_RE = /^[a-f0-9]{64}$/;
+    const AEAD_SENTINEL = 'AEAD_ONLY';  // allowed sentinel from p2p-encrypted.js
+
+    if (!hash || typeof hash !== 'string') {
       return res.status(400).json({
         error: 'INVALID_PAYLOAD',
-        detail: 'hash field is required and must be a SHA-256 hex string',
+        detail: 'hash field is required',
       });
+    }
+
+    // Reject the hash if it is not a valid 64-char hex SHA-256 AND not the AEAD sentinel
+    if (!SHA256_HEX_RE.test(hash) && hash !== AEAD_SENTINEL) {
+      console.warn('[UserBiometric] SECURITY: Rejected non-hex hash from user', userId, ':', hash.slice(0, 20));
+      return res.status(400).json({
+        error: 'INVALID_HASH',
+        detail: 'hash must be a 64-character lowercase SHA-256 hex digest',
+      });
+    }
+
+    // Validate sub-hashes if provided (also reject non-hex)
+    if (openHandHash && typeof openHandHash === 'string' && !SHA256_HEX_RE.test(openHandHash)) {
+      return res.status(400).json({ error: 'INVALID_HASH', detail: 'openHandHash must be a 64-char SHA-256 hex digest' });
+    }
+    if (closedFistHash && typeof closedFistHash === 'string' && !SHA256_HEX_RE.test(closedFistHash)) {
+      return res.status(400).json({ error: 'INVALID_HASH', detail: 'closedFistHash must be a 64-char SHA-256 hex digest' });
+    }
+
+    // SECURITY FIX — MIME-type / Base64 injection via landmarks field:
+    // Although landmarks are { x, y, z } floats, an attacker crafting a
+    // request could embed HTML/script strings as x/y/z values.
+    // The isValidLandmark check below (typeof === 'number') already blocks
+    // string injection. Additionally, we sanitize the timestamp field.
+    if (timestamp !== undefined && typeof timestamp !== 'number') {
+      return res.status(400).json({ error: 'INVALID_TIMESTAMP', detail: 'timestamp must be a number' });
     }
 
     // FIX 3: Null/frame-drop safety — reject empty landmark sets
