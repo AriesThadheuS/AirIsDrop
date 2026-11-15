@@ -1,10 +1,12 @@
 /**
- * AirIsDrop — Core App Bootstrap
+ * AirIsDrop — Core App Bootstrap v2
  * Runs on every page:
  *   1. Unregisters all service workers
  *   2. Purges all CacheStorage entries
  *   3. Wires global data-route navigation
  *   4. Exposes AppState + helper functions
+ *
+ * CACHE-BUST: v2 — sanitizeDOM icon fix deployed
  */
 
 'use strict';
