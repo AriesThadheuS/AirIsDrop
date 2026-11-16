@@ -240,6 +240,7 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
 <script src="js/ux-engine.js"></script>
 <script src="js/payment-checkout-v7.js" defer></script>
 <script src="js/plan-badge-display.js" defer></script>
+<script src="js/app.v8.js" defer></script>
 <script src="js/app.v7.js" defer></script>
 <script src="js/app.v5.js" defer></script>
 
@@ -278,6 +279,22 @@ function initDashboard() {
   // Check for completed steps from localStorage or backend
   checkStepCompletion();
   updateProgressBar();
+
+  // ══ PHASE 3 FIX: Biometric Onboarding (v8) ══
+  // Call app.v8.js functions to:
+  // 1. Display onboarding spotlight if user not biometrically registered
+  // 2. Lock/unlock steps based on biometric status
+  if (window.AIRISDROP_APP) {
+    try {
+      window.AIRISDROP_APP.displayBiometricOnboarding();
+      window.AIRISDROP_APP.updateStepLocks();
+      console.log('[dashboard] ✓ Biometric onboarding + step locks initialized');
+    } catch (err) {
+      console.warn('[dashboard] Biometric onboarding error:', err.message);
+    }
+  } else {
+    console.warn('[dashboard] app.v8.js not yet loaded, biometric features unavailable');
+  }
 }
 
 /**

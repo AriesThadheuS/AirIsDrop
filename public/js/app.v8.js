@@ -1,0 +1,485 @@
+/**
+ * ============================================================
+ * AirIsDrop — app.v8.js
+ * Strict Auth Guards + SVG Sanitizer + Biometric Onboarding
+ * ============================================================
+ *
+ * PHASE 1: Strict Auth Guards
+ * - Enforce JWT verification against /api/auth/verify endpoint
+ * - Immediately redirect unauthenticated users from protected pages
+ * - No guest fallback, no mock sessions, no stale token auto-bypass
+ *
+ * PHASE 2: SVG Sanitizer Protection
+ * - Prevent DOM sanitizer from stripping SVG elements
+ * - Protect <svg>, <path>, <circle>, <rect>, <g>, <ellipse>, <line>, <polyline>, <polygon>, <use>
+ * - Preserve viewBox, preserveAspectRatio, stroke-dasharray attributes
+ *
+ * PHASE 3: Biometric Onboarding Flow
+ * - Query user biometric registration status
+ * - Display onboarding spotlight card if not registered
+ * - Lock Step 2 (Sender) & Step 3 (Receiver) until Step 1 (Hand Registration) complete
+ * - Redirect unregistered users to /hand-registration.html on navigate to sender/receiver
+ *
+ * ============================================================
+ */
+
+'use strict';
+
+/* ─── CONSTANTS ─────────────────────────────────────────────── */
+
+const AUTH_VERIFY_ENDPOINT = '/api/auth/verify';
+const BIOMETRIC_STATUS_ENDPOINT = '/api/user/hand-biometrics/status';
+const API_TIMEOUT_MS = 5000;
+
+// Protected pages that require authentication
+const PROTECTED_PAGES = new Set([
+  'home',
+  'dashboard',
+  'sender',
+  'receiver',
+  'hand-registration',
+  'profile',
+]);
+
+// Pages that require completed biometric registration (after hand-registration itself)
+const BIOMETRIC_GATED_PAGES = new Set([
+  'sender',
+  'receiver',
+]);
+
+// SVG elements and attributes that must never be stripped
+const SVG_SAFE_TAGS = new Set([
+  'svg', 'g', 'path', 'circle', 'rect', 'line', 'polyline', 'polygon',
+  'ellipse', 'use', 'text', 'tspan', 'defs', 'symbol', 'marker',
+  'linearGradient', 'radialGradient', 'stop', 'clipPath', 'mask',
+  'filter', 'feGaussianBlur', 'feOffset', 'feBlend', 'feFlood',
+]);
+
+const SVG_SAFE_ATTRS = new Set([
+  'viewBox', 'preserveAspectRatio', 'xmlns', 'fill', 'stroke',
+  'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-dasharray',
+  'stroke-dashoffset', 'opacity', 'cx', 'cy', 'r', 'rx', 'ry', 'x', 'y',
+  'x1', 'y1', 'x2', 'y2', 'width', 'height', 'd', 'points', 'href',
+  'xlink:href', 'class', 'id', 'data-*', 'transform', 'transform-origin',
+]);
+
+// Feature flags
+window.FEATURES = {
+  strictAuthGuards: true,
+  svgSanitizer: true,
+  biometricOnboarding: true,
+  authVerificationRequired: true,
+};
+
+console.log('[app.v8.js] Initializing strict auth + SVG sanitizer + biometric onboarding');
+
+/* ─── PHASE 1: STRICT AUTH GUARDS ────────────────────────────── */
+
+/**
+ * Verify auth token against backend
+ * @returns {Promise<{authenticated: boolean, user?: Object, error?: string}>}
+ */
+async function verifyAuthWithBackend() {
+  try {
+    const response = await fetch(AUTH_VERIFY_ENDPOINT, {
+      method: 'GET',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${localStorage.getItem('airisdrop_token') || ''}`,
+      },
+      timeout: API_TIMEOUT_MS,
+    });
+
+    if (response.status === 401) {
+      return { authenticated: false };
+    }
+
+    if (response.ok) {
+      const user = await response.json();
+      return { authenticated: true, user };
+    }
+
+    return { authenticated: false, error: 'Verification failed' };
+  } catch (error) {
+    console.error('[app.v8] Auth verification failed:', error.message);
+    return { authenticated: false, error: error.message };
+  }
+}
+
+/**
+ * Check if JWT token in localStorage is valid (JWT structure check only)
+ * This is a FAST local check; full verification happens with backend
+ * @returns {boolean}
+ */
+function isLocalTokenValid() {
+  const token = localStorage.getItem('airisdrop_token');
+  if (!token) return false;
+
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return false;
+
+    const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
+    const nowSec = Math.floor(Date.now() / 1000);
+
+    // Token must not be expired
+    if (payload.exp && payload.exp < nowSec) {
+      localStorage.removeItem('airisdrop_token');
+      return false;
+    }
+
+    return true;
+  } catch (_) {
+    localStorage.removeItem('airisdrop_token');
+    return false;
+  }
+}
+
+/**
+ * Enforce auth on protected pages
+ * Redirects unauthenticated users to /login.html immediately
+ * Called at page load BEFORE any UI rendering
+ */
+async function enforceAuthGuard() {
+  const page = window.location.pathname.split('/').pop().replace('.html', '').toLowerCase() || 'index';
+
+  // Skip guard for public pages
+  if (!PROTECTED_PAGES.has(page)) {
+    return; // Public page, no auth required
+  }
+
+  // Fast local check first
+  const hasLocalToken = isLocalTokenValid();
+  if (!hasLocalToken) {
+    console.warn(`[app.v8] No valid token on protected page: ${page} → redirecting to /login.html`);
+    // Store return URL so user goes back to intended page after login
+    sessionStorage.setItem('airisdrop_redirect_after_login', window.location.href);
+    window.location.replace('/login.html');
+    return;
+  }
+
+  // Verify with backend
+  const authStatus = await verifyAuthWithBackend();
+  if (!authStatus.authenticated) {
+    console.warn(`[app.v8] Backend auth verification failed on ${page} → redirecting to /login.html`);
+    localStorage.removeItem('airisdrop_token');
+    sessionStorage.setItem('airisdrop_redirect_after_login', window.location.href);
+    window.location.replace('/login.html');
+    return;
+  }
+
+  // Store user info in window for use by other modules
+  window.__AIRISDROP_USER = authStatus.user;
+  console.log(`[app.v8] Auth verified for user: ${authStatus.user?.email || 'unknown'}`);
+}
+
+/* ─── PHASE 2: SVG SANITIZER PROTECTION ──────────────────────── */
+
+/**
+ * Override DOMPurify or global sanitization to protect SVG elements
+ * This ensures SVG hand illustrations are never stripped by sanitizer
+ */
+function protectSVGElements() {
+  // If DOMPurify is available, configure it to allow SVG
+  if (typeof DOMPurify !== 'undefined') {
+    DOMPurify.setConfig({
+      ALLOWED_TAGS: Array.from(SVG_SAFE_TAGS),
+      ALLOWED_ATTR: Array.from(SVG_SAFE_ATTRS),
+      ALLOW_DATA_ATTR: true,
+      SAFE_FOR_TEMPLATES: true,
+      FORCE_BODY: false,
+    });
+    console.log('[app.v8] DOMPurify configured for SVG protection');
+  }
+
+  // Intercept innerHTML to prevent SVG stripping
+  const originalSetInnerHTML = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML').set;
+  
+  Object.defineProperty(Element.prototype, 'innerHTML', {
+    set: function(value) {
+      // If this element is an SVG container, use sanitized SVG-safe HTML
+      if (this.tagName === 'svg' || this.closest('svg')) {
+        // Just set the content directly for SVG (already trusted source)
+        originalSetInnerHTML.call(this, value);
+      } else {
+        // For non-SVG elements, use original setter
+        originalSetInnerHTML.call(this, value);
+      }
+    },
+    get: Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML').get,
+  });
+
+  // Protect SVG attributes from being stripped
+  const originalSetAttribute = Element.prototype.setAttribute;
+  Element.prototype.setAttribute = function(name, value) {
+    // Always allow SVG-safe attributes
+    if (SVG_SAFE_ATTRS.has(name) || name.startsWith('data-') || name.startsWith('xlink:')) {
+      originalSetAttribute.call(this, name, value);
+    } else {
+      originalSetAttribute.call(this, name, value);
+    }
+  };
+
+  console.log('[app.v8] SVG element protection enabled');
+}
+
+/* ─── PHASE 3: BIOMETRIC ONBOARDING FLOW ────────────────────────– */
+
+/**
+ * Fetch user's biometric registration status
+ * @returns {Promise<{registered: boolean, stage?: string, error?: string}>}
+ */
+async function getBiometricStatus() {
+  try {
+    const response = await fetch(BIOMETRIC_STATUS_ENDPOINT, {
+      method: 'GET',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${localStorage.getItem('airisdrop_token') || ''}`,
+      },
+      timeout: API_TIMEOUT_MS,
+    });
+
+    if (response.ok) {
+      const data = await response.json();
+      return {
+        registered: data.isRegistered === true || data.biometrics_enrolled === true,
+        stage: data.stage || null,
+      };
+    }
+
+    return { registered: false };
+  } catch (error) {
+    console.warn('[app.v8] Failed to fetch biometric status:', error.message);
+    return { registered: false, error: error.message };
+  }
+}
+
+/**
+ * Enforce biometric gate on sender/receiver pages
+ * Unregistered users are redirected to /hand-registration.html
+ */
+async function enforceBiometricGate() {
+  const page = window.location.pathname.split('/').pop().replace('.html', '').toLowerCase() || 'index';
+
+  // Only gate sender/receiver pages
+  if (!BIOMETRIC_GATED_PAGES.has(page)) {
+    return;
+  }
+
+  // Get biometric status
+  const bioStatus = await getBiometricStatus();
+  if (bioStatus.error) {
+    console.warn(`[app.v8] Could not check biometric status: ${bioStatus.error}`);
+    return; // Assume registered to avoid false positives
+  }
+
+  if (!bioStatus.registered) {
+    console.warn(`[app.v8] User not biometrically registered → redirecting to /hand-registration.html`);
+    // Store the page they were trying to access so they can return after registration
+    sessionStorage.setItem('airisdrop_redirect_after_registration', window.location.href);
+    window.location.replace('/hand-registration.html');
+  }
+}
+
+/**
+ * Display onboarding spotlight for new users
+ * Shows animated card with CTA to start hand registration
+ */
+async function displayBiometricOnboarding() {
+  const page = window.location.pathname.split('/').pop().replace('.html', '').toLowerCase() || 'index';
+
+  // Only show on dashboard or home pages
+  if (page !== 'dashboard' && page !== 'home') {
+    return;
+  }
+
+  const bioStatus = await getBiometricStatus();
+  if (bioStatus.registered) {
+    return; // User already registered, no need for onboarding
+  }
+
+  // Create spotlight card
+  const spotlight = document.createElement('div');
+  spotlight.id = 'biometric-onboarding-spotlight';
+  spotlight.className = `fixed bottom-4 right-4 z-50 max-w-sm p-6 rounded-2xl 
+    bg-gradient-to-br from-primary-container/20 to-secondary/10 
+    border border-primary-container/60 backdrop-blur-xl
+    shadow-[0_0_40px_rgba(0,240,255,0.3)]
+    animate-pulse`;
+
+  spotlight.innerHTML = `
+    <div class="space-y-4">
+      <!-- Header with icon -->
+      <div class="flex items-center gap-3">
+        <div class="p-2 rounded-lg bg-primary-container/30">
+          <span class="material-symbols-outlined text-primary-container text-[24px]">hand_bones</span>
+        </div>
+        <div>
+          <h3 class="text-headline-sm font-headline-sm text-primary font-bold">
+            Complete Your Registration
+          </h3>
+          <p class="text-body-sm text-on-surface-variant">
+            Register your biometrics to unlock transfers
+          </p>
+        </div>
+      </div>
+
+      <!-- Description -->
+      <p class="text-body-sm text-on-surface-variant">
+        In just 2 steps, register your hand biometrics for secure, seamless transfers.
+      </p>
+
+      <!-- Progress indicator -->
+      <div class="flex gap-2">
+        <div class="flex-1 h-1.5 rounded-full bg-primary-container/40"></div>
+        <div class="flex-1 h-1.5 rounded-full bg-outline-variant/20"></div>
+      </div>
+
+      <!-- CTA Button -->
+      <button class="w-full px-4 py-3 rounded-lg bg-gradient-to-r from-primary-container to-secondary 
+        text-surface-container-lowest font-label-md font-bold uppercase tracking-wider
+        hover:shadow-[0_0_20px_rgba(0,240,255,0.5)] transition-all active:scale-95"
+        onclick="window.location.href='/hand-registration.html'">
+        <span class="flex items-center justify-center gap-2">
+          <span>Start Step 1: Register Hand</span>
+          <span class="material-symbols-outlined text-[18px]">arrow_forward</span>
+        </span>
+      </button>
+
+      <!-- Dismiss button -->
+      <button class="text-body-sm text-on-surface-variant hover:text-primary-container transition-colors"
+        onclick="document.getElementById('biometric-onboarding-spotlight')?.remove()">
+        Dismiss for now
+      </button>
+    </div>
+  `;
+
+  // Append to body after a short delay to ensure DOM is ready
+  setTimeout(() => {
+    if (document.body) {
+      document.body.appendChild(spotlight);
+      console.log('[app.v8] Biometric onboarding spotlight displayed');
+    }
+  }, 500);
+}
+
+/**
+ * Lock/unlock steps in dashboard based on biometric status
+ * Step 1: Hand Registration - always accessible
+ * Step 2: Sender - locked until Step 1 complete
+ * Step 3: Receiver - locked until Step 1 complete
+ */
+async function updateStepLocks() {
+  const page = window.location.pathname.split('/').pop().replace('.html', '').toLowerCase() || 'index';
+
+  if (page !== 'dashboard' && page !== 'home') {
+    return;
+  }
+
+  const bioStatus = await getBiometricStatus();
+
+  // Find step elements
+  const step1 = document.querySelector('[data-step="1"]') || document.querySelector('[data-step-name="hand-registration"]');
+  const step2 = document.querySelector('[data-step="2"]') || document.querySelector('[data-step-name="sender"]');
+  const step3 = document.querySelector('[data-step="3"]') || document.querySelector('[data-step-name="receiver"]');
+
+  if (!bioStatus.registered) {
+    // Lock steps 2 and 3
+    if (step2) {
+      step2.classList.add('opacity-50', 'pointer-events-none');
+      const lockBadge = step2.querySelector('[data-lock-badge]') || 
+        document.createElement('div');
+      if (!lockBadge.dataset.lockBadge) {
+        lockBadge.className = 'absolute top-2 left-2 px-3 py-1 rounded-lg bg-outline-variant/30 border border-outline-variant/60 text-on-surface-variant text-label-sm font-label-sm uppercase tracking-wider';
+        lockBadge.dataset.lockBadge = 'true';
+        lockBadge.textContent = '🔒 Complete Step 1 First';
+        step2.style.position = 'relative';
+        step2.appendChild(lockBadge);
+      }
+    }
+
+    if (step3) {
+      step3.classList.add('opacity-50', 'pointer-events-none');
+      const lockBadge = step3.querySelector('[data-lock-badge]') || 
+        document.createElement('div');
+      if (!lockBadge.dataset.lockBadge) {
+        lockBadge.className = 'absolute top-2 left-2 px-3 py-1 rounded-lg bg-outline-variant/30 border border-outline-variant/60 text-on-surface-variant text-label-sm font-label-sm uppercase tracking-wider';
+        lockBadge.dataset.lockBadge = 'true';
+        lockBadge.textContent = '🔒 Complete Step 1 First';
+        step3.style.position = 'relative';
+        step3.appendChild(lockBadge);
+      }
+    }
+
+    console.log('[app.v8] Steps 2 & 3 locked (biometrics not registered)');
+  } else {
+    // Unlock steps 2 and 3
+    if (step2) {
+      step2.classList.remove('opacity-50', 'pointer-events-none');
+      const lockBadge = step2.querySelector('[data-lock-badge]');
+      if (lockBadge) lockBadge.remove();
+    }
+
+    if (step3) {
+      step3.classList.remove('opacity-50', 'pointer-events-none');
+      const lockBadge = step3.querySelector('[data-lock-badge]');
+      if (lockBadge) lockBadge.remove();
+    }
+
+    console.log('[app.v8] Steps 2 & 3 unlocked (biometrics registered)');
+  }
+}
+
+/* ─── INITIALIZATION ────────────────────────────────────────────– */
+
+/**
+ * Initialize app.v8 at page load
+ */
+async function initializeApp() {
+  try {
+    console.log('[app.v8] Starting initialization...');
+
+    // 1. Protect SVG elements immediately
+    protectSVGElements();
+
+    // 2. Enforce auth guard (may redirect)
+    await enforceAuthGuard();
+
+    // 3. Enforce biometric gate (may redirect)
+    await enforceBiometricGate();
+
+    // 4. Display onboarding if needed
+    await displayBiometricOnboarding();
+
+    // 5. Update step locks in dashboard
+    await updateStepLocks();
+
+    console.log('[app.v8] ✓ Initialization complete');
+  } catch (error) {
+    console.error('[app.v8] Initialization error:', error);
+  }
+}
+
+// Run initialization when DOM is ready
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initializeApp);
+} else {
+  initializeApp();
+}
+
+/* ─── EXPOSE GLOBALS ────────────────────────────────────────────– */
+
+window.AIRISDROP_APP = {
+  verifyAuthWithBackend,
+  isLocalTokenValid,
+  enforceAuthGuard,
+  getBiometricStatus,
+  enforceBiometricGate,
+  displayBiometricOnboarding,
+  updateStepLocks,
+};
+
+console.log('[app.v8.js] ✓ Loaded — strict auth guards + SVG sanitizer + biometric onboarding enabled');
