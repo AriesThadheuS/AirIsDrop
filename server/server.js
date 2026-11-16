@@ -26,6 +26,7 @@ const { authLimiter, apiLimiter, healthLimiter } = require('./middleware/rateLim
 const { correlationMiddleware } = require('./middleware/correlation');
 const { sanitizeRequestForLogging } = require('./middleware/telemetrySanitizer');
 const { extractRefreshToken } = require('./middleware/refreshToken');
+const { startSessionCleanup, stopSessionCleanup } = require('./utils/session-expiry-manager');
 
 // Socket.io Signaling — PR1: Redis Pub/Sub adapter for PM2 multi-worker support
 // createSignalingServer accepts (httpServer, redisPub, redisSub) and attaches the
@@ -344,12 +345,27 @@ if (fs.existsSync(clientDist)) {
 // Prevent silent crashes from unhandled promise rejections or exceptions.
 process.on('uncaughtException', (err) => {
   console.error('[AirIsDrop Server] FATAL uncaughtException:', err.message, err.stack);
+  stopSessionCleanup();  // Clean up before exit
   process.exit(1);
 });
 
 process.on('unhandledRejection', (reason) => {
   console.error('[AirIsDrop Server] FATAL unhandledRejection:', reason);
+  stopSessionCleanup();  // Clean up before exit
   process.exit(1);
+});
+
+// Graceful shutdown
+process.on('SIGTERM', () => {
+  console.log('[AirIsDrop Server] SIGTERM received — shutting down gracefully');
+  stopSessionCleanup();
+  process.exit(0);
+});
+
+process.on('SIGINT', () => {
+  console.log('[AirIsDrop Server] SIGINT received — shutting down gracefully');
+  stopSessionCleanup();
+  process.exit(0);
 });
 
 // ── Boot sequence: Redis connect → Socket.io init → HTTP listen ──────────────
@@ -386,9 +402,57 @@ Promise.all([
 
   console.log('[AirIsDrop Server] Socket.io signaling initialized — Redis adapter:', !!(_redisPub.status === 'ready'));
 
-  httpServer.listen(PORT, () => {
-    console.log(`[AirIsDrop Server] Running on port ${PORT} — ready to accept connections`);
-  });
+  // ── PART 1A-3: Run v6 Biometric Cipher Key Migration (Idempotent) ─────────
+  // This migration adds biometric_cipher_key columns and transfer_audit_history table
+  // It is safe to run on every startup (idempotent via INFORMATION_SCHEMA checks)
+  (async () => {
+    try {
+      console.log('\n[AirIsDrop Server] Running v6 biometric cipher key migration...');
+      const { spawn } = require('child_process');
+      
+      const migration = spawn('node', [require('path').join(__dirname, 'migrate-biometric-cipher-v6.js')]);
+      
+      await new Promise((resolve, reject) => {
+        migration.on('close', (code) => {
+          if (code === 0) {
+            console.log('[AirIsDrop Server] ✅ Migration completed successfully');
+            resolve();
+          } else {
+            console.warn('[AirIsDrop Server] ⚠️  Migration exited with code', code, '(continuing startup)');
+            resolve();  // Don't block server startup on migration failure
+          }
+        });
+        
+        migration.on('error', (err) => {
+          console.warn('[AirIsDrop Server] ⚠️  Migration error:', err.message, '(continuing startup)');
+          resolve();  // Don't block server startup
+        });
+        
+        // Timeout after 30s
+        setTimeout(() => {
+          console.warn('[AirIsDrop Server] ⚠️  Migration timeout (30s) — proceeding with startup');
+          migration.kill();
+          resolve();
+        }, 30000);
+      });
+      
+      // Start server after migration completes (or times out)
+      httpServer.listen(PORT, () => {
+        console.log(`[AirIsDrop Server] Running on port ${PORT} — ready to accept connections`);
+        // Start 60-second session cleanup job (STEP 2A)
+        startSessionCleanup();
+      });
+
+    } catch (err) {
+      console.error('[AirIsDrop Server] Migration setup error:', err.message);
+      // Fallback: start server anyway
+      httpServer.listen(PORT, () => {
+        console.log(`[AirIsDrop Server] Running on port ${PORT} — ready to accept connections`);
+        // Start 60-second session cleanup job (STEP 2A)
+        startSessionCleanup();
+      });
+    }
+  })();
 }).catch((err) => {
   console.error('[AirIsDrop Server] FATAL: Signaling boot failed — refusing to start:', err.message);
   process.exit(1);

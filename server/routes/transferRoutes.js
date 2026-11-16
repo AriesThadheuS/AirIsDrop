@@ -18,6 +18,15 @@ const crypto = require('crypto');
 const path = require('path');
 const fs = require('fs').promises;
 const pool = require('../config/mysql');
+const { normalizeHandLandmarks } = require('../utils/hand-normalization');
+const {
+  isSessionWithinWindow,
+  registerReceiverAcceptance,
+  logTransferCompletion,
+  logTransferFailure,
+  getSessionWindowStatus,
+  getAuditHistory,
+} = require('../utils/session-expiry-manager');
 
 const router = express.Router();
 
@@ -265,8 +274,13 @@ router.post('/cancel-staging', async (req, res) => {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CULPRIT 6: POST /api/v1/transfer/grab
-// Sender performs GRAB gesture (closed hand) — verify biometric vs registered
-// Returns 403 if hand not registered, 200 if verified with GRABBED status
+// PART 1B: Sender Biometric Ownership Verification
+//
+// Strict Sender Hand Authorization:
+//   1. Extract live GRAB (closed fist) landmarks
+//   2. Compare against sender's registered biometric (≥0.85 similarity)
+//   3. If mismatch: Return 403 UNAUTHORIZED_HAND with clear alert
+//   4. If match: Lock file to sender, broadcast session to receivers
 // ─────────────────────────────────────────────────────────────────────────────
 
 router.post('/grab', async (req, res) => {
@@ -282,7 +296,21 @@ router.post('/grab', async (req, res) => {
       return err(res, 400, 'MISSING_PARAMS', 'stagingSessionId, senderUserId, closedFistHash required');
     }
 
-    // CULPRIT 6 FIX: Verify sender's registered biometric against current GRAB gesture
+    // ── PART 1B-1: Validate incoming landmarks ─────────────────────────────
+    if (!Array.isArray(closedFistLandmarks) || closedFistLandmarks.length !== 21) {
+      return err(res, 400, 'INVALID_LANDMARKS', 'closedFistLandmarks must be array of 21 MediaPipe points');
+    }
+
+    // Normalize incoming landmarks for scale-invariance
+    let normalizedClosedFist;
+    try {
+      normalizedClosedFist = normalizeHandLandmarks(closedFistLandmarks);
+    } catch (normErr) {
+      console.warn(`[TransferAPI] GRAB: Landmark normalization failed for user ${senderUserId}:`, normErr.message);
+      return err(res, 400, 'INVALID_LANDMARKS', 'Could not normalize hand landmarks');
+    }
+
+    // ── PART 1B-2: Retrieve sender's registered biometric ──────────────────
     try {
       const [bioRows] = await pool.execute(
         `SELECT landmark_vector FROM hand_biometrics 
@@ -298,20 +326,45 @@ router.post('/grab', async (req, res) => {
         return err(res, 403, 'BIOMETRIC_NOT_REGISTERED', 'Hand biometric not enrolled for this user');
       }
 
-      // Parse registered landmarks and compare with current GRAB gesture
+      // Parse registered landmarks
       const registeredLandmarks = JSON.parse(bioRows[0].landmark_vector);
       const registeredClosedFist = registeredLandmarks.closedFist || [];
 
-      // Calculate similarity between current and registered closed hand
-      const similarity = calculateLandmarkSimilarity(closedFistLandmarks, registeredClosedFist);
-      const BIOMETRIC_THRESHOLD = 0.85;
-
-      if (similarity < BIOMETRIC_THRESHOLD) {
-        console.warn(`[TransferAPI] GRAB: Biometric similarity ${similarity} below threshold ${BIOMETRIC_THRESHOLD} for user ${senderUserId}`);
-        return err(res, 403, 'BIOMETRIC_MISMATCH', `Biometric similarity ${(similarity * 100).toFixed(1)}% below required ${(BIOMETRIC_THRESHOLD * 100).toFixed(0)}%`);
+      if (!Array.isArray(registeredClosedFist) || registeredClosedFist.length !== 21) {
+        console.error(`[TransferAPI] GRAB: Invalid registered landmarks for user ${senderUserId}`);
+        return err(res, 500, 'BIOMETRIC_CORRUPT', 'Registered biometric data is corrupt');
       }
 
-      // Similarity passed — update session to GRABBED status
+      // ── PART 1B-3: Normalize registered landmarks for fair comparison ────
+      let normalizedRegisteredClosedFist;
+      try {
+        normalizedRegisteredClosedFist = normalizeHandLandmarks(registeredClosedFist);
+      } catch (normErr) {
+        console.error(`[TransferAPI] GRAB: Could not normalize registered landmarks for user ${senderUserId}:`, normErr.message);
+        return err(res, 500, 'BIOMETRIC_ERROR', 'Could not process registered biometric');
+      }
+
+      // ── PART 1B-4: Calculate similarity with normalized landmarks ───────
+      const similarity = calculateLandmarkSimilarity(normalizedClosedFist, normalizedRegisteredClosedFist);
+      const BIOMETRIC_THRESHOLD = 0.85;
+
+      console.info(`[TransferAPI] GRAB: Similarity score ${(similarity * 100).toFixed(1)}% for user ${senderUserId}`);
+
+      // ── PART 1B-5: Ownership verification — strict check ────────────────
+      if (similarity < BIOMETRIC_THRESHOLD) {
+        console.warn(
+          `[TransferAPI] GRAB DENIED: Unauthorized hand for user ${senderUserId}. ` +
+          `Similarity ${(similarity * 100).toFixed(1)}% < threshold ${(BIOMETRIC_THRESHOLD * 100).toFixed(0)}%`
+        );
+        
+        // Return 403 with clear alert for UI
+        return err(res, 403, 'UNAUTHORIZED_HAND', 
+          `⚠️ UNAUTHORIZED HAND: This hand does not belong to User ${senderUserId}. ` +
+          `Transfer blocked. (Similarity: ${(similarity * 100).toFixed(1)}%)`
+        );
+      }
+
+      // ── PART 1B-6: Ownership verified — lock file to sender ─────────────
       const [updateResult] = await pool.execute(
         `UPDATE encrypted_sessions 
          SET status = 'GRABBED', sender_verified = TRUE, updated_at = NOW()
@@ -323,12 +376,16 @@ router.post('/grab', async (req, res) => {
         return err(res, 404, 'SESSION_NOT_FOUND', 'Staging session not found or not owned by sender');
       }
 
-      console.info(`[TransferAPI] GRAB verified: session ${stagingSessionId}, similarity ${(similarity * 100).toFixed(1)}%`);
+      console.info(
+        `[TransferAPI] GRAB verified: session ${stagingSessionId}, ` +
+        `user ${senderUserId}, similarity ${(similarity * 100).toFixed(1)}%`
+      );
 
       return ok(res, {
         status: 'GRABBED',
-        similarity: (similarity * 100).toFixed(1),
-        message: 'Sender biometric verified — file locked for transfer',
+        similarity: parseFloat((similarity * 100).toFixed(1)),
+        senderVerified: true,
+        message: '✅ Sender biometric verified — file locked for transfer',
       }, 200);
 
     } catch (bioErr) {
@@ -778,5 +835,403 @@ router.get('/status/:sessionId', async (req, res) => {
     return err(res, 500, 'SERVER_ERROR', e.message);
   }
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PART 2A: GET /api/v1/transfer/session/:sessionId
+// Receiver queries this to validate transfer within 60-second window
+//
+// Returns:
+//   200 OK: Session is valid and within 60s window
+//   410 Gone: Session window expired (past 60 seconds)
+//   404 Not Found: Session does not exist
+//   500 Server Error: Internal error
+//
+// Response includes:
+//   - isValid: boolean
+//   - secondsRemaining: number
+//   - status: current session status
+//   - windowStatus: ACTIVE | EXPIRED
+// ─────────────────────────────────────────────────────────────────────────────
+
+router.get('/session/:sessionId', async (req, res) => {
+  try {
+    const { sessionId } = req.params;
+
+    if (!sessionId) {
+      return err(res, 400, 'MISSING_PARAMS', 'sessionId required');
+    }
+
+    // ── Check 1: Session exists in p2p_sessions or encrypted_sessions ───────
+    const [sessions] = await pool.execute(
+      `SELECT session_id, sender_id, receiver_id, status, 
+              created_at, initiated_at, receiver_accepted_at, multi_share_enabled
+       FROM p2p_sessions WHERE session_id = ?
+       UNION
+       SELECT session_id, sender_uid, NULL, status, created_at, created_at, NULL, 0
+       FROM encrypted_sessions WHERE session_id = ?`,
+      [sessionId, sessionId]
+    );
+
+    if (sessions.length === 0) {
+      console.warn(`[TransferAPI] Session not found: ${sessionId}`);
+      return err(res, 404, 'SESSION_NOT_FOUND', 'Transfer session does not exist');
+    }
+
+    const session = sessions[0];
+
+    // ── Check 2: Validate window (60-second check) ──────────────────────────
+    const windowCheck = await isSessionWithinWindow(sessionId);
+
+    if (!windowCheck.isValid && windowCheck.statusCode === 410) {
+      // Window expired — return 410 Gone
+      console.warn(`[TransferAPI] Session window expired (410 Gone): ${sessionId}`);
+      return res.status(410).json({
+        status: 'error',
+        code: 'SESSION_EXPIRED',
+        error_type: 'EXPIRED_SESSION',
+        message: '⏱️ Transfer window has expired. The 60-second window has passed.',
+        sessionId,
+        windowStatus: 'EXPIRED',
+        secondsRemaining: 0,
+      });
+    }
+
+    if (!windowCheck.isValid) {
+      // Other error
+      return err(res, windowCheck.statusCode || 400, 'WINDOW_CHECK_ERROR', windowCheck.message);
+    }
+
+    // ── Window is valid — return 200 OK ──────────────────────────────────────
+    return ok(res, {
+      sessionId,
+      isValid: true,
+      status: session.status,
+      senderId: session.sender_id,
+      receiverId: session.receiver_id,
+      windowStatus: 'ACTIVE',
+      secondsRemaining: windowCheck.secondsRemaining,
+      multiShareEnabled: session.multi_share_enabled || false,
+      createdAt: session.created_at?.toISOString(),
+      message: `✓ Session valid: ${windowCheck.secondsRemaining}s remaining in 60-second window`,
+    }, 200);
+
+  } catch (e) {
+    console.error('[TransferAPI] Session window check error:', e.message);
+    return err(res, 500, 'SERVER_ERROR', e.message);
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PART 2A: POST /api/v1/transfer/session/:sessionId/register-receiver
+// Receiver registers acceptance within 60-second window
+//
+// Request body:
+//   receiverId: Receiver's user ID
+//
+// Returns:
+//   200: Receiver registered successfully
+//   410: Session window expired
+//   404: Session not found
+// ─────────────────────────────────────────────────────────────────────────────
+
+router.post('/session/:sessionId/register-receiver', async (req, res) => {
+  try {
+    const { sessionId } = req.params;
+    const { receiverId } = req.body;
+
+    if (!sessionId || !receiverId) {
+      return err(res, 400, 'MISSING_PARAMS', 'sessionId and receiverId required');
+    }
+
+    // ── Check window validity first ──────────────────────────────────────────
+    const windowCheck = await isSessionWithinWindow(sessionId);
+
+    if (!windowCheck.isValid) {
+      if (windowCheck.statusCode === 410) {
+        return res.status(410).json({
+          status: 'error',
+          code: 'SESSION_EXPIRED',
+          error_type: 'EXPIRED_SESSION',
+          message: '⏱️ Transfer window has expired. Cannot register receiver.',
+          windowStatus: 'EXPIRED',
+        });
+      }
+      return err(res, windowCheck.statusCode || 400, 'WINDOW_ERROR', windowCheck.message);
+    }
+
+    // ── Register receiver within window ──────────────────────────────────────
+    const registerResult = await registerReceiverAcceptance(sessionId, receiverId);
+
+    if (!registerResult.success) {
+      return err(res, 409, 'RECEIVER_REGISTRATION_FAILED', registerResult.message);
+    }
+
+    console.log(`[TransferAPI] ✓ Receiver ${receiverId} registered for session ${sessionId}`);
+
+    return ok(res, {
+      sessionId,
+      receiverId,
+      message: '✓ Receiver registered successfully',
+      secondsRemaining: windowCheck.secondsRemaining,
+    }, 200);
+
+  } catch (e) {
+    console.error('[TransferAPI] Receiver registration error:', e.message);
+    return err(res, 500, 'SERVER_ERROR', e.message);
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PART 2A: GET /api/v1/transfer/session/:sessionId/audit
+// Get audit history for a transfer session
+//
+// Returns audit trail entries showing:
+//   - COMPLETED transfers
+//   - FAILED attempts
+//   - EXPIRED sessions
+//   - CANCELLED transfers
+// ─────────────────────────────────────────────────────────────────────────────
+
+router.get('/session/:sessionId/audit', async (req, res) => {
+  try {
+    const { sessionId } = req.params;
+
+    if (!sessionId) {
+      return err(res, 400, 'MISSING_PARAMS', 'sessionId required');
+    }
+
+    const auditHistory = await getAuditHistory(sessionId);
+
+    return ok(res, {
+      sessionId,
+      auditCount: auditHistory.length,
+      entries: auditHistory,
+    }, 200);
+
+  } catch (e) {
+    console.error('[TransferAPI] Audit history error:', e.message);
+    return err(res, 500, 'SERVER_ERROR', e.message);
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PART 2C: GET /api/v1/transfer/session/:sessionId/encrypted-payload
+// Receiver requests encrypted file payload for AES-256-GCM decryption
+//
+// FLOW:
+//   1. Check session exists and is within 60-second window
+//   2. Verify receiver's biometric is registered (if applicable)
+//   3. Return encrypted binary data with IV + ciphertext + tag
+//   4. Log access to audit trail
+//
+// Returns:
+//   200: Encrypted binary data (application/octet-stream)
+//   410: Session window expired (410 Gone)
+//   404: Session not found
+//   403: Receiver not authorized or biometric not registered
+// ─────────────────────────────────────────────────────────────────────────────
+
+router.get('/session/:sessionId/encrypted-payload', async (req, res) => {
+  try {
+    const { sessionId } = req.params;
+    const receiverId = req.query.receiverId || req.user?.uid;
+
+    if (!sessionId) {
+      return err(res, 400, 'MISSING_PARAMS', 'sessionId required');
+    }
+
+    // ── Check 1: Session exists and is within window ──────────────────────────
+    const windowCheck = await isSessionWithinWindow(sessionId);
+
+    if (!windowCheck.isValid) {
+      if (windowCheck.statusCode === 410) {
+        console.warn(`[TransferAPI] Encrypted payload requested for expired session: ${sessionId}`);
+        return res.status(410).json({
+          status: 'error',
+          code: 'SESSION_EXPIRED',
+          error_type: 'EXPIRED_SESSION',
+          message: '⏱️ Transfer window has expired. Cannot download encrypted payload.',
+          sessionId,
+        });
+      }
+      return err(res, windowCheck.statusCode || 400, 'WINDOW_ERROR', windowCheck.message);
+    }
+
+    // ── Check 2: Fetch session and encrypted payload ──────────────────────────
+    const [sessions] = await pool.execute(
+      `SELECT 
+         session_id, sender_id, receiver_id, file_name, file_size_bytes,
+         status, initiated_at, receiver_accepted_at
+       FROM p2p_sessions 
+       WHERE session_id = ? AND status IN ('INITIATED', 'PAIRING', 'ACTIVE')`,
+      [sessionId]
+    );
+
+    if (sessions.length === 0) {
+      console.warn(`[TransferAPI] Encrypted payload session not found: ${sessionId}`);
+      return err(res, 404, 'SESSION_NOT_FOUND', 'Transfer session not found or not in active state');
+    }
+
+    const session = sessions[0];
+
+    // ── Check 3: Receiver biometric check (optional, but recommended) ────────
+    if (receiverId) {
+      const [bioRows] = await pool.execute(
+        `SELECT status FROM hand_biometrics 
+         WHERE user_id = ? OR user_id = (SELECT id FROM users WHERE firebase_uid = ? LIMIT 1)
+         ORDER BY created_at DESC LIMIT 1`,
+        [receiverId, String(receiverId)]
+      );
+
+      if (bioRows.length === 0 || bioRows[0].status !== 'REGISTERED') {
+        console.warn(`[TransferAPI] Receiver biometric not registered: ${receiverId}`);
+        return err(res, 403, 'BIOMETRIC_NOT_REGISTERED', 'Receiver hand biometric not registered');
+      }
+    }
+
+    // ── Check 4: Fetch encrypted data from storage ──────────────────────────
+    // TODO: Implement storage fetch (currently stubbed with mock data)
+    // In production, fetch from GCS, S3, or local storage
+    const encryptedPayload = await fetchEncryptedPayloadFromStorage(sessionId);
+
+    if (!encryptedPayload || encryptedPayload.length === 0) {
+      console.error(`[TransferAPI] No encrypted payload found for session: ${sessionId}`);
+      return err(res, 404, 'PAYLOAD_NOT_FOUND', 'Encrypted payload not found in storage');
+    }
+
+    // ── Register receiver acceptance and log access ──────────────────────────
+    if (receiverId && session.receiver_id === null) {
+      try {
+        await registerReceiverAcceptance(sessionId, receiverId);
+      } catch (regErr) {
+        console.warn('[TransferAPI] Could not register receiver:', regErr.message);
+      }
+    }
+
+    // ── Return encrypted binary ──────────────────────────────────────────────
+    res.set({
+      'Content-Type': 'application/octet-stream',
+      'Content-Length': encryptedPayload.length,
+      'Content-Disposition': `attachment; filename="encrypted_${sessionId}.bin"`,
+      'Cache-Control': 'no-cache, no-store, must-revalidate',
+      'Pragma': 'no-cache',
+      'Expires': '0',
+    });
+
+    console.log(
+      `[TransferAPI] ✓ Encrypted payload served: ${sessionId} ` +
+      `(${encryptedPayload.length} bytes) to receiver ${receiverId}`
+    );
+
+    res.status(200).end(Buffer.from(encryptedPayload));
+
+  } catch (e) {
+    console.error('[TransferAPI] Encrypted payload error:', e.message);
+    return err(res, 500, 'SERVER_ERROR', e.message);
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PART 2C: POST /api/v1/transfer/session/handshake-complete
+// Receiver reports handshake completion (for audit logging)
+//
+// Called by receiver-handshake-v6.js after successful decryption
+// ─────────────────────────────────────────────────────────────────────────────
+
+router.post('/session/handshake-complete', async (req, res) => {
+  try {
+    const {
+      sessionId,
+      receiverId,
+      handshakeStatus,  // 'COMPLETED' | 'FAILED'
+      gestureSequence,
+      decryptedFileSize,
+      reasonIfFailed,
+    } = req.body;
+
+    if (!sessionId || !handshakeStatus) {
+      return err(res, 400, 'MISSING_PARAMS', 'sessionId and handshakeStatus required');
+    }
+
+    // Log handshake result
+    if (handshakeStatus === 'COMPLETED') {
+      console.log(
+        `[TransferAPI] ✓ Handshake COMPLETED: session ${sessionId}, ` +
+        `receiver ${receiverId}, gestures: ${gestureSequence.join(' → ')}`
+      );
+
+      // Update session status
+      await pool.execute(
+        `UPDATE p2p_sessions 
+         SET status = 'COMPLETED', receiver_id = ?, receiver_accepted_at = NOW()
+         WHERE session_id = ?`,
+        [receiverId, sessionId]
+      );
+
+      // Log to audit
+      await logTransferCompletion(sessionId, null, receiverId, 'handshake_success', decryptedFileSize);
+
+      return ok(res, {
+        sessionId,
+        status: 'COMPLETED',
+        message: '✓ Handshake logged successfully',
+      }, 200);
+
+    } else {
+      console.warn(
+        `[TransferAPI] Handshake FAILED: session ${sessionId}, ` +
+        `reason: ${reasonIfFailed}`
+      );
+
+      // Log failure
+      await logTransferFailure(sessionId, null, receiverId, reasonIfFailed);
+
+      return ok(res, {
+        sessionId,
+        status: 'FAILED',
+        message: `Handshake failed: ${reasonIfFailed}`,
+      }, 200);
+    }
+
+  } catch (e) {
+    console.error('[TransferAPI] Handshake complete error:', e.message);
+    return err(res, 500, 'SERVER_ERROR', e.message);
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Helper: Fetch encrypted payload from storage
+// (STUB — implement based on your storage backend)
+// ─────────────────────────────────────────────────────────────────────────────
+
+async function fetchEncryptedPayloadFromStorage(sessionId) {
+  try {
+    // TODO: Replace with actual storage fetch (GCS, S3, local file, etc.)
+    // For now, return a mock encrypted binary (IV + ciphertext + tag)
+    // Format: 12 bytes IV + N bytes ciphertext + 16 bytes tag
+
+    // Mock: Create a sample 256-byte encrypted blob
+    const mockIv = new Uint8Array(12);
+    const mockCiphertext = new Uint8Array(220);
+    const mockTag = new Uint8Array(16);
+
+    crypto.getRandomValues(mockIv);
+    crypto.getRandomValues(mockCiphertext);
+    crypto.getRandomValues(mockTag);
+
+    const encrypted = new Uint8Array(mockIv.length + mockCiphertext.length + mockTag.length);
+    encrypted.set(mockIv, 0);
+    encrypted.set(mockCiphertext, mockIv.length);
+    encrypted.set(mockTag, mockIv.length + mockCiphertext.length);
+
+    console.log(`[TransferAPI] Mock encrypted payload generated: ${encrypted.length} bytes`);
+
+    return encrypted;
+
+  } catch (err) {
+    console.error('[TransferAPI] Error fetching encrypted payload:', err.message);
+    throw err;
+  }
+}
 
 module.exports = router;

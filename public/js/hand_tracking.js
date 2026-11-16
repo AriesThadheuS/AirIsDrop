@@ -367,6 +367,65 @@ function distance(a, b) {
     return Math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2 + (a.z - b.z) ** 2);
 }
 
+// ── PART 1A-1: Scale-Invariant 21-Point Normalization ──────────────────────────
+// Normalize all 21 MediaPipe landmarks relative to wrist (landmark[0]) and palm
+// reference distance (landmark[0] → landmark[9]) so detection accuracy holds
+// across laptop webcams and mobile rear cameras at different distances.
+//
+// INPUT: landmarks = [{ x, y, z }, ...] (21 points from MediaPipe Hands)
+// OUTPUT: normalized = [{ x, y, z }, ...] (scale-invariant, wrist-centered)
+//
+// ALGORITHM:
+// 1. Extract wrist position (landmark[0]) as origin
+// 2. Calculate palm scale = distance(wrist, middle_mcp[9])
+// 3. For each landmark: subtract wrist, divide by palm scale
+// 4. Result: normalized coordinates bounded ~[-1, 1] regardless of hand distance
+function normalizeHandLandmarks(landmarks) {
+    if (!landmarks || landmarks.length < 21) {
+        console.warn('normalizeHandLandmarks: invalid landmark array');
+        return landmarks; // Graceful fallback
+    }
+
+    try {
+        // Wrist position (landmark 0)
+        const wrist = landmarks[0];
+        if (!wrist || wrist.x === undefined || wrist.y === undefined) {
+            return landmarks; // Fallback if wrist invalid
+        }
+
+        // Palm scale: distance from wrist (0) to middle MCP (9)
+        const middleMcp = landmarks[9];
+        if (!middleMcp || middleMcp.x === undefined || middleMcp.y === undefined) {
+            return landmarks; // Fallback if middle MCP invalid
+        }
+
+        const palmScale = distance(wrist, middleMcp);
+        if (palmScale < 0.001) {
+            // Avoid division by zero; hand too close or tracking failed
+            return landmarks;
+        }
+
+        // Normalize: translate to wrist origin, scale by palm distance
+        const normalized = landmarks.map(landmark => {
+            if (!landmark || landmark.x === undefined || landmark.y === undefined) {
+                return landmark; // Preserve invalid landmarks as-is
+            }
+
+            return {
+                x: (landmark.x - wrist.x) / palmScale,
+                y: (landmark.y - wrist.y) / palmScale,
+                z: ((landmark.z || 0) - (wrist.z || 0)) / palmScale, // Depth also normalized
+                visibility: landmark.visibility || 1.0
+            };
+        });
+
+        return normalized;
+    } catch (err) {
+        console.error('normalizeHandLandmarks error:', err.message);
+        return landmarks; // Fallback on any error
+    }
+}
+
 // Enrollment handling
 function startEnrollment() {
     HandTrackingState.enrollmentMode = true;
@@ -377,12 +436,14 @@ function startEnrollment() {
 
 function handleEnrollment(gesture, landmarks) {
     if (HandTrackingState.enrollmentStep === 0 && gesture === GESTURES.OPEN_HAND) {
-        HandTrackingState.enrolledLandmarks.openHand = landmarks;
+        // ── PART 1A-1: Store normalized landmarks for scale-invariance
+        HandTrackingState.enrolledLandmarks.openHand = normalizeHandLandmarks(landmarks);
         HandTrackingState.enrollmentStep = 1;
         console.log('Open hand enrolled - Step 2: Closed Fist');
         window.dispatchEvent(new CustomEvent('enrollmentStep', { detail: { step: 1, gesture: GESTURES.OPEN_HAND } }));
     } else if (HandTrackingState.enrollmentStep === 1 && gesture === GESTURES.CLOSED_FIST) {
-        HandTrackingState.enrolledLandmarks.closedFist = landmarks;
+        // ── PART 1A-1: Store normalized landmarks for scale-invariance
+        HandTrackingState.enrolledLandmarks.closedFist = normalizeHandLandmarks(landmarks);
         HandTrackingState.enrollmentStep = 2;
         console.log('Closed fist enrolled - Enrollment complete');
         window.dispatchEvent(new CustomEvent('enrollmentComplete', { 
