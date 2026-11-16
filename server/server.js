@@ -286,6 +286,7 @@ app.use('/api/auth', authLimiter, authRoutes);  // Strict: 5 req/15min
 app.use('/api/p2p',  apiLimiter, require('./routes/p2pRoutes'));  // General: 100 req/min
 app.use('/api/user', apiLimiter, require('./routes/userBiometricRoutes'));  // User biometrics
 app.use('/api/transfer-logs', apiLimiter, auditRoutes);
+app.use('/api/v1/payments', apiLimiter, require('./routes/paymentRoutes'));  // v7 Payment system
 
 // MANDATE 4: Zombie session cleanup — expires stale sessions every 5 minutes.
 // Prevents zombie p2p_sessions rows from accumulating when users navigate away
@@ -441,6 +442,35 @@ Promise.all([
         console.log(`[AirIsDrop Server] Running on port ${PORT} — ready to accept connections`);
         // Start 60-second session cleanup job (STEP 2A)
         startSessionCleanup();
+      });
+
+      // ── PART 2A: Run v7 Payment System Migration (Idempotent) ──────────────
+      // This migration adds plan_tier, plan_expires_at to users table and creates payment_transactions table
+      // It is safe to run on every startup (idempotent via INFORMATION_SCHEMA checks)
+      console.log('\n[AirIsDrop Server] Running v7 payment system migration...');
+      const migratePayments = spawn('node', [require('path').join(__dirname, 'migrate-payments-v7.js')]);
+      
+      await new Promise((resolve) => {
+        migratePayments.on('close', (code) => {
+          if (code === 0) {
+            console.log('[AirIsDrop Server] ✅ v7 Payment migration completed successfully');
+          } else {
+            console.warn('[AirIsDrop Server] ⚠️  v7 Payment migration exited with code', code);
+          }
+          resolve();  // Always continue even if migration fails
+        });
+        
+        migratePayments.on('error', (err) => {
+          console.warn('[AirIsDrop Server] ⚠️  v7 Payment migration error:', err.message);
+          resolve();
+        });
+        
+        // Timeout after 30s
+        setTimeout(() => {
+          console.warn('[AirIsDrop Server] ⚠️  v7 Payment migration timeout (30s)');
+          migratePayments.kill();
+          resolve();
+        }, 30000);
       });
 
     } catch (err) {
