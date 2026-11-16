@@ -1126,6 +1126,9 @@ input:where([type='file']):focus {
 .z-\[200\] {
   z-index: 200;
 }
+.z-\[9999\] {
+  z-index: 9999;
+}
 .mx-auto {
   margin-left: auto;
   margin-right: auto;
@@ -1584,6 +1587,9 @@ input:where([type='file']):focus {
 .max-w-\[520px\] {
   max-width: 520px;
 }
+.max-w-\[600px\] {
+  max-width: 600px;
+}
 .max-w-\[650px\] {
   max-width: 650px;
 }
@@ -1837,6 +1843,11 @@ input:where([type='file']):focus {
   margin-top: calc(1rem * calc(1 - var(--tw-space-y-reverse)));
   margin-bottom: calc(1rem * var(--tw-space-y-reverse));
 }
+.space-y-6 > :not([hidden]) ~ :not([hidden]) {
+  --tw-space-y-reverse: 0;
+  margin-top: calc(1.5rem * calc(1 - var(--tw-space-y-reverse)));
+  margin-bottom: calc(1.5rem * var(--tw-space-y-reverse));
+}
 .space-y-space-lg > :not([hidden]) ~ :not([hidden]) {
   --tw-space-y-reverse: 0;
   margin-top: calc(1.5rem * calc(1 - var(--tw-space-y-reverse)));
@@ -2030,6 +2041,9 @@ input:where([type='file']):focus {
 .border-error\/40 {
   border-color: rgb(255 180 171 / 0.4);
 }
+.border-error\/60 {
+  border-color: rgb(255 180 171 / 0.6);
+}
 .border-outline-variant {
   --tw-border-opacity: 1;
   border-color: rgb(59 73 75 / var(--tw-border-opacity, 1));
@@ -2102,6 +2116,9 @@ input:where([type='file']):focus {
 .border-secondary\/50 {
   border-color: rgb(222 183 255 / 0.5);
 }
+.border-secondary\/60 {
+  border-color: rgb(222 183 255 / 0.6);
+}
 .border-secondary\/80 {
   border-color: rgb(222 183 255 / 0.8);
 }
@@ -2121,6 +2138,12 @@ input:where([type='file']):focus {
 }
 .border-tertiary-container\/40 {
   border-color: rgb(0 249 133 / 0.4);
+}
+.border-tertiary-container\/60 {
+  border-color: rgb(0 249 133 / 0.6);
+}
+.border-tertiary\/60 {
+  border-color: rgb(218 255 222 / 0.6);
 }
 .border-white {
   --tw-border-opacity: 1;
@@ -2231,6 +2254,9 @@ input:where([type='file']):focus {
 .bg-error-container\/20 {
   background-color: rgb(147 0 10 / 0.2);
 }
+.bg-error-container\/90 {
+  background-color: rgb(147 0 10 / 0.9);
+}
 .bg-gray-900 {
   --tw-bg-opacity: 1;
   background-color: rgb(17 24 39 / var(--tw-bg-opacity, 1));
@@ -2308,6 +2334,12 @@ input:where([type='file']):focus {
 .bg-secondary\/10 {
   background-color: rgb(222 183 255 / 0.1);
 }
+.bg-secondary\/15 {
+  background-color: rgb(222 183 255 / 0.15);
+}
+.bg-secondary\/20 {
+  background-color: rgb(222 183 255 / 0.2);
+}
 .bg-slate-900\/80 {
   background-color: rgb(15 23 42 / 0.8);
 }
@@ -2362,6 +2394,9 @@ input:where([type='file']):focus {
   --tw-bg-opacity: 1;
   background-color: rgb(12 14 21 / var(--tw-bg-opacity, 1));
 }
+.bg-surface-container-lowest\/40 {
+  background-color: rgb(12 14 21 / 0.4);
+}
 .bg-surface-container-lowest\/50 {
   background-color: rgb(12 14 21 / 0.5);
 }
@@ -2389,6 +2424,9 @@ input:where([type='file']):focus {
 .bg-surface-container\/70 {
   background-color: rgb(29 31 39 / 0.7);
 }
+.bg-surface-container\/95 {
+  background-color: rgb(29 31 39 / 0.95);
+}
 .bg-surface-variant {
   --tw-bg-opacity: 1;
   background-color: rgb(51 52 60 / var(--tw-bg-opacity, 1));
@@ -2403,6 +2441,9 @@ input:where([type='file']):focus {
 .bg-tertiary-container\/10 {
   background-color: rgb(0 249 133 / 0.1);
 }
+.bg-tertiary-container\/15 {
+  background-color: rgb(0 249 133 / 0.15);
+}
 .bg-tertiary-container\/20 {
   background-color: rgb(0 249 133 / 0.2);
 }
@@ -2411,6 +2452,9 @@ input:where([type='file']):focus {
 }
 .bg-tertiary-container\/5 {
   background-color: rgb(0 249 133 / 0.05);
+}
+.bg-tertiary-container\/90 {
+  background-color: rgb(0 249 133 / 0.9);
 }
 .bg-transparent {
   background-color: transparent;
@@ -2835,6 +2879,9 @@ input:where([type='file']):focus {
 }
 .pt-3 {
   padding-top: 0.75rem;
+}
+.pt-4 {
+  padding-top: 1rem;
 }
 .pt-5 {
   padding-top: 1.25rem;
@@ -4158,6 +4205,10 @@ input:where([type='file']):focus {
   border-color: rgb(222 183 255 / 0.4);
 }
 
+.hover\:border-secondary\/60:hover {
+  border-color: rgb(222 183 255 / 0.6);
+}
+
 .hover\:bg-\[rgba\(0\2c 240\2c 255\2c 0\.12\)\]:hover {
   background-color: rgba(0,240,255,0.12);
 }
@@ -4217,6 +4268,10 @@ input:where([type='file']):focus {
   background-color: rgb(107 19 175 / 0.2);
 }
 
+.hover\:bg-secondary\/40:hover {
+  background-color: rgb(222 183 255 / 0.4);
+}
+
 .hover\:bg-slate-800\/80:hover {
   background-color: rgb(30 41 59 / 0.8);
 }
@@ -4224,6 +4279,11 @@ input:where([type='file']):focus {
 .hover\:bg-surface-container:hover {
   --tw-bg-opacity: 1;
   background-color: rgb(29 31 39 / var(--tw-bg-opacity, 1));
+}
+
+.hover\:bg-surface-container-high:hover {
+  --tw-bg-opacity: 1;
+  background-color: rgb(40 42 49 / var(--tw-bg-opacity, 1));
 }
 
 .hover\:bg-surface-container-high\/40:hover {
@@ -4234,8 +4294,16 @@ input:where([type='file']):focus {
   background-color: rgb(29 31 39 / 0.6);
 }
 
+.hover\:bg-surface-container\/80:hover {
+  background-color: rgb(29 31 39 / 0.8);
+}
+
 .hover\:bg-surface-variant\/40:hover {
   background-color: rgb(51 52 60 / 0.4);
+}
+
+.hover\:bg-tertiary-container\/40:hover {
+  background-color: rgb(0 249 133 / 0.4);
 }
 
 .hover\:bg-white:hover {
@@ -4499,6 +4567,10 @@ input:where([type='file']):focus {
 
 .group:hover .group-hover\:bg-secondary-container\/30 {
   background-color: rgb(107 19 175 / 0.3);
+}
+
+.group:hover .group-hover\:bg-secondary\/40 {
+  background-color: rgb(222 183 255 / 0.4);
 }
 
 .group:hover .group-hover\:bg-tertiary-container\/15 {

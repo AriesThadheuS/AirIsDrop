@@ -106,11 +106,12 @@ async function generateBiometricCipherKey(userId, landmarks, options = {}) {
     // ── STEP 3: Derive base key via PBKDF2 ──────────────────────────────────
     // Input: userId + landmarkSeed + salt
     // Output: 32-byte key (256 bits) suitable for AES-256-GCM
+    // P0 FIX: Upgrade PBKDF2 iterations from 100k to 600k (NIST Jan 2024 recommendation)
     const derivationInput = `${userId}|${landmarkSeed}|${salt}`;
     const keyDerivation = crypto.pbkdf2Sync(
       derivationInput,
       Buffer.from(salt, 'hex'),
-      100000, // 100k iterations (OWASP recommended for passwords; reasonable for keys)
+      600000, // P0 FIX: 600k iterations (NIST Jan 2024 recommendation for key derivation)
       32,     // 32 bytes = 256 bits
       'sha256'
     );

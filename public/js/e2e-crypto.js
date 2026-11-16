@@ -244,7 +244,7 @@ const E2ECrypto = {
       {
         name: 'PBKDF2',
         salt: salt,
-        iterations: 100000,  // OWASP recommendation (2023)
+        iterations: 600000,  // P0 FIX: 600k iterations (NIST Jan 2024 recommendation)
         hash: 'SHA-256',
       },
       passwordKey,

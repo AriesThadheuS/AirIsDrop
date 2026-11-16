@@ -159,18 +159,36 @@ function showPlanExpiryWarning(daysLeft) {
   const root = document.getElementById('toast-root');
   if (root && FEATURES.MONETIZATION_UI) {
     const toast = document.createElement('div');
-    const actionLink = FEATURES.PAYMENT_SYSTEM ? 
-      '<a href="landingpage.html#pricing" style="text-decoration: underline; margin-left: 0.5rem;">Renew now →</a>' :
-      '';
     
     toast.className = 'p-4 mb-2 rounded-lg bg-warning-container/90 border border-warning/60 text-warning font-body-md backdrop-blur-md flex items-center justify-between gap-2';
-    toast.innerHTML = `
-      <div class="flex items-center gap-2">
-        <span class="material-symbols-outlined text-[18px]">schedule</span>
-        <span>Your plan expires in ${daysLeft} day${daysLeft !== 1 ? 's' : ''}</span>
-      </div>
-      <div>${actionLink}</div>
-    `;
+    
+    // SECURITY FIX: Use DOM manipulation instead of innerHTML to prevent XSS
+    const messageDiv = document.createElement('div');
+    messageDiv.className = 'flex items-center gap-2';
+    
+    const iconSpan = document.createElement('span');
+    iconSpan.className = 'material-symbols-outlined text-[18px]';
+    iconSpan.textContent = 'schedule';
+    
+    const textSpan = document.createElement('span');
+    textSpan.textContent = `Your plan expires in ${daysLeft} day${daysLeft !== 1 ? 's' : ''}`;
+    
+    messageDiv.appendChild(iconSpan);
+    messageDiv.appendChild(textSpan);
+    
+    const actionDiv = document.createElement('div');
+    
+    if (FEATURES.PAYMENT_SYSTEM) {
+      const link = document.createElement('a');
+      link.href = 'landingpage.html#pricing';
+      link.style.textDecoration = 'underline';
+      link.style.marginLeft = '0.5rem';
+      link.textContent = 'Renew now →';
+      actionDiv.appendChild(link);
+    }
+    
+    toast.appendChild(messageDiv);
+    toast.appendChild(actionDiv);
     root.appendChild(toast);
 
     setTimeout(() => toast.remove(), 8000);

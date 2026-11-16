@@ -44,15 +44,17 @@ router.post('/create-session', async (req, res) => {
       return err(res, 400, 'INVALID_CHIRALITY', 'chirality must be LEFT or RIGHT');
     }
     
-    // Generate session ID
+    // Generate session ID and nonce for replay defense (P0 FIX)
     const sessionId = `reg_${userId}_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+    const nonce = crypto.randomBytes(16).toString('hex');  // P0 FIX: Nonce for replay defense
+    const sessionCreatedAt = Date.now();
     
     try {
       await pool.execute(
         `INSERT INTO hand_registration_sessions 
-         (session_id, user_id, chirality, device_info) 
-         VALUES (?, ?, ?, ?)`,
-        [sessionId, userId, chirality.toUpperCase(), JSON.stringify(deviceInfo || {})]
+         (session_id, user_id, chirality, device_info, nonce, created_at) 
+         VALUES (?, ?, ?, ?, ?, FROM_UNIXTIME(?/1000))`,
+        [sessionId, userId, chirality.toUpperCase(), JSON.stringify(deviceInfo || {}), nonce, sessionCreatedAt]
       );
       
       console.log(`[BiometricAPI] Session created: ${sessionId} for user ${userId}`);
@@ -61,7 +63,8 @@ router.post('/create-session', async (req, res) => {
         sessionId,
         userId,
         chirality: chirality.toUpperCase(),
-        expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+        nonce,  // P0 FIX: Return nonce to client for replay defense
+        expiresAt: new Date(sessionCreatedAt + 5 * 60 * 1000).toISOString(),
         message: 'Registration session created'
       });
       
@@ -79,18 +82,61 @@ router.post('/create-session', async (req, res) => {
 // ─────────────────────────────────────────────────────────────────────────────
 // POST /api/v1/biometrics/register-step-1
 // Submit OPEN HAND ✋🏻 gesture landmarks
+// SECURITY FIX: Validate nonce, session freshness, and timestamp freshness
 // ─────────────────────────────────────────────────────────────────────────────
 
 router.post('/register-step-1', async (req, res) => {
   try {
-    const { sessionId, userId, landmarks } = req.body;
+    const { sessionId, userId, landmarks, nonce, clientTimestamp } = req.body;
     
     if (!sessionId || !userId || !landmarks || !Array.isArray(landmarks)) {
       return err(res, 400, 'MISSING_PARAMS', 'sessionId, userId, landmarks required');
     }
+
+    // P0 FIX: Validate nonce and timestamp for replay defense
+    if (!nonce) {
+      return err(res, 400, 'MISSING_NONCE', 'nonce required for replay defense');
+    }
+
+    if (!clientTimestamp) {
+      return err(res, 400, 'MISSING_TIMESTAMP', 'clientTimestamp required for freshness check');
+    }
+
+    // Validate clientTimestamp is recent (within last 30 seconds)
+    const now = Date.now();
+    const timeDiff = now - parseInt(clientTimestamp, 10);
+    if (timeDiff < 0 || timeDiff > 30000) {
+      return err(res, 400, 'STALE_REQUEST', `Request timestamp is not fresh (${timeDiff}ms old)`);
+    }
     
     if (landmarks.length !== 21) {
       return err(res, 400, 'INVALID_LANDMARKS', 'Expected 21 landmarks');
+    }
+
+    // Fetch session and verify nonce
+    const [sessions] = await pool.execute(
+      `SELECT session_id, nonce, created_at FROM hand_registration_sessions 
+       WHERE session_id = ? AND user_id = ?`,
+      [sessionId, userId]
+    );
+
+    if (sessions.length === 0) {
+      return err(res, 404, 'SESSION_NOT_FOUND', 'Registration session not found');
+    }
+
+    const session = sessions[0];
+
+    // P0 FIX: Verify nonce matches (prevents replay from another device/context)
+    if (session.nonce !== nonce) {
+      console.warn(`[BiometricAPI] Nonce mismatch for session ${sessionId} from user ${userId}`);
+      return err(res, 401, 'INVALID_NONCE', 'Nonce verification failed - possible replay attempt');
+    }
+
+    // P0 FIX: Verify session is not expired (5 minute window)
+    const sessionCreatedMs = new Date(session.created_at).getTime();
+    const sessionAge = now - sessionCreatedMs;
+    if (sessionAge > 5 * 60 * 1000) {
+      return err(res, 410, 'SESSION_EXPIRED', `Session expired (${Math.floor(sessionAge / 1000)}s old)`);
     }
     
     // Call Python backend for feature extraction
@@ -103,14 +149,15 @@ router.post('/register-step-1', async (req, res) => {
       
       const { ratios, average, std_dev, confidence } = response.data;
       
-      // Save Step 1 result to session table
+      // Save Step 1 result to session table (include nonce for state tracking)
       await pool.execute(
         `UPDATE hand_registration_sessions 
          SET step_1_open_hand_completed = TRUE,
              step_1_open_hand_ratio_vector = ?,
-             step_1_timestamp = NOW()
+             step_1_timestamp = NOW(),
+             step_1_nonce = ?
          WHERE session_id = ? AND user_id = ?`,
-        [JSON.stringify(ratios), sessionId, userId]
+        [JSON.stringify(ratios), nonce, sessionId, userId]
       );
       
       console.log(`[BiometricAPI] Step 1 completed - ratios: ${ratios}`);
@@ -139,18 +186,61 @@ router.post('/register-step-1', async (req, res) => {
 // ─────────────────────────────────────────────────────────────────────────────
 // POST /api/v1/biometrics/register-step-2
 // Submit CLOSED HAND ✊🏻 gesture landmarks
+// SECURITY FIX: Validate nonce, session freshness, and timestamp freshness
 // ─────────────────────────────────────────────────────────────────────────────
 
 router.post('/register-step-2', async (req, res) => {
   try {
-    const { sessionId, userId, landmarks } = req.body;
+    const { sessionId, userId, landmarks, nonce, clientTimestamp } = req.body;
     
     if (!sessionId || !userId || !landmarks || !Array.isArray(landmarks)) {
       return err(res, 400, 'MISSING_PARAMS', 'sessionId, userId, landmarks required');
     }
+
+    // P0 FIX: Validate nonce and timestamp for replay defense
+    if (!nonce) {
+      return err(res, 400, 'MISSING_NONCE', 'nonce required for replay defense');
+    }
+
+    if (!clientTimestamp) {
+      return err(res, 400, 'MISSING_TIMESTAMP', 'clientTimestamp required for freshness check');
+    }
+
+    // Validate clientTimestamp is recent (within last 30 seconds)
+    const now = Date.now();
+    const timeDiff = now - parseInt(clientTimestamp, 10);
+    if (timeDiff < 0 || timeDiff > 30000) {
+      return err(res, 400, 'STALE_REQUEST', `Request timestamp is not fresh (${timeDiff}ms old)`);
+    }
     
     if (landmarks.length !== 21) {
       return err(res, 400, 'INVALID_LANDMARKS', 'Expected 21 landmarks');
+    }
+
+    // Fetch session and verify nonce
+    const [sessions] = await pool.execute(
+      `SELECT session_id, nonce, created_at FROM hand_registration_sessions 
+       WHERE session_id = ? AND user_id = ?`,
+      [sessionId, userId]
+    );
+
+    if (sessions.length === 0) {
+      return err(res, 404, 'SESSION_NOT_FOUND', 'Registration session not found');
+    }
+
+    const session = sessions[0];
+
+    // P0 FIX: Verify nonce matches (prevents replay from another device/context)
+    if (session.nonce !== nonce) {
+      console.warn(`[BiometricAPI] Nonce mismatch for session ${sessionId} from user ${userId}`);
+      return err(res, 401, 'INVALID_NONCE', 'Nonce verification failed - possible replay attempt');
+    }
+
+    // P0 FIX: Verify session is not expired (5 minute window)
+    const sessionCreatedMs = new Date(session.created_at).getTime();
+    const sessionAge = now - sessionCreatedMs;
+    if (sessionAge > 5 * 60 * 1000) {
+      return err(res, 410, 'SESSION_EXPIRED', `Session expired (${Math.floor(sessionAge / 1000)}s old)`);
     }
     
     // Call Python backend for feature extraction
@@ -163,14 +253,15 @@ router.post('/register-step-2', async (req, res) => {
       
       const { ratios, average, std_dev, confidence } = response.data;
       
-      // Save Step 2 result to session table
+      // Save Step 2 result to session table (include nonce for state tracking)
       await pool.execute(
         `UPDATE hand_registration_sessions 
          SET step_2_close_hand_completed = TRUE,
              step_2_close_hand_ratio_vector = ?,
-             step_2_timestamp = NOW()
+             step_2_timestamp = NOW(),
+             step_2_nonce = ?
          WHERE session_id = ? AND user_id = ?`,
-        [JSON.stringify(ratios), sessionId, userId]
+        [JSON.stringify(ratios), nonce, sessionId, userId]
       );
       
       console.log(`[BiometricAPI] Step 2 completed - ratios: ${ratios}`);
@@ -203,15 +294,26 @@ router.post('/register-step-2', async (req, res) => {
 
 router.post('/finalize', async (req, res) => {
   try {
-    const { sessionId, userId } = req.body;
+    const { sessionId, userId, clientTimestamp } = req.body;
     
     if (!sessionId || !userId) {
       return err(res, 400, 'MISSING_PARAMS', 'sessionId and userId required');
     }
+
+    // P0 FIX: Validate timestamp for freshness check
+    if (!clientTimestamp) {
+      return err(res, 400, 'MISSING_TIMESTAMP', 'clientTimestamp required for freshness check');
+    }
+
+    const now = Date.now();
+    const timeDiff = now - parseInt(clientTimestamp, 10);
+    if (timeDiff < 0 || timeDiff > 30000) {
+      return err(res, 400, 'STALE_REQUEST', `Request timestamp is not fresh (${timeDiff}ms old)`);
+    }
     
     // Fetch session data
     const [sessions] = await pool.execute(
-      `SELECT session_id, chirality, step_1_open_hand_ratio_vector, step_2_close_hand_ratio_vector
+      `SELECT session_id, chirality, step_1_open_hand_ratio_vector, step_2_close_hand_ratio_vector, created_at
        FROM hand_registration_sessions
        WHERE session_id = ? AND user_id = ?`,
       [sessionId, userId]
@@ -222,6 +324,13 @@ router.post('/finalize', async (req, res) => {
     }
     
     const session = sessions[0];
+
+    // P0 FIX: Verify session is not expired (5 minute window)
+    const sessionCreatedMs = new Date(session.created_at).getTime();
+    const sessionAge = now - sessionCreatedMs;
+    if (sessionAge > 5 * 60 * 1000) {
+      return err(res, 410, 'SESSION_EXPIRED', `Session expired (${Math.floor(sessionAge / 1000)}s old)`);
+    }
     
     if (!session.step_1_open_hand_ratio_vector || !session.step_2_close_hand_ratio_vector) {
       return err(res, 400, 'INCOMPLETE_REGISTRATION', 'Both steps not completed yet');

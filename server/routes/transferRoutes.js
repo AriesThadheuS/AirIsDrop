@@ -27,6 +27,7 @@ const {
   getSessionWindowStatus,
   getAuditHistory,
 } = require('../utils/session-expiry-manager');
+const verifyToken = require('../middleware/verifyToken');
 
 const router = express.Router();
 
@@ -53,13 +54,13 @@ const upload = multer({
 // ─────────────────────────────────────────────────────────────────────────────
 // POST /api/v1/transfer/upload-staged
 // Stage file to cloud storage with instant metadata entry
+// SECURITY: Requires authentication via verifyToken middleware
 // ─────────────────────────────────────────────────────────────────────────────
 
-router.post('/upload-staged', upload.single('file'), async (req, res) => {
+router.post('/upload-staged', verifyToken, upload.single('file'), async (req, res) => {
   try {
     const {
       stagingSessionId,
-      userId,
       fileName,
       mimeType,
       fileSizeBytes,
@@ -67,8 +68,14 @@ router.post('/upload-staged', upload.single('file'), async (req, res) => {
       description,
     } = req.body;
 
+    // SECURITY FIX: Extract userId from authenticated user, not request body
+    const userId = req.user?.id || req.user?.uid;
+    if (!userId) {
+      return err(res, 401, 'UNAUTHORIZED', 'Authentication required');
+    }
+
     // Validate required fields
-    if (!stagingSessionId || !userId || !fileName || !req.file) {
+    if (!stagingSessionId || !fileName || !req.file) {
       return err(res, 400, 'MISSING_PARAMS', 'Required fields missing');
     }
 
@@ -155,21 +162,28 @@ router.post('/upload-staged', upload.single('file'), async (req, res) => {
 // ─────────────────────────────────────────────────────────────────────────────
 // GET /api/v1/transfer/staging-status/:stagingSessionId
 // Get staging session status
+// SECURITY: Requires authentication + ownership verification
 // ─────────────────────────────────────────────────────────────────────────────
 
-router.get('/staging-status/:stagingSessionId', async (req, res) => {
+router.get('/staging-status/:stagingSessionId', verifyToken, async (req, res) => {
   try {
     const { stagingSessionId } = req.params;
+    const userId = req.user?.id || req.user?.uid;
+    
+    if (!userId) {
+      return err(res, 401, 'UNAUTHORIZED', 'Authentication required');
+    }
 
+    // SECURITY FIX: Verify ownership of the staging session
     const [sessions] = await pool.execute(
       `SELECT session_id, sender_id, file_name, file_size_bytes, mime_type,
               status, created_at, expires_at
-       FROM encrypted_sessions WHERE session_id = ?`,
-      [stagingSessionId]
+       FROM encrypted_sessions WHERE session_id = ? AND sender_id = ?`,
+      [stagingSessionId, userId]
     );
 
     if (sessions.length === 0) {
-      return err(res, 404, 'SESSION_NOT_FOUND', 'Staging session not found');
+      return err(res, 404, 'SESSION_NOT_FOUND', 'Staging session not found or access denied');
     }
 
     const session = sessions[0];
@@ -193,12 +207,13 @@ router.get('/staging-status/:stagingSessionId', async (req, res) => {
 // ─────────────────────────────────────────────────────────────────────────────
 // GET /api/v1/transfer/staging-sessions
 // List all staging sessions for authenticated user
+// SECURITY: Requires authentication via verifyToken middleware
 // ─────────────────────────────────────────────────────────────────────────────
 
-router.get('/staging-sessions', async (req, res) => {
+router.get('/staging-sessions', verifyToken, async (req, res) => {
   try {
-    // Get userId from Firebase token (in production)
-    const userId = req.user?.uid || req.body?.userId;
+    // Get userId from authenticated user (fixed - was accepting from body)
+    const userId = req.user?.id || req.user?.uid;
 
     if (!userId) {
       return err(res, 401, 'UNAUTHORIZED', 'User not authenticated');
@@ -235,29 +250,45 @@ router.get('/staging-sessions', async (req, res) => {
 // ─────────────────────────────────────────────────────────────────────────────
 // POST /api/v1/transfer/cancel-staging
 // Cancel/delete a staged file
+// SECURITY: Requires authentication + ownership verification
 // ─────────────────────────────────────────────────────────────────────────────
 
-router.post('/cancel-staging', async (req, res) => {
+router.post('/cancel-staging', verifyToken, async (req, res) => {
   try {
     const { stagingSessionId } = req.body;
+    const userId = req.user?.id || req.user?.uid;
+    
+    if (!userId) {
+      return err(res, 401, 'UNAUTHORIZED', 'Authentication required');
+    }
 
     if (!stagingSessionId) {
       return err(res, 400, 'MISSING_PARAMS', 'stagingSessionId required');
+    }
+
+    // SECURITY FIX: Verify ownership before cancelling
+    const [sessions] = await pool.execute(
+      `SELECT session_id FROM encrypted_sessions WHERE session_id = ? AND sender_id = ? LIMIT 1`,
+      [stagingSessionId, userId]
+    );
+
+    if (sessions.length === 0) {
+      return err(res, 403, 'FORBIDDEN', 'You do not own this staging session');
     }
 
     // Mark as cancelled in DB
     const [result] = await pool.execute(
       `UPDATE encrypted_sessions 
        SET status = 'CANCELLED' 
-       WHERE session_id = ? AND status = 'STAGED_FOR_TRANSFER'`,
-      [stagingSessionId]
+       WHERE session_id = ? AND sender_id = ? AND status = 'STAGED_FOR_TRANSFER'`,
+      [stagingSessionId, userId]
     );
 
     if (result.affectedRows === 0) {
-      return err(res, 404, 'SESSION_NOT_FOUND', 'Staging session not found');
+      return err(res, 404, 'SESSION_NOT_FOUND', 'Staging session not found or already cancelled');
     }
 
-    console.log(`[TransferAPI] Staging cancelled: ${stagingSessionId}`);
+    console.log(`[TransferAPI] Staging cancelled: ${stagingSessionId} by user ${userId}`);
 
     // TODO: Delete from Cloud Storage
 
@@ -283,17 +314,22 @@ router.post('/cancel-staging', async (req, res) => {
 //   4. If match: Lock file to sender, broadcast session to receivers
 // ─────────────────────────────────────────────────────────────────────────────
 
-router.post('/grab', async (req, res) => {
+router.post('/grab', verifyToken, async (req, res) => {
   try {
     const { 
       stagingSessionId,
-      senderUserId,
       closedFistHash,       // SHA-256 hash of closed hand landmarks
       closedFistLandmarks   // 21-point MediaPipe landmarks for verification
     } = req.body;
 
-    if (!stagingSessionId || !senderUserId || !closedFistHash) {
-      return err(res, 400, 'MISSING_PARAMS', 'stagingSessionId, senderUserId, closedFistHash required');
+    // SECURITY FIX: Extract userId from authenticated user, not request body
+    const senderUserId = req.user?.id || req.user?.uid;
+    if (!senderUserId) {
+      return err(res, 401, 'UNAUTHORIZED', 'Authentication required');
+    }
+
+    if (!stagingSessionId || !closedFistHash) {
+      return err(res, 400, 'MISSING_PARAMS', 'stagingSessionId and closedFistHash required');
     }
 
     // ── PART 1B-1: Validate incoming landmarks ─────────────────────────────
@@ -405,17 +441,22 @@ router.post('/grab', async (req, res) => {
 // Returns 403 if hand not registered or doesn't match, 200 if verified & transferred
 // ─────────────────────────────────────────────────────────────────────────────
 
-router.post('/ungrab', async (req, res) => {
+router.post('/ungrab', verifyToken, async (req, res) => {
   try {
     const {
       stagingSessionId,
-      receiverUserId,
       openHandHash,         // SHA-256 hash of open hand landmarks
       openHandLandmarks     // 21-point MediaPipe landmarks for verification
     } = req.body;
 
-    if (!stagingSessionId || !receiverUserId || !openHandHash) {
-      return err(res, 400, 'MISSING_PARAMS', 'stagingSessionId, receiverUserId, openHandHash required');
+    // SECURITY FIX: Extract userId from authenticated user, not request body
+    const receiverUserId = req.user?.id || req.user?.uid;
+    if (!receiverUserId) {
+      return err(res, 401, 'UNAUTHORIZED', 'Authentication required');
+    }
+
+    if (!stagingSessionId || !openHandHash) {
+      return err(res, 400, 'MISSING_PARAMS', 'stagingSessionId and openHandHash required');
     }
 
     // CULPRIT 7 FIX: Verify receiver's registered biometric against current UNGRAB gesture
@@ -560,18 +601,38 @@ function scheduleSessionPurge(sessionId, delayMs) {
 // Initiate transfer after handshake verification
 // ─────────────────────────────────────────────────────────────────────────────
 
-router.post('/initiate', async (req, res) => {
+router.post('/initiate', verifyToken, async (req, res) => {
   try {
     const {
       stagingSessionId,
-      senderUserId,
-      receiverUserId,
       distance,
       ultrasonicToken,
       biometricSha256,
     } = req.body;
 
-    if (!stagingSessionId || !senderUserId || !receiverUserId) {
+    // SECURITY FIX: Extract userIds from authenticated user and request validation
+    const senderUserId = req.user?.id || req.user?.uid;
+    const receiverUserIdFromBody = req.body.receiverUserId;
+
+    if (!senderUserId) {
+      return err(res, 401, 'UNAUTHORIZED', 'Authentication required');
+    }
+
+    if (!stagingSessionId || !receiverUserIdFromBody) {
+      return err(res, 400, 'MISSING_PARAMS', 'stagingSessionId and receiverUserId required');
+    }
+
+    // SECURITY: Verify sender owns the staging session
+    const [ownershipCheck] = await pool.execute(
+      `SELECT sender_id FROM encrypted_sessions WHERE session_id = ? LIMIT 1`,
+      [stagingSessionId]
+    );
+
+    if (ownershipCheck.length === 0 || ownershipCheck[0].sender_id !== senderUserId) {
+      return err(res, 403, 'FORBIDDEN', 'You do not own this staging session');
+    }
+
+    if (!stagingSessionId || !senderUserId || !receiverUserIdFromBody) {
       return err(res, 400, 'MISSING_PARAMS', 'Required parameters missing');
     }
 
@@ -583,12 +644,12 @@ router.post('/initiate', async (req, res) => {
     // Fetch staged session
     const [sessions] = await pool.execute(
       `SELECT session_id, file_name, file_size_bytes 
-       FROM encrypted_sessions WHERE session_id = ? AND status = 'STAGED_FOR_TRANSFER'`,
-      [stagingSessionId]
+       FROM encrypted_sessions WHERE session_id = ? AND status = 'STAGED_FOR_TRANSFER' AND sender_id = ?`,
+      [stagingSessionId, senderUserId]
     );
 
     if (sessions.length === 0) {
-      return err(res, 404, 'SESSION_NOT_FOUND', 'Staged file not found');
+      return err(res, 404, 'SESSION_NOT_FOUND', 'Staged file not found or access denied');
     }
 
     const session = sessions[0];
@@ -634,12 +695,28 @@ router.post('/initiate', async (req, res) => {
 // Mark transfer as complete (after file delivery)
 // ─────────────────────────────────────────────────────────────────────────────
 
-router.post('/complete', async (req, res) => {
+router.post('/complete', verifyToken, async (req, res) => {
   try {
-    const { stagingSessionId, receiverUserId, deliveryChecksum } = req.body;
+    const { stagingSessionId, deliveryChecksum } = req.body;
 
-    if (!stagingSessionId || !receiverUserId) {
-      return err(res, 400, 'MISSING_PARAMS', 'Required parameters missing');
+    // SECURITY FIX: Extract receiverUserId from authenticated user
+    const receiverUserId = req.user?.id || req.user?.uid;
+    if (!receiverUserId) {
+      return err(res, 401, 'UNAUTHORIZED', 'Authentication required');
+    }
+
+    if (!stagingSessionId) {
+      return err(res, 400, 'MISSING_PARAMS', 'stagingSessionId required');
+    }
+
+    // SECURITY: Verify receiver owns the transfer session
+    const [sessionCheck] = await pool.execute(
+      `SELECT session_id FROM encrypted_sessions WHERE session_id = ? AND receiver_id = ? LIMIT 1`,
+      [stagingSessionId, receiverUserId]
+    );
+
+    if (sessionCheck.length === 0) {
+      return err(res, 403, 'FORBIDDEN', 'You are not the receiver of this transfer');
     }
 
     // Verify checksum matches (integrity check)
@@ -656,11 +733,11 @@ router.post('/complete', async (req, res) => {
     await pool.execute(
       `UPDATE encrypted_sessions 
        SET status = 'TRANSFERRED', transfer_completed_at = NOW()
-       WHERE session_id = ?`,
-      [stagingSessionId]
+       WHERE session_id = ? AND receiver_id = ?`,
+      [stagingSessionId, receiverUserId]
     );
 
-    console.log(`[TransferAPI] ✓ Transfer completed: ${stagingSessionId}`);
+    console.log(`[TransferAPI] ✓ Transfer completed: ${stagingSessionId} by receiver ${receiverUserId}`);
 
     return ok(res, {
       stagingSessionId,
@@ -680,11 +757,13 @@ router.post('/complete', async (req, res) => {
 //   (a) User's hand biometrics are registered
 //   (b) Active sender payload is staged and ready
 // Returns deterministic status codes for UI alerting
+// SECURITY: Requires authentication via verifyToken middleware
 // ─────────────────────────────────────────────────────────────────────────────
 
-router.get('/status', async (req, res) => {
+router.get('/status', verifyToken, async (req, res) => {
   try {
-    const userId = req.user?.uid || req.query?.userId;
+    // SECURITY FIX: Extract userId from authenticated user, not query params
+    const userId = req.user?.id || req.user?.uid;
 
     if (!userId) {
       return err(res, 401, 'UNAUTHORIZED', 'User not authenticated');
@@ -749,9 +828,10 @@ router.get('/status', async (req, res) => {
 // Returns: { registered: boolean, message: string }
 // ─────────────────────────────────────────────────────────────────────────────
 
-router.get('/hand-biometrics-status', async (req, res) => {
+router.get('/hand-biometrics-status', verifyToken, async (req, res) => {
   try {
-    const userId = req.user?.uid || req.query?.userId;
+    // SECURITY FIX: Extract userId from authenticated user
+    const userId = req.user?.id || req.user?.uid;
 
     if (!userId) {
       return err(res, 401, 'UNAUTHORIZED', 'User not authenticated');
@@ -759,8 +839,9 @@ router.get('/hand-biometrics-status', async (req, res) => {
 
     const [biometricRows] = await pool.execute(
       `SELECT status FROM hand_biometrics 
-       WHERE user_id = ? ORDER BY created_at DESC LIMIT 1`,
-      [userId]
+       WHERE user_id = ? OR user_id = (SELECT id FROM users WHERE firebase_uid = ? LIMIT 1)
+       ORDER BY created_at DESC LIMIT 1`,
+      [userId, String(userId)]
     );
 
     if (biometricRows.length === 0) {
@@ -795,23 +876,29 @@ router.get('/hand-biometrics-status', async (req, res) => {
 // Receiver uses this to show "SENDER DATA GRABBED" alert banner
 // ─────────────────────────────────────────────────────────────────────────────
 
-router.get('/status/:sessionId', async (req, res) => {
+router.get('/status/:sessionId', verifyToken, async (req, res) => {
   try {
     const { sessionId } = req.params;
+    const userId = req.user?.id || req.user?.uid;
+    
+    if (!userId) {
+      return err(res, 401, 'UNAUTHORIZED', 'Authentication required');
+    }
 
     if (!sessionId) {
       return err(res, 400, 'MISSING_PARAMS', 'sessionId required');
     }
 
+    // SECURITY FIX: Verify user is either sender or receiver
     const [sessions] = await pool.execute(
       `SELECT session_id, sender_id, receiver_id, file_name, file_size_bytes, 
               status, sender_verified, receiver_verified, created_at, updated_at, transferred_at
-       FROM encrypted_sessions WHERE session_id = ?`,
-      [sessionId]
+       FROM encrypted_sessions WHERE session_id = ? AND (sender_id = ? OR receiver_id = ?)`,
+      [sessionId, userId, userId]
     );
 
     if (sessions.length === 0) {
-      return err(res, 404, 'SESSION_NOT_FOUND', 'Transfer session not found');
+      return err(res, 404, 'SESSION_NOT_FOUND', 'Transfer session not found or access denied');
     }
 
     const session = sessions[0];
@@ -851,30 +938,36 @@ router.get('/status/:sessionId', async (req, res) => {
 //   - secondsRemaining: number
 //   - status: current session status
 //   - windowStatus: ACTIVE | EXPIRED
+// SECURITY: Requires authentication via verifyToken middleware
 // ─────────────────────────────────────────────────────────────────────────────
 
-router.get('/session/:sessionId', async (req, res) => {
+router.get('/session/:sessionId', verifyToken, async (req, res) => {
   try {
     const { sessionId } = req.params;
+    const userId = req.user?.id || req.user?.uid;
+    
+    if (!userId) {
+      return err(res, 401, 'UNAUTHORIZED', 'Authentication required');
+    }
 
     if (!sessionId) {
       return err(res, 400, 'MISSING_PARAMS', 'sessionId required');
     }
 
-    // ── Check 1: Session exists in p2p_sessions or encrypted_sessions ───────
+    // ── Check 1: Session exists and user is authorized ───────────────────────
     const [sessions] = await pool.execute(
       `SELECT session_id, sender_id, receiver_id, status, 
               created_at, initiated_at, receiver_accepted_at, multi_share_enabled
-       FROM p2p_sessions WHERE session_id = ?
+       FROM p2p_sessions WHERE session_id = ? AND (sender_id = ? OR receiver_id = ?)
        UNION
        SELECT session_id, sender_uid, NULL, status, created_at, created_at, NULL, 0
-       FROM encrypted_sessions WHERE session_id = ?`,
-      [sessionId, sessionId]
+       FROM encrypted_sessions WHERE session_id = ? AND sender_uid = ?`,
+      [sessionId, userId, userId, sessionId, userId]
     );
 
     if (sessions.length === 0) {
-      console.warn(`[TransferAPI] Session not found: ${sessionId}`);
-      return err(res, 404, 'SESSION_NOT_FOUND', 'Transfer session does not exist');
+      console.warn(`[TransferAPI] Session not found or access denied: ${sessionId} for user ${userId}`);
+      return err(res, 404, 'SESSION_NOT_FOUND', 'Transfer session does not exist or access denied');
     }
 
     const session = sessions[0];
@@ -932,15 +1025,21 @@ router.get('/session/:sessionId', async (req, res) => {
 //   200: Receiver registered successfully
 //   410: Session window expired
 //   404: Session not found
+// SECURITY: Requires authentication via verifyToken middleware
 // ─────────────────────────────────────────────────────────────────────────────
 
-router.post('/session/:sessionId/register-receiver', async (req, res) => {
+router.post('/session/:sessionId/register-receiver', verifyToken, async (req, res) => {
   try {
     const { sessionId } = req.params;
-    const { receiverId } = req.body;
 
-    if (!sessionId || !receiverId) {
-      return err(res, 400, 'MISSING_PARAMS', 'sessionId and receiverId required');
+    // SECURITY FIX: Extract receiverId from authenticated user
+    const receiverId = req.user?.id || req.user?.uid;
+    if (!receiverId) {
+      return err(res, 401, 'UNAUTHORIZED', 'Authentication required');
+    }
+
+    if (!sessionId) {
+      return err(res, 400, 'MISSING_PARAMS', 'sessionId required');
     }
 
     // ── Check window validity first ──────────────────────────────────────────
@@ -990,11 +1089,17 @@ router.post('/session/:sessionId/register-receiver', async (req, res) => {
 //   - FAILED attempts
 //   - EXPIRED sessions
 //   - CANCELLED transfers
+// SECURITY: Requires authentication + ownership verification
 // ─────────────────────────────────────────────────────────────────────────────
 
-router.get('/session/:sessionId/audit', async (req, res) => {
+router.get('/session/:sessionId/audit', verifyToken, async (req, res) => {
   try {
     const { sessionId } = req.params;
+    const userId = req.user?.id || req.user?.uid;
+    
+    if (!userId) {
+      return err(res, 401, 'UNAUTHORIZED', 'Authentication required');
+    }
 
     if (!sessionId) {
       return err(res, 400, 'MISSING_PARAMS', 'sessionId required');
@@ -1029,12 +1134,18 @@ router.get('/session/:sessionId/audit', async (req, res) => {
 //   410: Session window expired (410 Gone)
 //   404: Session not found
 //   403: Receiver not authorized or biometric not registered
+// SECURITY: Requires authentication + ownership verification
 // ─────────────────────────────────────────────────────────────────────────────
 
-router.get('/session/:sessionId/encrypted-payload', async (req, res) => {
+router.get('/session/:sessionId/encrypted-payload', verifyToken, async (req, res) => {
   try {
     const { sessionId } = req.params;
-    const receiverId = req.query.receiverId || req.user?.uid;
+    // SECURITY FIX: Extract receiverId from authenticated user
+    const receiverId = req.user?.id || req.user?.uid;
+
+    if (!receiverId) {
+      return err(res, 401, 'UNAUTHORIZED', 'Authentication required');
+    }
 
     if (!sessionId) {
       return err(res, 400, 'MISSING_PARAMS', 'sessionId required');
@@ -1138,16 +1249,21 @@ router.get('/session/:sessionId/encrypted-payload', async (req, res) => {
 // Called by receiver-handshake-v6.js after successful decryption
 // ─────────────────────────────────────────────────────────────────────────────
 
-router.post('/session/handshake-complete', async (req, res) => {
+router.post('/session/handshake-complete', verifyToken, async (req, res) => {
   try {
     const {
       sessionId,
-      receiverId,
       handshakeStatus,  // 'COMPLETED' | 'FAILED'
       gestureSequence,
       decryptedFileSize,
       reasonIfFailed,
     } = req.body;
+
+    // SECURITY FIX: Extract receiverId from authenticated user
+    const receiverId = req.user?.id || req.user?.uid;
+    if (!receiverId) {
+      return err(res, 401, 'UNAUTHORIZED', 'Authentication required');
+    }
 
     if (!sessionId || !handshakeStatus) {
       return err(res, 400, 'MISSING_PARAMS', 'sessionId and handshakeStatus required');

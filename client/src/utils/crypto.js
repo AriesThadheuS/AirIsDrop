@@ -16,11 +16,12 @@ export async function encryptPayloadAES256(plainText, secretPin) {
     );
 
     const salt = crypto.getRandomValues(new Uint8Array(16));
+    // P0 FIX: Upgrade iterations from 100k to 600k (NIST Jan 2024 recommendation)
     const key = await crypto.subtle.deriveKey(
         {
             name: 'PBKDF2',
             salt,
-            iterations: 100000,
+            iterations: 600000,  // P0 FIX: 600k iterations (NIST Jan 2024 recommendation)
             hash: 'SHA-256',
         },
         keyMaterial,
@@ -69,7 +70,7 @@ export async function decryptPayloadAES256(cipherBase64, secretPin) {
             {
                 name: 'PBKDF2',
                 salt,
-                iterations: 100000,
+                iterations: 600000,  // P0 FIX: 600k iterations (NIST Jan 2024 recommendation)
                 hash: 'SHA-256',
             },
             keyMaterial,

@@ -165,12 +165,13 @@ async function deriveAesKey(cipherKey, salt) {
     );
 
     // STEP 3: Derive 32 bytes (256 bits) using PBKDF2
+    // P0 FIX: Upgrade iterations from 100k to 600k (NIST Jan 2024 recommendation)
     const derivedBits = await crypto.subtle.deriveBits(
       {
         name: 'PBKDF2',
         hash: 'SHA-256',
         salt: saltBytes,
-        iterations: 100000,
+        iterations: 600000,  // P0 FIX: 600k iterations (NIST Jan 2024 recommendation)
       },
       importedKey,
       256

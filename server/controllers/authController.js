@@ -38,9 +38,28 @@ if (!JWT_SECRET) {
 
 /* ─── helpers ─────────────────────────────────────────────── */
 
+/**
+ * Generate unique JWT ID (jti) for token revocation tracking.
+ * Format: <timestamp>.<randomBytes>
+ */
+function generateJTI() {
+  const crypto = require('crypto');
+  const timestamp = Date.now().toString(36);
+  const randomBytes = crypto.randomBytes(12).toString('hex');
+  return `${timestamp}.${randomBytes}`;
+}
+
 function issueJWT (user) {
+  const jti = generateJTI();
   return jwt.sign(
-    { id: user.id, username: user.username, email: user.email, uid: user.firebase_uid || null },
+    { 
+      id: user.id, 
+      username: user.username, 
+      email: user.email, 
+      uid: user.firebase_uid || null,
+      jti: jti,  // JWT ID for revocation tracking
+      type: 'access'  // Token type (access vs refresh)
+    },
     JWT_SECRET,
     { expiresIn: JWT_EXPIRES }
   );

@@ -286,6 +286,7 @@ app.use('/api/auth', authLimiter, authRoutes);  // Strict: 5 req/15min
 app.use('/api/p2p',  apiLimiter, require('./routes/p2pRoutes'));  // General: 100 req/min
 app.use('/api/user', apiLimiter, require('./routes/userBiometricRoutes'));  // User biometrics
 app.use('/api/transfer-logs', apiLimiter, auditRoutes);
+app.use('/api/v1/transfer', apiLimiter, require('./routes/transferRoutes'));  // Transfer endpoints
 app.use('/api/v1/payments', apiLimiter, require('./routes/paymentRoutes'));  // v7 Payment system
 
 // MANDATE 4: Zombie session cleanup — expires stale sessions every 5 minutes.
@@ -383,10 +384,18 @@ Promise.all([
     console.warn('[SocketIO/Redis] Sub connect failed — single-instance mode:', e.message);
     return null;
   }),
-]).then(() => {
-  // createSignalingServer attaches the Redis adapter if both clients connected.
+]).then((results) => {
+  // Check if Redis actually connected successfully
+  const redisPubConnected = results[0] !== null && _redisPub.status === 'ready';
+  const redisSubConnected = results[1] !== null && _redisSub.status === 'ready';
+  
+  // Only pass Redis clients if BOTH are connected; otherwise pass null to fallback to single-instance
+  const pubClient = redisPubConnected ? _redisPub : null;
+  const subClient = redisSubConnected ? _redisSub : null;
+  
+  // createSignalingServer attaches the Redis adapter only if both clients connected.
   // If either is null (connection failed), it falls back to single-instance mode.
-  const { io, getMetrics, shutdown } = createSignalingServer(httpServer, _redisPub, _redisSub);
+  const { io, getMetrics, shutdown } = createSignalingServer(httpServer, pubClient, subClient);
 
   // Expose io globally so other modules can emit events if needed
   app.locals.io         = io;
@@ -401,7 +410,7 @@ Promise.all([
   process.once('SIGTERM', _shutdownSignaling);
   process.once('SIGINT',  _shutdownSignaling);
 
-  console.log('[AirIsDrop Server] Socket.io signaling initialized — Redis adapter:', !!(_redisPub.status === 'ready'));
+  console.log('[AirIsDrop Server] Socket.io signaling initialized — Redis adapter:', !!(pubClient && pubClient.status === 'ready'));
 
   // ── PART 1A-3: Run v6 Biometric Cipher Key Migration (Idempotent) ─────────
   // This migration adds biometric_cipher_key columns and transfer_audit_history table
