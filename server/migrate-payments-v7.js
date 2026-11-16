@@ -33,14 +33,23 @@
 'use strict';
 
 // Load environment variables
-require('dotenv').config({
-  path: require('path').join(__dirname, '.env'),
+const path = require('path');
+const dotenv = require('dotenv');
+const fs = require('fs');
+
+// Try to load .env first, then .env.production as fallback
+let envPath = path.join(__dirname, '.env');
+if (!fs.existsSync(envPath)) {
+  envPath = path.join(__dirname, '..', '.env.production');
+}
+
+dotenv.config({
+  path: envPath,
   override: false,
   quiet: true,
 });
 
 const mysql = require('mysql2/promise');
-const path = require('path');
 
 // ── SAFE MYSQL CONNECTION ────────────────────────────────────────────────────
 async function createConnection() {
@@ -166,7 +175,7 @@ async function migrate() {
         await conn.execute(`
           CREATE TABLE payment_transactions (
             id INT AUTO_INCREMENT,
-            user_id VARCHAR(36) NOT NULL,
+            user_id CHAR(36) COLLATE utf8mb4_0900_ai_ci NOT NULL,
             plan_name VARCHAR(100) NOT NULL,
             plan_tier VARCHAR(50) NOT NULL,
             payment_method VARCHAR(50) NOT NULL COMMENT 'razorpay|stripe',
@@ -191,8 +200,8 @@ async function migrate() {
             INDEX idx_verified_at (verified_at),
             INDEX idx_plan_tier (plan_tier),
             CONSTRAINT fk_user_id FOREIGN KEY (user_id) 
-              REFERENCES users(id) ON DELETE CASCADE
-          ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+              REFERENCES users(user_id) ON DELETE CASCADE
+          ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
         `);
         console.log('   ✅ payment_transactions table created');
       } catch (err) {
