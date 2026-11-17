@@ -67,9 +67,17 @@ function normalizeHandLandmarks(landmarks) {
 
     const palmScale = distance(wrist, middleMcp);
     if (palmScale < 0.001) {
-      // Avoid division by zero; hand too close or tracking failed
-      console.warn('[hand-normalization] Palm scale too small:', palmScale);
-      return landmarks; // Fallback
+      // V10 HP FIX: Throw instead of silently returning raw coordinates.
+      // Callers (biometricRoutes.js) must reject this — enrolling un-normalized
+      // coordinates causes false-rejection on later verification.
+      const normErr = new Error(
+        'INVALID_HAND_SCALE: palmScale=' + palmScale +
+        '. Hand may be too far, partially occluded, or in low light.' +
+        ' Ask the user to move closer and ensure adequate lighting.'
+      );
+      normErr.code = 'INVALID_HAND_SCALE';
+      normErr.palmScale = palmScale;
+      throw normErr;
     }
 
     // Normalize: translate to wrist origin, scale by palm distance

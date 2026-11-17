@@ -234,10 +234,13 @@ exports.login = async (req, res) => {
       // Check if user already has active session on another device
       const currentTime = Date.now();
       const SESSION_WINDOW_MS = 30 * 60 * 1000; // 30-minute session window
+      const sessionAge = currentTime - new Date(user.last_active_at).getTime();
       const hasActiveSession = user.active_session_token && user.last_active_at
-        && (currentTime - new Date(user.last_active_at).getTime()) < SESSION_WINDOW_MS;
+        && sessionAge < SESSION_WINDOW_MS;
 
-      if (hasActiveSession && !forceTakeover) {
+      // V10 HP FIX: Only block if session is genuinely active (< 5 min old).
+      // Sessions older than 5 minutes are treated as crashed/stale and auto-superseded.
+      if (hasActiveSession && sessionAge < 300000 && !forceTakeover) {
         // User is already logged in somewhere else — return 409 with Force Logout option
         console.warn(`[AUTH] Active session detected for user ${user.id} (${effectiveEmail}) — login from new device blocked`);
         return res.status(409).json({
@@ -253,9 +256,11 @@ exports.login = async (req, res) => {
       const crypto = require('crypto');
       const newSessionToken = crypto.randomUUID();
 
-      // If forceTakeover=true, invalidate the old session and issue new token
+      // If forceTakeover=true or stale session (>= 5 min), supersede the old session
       if (forceTakeover) {
         console.info(`[AUTH] Force logout initiated for user ${user.id} — previous session terminated`);
+      } else if (hasActiveSession && sessionAge >= 300000) {
+        console.info(`[AUTH] Stale session auto-superseded for user ${user.id} (session age: ${Math.floor(sessionAge / 1000)}s)`);
       }
 
       // Update session token in database
@@ -299,10 +304,13 @@ exports.login = async (req, res) => {
       // ── PART 3 FIX: Single-Device Session Lock (bcrypt mode) ────────────────
       const currentTime = Date.now();
       const SESSION_WINDOW_MS = 30 * 60 * 1000; // 30-minute session window
+      const sessionAge = currentTime - new Date(user.last_active_at).getTime();
       const hasActiveSession = user.active_session_token && user.last_active_at
-        && (currentTime - new Date(user.last_active_at).getTime()) < SESSION_WINDOW_MS;
+        && sessionAge < SESSION_WINDOW_MS;
 
-      if (hasActiveSession && !forceTakeover) {
+      // V10 HP FIX: Only block if session is genuinely active (< 5 min old).
+      // Sessions older than 5 minutes are treated as crashed/stale and auto-superseded.
+      if (hasActiveSession && sessionAge < 300000 && !forceTakeover) {
         console.warn(`[AUTH] Active session detected for user ${user.id} (${effectiveEmail}) — login from new device blocked`);
         return res.status(409).json({
           error: 'ACTIVE_SESSION_EXISTS',
@@ -319,6 +327,8 @@ exports.login = async (req, res) => {
 
       if (forceTakeover) {
         console.info(`[AUTH] Force logout initiated for user ${user.id} — previous session terminated`);
+      } else if (hasActiveSession && sessionAge >= 300000) {
+        console.info(`[AUTH] Stale session auto-superseded for user ${user.id} (session age: ${Math.floor(sessionAge / 1000)}s)`);
       }
 
       // Update session token in database

@@ -17,6 +17,7 @@ const express = require('express');
 const crypto = require('crypto');
 const axios = require('axios');
 const pool = require('../config/mysql');
+const { normalizeHandLandmarks } = require('../utils/hand-normalization');
 
 const router = express.Router();
 
@@ -113,6 +114,17 @@ router.post('/register-step-1', async (req, res) => {
       return err(res, 400, 'INVALID_LANDMARKS', 'Expected 21 landmarks');
     }
 
+    // Normalize landmarks for scale-invariance before forwarding to Python backend
+    let normalizedLandmarks;
+    try {
+      normalizedLandmarks = normalizeHandLandmarks(landmarks);
+    } catch (normErr) {
+      if (normErr.code === 'INVALID_HAND_SCALE') {
+        return err(res, 400, 'INVALID_HAND_SCALE', normErr.message);
+      }
+      throw normErr;
+    }
+
     // Fetch session and verify nonce
     const [sessions] = await pool.execute(
       `SELECT session_id, nonce, created_at FROM hand_registration_sessions 
@@ -143,7 +155,7 @@ router.post('/register-step-1', async (req, res) => {
     try {
       const response = await axios.post(
         `${PYTHON_BACKEND_URL}/api/v1/biometrics/extract-open-hand`,
-        { landmarks },
+        { landmarks: normalizedLandmarks },
         { timeout: 5000 }
       );
       
@@ -217,6 +229,17 @@ router.post('/register-step-2', async (req, res) => {
       return err(res, 400, 'INVALID_LANDMARKS', 'Expected 21 landmarks');
     }
 
+    // Normalize landmarks for scale-invariance before forwarding to Python backend
+    let normalizedLandmarks;
+    try {
+      normalizedLandmarks = normalizeHandLandmarks(landmarks);
+    } catch (normErr) {
+      if (normErr.code === 'INVALID_HAND_SCALE') {
+        return err(res, 400, 'INVALID_HAND_SCALE', normErr.message);
+      }
+      throw normErr;
+    }
+
     // Fetch session and verify nonce
     const [sessions] = await pool.execute(
       `SELECT session_id, nonce, created_at FROM hand_registration_sessions 
@@ -247,7 +270,7 @@ router.post('/register-step-2', async (req, res) => {
     try {
       const response = await axios.post(
         `${PYTHON_BACKEND_URL}/api/v1/biometrics/extract-closed-hand`,
-        { landmarks },
+        { landmarks: normalizedLandmarks },
         { timeout: 5000 }
       );
       

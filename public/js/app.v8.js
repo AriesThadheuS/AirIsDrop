@@ -470,6 +470,66 @@ if (document.readyState === 'loading') {
   initializeApp();
 }
 
+/* ─── PAYMENT SYSTEM DETECTION ─────────────────────────────────── */
+
+/**
+ * V10 HP FIX: Detect payment system availability, cached per session to prevent
+ * redundant HEAD probes on every page load.
+ * @returns {Promise<boolean>}
+ */
+async function detectPaymentSystem() {
+  if (window._paymentSystemDetected !== undefined) return window._paymentSystemDetected;
+
+  try {
+    const response = await fetch('/api/v1/payments/status', {
+      method: 'HEAD',
+      credentials: 'include',
+    });
+    // Any non-404 response means the payment system is mounted
+    const result = response.status !== 404;
+    if (result) {
+      console.log('[app.v8] ✓ Payment system detected and available');
+    } else {
+      console.warn('[app.v8] Payment system route not found (404)');
+    }
+    window._paymentSystemDetected = result;
+    return result;
+  } catch (error) {
+    console.warn('[app.v8] Payment system detection failed:', error.message);
+    window._paymentSystemDetected = false;
+    return false;
+  }
+}
+
+/* ─── TRANSFER COUNTDOWN ─────────────────────────────────────────── */
+
+/**
+ * V10 HP FIX: 15-second countdown warning before 60s transfer window expires.
+ * Shows a visual alert when < 15 seconds remain on an active session.
+ */
+function startTransferCountdown(sessionStartTime) {
+  const WINDOW_MS = 60000;
+  const WARN_MS = 15000;
+  const intervalId = setInterval(() => {
+    const elapsed = Date.now() - sessionStartTime;
+    const remaining = WINDOW_MS - elapsed;
+    if (remaining <= WARN_MS && remaining > 0) {
+      const el = document.getElementById('transfer-countdown-warning');
+      if (el) {
+        el.textContent = 'Transfer window closing in ' + Math.ceil(remaining / 1000) + 's — complete the grab now!';
+        el.style.display = 'block';
+      }
+    }
+    if (remaining <= 0) {
+      clearInterval(intervalId);
+      const el = document.getElementById('transfer-countdown-warning');
+      if (el) el.style.display = 'none';
+    }
+  }, 500);
+  return intervalId;
+}
+window.startTransferCountdown = startTransferCountdown;
+
 /* ─── EXPOSE GLOBALS ────────────────────────────────────────────– */
 
 window.AIRISDROP_APP = {
@@ -480,6 +540,8 @@ window.AIRISDROP_APP = {
   enforceBiometricGate,
   displayBiometricOnboarding,
   updateStepLocks,
+  startTransferCountdown,
+  detectPaymentSystem,
 };
 
 console.log('[app.v8.js] ✓ Loaded — strict auth guards + SVG sanitizer + biometric onboarding enabled');

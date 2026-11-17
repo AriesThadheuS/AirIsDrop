@@ -30,28 +30,12 @@ const router = express.Router();
 const verifyToken = require('../middleware/verifyToken');
 const { issueAccessToken } = require('../middleware/refreshToken');
 const crypto = require('crypto');
-const mysql = require('mysql2/promise');
+// V10 P0 FIX: Use shared singleton pool — eliminates dual-pool connection leak
+const sharedPool = require('../config/mysql');
+const https       = require('https');
 
-// ── DATABASE CONNECTION POOL ─────────────────────────────────────────────────
-let pool;
-
-function getPool() {
-  if (!pool) {
-    pool = mysql.createPool({
-      host: process.env.DB_HOST || '127.0.0.1',
-      port: parseInt(process.env.DB_PORT || '3306', 10),
-      user: process.env.DB_USER || 'root',
-      password: process.env.DB_PASSWORD || '',
-      database: process.env.DB_NAME || 'airisdrop',
-      multipleStatements: false,
-      supportBigNumbers: true,
-      bigNumberStrings: true,
-      charset: 'utf8mb4',
-      connectionLimit: 5,
-    });
-  }
-  return pool;
-}
+// POOL ACCESSOR — returns centralized pool; no independent createPool
+function getPool() { return sharedPool; }
 
 // ── PRICING CONFIGURATION ────────────────────────────────────────────────────
 
@@ -104,7 +88,8 @@ function verifyRazorpaySignature(orderId, paymentId, signature, keySecret) {
     .createHmac('sha256', keySecret)
     .update(message)
     .digest('hex');
-  return signature === expectedSig;
+  if(signature.length!==expectedSig.length)return false;
+  return crypto.timingSafeEqual(Buffer.from(expectedSig),Buffer.from(signature));
 }
 
 /**
@@ -329,7 +314,7 @@ router.post('/verify', verifyToken, async (req, res) => {
           return res.status(400).json({ error: 'Payment verification failed: invalid signature' });
         }
       } else if (method === 'stripe') {
-        // Stripe verification would be similar with webhook signature validation
+        // Stripe real PaymentIntent verification via Stripe API
         if (!signature) {
           await conn.execute(
             `UPDATE payment_transactions SET status = 'failed', failure_reason = ? WHERE id = ?`,
@@ -337,8 +322,77 @@ router.post('/verify', verifyToken, async (req, res) => {
           );
           return res.status(400).json({ error: 'Payment verification failed: missing Stripe signature' });
         }
-        // In production, validate Stripe webhook signature using STRIPE_WEBHOOK_SECRET
-        console.info(`[Payment] Verifying Stripe payment ${payment_id} for order ${order_id}`);
+
+        // Sandbox bypass only allowed in non-production with explicit opt-in
+        const isSandboxAllowed = process.env.NODE_ENV !== 'production' && process.env.ALLOW_PAYMENT_SANDBOX === 'true';
+
+        if (!isSandboxAllowed) {
+          // Verify PaymentIntent via Stripe REST API using Node.js built-in https
+          const stripeSecretKey = process.env.STRIPE_SECRET_KEY;
+          if (!stripeSecretKey) {
+            console.error('[Payment] STRIPE_SECRET_KEY not configured');
+            return res.status(500).json({ error: 'Payment gateway not configured' });
+          }
+
+          const stripeVerified = await new Promise((resolve, reject) => {
+            const options = {
+              hostname: 'api.stripe.com',
+              path: `/v1/payment_intents/${encodeURIComponent(payment_id)}`,
+              method: 'GET',
+              headers: {
+                'Authorization': `Bearer ${stripeSecretKey}`,
+                'Content-Type': 'application/json',
+              },
+            };
+
+            const req_https = https.request(options, (resp) => {
+              let data = '';
+              resp.on('data', (chunk) => { data += chunk; });
+              resp.on('end', () => {
+                try {
+                  const pi = JSON.parse(data);
+                  if (pi.error) {
+                    console.warn(`[Payment] Stripe API error: ${pi.error.message}`);
+                    return resolve({ ok: false, reason: pi.error.message });
+                  }
+                  // Verify status, amount, and currency
+                  const expectedAmount = Math.round(transaction.amount * 100);
+                  const expectedCurrency = transaction.currency.toLowerCase();
+                  if (pi.status !== 'succeeded') {
+                    return resolve({ ok: false, reason: `PaymentIntent status is '${pi.status}', expected 'succeeded'` });
+                  }
+                  if (pi.amount !== expectedAmount) {
+                    return resolve({ ok: false, reason: `Amount mismatch: got ${pi.amount}, expected ${expectedAmount}` });
+                  }
+                  if (pi.currency !== expectedCurrency) {
+                    return resolve({ ok: false, reason: `Currency mismatch: got ${pi.currency}, expected ${expectedCurrency}` });
+                  }
+                  resolve({ ok: true });
+                } catch (parseErr) {
+                  resolve({ ok: false, reason: 'Failed to parse Stripe API response' });
+                }
+              });
+            });
+
+            req_https.on('error', (e) => {
+              reject(e);
+            });
+            req_https.end();
+          });
+
+          if (!stripeVerified.ok) {
+            await conn.execute(
+              `UPDATE payment_transactions SET status = 'failed', failure_reason = ? WHERE id = ?`,
+              [stripeVerified.reason, transaction.id]
+            );
+            console.warn(`[Payment] Stripe verification failed for ${payment_id}: ${stripeVerified.reason}`);
+            return res.status(400).json({ error: `Payment verification failed: ${stripeVerified.reason}` });
+          }
+        } else {
+          console.info(`[Payment] Sandbox mode: skipping real Stripe API verification for ${payment_id}`);
+        }
+
+        console.info(`[Payment] Stripe payment ${payment_id} verified for order ${order_id}`);
       }
 
       // Mark transaction as verified

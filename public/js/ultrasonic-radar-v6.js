@@ -35,6 +35,7 @@ const SCANNER_POLL_INTERVAL_MS = 100; // Check spectrum every 100ms
 const PROXIMITY_THRESHOLD = -60; // dBFS for detection
 const FFT_SIZE = 4096;
 const SPECTRUM_HISTORY_SIZE = 50; // Keep last 50 readings
+// RANGE NOTE: Consumer speaker/mic hardware reliably operates up to ~3m. 10m is achievable only with directional transducers.
 
 // ── SENDER STATE ─────────────────────────────────────────────────────────────
 let senderBeaconState = {
@@ -217,6 +218,37 @@ function playConfirmationChime() {
 // ═════════════════════════════════════════════════════════════════════════════
 
 /**
+ * V10 HP FIX: Check iOS Web Audio API availability before attempting mic capture.
+ * Returns false if iOS device lacks Web Audio support.
+ */
+function checkiOSMicSupport() {
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+  if (isIOS && !window.AudioContext && !window.webkitAudioContext) {
+    console.warn('[UltrasonicRadar] iOS Web Audio API not available');
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Display a user-visible fallback message when microphone is unavailable.
+ */
+function showMicFallbackMessage(message) {
+  const existing = document.getElementById('ultrasonic-mic-fallback');
+  if (existing) return;
+  const el = document.createElement('div');
+  el.id = 'ultrasonic-mic-fallback';
+  el.style.cssText = 'position:fixed;bottom:80px;left:50%;transform:translateX(-50%);' +
+    'background:rgba(30,30,30,0.95);color:#fff;padding:12px 20px;border-radius:12px;' +
+    'font-size:14px;z-index:9999;text-align:center;max-width:320px;';
+  el.textContent = message;
+  if (document.body) {
+    document.body.appendChild(el);
+    console.info('[UltrasonicRadar] Fallback message shown:', message);
+  }
+}
+
+/**
  * Initialize receiver audio capture
  */
 async function initializeReceiverScanner() {
@@ -224,6 +256,13 @@ async function initializeReceiverScanner() {
     if (receiverRadarState.audioContext) {
       console.log('[UltrasonicRadar] Already initialized');
       return;
+    }
+
+    // iOS Web Audio API check
+    if (!checkiOSMicSupport()) {
+      window.ULTRASONIC_MIC_DENIED = true;
+      showMicFallbackMessage('Microphone access denied. Using manual session ID entry instead.');
+      return { available: false, reason: 'iOS Web Audio API not available' };
     }
 
     // Request microphone with specific settings
@@ -249,10 +288,13 @@ async function initializeReceiverScanner() {
     source.connect(receiverRadarState.analyser);
     receiverRadarState.analyser.connect(receiverRadarState.audioContext.destination);
 
-    console.log('[UltrasonicRadar] ✓ Initialized (FFT size: 4096, 18-20.5 kHz scanning)');
+    // RANGE NOTE: Consumer speaker/mic hardware reliably operates up to ~3m. 10m is achievable only with directional transducers.
+    console.log('[UltrasonicRadar] ✓ Initialized (FFT size: 4096, 18-20.5 kHz scanning, range: ≤3m consumer hardware)');
   } catch (err) {
     console.error('[UltrasonicRadar] Initialization error:', err.message);
     if (err.name === 'NotAllowedError') {
+      window.ULTRASONIC_MIC_DENIED = true;
+      showMicFallbackMessage('Microphone access denied. Using manual session ID entry instead.');
       console.warn('[UltrasonicRadar] Microphone permission denied — radar unavailable');
       return { available: false, reason: 'Microphone permission denied' };
     }
@@ -419,11 +461,12 @@ function updateDetectedSender(frequency, dBFS) {
 
 /**
  * Estimate distance based on signal strength (simple model)
+ * RANGE NOTE: Consumer speaker/mic hardware reliably operates up to ~3m. 10m is achievable only with directional transducers.
  */
 function estimateDistance(dBFS) {
   // Simple model: stronger signal = closer
-  // Calibrated for ~10m at -60 dBFS
-  const distance = Math.max(0.5, Math.min(10, -dBFS / 6 + 10));
+  // Calibrated for ~3m at -60 dBFS on consumer hardware
+  const distance = Math.max(0.5, Math.min(3, -dBFS / 20 + 3));
   return parseFloat(distance.toFixed(1));
 }
 
@@ -523,7 +566,7 @@ function createRadarPanel() {
           <span class="material-symbols-outlined text-primary-container">radar</span>
           Nearby Senders
         </h3>
-        <span class="text-label-sm text-on-surface-variant">(<10m)</span>
+        <span class="text-label-sm text-on-surface-variant">(<3m consumer)</span>
       </div>
       <div class="text-body-sm text-on-surface-variant">Ultrasonic detection active</div>
     </div>
