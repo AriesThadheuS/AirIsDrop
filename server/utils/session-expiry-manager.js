@@ -66,8 +66,8 @@ function stopSessionCleanup() {
 async function isSessionWithinWindow(sessionId) {
   try {
     const [rows] = await pool.execute(
-      `SELECT session_id, sender_id, initiated_at, status
-       FROM p2p_sessions 
+      `SELECT session_id, initiated_at, status
+       FROM p2p_sessions
        WHERE session_id = ?`,
       [sessionId]
     );
@@ -93,7 +93,7 @@ async function isSessionWithinWindow(sessionId) {
       console.log(`[SessionExpiry] Window expired for session ${sessionId} (${elapsedSeconds}s elapsed)`);
       
       // Audit log this expiry
-      await logTransferExpiry(sessionId, session.sender_id, 'EXPIRED', 'Session window exceeded 60 seconds');
+      await logTransferExpiry(sessionId, session.sender_id || null, 'EXPIRED', 'Session window exceeded 60 seconds');
       
       // Update session status
       try {
@@ -247,7 +247,7 @@ async function purgeExpiredSessions() {
 
     // ── PHASE 1: Mark expired sessions ───────────────────────────────────────
     const [expiredSessions] = await connection.execute(
-      `SELECT session_id, sender_id, status
+      `SELECT session_id, status
        FROM p2p_sessions 
        WHERE status IN ('INITIATED', 'PAIRING', 'ACTIVE')
        AND initiated_at < DATE_SUB(NOW(), INTERVAL ? SECOND)
@@ -267,7 +267,7 @@ async function purgeExpiredSessions() {
           );
 
           // Audit log
-          await logTransferExpiry(session.session_id, session.sender_id, 'EXPIRED', 'Auto-purge: 60s window exceeded');
+          await logTransferExpiry(session.session_id, session.sender_id || null, 'EXPIRED', 'Auto-purge: 60s window exceeded');
 
           console.log(`[SessionExpiry] ✓ Marked expired: ${session.session_id}`);
         } catch (expireErr) {
@@ -308,22 +308,19 @@ async function purgeExpiredSessions() {
 async function getSessionWindowStatus(sessionId) {
   try {
     const [rows] = await pool.execute(
-      `SELECT 
+      `SELECT
          session_id,
-         sender_id,
-         receiver_id,
          status,
          initiated_at,
-         receiver_accepted_at,
          multi_share_enabled,
          TIMESTAMPDIFF(SECOND, initiated_at, NOW()) as elapsed_seconds,
          GREATEST(0, 60 - TIMESTAMPDIFF(SECOND, initiated_at, NOW())) as seconds_remaining,
-         CASE 
+         CASE
            WHEN TIMESTAMPDIFF(SECOND, initiated_at, NOW()) > 60 THEN 'EXPIRED'
            WHEN status IN ('COMPLETED', 'TRANSFERRED') THEN 'COMPLETED'
            ELSE 'ACTIVE'
          END as effective_status
-       FROM p2p_sessions 
+       FROM p2p_sessions
        WHERE session_id = ?`,
       [sessionId]
     );

@@ -85,8 +85,8 @@ try {
   clusterEndpoint = getOptionalEnv('DB_CLUSTER_ENDPOINT', null);
 
   // ProxySQL configuration (LangGraph remediation)
-  proxysqlHost = getOptionalEnv('PROXYSQL_HOST', 'proxysql.airisdrop.svc.cluster.local');
-  proxysqlPort = parseInt(getOptionalEnv('PROXYSQL_PORT', '6033'), 10);
+  proxysqlHost = getOptionalEnv('PROXYSQL_HOST', masterHost);  // GAMMA FIX: fall back to DB_HOST instead of K8s ProxySQL
+  proxysqlPort = parseInt(getOptionalEnv('PROXYSQL_PORT', String(masterPort)), 10);  // GAMMA FIX: fall back to DB_PORT when ProxySQL not configured
 
   // LANGGRAPH REMEDIATION: Expanded pool sizing configuration
   // Min 20, Max 200 connections for 10k concurrent users
@@ -214,17 +214,17 @@ function createMasterPool() {
     database,
     waitForConnections:    true,
     connectionLimit:       dbPoolMaxSize,                  // 200 max
-    minConnections:        dbPoolMinSize,                  // 20 min
+    // minConnections removed (not a valid mysql2 pool option)
     queueLimit:            0,
     enableKeepAlive:       true,
     keepAliveInitialDelay: dbKeepAliveInterval,            // 45s
-    waitForConnectionsMillis: dbPoolAcquireTimeout,        // 2000ms capped
+    // waitForConnectionsMillis removed (not a valid mysql2 option)
     multipleStatements:    false,                           // Security: Prevent injection
-    connectionTimeoutMillis: 5000,                          // 5s connection timeout
-    queryTimeoutMillis:    10000,                           // 10s query timeout
-    acquireTimeoutMillis:  dbPoolAcquireTimeout,           // 2000ms acquire timeout
+    connectTimeout:        5000,                            // 5s connection timeout
+    // queryTimeoutMillis removed (not a valid mysql2 option)
+    // acquireTimeoutMillis removed (not a valid mysql2 option)
     idleTimeout:           dbIdleConnectionTimeout,         // 30s eviction
-    enableIdleConnectionEviction: true,                     // Auto-evict idle
+    // enableIdleConnectionEviction removed (not a valid mysql2 option)
     // ProxySQL-specific
     connectAttributes: {
       _client_name: 'airisdrop-signaling',
@@ -247,17 +247,17 @@ function createReplicaPool() {
       database,
       waitForConnections:    true,
       connectionLimit:       Math.max(dbPoolMinSize, Math.floor(dbPoolMaxSize * 0.7)),  // 140 max for reads
-      minConnections:        Math.max(10, Math.floor(dbPoolMinSize * 0.5)),             // 10 min
+      // minConnections removed (not a valid mysql2 pool option)
       queueLimit:            0,
       enableKeepAlive:       true,
       keepAliveInitialDelay: dbKeepAliveInterval,
-      waitForConnectionsMillis: dbPoolAcquireTimeout,
+      // waitForConnectionsMillis removed (not a valid mysql2 option)
       multipleStatements:    false,
-      connectionTimeoutMillis: 5000,
-      queryTimeoutMillis:    10000,
-      acquireTimeoutMillis:  dbPoolAcquireTimeout,
+      connectTimeout:        5000,
+      // queryTimeoutMillis removed
+      // acquireTimeoutMillis removed
       idleTimeout:           dbIdleConnectionTimeout,
-      enableIdleConnectionEviction: true,
+      // enableIdleConnectionEviction removed
       connectAttributes: {
         _client_name: 'airisdrop-signaling-read',
         _client_version: '2.0.0',
@@ -281,13 +281,13 @@ function createReplicaPool() {
     queueLimit:            0,
     enableKeepAlive:       true,
     keepAliveInitialDelay: dbKeepAliveInterval,
-    waitForConnectionsMillis: dbPoolAcquireTimeout,
+    // waitForConnectionsMillis removed (not a valid mysql2 option)
     multipleStatements:    false,
-    connectionTimeoutMillis: 5000,
-    queryTimeoutMillis:    10000,
-    acquireTimeoutMillis:  dbPoolAcquireTimeout,
+    connectTimeout:        5000,
+    // queryTimeoutMillis removed
+    // acquireTimeoutMillis removed
     idleTimeout:           dbIdleConnectionTimeout,
-    enableIdleConnectionEviction: true,
+    // enableIdleConnectionEviction removed
   });
 }
 
@@ -305,13 +305,13 @@ function createDirectMasterPool() {
     queueLimit:            0,
     enableKeepAlive:       true,
     keepAliveInitialDelay: dbKeepAliveInterval,
-    waitForConnectionsMillis: dbPoolAcquireTimeout,
+    // waitForConnectionsMillis removed (not a valid mysql2 option)
     multipleStatements:    false,
-    connectionTimeoutMillis: 5000,
-    queryTimeoutMillis:    10000,
-    acquireTimeoutMillis:  dbPoolAcquireTimeout,
+    connectTimeout:        5000,
+    // queryTimeoutMillis removed
+    // acquireTimeoutMillis removed
     idleTimeout:           dbIdleConnectionTimeout,
-    enableIdleConnectionEviction: true,
+    // enableIdleConnectionEviction removed
   });
 }
 
