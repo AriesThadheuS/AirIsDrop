@@ -162,7 +162,8 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
       </div>
     </div>
     <!-- Nav links -->
-    <nav class="hidden md:flex items-center gap-space-lg">
+    <button class="md:hidden p-2 rounded-lg text-primary-container hover:bg-surface-container/60 transition-colors" onclick="var n=document.getElementById('mobile-nav-menu');if(n){n.classList.toggle('hidden');n.classList.toggle('flex-col');n.classList.toggle('absolute');n.classList.toggle('top-full');n.classList.toggle('left-0');n.classList.toggle('right-0');n.classList.toggle('bg-surface-container-lowest');n.classList.toggle('py-4');n.classList.toggle('px-gutter-desktop');n.classList.toggle('border-b');n.classList.toggle('border-outline-variant/40');n.classList.toggle('shadow-xl');n.classList.toggle('z-50');}" aria-label="Toggle navigation"><span class="material-symbols-outlined text-2xl">menu</span></button>
+      <nav id="mobile-nav-menu" class="hidden md:flex items-center gap-space-lg">
       <a class="text-primary font-bold border-b-2 border-primary-container pb-1 text-label-md font-label-md" href="#features">Features</a>
       <a class="text-on-surface-variant hover:text-primary-container transition-colors text-label-md font-label-md" href="#how-it-works">How It Works</a>
       <a class="text-on-surface-variant hover:text-primary-container transition-colors text-label-md font-label-md" href="#how-to-use">How To Use</a>
@@ -557,7 +558,6 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
 <script src="js/payment-buttons-handler.js" defer></script>
 <script src="js/app.v8.js" defer></script>
 <script src="js/app.v7.js" defer></script>
-<script src="js/app.v5.js" defer></script>
 <script>
 /* INLINE ICON FIX v3 � overrides cached app.js sanitizeDOM.
  * The Firebase CDN may serve stale app.js (without the FILTER_REJECT

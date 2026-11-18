@@ -67,6 +67,16 @@ function initializeCameraSwitchButton() {
  * Toggle between front and rear camera
  */
 async function toggleCamera() {
+  // V10 FE FIX: Guard single-camera devices
+  if (cameraSwitchState.isSupported.rear === false && cameraSwitchState.currentMode === CAMERA_MODES.FRONT) {
+    if (!cameraSwitchState._singleCameraWarned) {
+      cameraSwitchState._singleCameraWarned = true;
+      if (window.showToast) window.showToast('Only one camera available on this device', 'info');
+      else console.log('[CameraSwitch] Only one camera available');
+      setTimeout(function() { cameraSwitchState._singleCameraWarned = false; }, 3000);
+    }
+    return;
+  }
   if (cameraSwitchState.switchInProgress) {
     console.log('[CameraSwitch] Switch already in progress, please wait...');
     return;

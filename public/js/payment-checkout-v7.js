@@ -70,6 +70,10 @@ class PaymentCheckoutManager {
     const razorpayBtn = document.getElementById('checkout-method-razorpay');
     const stripeBtn = document.getElementById('checkout-method-stripe');
     const payBtn = document.getElementById('checkout-pay-button');
+    // V10 FE FIX: Double-click race guard
+    if (payBtn) payBtn.dataset.locked = payBtn.dataset.locked || '0';
+    if (payBtn && payBtn.dataset.locked === '1') return;
+    if (payBtn) { payBtn.dataset.locked = '1'; payBtn.disabled = true; }
 
     if (closeBtn) closeBtn.addEventListener('click', () => this.close());
     if (cancelBtn) cancelBtn.addEventListener('click', () => this.close());

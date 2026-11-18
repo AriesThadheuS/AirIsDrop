@@ -138,7 +138,22 @@ class UltrasonicFSK {
   /** Initialize AudioContext (must be called after a user gesture). */
   async init() {
     if (this.audioCtx) return;
-    this.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    this.audioCtx = new (window.AudioContext || window.webkitAudioContext)()
+    // V10 FE FIX: iOS Safari requires resume() on user gesture
+    if (this.audioCtx && this.audioCtx.state === 'suspended') {
+      this.audioCtx.resume().catch(function() {});
+      if (!this._iosResumePrompted && /iPad|iPhone|iPod/.test(navigator.userAgent)) {
+        this._iosResumePrompted = true;
+        console.warn('[Ultrasonic] iOS: AudioContext suspended — tap screen to activate audio');
+        var hint = document.createElement('div');
+        hint.style.cssText = 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:9999;padding:12px 24px;background:rgba(17,19,26,0.9);border:1px solid rgba(0,240,255,0.4);border-radius:8px;color:#dbfcff;font-family:Inter,sans-serif;font-size:14px;text-align:center;backdrop-filter:blur(8px)';
+        hint.textContent = 'Tap the screen to activate audio (required by iOS Safari)';
+        document.body.appendChild(hint);
+        var dismiss = function() { hint.remove(); document.removeEventListener('click', dismiss); document.removeEventListener('touchstart', dismiss); };
+        document.addEventListener('click', dismiss);
+        document.addEventListener('touchstart', dismiss);
+      }
+    };
     if (this.audioCtx.state === 'suspended') {
       await this.audioCtx.resume();
     }
