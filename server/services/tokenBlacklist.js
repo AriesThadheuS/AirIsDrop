@@ -213,7 +213,7 @@ async function isTokenRevoked(jti) {
   if (isRedisConnected) {
     try {
       const key = `p2p:revoked:jti:${jti}`;
-      const val = await client.get(key);
+      const val = await Promise.race([client.get(key), new Promise(function(r) { setTimeout(function() { r(null); }, 500); })]); // V10 BE FIX: 500ms timeout prevents Redis hang
 
       if (val === null) {
         // Double-check memory (race condition safety)

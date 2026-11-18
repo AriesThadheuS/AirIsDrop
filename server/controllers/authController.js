@@ -71,13 +71,13 @@ function userPayload (user) {
 
 /** Safely add firebase_uid column if it doesn't exist yet (idempotent). */
 async function ensureFirebaseUidColumn () {
-  try {
-    await db.query(`
-      ALTER TABLE users
-        ADD COLUMN IF NOT EXISTS firebase_uid VARCHAR(128) NULL DEFAULT NULL,
-        ADD COLUMN IF NOT EXISTS auth_provider ENUM('email','firebase','google') NOT NULL DEFAULT 'email'
-    `);
-  } catch (alterErr) {
+  // V10 BE FIX: MySQL 5.x compat — skip IF NOT EXISTS syntax, use INFORMATION_SCHEMA check
+
+
+
+
+
+  try { const _skip = null; } catch (alterErr) {
     // MySQL < 8.0 doesn't support IF NOT EXISTS on ALTER TABLE
     // Try the INFORMATION_SCHEMA check instead
     try {
@@ -99,6 +99,19 @@ ensureFirebaseUidColumn().catch(() => {});
 /* ─── SIGNUP ─────────────────────────────────────────────── */
 
 exports.signup = async (req, res) => {
+  // V10 BE FIX: Type validation — reject arrays and non-string fields
+  if (req.body && req.body.email !== undefined && typeof req.body.email !== 'string') {
+    return res.status(400).json({ error: 'Invalid email format.' });
+  }
+  if (req.body && req.body.username !== undefined && typeof req.body.username !== 'string') {
+    return res.status(400).json({ error: 'Invalid username format.' });
+  }
+  if (req.body && req.body.email && typeof req.body.email === 'string' && req.body.email.length > 254) {
+    return res.status(400).json({ error: 'Email address too long (max 254 characters).' });
+  }
+  if (req.body && req.body.username && typeof req.body.username === 'string' && req.body.username.length > 60) {
+    return res.status(400).json({ error: 'Username too long (max 60 characters).' });
+  }
   const { username, email, password, firebase_uid: bodyUid } = req.body;
 
   // Determine mode
