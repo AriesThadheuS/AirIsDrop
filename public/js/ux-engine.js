@@ -797,7 +797,34 @@
   });
 
   // ─────────────────────────────────────────────────────────
-  // PUBLIC API ──────────────────────────────────────────────
+  ﻿    // V10 FE FIX: CSP-safe hamburger nav toggle (replaces inline onclick blocked by CSP script-src-attr)
+    (function() {
+      var btns = document.querySelectorAll('button[onclick], a[onclick]');
+      btns.forEach(function(btn) {
+        var oc = btn.getAttribute('onclick') || '';
+        if (oc.indexOf('mobile-nav-menu') < 0) return;
+        btn.removeAttribute('onclick');
+        btn.addEventListener('click', function() {
+          var n = document.getElementById('mobile-nav-menu');
+          if (n) {
+            n.classList.toggle('hidden');
+            n.classList.toggle('flex-col');
+            n.classList.toggle('absolute');
+            n.classList.toggle('top-full');
+            n.classList.toggle('left-0');
+            n.classList.toggle('right-0');
+            n.classList.toggle('bg-surface-container-lowest');
+            n.classList.toggle('py-4');
+            n.classList.toggle('px-gutter-desktop');
+            n.classList.toggle('border-b');
+            n.classList.toggle('border-outline-variant/40');
+            n.classList.toggle('shadow-xl');
+            n.classList.toggle('z-50');
+          }
+        });
+      });
+    })();
+// PUBLIC API ──────────────────────────────────────────────
   // ─────────────────────────────────────────────────────────
   window.UX = {
     // Level 5 — FSM

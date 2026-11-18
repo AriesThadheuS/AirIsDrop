@@ -57,7 +57,7 @@ class PaymentCheckoutManager {
   init() {
     this.modalElement = document.getElementById('airisdrop-checkout-modal');
     if (!this.modalElement) {
-      console.error('❌ Checkout modal element not found in DOM');
+      console.warn('[Payment] Checkout modal not present on this page');
       return;
     }
     this.wireEventListeners();
