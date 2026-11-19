@@ -1,29 +1,52 @@
-'use strict';
-const dotenv = require('dotenv');
-dotenv.config();
-const mysql = require('mysql2/promise');
+﻿'use strict';
+/**
+ * ============================================================
+ * AirIsDrop — server/config/mysql.js  (Singleton Bridge)
+ * ============================================================
+ * V10 CONSOLIDATION: Delegates to the unified pool in config/db.js.
+ * All routes sharing this module now use the same 200-connection pool.
+ * ============================================================
+ */
 
-// Fail loudly if critical env vars are absent
-const required = ['DB_HOST', 'DB_USER', 'DB_PASSWORD', 'DB_NAME'];
-const missing  = required.filter(k => !process.env[k]);
-if (missing.length > 0) {
-  console.error('[FATAL] Missing required env vars:', missing.join(', '));
-  // Allow boot in dev so tests can still run, but log clearly
+let _pool;
+
+function getUnifiedPool() {
+  if (_pool) return _pool;
+  try {
+    // Use the master pool from the unified db.js module
+    const dbModule = require('./db');
+    _pool = dbModule._masterPool;
+    if (_pool) {
+      console.log('[AirIsDrop Config] mysql.js — unified pool from db.js (connectionLimit:200)');
+      return _pool;
+    }
+  } catch (e) {
+    console.warn('[AirIsDrop Config] mysql.js — db.js not available, creating local pool:', e.message);
+  }
+
+  // Fallback: create own pool (for environments where db.js is not configured)
+  const mysql = require('mysql2/promise');
+  const dotenv = require('dotenv');
+  dotenv.config({ path: require('path').join(__dirname, '..', '.env'), override: false });
+  _pool = mysql.createPool({
+    host:              process.env.DB_HOST     || 'localhost',
+    port:              parseInt(process.env.DB_PORT || '3306', 10),
+    user:              process.env.DB_USER     || 'root',
+    password:          process.env.DB_PASSWORD,
+    database:          process.env.DB_NAME     || 'airisdrop',
+    waitForConnections: true,
+    connectionLimit:   50,
+    queueLimit:        0,
+    enableKeepAlive:   true,
+    keepAliveInitialDelay: 0,
+  });
+  console.log('[AirIsDrop Config] mysql.js — standalone pool (fallback, connectionLimit:50)');
+  return _pool;
 }
 
-const pool = mysql.createPool({
-  host:              process.env.DB_HOST     || 'localhost',
-  port:              parseInt(process.env.DB_PORT || '3306', 10),
-  user:              process.env.DB_USER     || 'root',
-  password:          process.env.DB_PASSWORD,      // no fallback — must be in .env
-  database:          process.env.DB_NAME     || 'airisdrop',
-  waitForConnections: true,
-  connectionLimit:   10,
-  queueLimit:        0,
-  enableKeepAlive:   true,
-  keepAliveInitialDelay: 0,
-});
+const pool = getUnifiedPool();
 
-console.log('[AirIsDrop Config] MySQL pool initialised — host:', process.env.DB_HOST || 'localhost');
+// Legacy compat: some startup migrations call pool._reset()
+if (!pool._reset) pool._reset = function() {};
 
 module.exports = pool;

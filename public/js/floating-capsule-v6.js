@@ -37,6 +37,7 @@ let capsuleState = {
   grabStartTime: null,
   grabHoldTimer: null,
   trail: [], // for motion trail effect
+  _rafId: null, // V10 FIX: RAF handle for cancelAnimationFrame on cleanup
 };
 
 let canvasContext = null;
@@ -117,6 +118,8 @@ function showFloatingCapsule(fileName, fileSize) {
  * Hide floating capsule
  */
 function hideFloatingCapsule() {
+  // V10 FIX: Cancel any pending animation frame before hiding
+  if (capsuleState._rafId) { cancelAnimationFrame(capsuleState._rafId); capsuleState._rafId = null; }
   const capsule = document.getElementById('floating-grab-capsule');
   if (capsule) {
     capsule.classList.add('hidden');

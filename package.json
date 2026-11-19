@@ -15,7 +15,9 @@
     "pm2:start": "pm2 start ecosystem.config.js",
     "pm2:logs": "pm2 logs airisdrop-backend",
     "package:gmail": "node scripts/create_secure_zip.js",
-    "distribute:apk": "scripts\\firebase_distribute.bat"
+    "distribute:apk": "scripts\\firebase_distribute.bat",
+    "db:setup": "mysql -h  -u  -p  < sql/setup_canonical.sql",
+    "db:setup:local": "node server/scripts/run_canonical_setup.js"
   },
   "dependencies": {
     "@aws-sdk/client-kms": "^3.1163.0",
