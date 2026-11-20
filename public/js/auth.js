@@ -102,8 +102,9 @@ let _fbSignOut    = null;   // signOut fn
       if (user) {
         try {
           const freshToken = await user.getIdToken(/* forceRefresh */ false);
-          // ONLY update the stored token — never trigger navigation from here
-          localStorage.setItem('airisdrop_token', freshToken);
+          // V10: Store in sessionStorage (not localStorage) + clear legacy localStorage
+          sessionStorage.setItem('airisdrop_token', freshToken);
+          localStorage.removeItem('airisdrop_token');
         } catch (_) { /* silent — expired Firebase session, leave token as-is */ }
       }
       // user === null means signed out — handled by explicit logout(), not here
@@ -118,15 +119,22 @@ let _fbSignOut    = null;   // signOut fn
 /* ─── HELPERS ────────────────────────────────────────────── */
 
 function _storeSession (token, user) {
-  localStorage.setItem('airisdrop_token',  token);
-  localStorage.setItem('airisdrop_user',   JSON.stringify(user));
+  // V10 SECURITY: Access token now lives in sessionStorage (tab-scoped, cleared on tab close).
+  // This eliminates the XSS localStorage persistence risk. Refresh token stays in HTTP-Only cookie.
+  sessionStorage.setItem('airisdrop_token', token);
+  sessionStorage.setItem('airisdrop_user',  JSON.stringify(user));
+  // Clear any legacy localStorage token on login to avoid stale reads
+  localStorage.removeItem('airisdrop_token');
+  localStorage.removeItem('airisdrop_user');
 }
 
 function _clearSession () {
+  // V10: Clear both sessionStorage (new) and localStorage (legacy) on logout
+  sessionStorage.removeItem('airisdrop_token');
+  sessionStorage.removeItem('airisdrop_user');
+  sessionStorage.removeItem('airisdrop_jwt');
   localStorage.removeItem('airisdrop_token');
   localStorage.removeItem('airisdrop_user');
-  sessionStorage.removeItem('airisdrop_jwt');
-  sessionStorage.removeItem('airisdrop_user');
 }
 
 function _mapFirebaseError (code) {
@@ -373,10 +381,46 @@ async function logout () {
 
 /* ─── AUTH HEADER HELPER ─────────────────────────────────── */
 
-function getAuthHeader () {
-  const token = localStorage.getItem('airisdrop_token');
-  return token ? { 'Authorization': `Bearer ${token}` } : {};
+// V10 SECURITY: Silent token refresh for new tabs.
+// When a new tab opens, sessionStorage is empty (tab-isolated). This function
+// calls GET /api/auth/refresh using the HTTP-Only refresh token cookie,
+// which is automatically sent by the browser. On success it repopulates
+// sessionStorage with a fresh access token so the new tab can continue.
+async function _silentTokenRefresh() {
+  if (sessionStorage.getItem('airisdrop_token')) return; // Already have one
+  if (localStorage.getItem('airisdrop_token')) return;   // Legacy tab — keep as-is until next login
+  try {
+    const res = await fetch(API_BASE + '/api/auth/refresh', {
+      method: 'POST',
+      credentials: 'include', // Send HTTP-Only refresh token cookie
+      headers: { 'Content-Type': 'application/json' },
+    });
+    if (res.ok) {
+      const data = await res.json().catch(() => ({}));
+      if (data.token) {
+        sessionStorage.setItem('airisdrop_token', data.token);
+        if (data.user) sessionStorage.setItem('airisdrop_user', JSON.stringify(data.user));
+        console.log('[auth.js] Silent token refresh: new tab access token obtained');
+      }
+    }
+    // 401 = no valid refresh cookie — user must log in
+  } catch (_) { /* silent — network error, let route guard redirect */ }
 }
+
+// Run silent refresh immediately on every page load.
+// The route guard will redirect to login if this fails and no token exists.
+_silentTokenRefresh();
+
+function getAuthHeader () {
+  // V10: Try sessionStorage first (new primary), then localStorage (legacy tabs)
+  const token = sessionStorage.getItem('airisdrop_token') || localStorage.getItem('airisdrop_token') || null;
+  return token ? { 'Authorization': `Bearer ${token}` } : {};
+}
+/** getToken() — current access token (sessionStorage > localStorage fallback). */
+function getToken() {
+  return sessionStorage.getItem('airisdrop_token') || localStorage.getItem('airisdrop_token') || null;
+}
+
 
 /* ─── ROUTE GUARDS ───────────────────────────────────────── */
 
@@ -428,7 +472,8 @@ function getAuthHeader () {
   // state here — only the synchronous localStorage snapshot at load time.
   const AUTH_ONLY = new Set(['login', 'signup']);
 
-  const token = localStorage.getItem('airisdrop_token');
+  // V10: Try sessionStorage first (new primary), then localStorage (legacy tabs)
+  const token = sessionStorage.getItem('airisdrop_token') || localStorage.getItem('airisdrop_token') || null;
 
   let isAuthed = false;
   if (token) {

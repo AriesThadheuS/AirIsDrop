@@ -18,6 +18,22 @@ const crypto = require('crypto');
 const axios = require('axios');
 const pool = require('../config/mysql');
 const { normalizeHandLandmarks } = require('../utils/hand-normalization');
+const verifyToken = require('../middleware/verifyToken');
+
+// SECURITY HARDENING V10: Extract userId from JWT (req.user), never from client body.
+// Rejects with 403 if the client sends a mismatched userId.
+function extractAndBindUserId(req, res, next) {
+  const jwtUserId = (req.user && (req.user.id || req.user.uid)) || null;
+  if (!jwtUserId) return res.status(401).json({ status: 'error', code: 401, error_type: 'UNAUTHORIZED', message: 'Authentication required' });
+  const bodyUserId = req.body && req.body.userId;
+  if (bodyUserId && String(bodyUserId) !== String(jwtUserId)) {
+    console.warn('[BiometricRoutes] SECURITY: userId mismatch — body:', bodyUserId, 'jwt:', jwtUserId);
+    return res.status(403).json({ status: 'error', code: 403, error_type: 'FORBIDDEN', message: 'userId in payload does not match authenticated user' });
+  }
+  // Overwrite req.body.userId with the JWT-verified identity
+  if (req.body) req.body.userId = jwtUserId;
+  next();
+}
 
 const router = express.Router();
 
@@ -56,7 +72,7 @@ const _isFb = e => e.code === 'CIRCUIT_OPEN' || e.code === 'ECONNREFUSED' || e.c
 // Start a new 2-step hand registration session
 // ─────────────────────────────────────────────────────────────────────────────
 
-router.post('/create-session', async (req, res) => {
+router.post('/create-session', verifyToken, extractAndBindUserId, async (req, res) => {
   try {
     const { userId, chirality, deviceInfo } = req.body;
     
@@ -109,7 +125,7 @@ router.post('/create-session', async (req, res) => {
 // SECURITY FIX: Validate nonce, session freshness, and timestamp freshness
 // ─────────────────────────────────────────────────────────────────────────────
 
-router.post('/register-step-1', async (req, res) => {
+router.post('/register-step-1', verifyToken, extractAndBindUserId, async (req, res) => {
   try {
     const { sessionId, userId, landmarks, nonce, clientTimestamp } = req.body;
     
@@ -220,7 +236,7 @@ router.post('/register-step-1', async (req, res) => {
 // SECURITY FIX: Validate nonce, session freshness, and timestamp freshness
 // ─────────────────────────────────────────────────────────────────────────────
 
-router.post('/register-step-2', async (req, res) => {
+router.post('/register-step-2', verifyToken, extractAndBindUserId, async (req, res) => {
   try {
     const { sessionId, userId, landmarks, nonce, clientTimestamp } = req.body;
     
@@ -330,7 +346,7 @@ router.post('/register-step-2', async (req, res) => {
 // Generate SHA-256 biometric hash and finalize registration
 // ─────────────────────────────────────────────────────────────────────────────
 
-router.post('/finalize', async (req, res) => {
+router.post('/finalize', verifyToken, extractAndBindUserId, async (req, res) => {
   try {
     const { sessionId, userId, clientTimestamp } = req.body;
     
@@ -435,7 +451,7 @@ router.post('/finalize', async (req, res) => {
 // Verify hand gesture against registered profile
 // ─────────────────────────────────────────────────────────────────────────────
 
-router.post('/verify-gesture', async (req, res) => {
+router.post('/verify-gesture', verifyToken, extractAndBindUserId, async (req, res) => {
   try {
     const { userId, landmarks, gestureType = 'DUAL_GESTURE' } = req.body;
     
@@ -501,7 +517,13 @@ router.post('/verify-gesture', async (req, res) => {
 // Get registration status
 // ─────────────────────────────────────────────────────────────────────────────
 
-router.get('/status/:userId', async (req, res) => {
+router.get('/status/:userId', verifyToken, async (req, res) => {
+  // Bind: only allow users to query their own status
+  const jwtUserId = (req.user && (req.user.id || req.user.uid)) || null;
+  const paramUserId = req.params.userId;
+  if (jwtUserId && String(paramUserId) !== String(jwtUserId)) {
+    return res.status(403).json({ status: 'error', code: 403, error_type: 'FORBIDDEN', message: 'Cannot query another user biometric status' });
+  }
   try {
     const { userId } = req.params;
     

@@ -513,13 +513,13 @@ async function saveBiometrics() {
     // FIX STRATEGY (two-tier fallback):
     //   1. window.getAuthToken()  — defined by app.js; returns the current
     //      in-memory token, refreshed by onAuthStateChanged if Firebase is live.
-    //   2. localStorage.getItem('airisdrop_token') — direct storage read as
+    //   2. (sessionStorage.getItem('airisdrop_token') || localStorage.getItem('airisdrop_token')) — direct storage read as
     //      a fallback for page loads where app.js hasn't fully initialised.
     //
     // If NEITHER source has a token, the user is not logged in. We surface a
     // clear, actionable error via showToast (defined in app.js) instead of
     // silently sending a request that will fail — sparing the user confusion.
-    const token = window.getAuthToken?.() || localStorage.getItem('airisdrop_token') || null;
+    const token = window.getAuthToken?.() || (sessionStorage.getItem('airisdrop_token') || localStorage.getItem('airisdrop_token')) || null;
 
     // Guard: halt immediately if unauthenticated — no silent 401
     if (!token) {
@@ -760,7 +760,7 @@ window.HandTracking = {
  */
 async function validateTransferStatus() {
   try {
-    const token = localStorage.getItem('airisdrop_token');
+    const token = (sessionStorage.getItem('airisdrop_token') || localStorage.getItem('airisdrop_token'));
     if (!token) {
       console.warn('[HandTracking] No auth token — cannot validate transfer status');
       return { canReceive: false, status: 'UNAUTHORIZED', message: 'Not authenticated' };
