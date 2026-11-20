@@ -258,7 +258,20 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
     // ── EVENT: join_session ───────────────────────────────────────────────
     // Client announces itself as sender or receiver for a session.
     // Events: { sessionId, role: 'sender'|'receiver' }
+
+  // B14 FIX: Per-event token expiry guard — rejects stale sockets
+  function _checkTokenExpiry(socket) {
+    const decoded = socket.tokenDecoded;
+    if (decoded && decoded.exp && decoded.exp * 1000 < Date.now()) {
+      socket.emit('error', { code: 'AUTH_EXPIRED', message: 'Your session has expired. Reconnect with a fresh token.' });
+      socket.disconnect(true);
+      return false;
+    }
+    return true;
+  }
+
     socket.on('join_session', async ({ sessionId, role } = {}) => {
+      if (!_checkTokenExpiry(socket)) return;
       if (!sessionId || !['sender', 'receiver'].includes(role)) {
         return socket.emit('error', { code: 'INVALID_PARAMS', message: 'sessionId and role (sender|receiver) required' });
       }
@@ -320,6 +333,7 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
     // ── EVENT: sdp_offer ──────────────────────────────────────────────────
     // Sender → Receiver: relay the SDP offer
     socket.on('sdp_offer', ({ sessionId, sdp } = {}) => {
+      if (!_checkTokenExpiry(socket)) return;
       if (!_validateSessionAccess(socket, sessionId, 'sender')) return;
 
       const start = Date.now();
@@ -330,6 +344,7 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
     // ── EVENT: sdp_answer ─────────────────────────────────────────────────
     // Receiver → Sender: relay the SDP answer
     socket.on('sdp_answer', ({ sessionId, sdp } = {}) => {
+      if (!_checkTokenExpiry(socket)) return;
       if (!_validateSessionAccess(socket, sessionId, 'receiver')) return;
 
       const start = Date.now();
@@ -340,6 +355,7 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
     // ── EVENT: ice_candidate ──────────────────────────────────────────────
     // Either peer: relay ICE candidate (batched for throughput)
     socket.on('ice_candidate', ({ sessionId, candidate } = {}) => {
+      if (!_checkTokenExpiry(socket)) return;
       if (!sessionId || !candidate) return;
 
       const sess = _sessions.get(sessionId);

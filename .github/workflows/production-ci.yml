@@ -9,7 +9,7 @@ on:
 env:
   PYTHON_VERSION: '3.10'
   NODE_VERSION: '20.x'
-  APP_URL: 'http://localhost:5173'
+  APP_URL: 'http://localhost:3000'  # I2 FIX: Express runs on :3000, not Vite :5173
   WS_URL: 'ws://localhost:8000/ws/biometrics'
   MYSQL_HOST: '127.0.0.1'
   MYSQL_PORT: '3306'

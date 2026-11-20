@@ -57,7 +57,7 @@ class PaymentCheckoutManager {
   init() {
     this.modalElement = document.getElementById('airisdrop-checkout-modal');
     if (!this.modalElement) {
-      console.warn('[Payment] Checkout modal not present on this page');
+      // F10 FIX: No modal — open() will redirect to signup for unauthenticated upgrade flow
       return;
     }
     this.wireEventListeners();
@@ -100,6 +100,11 @@ class PaymentCheckoutManager {
   }
 
   open(planId) {
+    if (!this.modalElement) {
+      // F10 FIX: No checkout modal on this page — redirect to signup with plan
+      window.location.href = '/signup.html?plan=' + encodeURIComponent(planId || '');
+      return;
+    }
     const plan = PRICING_PLANS[planId];
     if (!plan) {
       console.error(`❌ Unknown plan: ${planId}`);

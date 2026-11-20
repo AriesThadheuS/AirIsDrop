@@ -242,7 +242,8 @@ if (process.env.NODE_ENV !== 'production') {
 
 // BUG-030 FIX: /api/nearby-sessions was wired to healthHandler (returned DB status instead of peers).
 // Now returns active initiated P2P sessions for proximity discovery.
-app.get('/api/nearby-sessions', apiLimiter, async (req, res) => {
+app.get('/api/nearby-sessions', apiLimiter, require('./middleware/verifyToken'), async (req, res) => {
+  // B13 FIX: verifyToken prevents unauthenticated session enumeration
   try {
     const db = require('./config/db');
     const [rows] = await db.query(

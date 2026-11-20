@@ -83,7 +83,8 @@
       if (!authStatus.authenticated) {
         // Redirect to login with return URL for checkout
         const returnUrl = `${window.location.pathname}?redirect=checkout&plan=${planId}`;
-        const loginUrl = `/login.html?redirect=${encodeURIComponent(returnUrl)}`;
+        // F10 FIX: redirect to signup with plan
+        const loginUrl = '/signup.html?plan=' + encodeURIComponent(planId);
         console.log(`Redirecting unauthenticated user to login: ${loginUrl}`);
         window.location.href = loginUrl;
         return;
@@ -94,8 +95,9 @@
         console.log(`Opening checkout for plan: ${planId}`);
         window.paymentCheckout.open(planId);
       } else {
-        console.error('PaymentCheckoutManager not initialized');
-        showErrorNotification('Payment system not ready. Please refresh the page.');
+        // F10 FIX: No modal on this page — redirect to signup with plan
+        console.info('[Payment] No checkout modal — redirecting to signup with plan:', planId);
+        window.location.href = '/signup.html?plan=' + encodeURIComponent(planId);
       }
     } catch (error) {
       console.error('Error handling checkout:', error);
