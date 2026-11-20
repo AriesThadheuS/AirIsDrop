@@ -3,11 +3,7 @@
     {
       "target": "airisdrop",
       "public": "public",
-      "ignore": [
-        "firebase.json",
-        "**/.*",
-        "**/node_modules/**"
-      ],
+      "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
       "cleanUrls": true,
       "trailingSlash": false,
       "headers": [
@@ -23,55 +19,39 @@
           "headers": [
             {"key": "Content-Type", "value": "application/octet-stream"},
             {"key": "Cache-Control", "value": "public, max-age=0, must-revalidate"},
-            {"key": "Pragma",        "value": "no-cache"},
-            {"key": "Expires",       "value": "0"},
-            {"key": "ETag",          "value": "${deployment-id}"}
+            {"key": "Pragma", "value": "no-cache"},
+            {"key": "Expires", "value": "0"},
+            {"key": "ETag", "value": "${deployment-id}"}
           ]
         },
         {
           "source": "**/*.@(html)",
           "headers": [
             {"key": "Cache-Control", "value": "public, max-age=0, must-revalidate"},
-            {"key": "Pragma",        "value": "no-cache"},
-            {"key": "Expires",       "value": "0"},
+            {"key": "Pragma", "value": "no-cache"},
+            {"key": "Expires", "value": "0"},
             {"key": "X-Content-Type-Options", "value": "nosniff"}
           ]
         },
         {
           "source": "**/*.@(png|jpg|jpeg|gif|svg|webp|ico|woff|woff2|ttf|eot)",
-          "headers": [
-            {"key": "Cache-Control", "value": "public, max-age=86400"}
-          ]
+          "headers": [{"key": "Cache-Control", "value": "public, max-age=86400"}]
         }
       ],
       "redirects": [
-        { "source": "/",                    "destination": "/landingpage.html", "type": 302 },
-        { "source": "/landing",             "destination": "/landingpage.html", "type": 302 },
-        { "source": "/omega-prototype",     "destination": "/landingpage.html", "type": 301 },
-        { "source": "/omega-prototype.html","destination": "/landingpage.html", "type": 301 }
+        { "source": "/",                     "destination": "/landingpage.html", "type": 302 },
+        { "source": "/landing",              "destination": "/landingpage.html", "type": 302 },
+        { "source": "/omega-prototype",      "destination": "/landingpage.html", "type": 301 },
+        { "source": "/omega-prototype.html", "destination": "/landingpage.html", "type": 301 }
       ],
       "rewrites": [
-        { "source": "/landingpage",         "destination": "/landingpage.html" },
-        { "source": "/login",               "destination": "/login.html" },
-        { "source": "/signup",              "destination": "/signup.html" },
-        { "source": "/profile",             "destination": "/profile.html" },
-        { "source": "/sender",              "destination": "/sender.html" },
-        { "source": "/receiver",            "destination": "/receiver.html" },
-        {
-          "source": "/api/**",
-          "run": {
-            "serviceId": "airisdrop-api",
-            "region": "us-central1"
-          }
-        },
-        {
-          "source": "/ws/**",
-          "run": {
-            "serviceId": "airisdrop-api",
-            "region": "us-central1"
-          }
-        },
-        { "source": "/**", "destination": "/landingpage.html" }
+        { "source": "/landingpage", "destination": "/landingpage.html" },
+        { "source": "/login",       "destination": "/login.html" },
+        { "source": "/signup",      "destination": "/signup.html" },
+        { "source": "/profile",     "destination": "/profile.html" },
+        { "source": "/sender",      "destination": "/sender.html" },
+        { "source": "/receiver",    "destination": "/receiver.html" },
+        { "source": "/**",          "destination": "/landingpage.html" }
       ]
     }
   ]
