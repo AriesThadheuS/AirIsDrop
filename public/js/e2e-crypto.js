@@ -92,14 +92,21 @@ const E2ECrypto = {
    * 
    * @param {ArrayBuffer|Uint8Array} chunkBuffer - Raw file data to encrypt
    * @param {CryptoKey} key - AES-GCM encryption key
-   * @returns {Promise<{iv: Array<number>, ciphertext: ArrayBuffer}>} Encrypted chunk with IV
+   * @param {string} [sessionId=''] - Session identifier for AAD binding (L6 fix)
+   * @param {number} [chunkIndex=0]  - Chunk sequence number for AAD binding (L6 fix)
+   * @returns {Promise<{iv: Uint8Array, ciphertext: ArrayBuffer}>} Encrypted chunk with IV
    */
-  async encryptChunk(chunkBuffer, key) {
+  async encryptChunk(chunkBuffer, key, sessionId = '', chunkIndex = 0) {
     try {
       const iv = crypto.getRandomValues(new Uint8Array(12));  // 96-bit IV (NIST SP 800-38D)
 
+      // L6 FIX: Bind sessionId + chunkIndex as AAD (prevents chunk-reorder attacks).
+      // If sessionId is empty (legacy callers), AAD is 'default:0' — still provides
+      // binding so the tag covers context, but old call signatures keep working.
+      const aad = new TextEncoder().encode((sessionId || 'default') + ':' + (chunkIndex || 0));
+
       const encrypted = await crypto.subtle.encrypt(
-        { name: 'AES-GCM', iv, tagLength: 128 },
+        { name: 'AES-GCM', iv, additionalData: aad, tagLength: 128 },
         key,
         chunkBuffer
       );
@@ -125,17 +132,25 @@ const E2ECrypto = {
    * 
    * @param {Object} encryptedObject - {iv: Array, ciphertext: ArrayBuffer}
    * @param {CryptoKey} key - AES-GCM decryption key
+   * @param {string} [sessionId=''] - Session identifier for AAD (must match encrypt call)
+   * @param {number} [chunkIndex=0]  - Chunk sequence number for AAD (must match encrypt call)
    * @returns {Promise<ArrayBuffer>} Decrypted plaintext chunk
    * @throws {Error} If authentication tag verification fails (tampered data)
    */
-  async decryptChunk(encryptedObject, key) {
+  async decryptChunk(encryptedObject, key, sessionId = '', chunkIndex = 0) {
     try {
       const iv = new Uint8Array(encryptedObject.iv);
+
+      // L6 FIX: Reconstruct the same AAD used during encryption so the GHASH tag validates.
+      // Callers that do not supply sessionId/chunkIndex get 'default:0' — matching the
+      // encryptChunk default, so backward-compatible calls continue to work.
+      const aad = new TextEncoder().encode((sessionId || 'default') + ':' + (chunkIndex || 0));
 
       const decrypted = await crypto.subtle.decrypt(
         {
           name: 'AES-GCM',
           iv: iv,
+          additionalData: aad,
           tagLength: 128,
         },
         key,
@@ -252,6 +267,55 @@ const E2ECrypto = {
       true,
       ['encrypt', 'decrypt']
     );
+  },
+
+  // ── L6 FIX: Compact binary frame packing [12-byte IV | 4-byte ChunkIndex | Ciphertext+Tag] ──
+
+  /**
+   * Pack IV, chunkIndex, and ciphertext into a single binary frame.
+   * Format: [0-11: IV (12 bytes)] [12-15: ChunkIndex uint32 big-endian] [16+: Ciphertext+Tag]
+   * @param {Uint8Array} iv
+   * @param {number} chunkIndex
+   * @param {ArrayBuffer|Uint8Array} ciphertext
+   * @returns {Uint8Array} packed frame
+   */
+  packBinaryFrame(iv, chunkIndex, ciphertext) {
+    const ivBytes = iv instanceof Uint8Array ? iv : new Uint8Array(iv);
+    const ctBytes = ciphertext instanceof Uint8Array ? ciphertext : new Uint8Array(ciphertext);
+    const frame = new Uint8Array(12 + 4 + ctBytes.length);
+    frame.set(ivBytes, 0);                    // bytes 0-11: IV
+    new DataView(frame.buffer).setUint32(12, chunkIndex, false); // bytes 12-15: ChunkIndex (big-endian)
+    frame.set(ctBytes, 16);                   // bytes 16+: Ciphertext+Tag
+    return frame;
+  },
+
+  /**
+   * Unpack a binary frame produced by packBinaryFrame().
+   * @param {Uint8Array|ArrayBuffer} frame
+   * @returns {{ iv: Uint8Array, chunkIndex: number, ciphertext: Uint8Array }}
+   */
+  unpackBinaryFrame(frame) {
+    const bytes = frame instanceof Uint8Array ? frame : new Uint8Array(frame);
+    if (bytes.length < 16) throw new Error('L6: Frame too short');
+    const iv = bytes.slice(0, 12);
+    const chunkIndex = new DataView(bytes.buffer, bytes.byteOffset).getUint32(12, false);
+    const ciphertext = bytes.slice(16);
+    return { iv, chunkIndex, ciphertext };
+  },
+
+  /**
+   * Return Layer-6 Presentation layer diagnostics for the OSI inspector.
+   * @returns {Object}
+   */
+  getPresentationLayerMetrics() {
+    return {
+      layer: 6,
+      protocol: 'AES-256-GCM + AAD(sessionId:chunkIndex)',
+      ivBits: 96,
+      tagBits: 128,
+      frameFormat: '[12-IV|4-ChunkIdx|Ciphertext+Tag]',
+      aadBinding: 'sessionId + chunkIndex',
+    };
   },
 };
 

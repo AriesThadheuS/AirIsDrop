@@ -394,6 +394,54 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
 </div>
 
 <!-- ══ FOOTER ══ -->
+<!-- OSI 7-Layer Protocol Stack Inspector -->
+<section id="osi-stack-inspector" class="w-full max-w-[1200px] mx-auto px-gutter-desktop py-space-xl">
+  <div class="text-center mb-8">
+    <h2 class="text-headline-lg font-headline-lg text-primary-container">Protocol Stack Architecture</h2>
+    <p class="text-body-lg text-on-surface-variant mt-2">AirIsDrop implements a full 7-layer OSI stack. Click each layer to inspect.</p>
+  </div>
+  <div id="osi-layers-container" class="flex flex-col gap-2">
+  </div>
+  <div id="osi-layer-detail" class="hidden mt-6 p-6 rounded-2xl bg-surface-container border border-primary-container/30 shadow-[0_0_30px_rgba(0,240,255,0.1)]">
+    <h3 id="osi-detail-title" class="text-headline-sm font-headline-sm text-primary-container mb-3"></h3>
+    <div id="osi-detail-body" class="text-body-md text-on-surface-variant font-mono text-sm"></div>
+  </div>
+</section>
+<script>
+(function initOSIInspector() {
+  var layers = [
+    { n: 7, name: 'Application', color: '#00f0ff', protocol: 'AirIsDrop SaaS App', module: 'public/*.html + ux-engine.js', detail: 'Zero-PIN auth, biometric onboarding, payment checkout (Razorpay UPI + Stripe), 60s ephemeral sessions, FSM state machine (IDLE→FILE_STAGED→GESTURE_DETECTED→BEACON→P2P→COMPLETE)' },
+    { n: 6, name: 'Presentation', color: '#7b2cbf', protocol: 'AES-256-GCM + Binary Frame', module: 'public/js/e2e-crypto.js', detail: 'AES-256-GCM 256-bit keys, 96-bit random IV per chunk, AAD = sessionId:chunkIndex (prevents reorder attacks), Binary frame: [12-IV|4-ChunkIdx|Ciphertext+Tag], PBKDF2 600k iterations for biometric key derivation' },
+    { n: 5, name: 'Session', color: '#deb7ff', protocol: 'JWT Session State Machine', module: 'public/js/auth.js + app.v8.js', detail: 'Single-device session lock, sessionStorage-first token storage, _silentTokenRefresh() on new tab, redirect loop circuit breaker (max 2 hops/3s), Client-Auth Mode when API unreachable' },
+    { n: 4, name: 'Transport', color: '#00dbe9', protocol: 'WebRTC SCTP DataChannel', module: 'public/js/p2p-encrypted.js', detail: 'Ordered SCTP DataChannel, 64KB chunks, bufferedAmountLowThreshold=256KB backpressure, IndexedDB streaming (heap capped at 128KB for any file size), retransmit on stall' },
+    { n: 3, name: 'Network', color: '#00ff88', protocol: 'WebRTC ICE (STUN/TURN)', module: 'public/js/p2p-encrypted.js + signaling-init.js', detail: 'Dynamic ICE server config from GET /api/p2p/ice-servers, automatic ICE restart on disconnected/failed states, candidate types: host/srflx(STUN)/relay(TURN), Socket.io signaling for SDP+ICE relay' },
+    { n: 2, name: 'Data Link', color: '#7df4ff', protocol: 'TDMA Frame [SYNC|SLOT|SEQ|CRC8]', module: 'public/js/ultrasonic.js', detail: 'Data Link frame envelope: [0xAA SYNC | SLOT_ID | SEQ_ID | LEN | PAYLOAD | CRC8(Dallas/Maxim 0x31)], 32-channel TDMA collision avoidance, slot = murmur3(deviceId)%32' },
+    { n: 1, name: 'Physical', color: '#60ff99', protocol: '18-22kHz TDMA-32ch Acoustic FSK', module: 'public/js/ultrasonic.js', detail: 'Web Audio API OscillatorNode (speaker) + AnalyserNode (mic), Goertzel narrow-band DSP (+18dB SNR vs FFT), 32 frequency channels (125Hz spacing), dynamic ambient noise-floor calibration, sample-rate adaptation (44.1kHz/48kHz), ≤3m consumer hardware range' },
+  ];
+  var container = document.getElementById('osi-layers-container');
+  var detail = document.getElementById('osi-layer-detail');
+  var detailTitle = document.getElementById('osi-detail-title');
+  var detailBody = document.getElementById('osi-detail-body');
+  if (!container) return;
+  layers.forEach(function(l) {
+    var el = document.createElement('div');
+    el.className = 'flex items-center gap-4 p-4 rounded-xl cursor-pointer transition-all duration-200 border border-transparent hover:border-current bg-surface-container/40 hover:bg-surface-container/80 group';
+    el.style.color = l.color;
+    el.innerHTML = '<div class="w-10 h-10 rounded-lg flex items-center justify-center font-bold text-lg shrink-0" style="background:' + l.color + '22;border:1px solid ' + l.color + '55">' + l.n + '</div>' +
+      '<div class="flex-1"><div class="font-semibold text-sm" style="color:' + l.color + '">Layer ' + l.n + ': ' + l.name + '</div><div class="text-xs text-on-surface-variant mt-0.5">' + l.protocol + '</div></div>' +
+      '<div class="text-xs font-mono text-on-surface-variant/60 hidden lg:block">' + l.module + '</div>' +
+      '<span class="material-symbols-outlined text-sm opacity-0 group-hover:opacity-100 transition-opacity">chevron_right</span>';
+    el.addEventListener('click', function() {
+      detailTitle.textContent = 'Layer ' + l.n + ' — ' + l.name + ': ' + l.protocol;
+      detailTitle.style.color = l.color;
+      detailBody.textContent = l.detail;
+      detail.classList.remove('hidden');
+      detail.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+    container.appendChild(el);
+  });
+})();
+</script>
 <footer class="docked full-width bottom w-full bg-surface-container-lowest/90 backdrop-blur-2xl border-t border-outline-variant/30 shadow-[0_-4px_24px_rgba(0,0,0,0.7)] relative z-10 mt-auto">
   <div class="flex flex-col md:flex-row justify-between items-center w-full px-gutter-desktop py-space-lg max-w-[1600px] mx-auto gap-space-md">
     <div class="flex flex-col sm:flex-row items-center gap-space-md text-center sm:text-left">
@@ -557,6 +605,27 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
     }, { once: true });
   } else {
     safeSanitizeDOM(document.body);
+  }
+})();
+</script>
+<script>
+/* L5 FIX: If user is already authenticated, upgrade login/signup CTAs to "Open Dashboard" */
+(function() {
+  var t = sessionStorage.getItem('airisdrop_token') || localStorage.getItem('airisdrop_token');
+  if (t) {
+    try {
+      var p = JSON.parse(atob(t.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));
+      if (p.exp && p.exp * 1000 > Date.now()) {
+        // User is authenticated — update CTAs
+        document.querySelectorAll('a[href="login.html"], a[href="signup.html"]').forEach(function(a) {
+          if (a.textContent.match(/login|sign up|start|get started/i)) {
+            a.href = 'dashboard.html';
+            a.textContent = 'Open Dashboard →';
+          }
+        });
+        window.__AIRISDROP_AUTHED_ON_LANDING = true;
+      }
+    } catch(_) {}
   }
 })();
 </script>

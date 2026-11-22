@@ -65,7 +65,8 @@ class UltrasonicFSK {
   // ── Goertzel / detection thresholds ─────────────────────────────────────
   static GOERTZEL_BLOCK  = 512;     // samples per Goertzel block (~11.6ms @44100)
   static DETECT_THRESHOLD= 0.65;    // normalized magnitude threshold (0–1)
-  static SNR_MIN_DB      = 12;      // minimum acceptable SNR for positive detection
+  static SNR_MIN_DB      = 12;      // minimum acceptable SNR for positive detection (legacy, kept for compat)
+  static SNR_MIN_DB_DEFAULT = 12;   // L1 FIX: Named default — instance uses _dynamicSnrThreshold
   static SAMPLE_RATE     = 44100;   // Hz — standard browser AudioContext rate
 
   // ── Preamble / framing ───────────────────────────────────────────────────
@@ -80,6 +81,12 @@ class UltrasonicFSK {
     this.mySlot     = UltrasonicFSK._slotFromId(this.deviceId);
     this.myChannel  = this.mySlot;  // slot ≡ primary channel
     this.gain       = gain;         // oscillator amplitude (0.08 = quiet but detectable)
+
+    // L1 FIX: Dynamic noise floor calibration state
+    this.dynamicNoiseFloor    = 0;
+    this.calibrated           = false;
+    this.sampleRate           = UltrasonicFSK.SAMPLE_RATE;
+    this._dynamicSnrThreshold = UltrasonicFSK.SNR_MIN_DB_DEFAULT;
 
     this.audioCtx   = null;
     // BUG-001 FIX: Track the actual hardware sample rate from AudioContext, not
@@ -397,6 +404,64 @@ class UltrasonicFSK {
     console.info('[Ultrasonic] Stopped and resources released');
   }
 
+  // ── L1 FIX: Dynamic Noise Floor Calibration ────────────────────────────
+
+  /**
+   * Measure ambient noise floor dynamically before scanning.
+   * Sets SNR threshold relative to actual room noise, not a fixed 12dB.
+   * Also adapts Goertzel bin calculation to actual AudioContext sample rate.
+   * @param {number} durationMs  Calibration window length in ms (default 1000ms)
+   * @returns {Promise<{noiseFloorDb, snrThresholdDb, sampleRate}>}
+   */
+  async calibrateNoiseFloor(durationMs = 1000) {
+    // L1 FIX: Measure ambient noise floor dynamically before scanning.
+    // Sets SNR threshold relative to actual room noise, not a fixed 12dB.
+    if (!this.audioCtx) throw new Error('AudioContext not initialized');
+    const actualRate = this.audioCtx.sampleRate;
+    if (actualRate !== UltrasonicFSK.SAMPLE_RATE) {
+      console.log('[L1] Sample rate mismatch: AudioContext=' + actualRate + 'Hz, expected=' + UltrasonicFSK.SAMPLE_RATE + 'Hz. Adapting Goertzel bins.');
+      this.sampleRate = actualRate;
+    }
+    // Measure noise floor over durationMs
+    const measurements = [];
+    const startTime = Date.now();
+    while (Date.now() - startTime < durationMs) {
+      if (this.analyser) {
+        const buf = new Float32Array(UltrasonicFSK.GOERTZEL_BLOCK);
+        this.analyser.getFloatTimeDomainData(buf);
+        const rms = Math.sqrt(buf.reduce((s, v) => s + v * v, 0) / buf.length);
+        const dbfs = 20 * Math.log10(rms + 1e-10);
+        measurements.push(dbfs);
+      }
+      await new Promise(r => setTimeout(r, 50));
+    }
+    const avgNoise = measurements.length > 0 ? measurements.reduce((a, b) => a + b, 0) / measurements.length : -60;
+    this.dynamicNoiseFloor = avgNoise;
+    this.calibrated = true;
+    const snrMargin = 8; // dB above noise floor to count as signal
+    this._dynamicSnrThreshold = avgNoise + snrMargin;
+    console.log('[L1] Noise floor calibrated: ' + avgNoise.toFixed(1) + ' dBFS, SNR threshold: ' + this._dynamicSnrThreshold.toFixed(1) + ' dBFS');
+    return { noiseFloorDb: avgNoise, snrThresholdDb: this._dynamicSnrThreshold, sampleRate: this.sampleRate };
+  }
+
+  /**
+   * Return Layer-1 physical layer diagnostics for the OSI inspector.
+   * @returns {Object}
+   */
+  getPhysicalLayerMetrics() {
+    return {
+      layer: 1,
+      protocol: 'TDMA-32ch Acoustic FSK (18-22kHz)',
+      sampleRate: this.sampleRate || UltrasonicFSK.SAMPLE_RATE,
+      noiseFloorDb: this.dynamicNoiseFloor || 0,
+      snrThresholdDb: this._dynamicSnrThreshold || UltrasonicFSK.SNR_MIN_DB_DEFAULT,
+      calibrated: this.calibrated,
+      carrierLocked: this._carrierLocked || false,
+      channels: UltrasonicFSK.NUM_CHANNELS,
+      mySlot: this.mySlot,
+    };
+  }
+
   // ── Goertzel DSP ───────────────────────────────────────────────────────
 
   /**
@@ -465,7 +530,7 @@ class UltrasonicFSK {
       const snrDb     = snrLinear > 0 ? 20 * Math.log10(snrLinear) : -Infinity;
       snrArr[ch]      = snrDb;
 
-      if (snrDb >= UltrasonicFSK.SNR_MIN_DB && signalMag >= UltrasonicFSK.DETECT_THRESHOLD) {
+      if (snrDb >= (this._dynamicSnrThreshold || UltrasonicFSK.SNR_MIN_DB) && signalMag >= UltrasonicFSK.DETECT_THRESHOLD) {
         this._onChannelDetect(ch, magBase, magShifted, snrDb);
       }
     }
@@ -749,6 +814,68 @@ class UltrasonicFSK {
       }
     }
     return crc;
+  }
+
+  // ── L2 FIX: Data Link Frame Envelope [SYNC | SLOT_ID | SEQ_ID | LEN | PAYLOAD | CRC8] ─
+
+  static SYNC_BYTE = 0xAA;
+
+  /**
+   * Build a Data Link layer frame with sync, slot, seq, length, payload, and CRC8.
+   * @param {number} slotId       — TDMA slot (0–31)
+   * @param {number} seqId        — sequence counter byte (0–255)
+   * @param {string|Uint8Array} payload — application payload
+   * @returns {Uint8Array} framed bytes
+   */
+  buildDataLinkFrame(slotId, seqId, payload) {
+    const payloadBytes = typeof payload === 'string'
+      ? new TextEncoder().encode(payload.substring(0, UltrasonicFSK.MAX_PAYLOAD_BYTES))
+      : payload.slice(0, UltrasonicFSK.MAX_PAYLOAD_BYTES);
+    const frame = new Uint8Array(4 + payloadBytes.length);
+    frame[0] = UltrasonicFSK.SYNC_BYTE;
+    frame[1] = slotId & 0xFF;
+    frame[2] = seqId & 0xFF;
+    frame[3] = payloadBytes.length;
+    frame.set(payloadBytes, 4);
+    const crc = UltrasonicFSK._crc8(Array.from(frame.slice(0, frame.length)));
+    const framedWithCRC = new Uint8Array(frame.length + 1);
+    framedWithCRC.set(frame);
+    framedWithCRC[frame.length] = crc;
+    return framedWithCRC;
+  }
+
+  /**
+   * Parse and CRC-verify a Data Link frame received from a peer.
+   * @param {Uint8Array} bytes  — raw received frame
+   * @returns {{ slotId, seqId, payload, valid }|null}  null on CRC mismatch or bad frame
+   */
+  parseDataLinkFrame(bytes) {
+    if (!bytes || bytes.length < 5) return null;
+    if (bytes[0] !== UltrasonicFSK.SYNC_BYTE) return null;
+    const payloadLen = bytes[3];
+    if (bytes.length < 4 + payloadLen + 1) return null;
+    const payload = bytes.slice(4, 4 + payloadLen);
+    const receivedCRC = bytes[4 + payloadLen];
+    const computedCRC = UltrasonicFSK._crc8(Array.from(bytes.slice(0, 4 + payloadLen)));
+    if (receivedCRC !== computedCRC) {
+      console.warn('[L2] CRC mismatch: received=' + receivedCRC + ' computed=' + computedCRC);
+      return null;
+    }
+    return { slotId: bytes[1], seqId: bytes[2], payload: new TextDecoder().decode(payload), valid: true };
+  }
+
+  /**
+   * Return Layer-2 Data Link diagnostics for the OSI inspector.
+   * @returns {Object}
+   */
+  getDataLinkMetrics() {
+    return {
+      layer: 2,
+      protocol: 'TDMA-Frame [SYNC|SLOT|SEQ|LEN|PAYLOAD|CRC8]',
+      crcPoly: '0x31 (Dallas/Maxim)',
+      slotDurationMs: UltrasonicFSK.SLOT_DURATION_MS,
+      maxPayloadBytes: UltrasonicFSK.MAX_PAYLOAD_BYTES,
+    };
   }
 }
 

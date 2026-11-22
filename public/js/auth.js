@@ -415,7 +415,8 @@ function getAuthHeader () {
   // V10: Try sessionStorage first (new primary), then localStorage (legacy tabs)
   const token = sessionStorage.getItem('airisdrop_token') || localStorage.getItem('airisdrop_token') || null;
   return token ? { 'Authorization': `Bearer ${token}` } : {};
-}
+}
+
 /** getToken() — current access token (sessionStorage > localStorage fallback). */
 function getToken() {
   return sessionStorage.getItem('airisdrop_token') || localStorage.getItem('airisdrop_token') || null;
@@ -454,6 +455,33 @@ function getToken() {
   const GUARD_KEY = '__AIRISDROP_NAV_GUARD';
   if (sessionStorage.getItem(GUARD_KEY) === window.location.pathname) return;
   sessionStorage.setItem(GUARD_KEY, window.location.pathname);
+
+  // L5 FIX: Redirect loop circuit breaker — max 2 redirects in 3 seconds
+  const LOOP_KEY    = 'airisdrop_nav_hops';
+  const LOOP_TS_KEY = 'airisdrop_nav_ts';
+  const _loopNow    = Date.now();
+  const _lastTs     = parseInt(sessionStorage.getItem(LOOP_TS_KEY) || '0', 10);
+  const _hops       = parseInt(sessionStorage.getItem(LOOP_KEY) || '0', 10);
+  if (_loopNow - _lastTs < 3000) {
+    if (_hops >= 2) {
+      console.error('[L5] Redirect loop detected (' + _hops + ' hops in ' + (_loopNow - _lastTs) + 'ms) — halting auto-redirect');
+      sessionStorage.removeItem(LOOP_KEY);
+      sessionStorage.removeItem(LOOP_TS_KEY);
+      // Show recovery banner instead of redirecting
+      document.addEventListener('DOMContentLoaded', function() {
+        const banner = document.createElement('div');
+        banner.id = 'auth-loop-recovery-banner';
+        banner.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;padding:12px 24px;background:rgba(255,180,171,0.95);color:#1a1a1a;font-family:Inter,sans-serif;font-size:14px;text-align:center;backdrop-filter:blur(8px)';
+        banner.innerHTML = 'Session sync issue detected. <a href="login.html" style="font-weight:bold;text-decoration:underline">Click here to log in again</a> or <a href="landingpage.html" style="font-weight:bold;text-decoration:underline">return to home</a>.';
+        document.body.prepend(banner);
+      });
+      return; // HALT — no more auto-redirect
+    }
+    sessionStorage.setItem(LOOP_KEY, String(_hops + 1));
+  } else {
+    sessionStorage.setItem(LOOP_KEY, '1');
+    sessionStorage.setItem(LOOP_TS_KEY, String(_loopNow));
+  }
 
   const page = window.location.pathname
     .split('/').pop()

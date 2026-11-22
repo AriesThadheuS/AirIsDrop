@@ -103,6 +103,23 @@ async function verifyAuthWithBackend() {
     return { authenticated: false, error: 'Verification failed' };
   } catch (error) {
     console.error('[app.v8] Auth verification failed:', error.message);
+    // L5 FIX: Network/404 error on verify — check if we have a local valid token
+    // This handles static hosting / no backend scenario (Client-Auth Mode).
+    const localToken = sessionStorage.getItem('airisdrop_token') || localStorage.getItem('airisdrop_token');
+    if (localToken) {
+      try {
+        const parts = localToken.split('.');
+        if (parts.length === 3) {
+          const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
+          const nowSec = Math.floor(Date.now() / 1000);
+          if (payload.exp && payload.exp > nowSec) {
+            console.warn('[L5] /api/auth/verify unreachable but valid local token exists — Client-Auth Mode');
+            window._clientAuthMode = true;
+            return { authenticated: true, user: payload, clientAuthMode: true };
+          }
+        }
+      } catch(_) {}
+    }
     return { authenticated: false, error: error.message };
   }
 }

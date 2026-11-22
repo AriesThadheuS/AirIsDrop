@@ -27,7 +27,7 @@
   'use strict';
 
   const SOCKET_PATH = '/ws/signaling';
-  const token = localStorage.getItem('airisdrop_token');
+  const token = sessionStorage.getItem('airisdrop_token') || localStorage.getItem('airisdrop_token') || null;
 
   if (!token) {
     console.warn('[Signaling] No auth token — signaling not initialized');

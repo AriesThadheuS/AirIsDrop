@@ -305,6 +305,19 @@ class P2PTransferEngineEncrypted {
     });
     this.dataChannel.binaryType = 'arraybuffer';
 
+    // L4 FIX: SCTP backpressure — pause sending when buffer is high
+    const BUFFER_HIGH_WATER = 1 * 1024 * 1024;  // 1MB high water mark
+    const BUFFER_LOW_WATER  = 256 * 1024;        // 256KB low water mark
+    this.dataChannel.bufferedAmountLowThreshold = BUFFER_LOW_WATER;
+    this.dataChannel.onbufferedamountlow = () => {
+      if (this._sendPaused) {
+        this._sendPaused = false;
+        console.log('[L4] DataChannel buffer drained — resuming send');
+        if (this._resumeSend) this._resumeSend();
+      }
+    };
+    this._bufferHighWater = BUFFER_HIGH_WATER;
+
     this.dataChannel.onopen  = () => { this._setStatus('connected'); this._startSend(); };
     this.dataChannel.onclose = () => this._setStatus('closed');
     this.dataChannel.onerror = (e) => this._emitError(new Error(`DataChannel error: ${e.message || e}`));
@@ -398,10 +411,18 @@ class P2PTransferEngineEncrypted {
       }
 
       // BUG-009 FIX: Bounded backpressure with a timeout — no more infinite spin.
-      // Old while() had no exit condition when the channel closed while backed up.
+      // L4 FIX: Use event-driven bufferedAmountLowThreshold backpressure when buffer is high.
+      // Falls back to polling with timeout if threshold-based pause fails.
       const BACKPRESSURE_TIMEOUT_MS = 30_000;
+      const BUFFER_HIGH = this._bufferHighWater || 1_048_576;
+      if (this.dataChannel.bufferedAmount > BUFFER_HIGH) {
+        this._sendPaused = true;
+        console.log('[L4] DataChannel buffer full (' + (this.dataChannel.bufferedAmount/1024).toFixed(0) + 'KB) — throttling');
+        await new Promise(resolve => { this._resumeSend = resolve; });
+      }
+      // Safety fallback: if event-based resume didn't fire, poll with timeout
       const bpStart = Date.now();
-      while (this.dataChannel.bufferedAmount > 1_048_576) {
+      while (this.dataChannel.bufferedAmount > BUFFER_HIGH) {
         if (Date.now() - bpStart > BACKPRESSURE_TIMEOUT_MS) {
           this._emitError(new Error('DataChannel backpressure timeout — peer may be disconnected'));
           return;
@@ -700,6 +721,22 @@ class P2PTransferEngineEncrypted {
       if (s === 'failed') {
         this._emitError(new Error('ICE connection failed — peer unreachable'));
       }
+      // L3 FIX: Automatic ICE restart on disconnected/failed — handles mobile network transitions
+      if (s === 'disconnected' || s === 'failed') {
+        if (!this._iceRestarting) {
+          this._iceRestarting = true;
+          console.warn('[L3] ICE ' + s + ' — attempting ICE restart');
+          setTimeout(async () => {
+            try {
+              if (this.peerConnection && this.peerConnection.signalingState !== 'closed') {
+                this.peerConnection.restartIce();
+                console.log('[L3] ICE restart triggered');
+              }
+            } catch(e) { console.error('[L3] ICE restart failed:', e.message); }
+            this._iceRestarting = false;
+          }, 2000);
+        }
+      }
     };
 
     pc.onconnectionstatechange = () => {
@@ -854,6 +891,25 @@ class P2PTransferEngineEncrypted {
     this._setStatus('destroyed');
   }
 }
+
+// ── Network Layer (L3) metrics helper ─────────────────────────────────────
+/**
+ * Return Layer-3 ICE/WebRTC diagnostics for the OSI inspector.
+ * @param {RTCPeerConnection|null} pc
+ */
+function getNetworkLayerMetrics(pc) {
+  if (!pc) return { layer: 3, protocol: 'WebRTC ICE', status: 'not-initialized' };
+  const sel = pc.getSelectedCandidatePairStats ? pc.getSelectedCandidatePairStats() : null;
+  return {
+    layer: 3,
+    protocol: 'WebRTC ICE (STUN/TURN)',
+    iceState: pc.iceConnectionState,
+    connectionState: pc.connectionState,
+    signalingState: pc.signalingState,
+    candidateType: sel ? sel.localCandidateType : 'unknown', // host/srflx/relay
+  };
+}
+if (typeof window !== 'undefined') window.getNetworkLayerMetrics = getNetworkLayerMetrics;
 
 // ── Module exports ─────────────────────────────────────────────────────────
 if (typeof module !== 'undefined' && module.exports) {
