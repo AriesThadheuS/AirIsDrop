@@ -4,10 +4,8 @@
       "C:\\nvm4w\\nodejs\\node.exe",
       "D:\\AirIsDrop\\node_modules\\@playwright\\test\\cli.js",
       "test",
-      "--config=",
-      "tests/e2e/multi_layer_100x.spec.js",
-      "--workers=4",
-      "--timeout=30000"
+      "e2e/live-dual-device-uat.spec.mjs",
+      "--list"
     ],
     "configFile": "D:\\AirIsDrop\\playwright.config.ts",
     "rootDir": "D:/AirIsDrop/e2e",
@@ -35,7 +33,7 @@
         "testMatch": [
           "**/*.@(spec|test).?(c|m)[jt]s?(x)"
         ],
-        "timeout": 30000
+        "timeout": 180000
       },
       {
         "outputDir": "D:/AirIsDrop/test-results",
@@ -49,7 +47,7 @@
         "testMatch": [
           "**/*.@(spec|test).?(c|m)[jt]s?(x)"
         ],
-        "timeout": 30000
+        "timeout": 180000
       }
     ],
     "quiet": false,
@@ -74,21 +72,498 @@
     "updateSnapshots": "missing",
     "updateSourceMethod": "patch",
     "version": "1.63.0",
-    "workers": 4,
+    "workers": 1,
     "webServer": null
   },
-  "suites": [],
-  "errors": [
+  "suites": [
     {
-      "message": "Error: No tests found.\nMake sure that arguments are regular expressions matching test files.\nYou may need to escape symbols like \"$\" or \"*\" and quote the arguments.",
-      "stack": "Error: No tests found.\nMake sure that arguments are regular expressions matching test files.\nYou may need to escape symbols like \"$\" or \"*\" and quote the arguments."
+      "title": "live-dual-device-uat.spec.mjs",
+      "file": "live-dual-device-uat.spec.mjs",
+      "column": 0,
+      "line": 0,
+      "specs": [],
+      "suites": [
+        {
+          "title": "1. Dual-Device Login + Auto-Signup Flow",
+          "file": "live-dual-device-uat.spec.mjs",
+          "line": 54,
+          "column": 6,
+          "specs": [
+            {
+              "title": "Context A (Desktop Sender) signup",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 180000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium-media-mock",
+                  "projectName": "chromium-media-mock",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "eb2f5eb81f9766cd3616-7a043e8e6b7df22885cf",
+              "file": "live-dual-device-uat.spec.mjs",
+              "line": 56,
+              "column": 3
+            },
+            {
+              "title": "Context B (Mobile Receiver) signup",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 180000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium-media-mock",
+                  "projectName": "chromium-media-mock",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "eb2f5eb81f9766cd3616-3f2da1506e74541b2691",
+              "file": "live-dual-device-uat.spec.mjs",
+              "line": 93,
+              "column": 3
+            },
+            {
+              "title": "Context A (Desktop Sender) signup",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 180000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "eb2f5eb81f9766cd3616-8d7914860428fd69376d",
+              "file": "live-dual-device-uat.spec.mjs",
+              "line": 56,
+              "column": 3
+            },
+            {
+              "title": "Context B (Mobile Receiver) signup",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 180000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "eb2f5eb81f9766cd3616-cc1e240419997ee7b20a",
+              "file": "live-dual-device-uat.spec.mjs",
+              "line": 93,
+              "column": 3
+            }
+          ]
+        },
+        {
+          "title": "2. Dual Biometric Injection + DB Persistence",
+          "file": "live-dual-device-uat.spec.mjs",
+          "line": 192,
+          "column": 6,
+          "specs": [
+            {
+              "title": "Sender biometric enrollment via API",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 180000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium-media-mock",
+                  "projectName": "chromium-media-mock",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "eb2f5eb81f9766cd3616-7b9fd5d2e2024fe21331",
+              "file": "live-dual-device-uat.spec.mjs",
+              "line": 194,
+              "column": 3
+            },
+            {
+              "title": "Receiver biometric enrollment via API",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 180000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium-media-mock",
+                  "projectName": "chromium-media-mock",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "eb2f5eb81f9766cd3616-2c9c3689b38621dddedc",
+              "file": "live-dual-device-uat.spec.mjs",
+              "line": 225,
+              "column": 3
+            },
+            {
+              "title": "Verify DB has both biometric records",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 180000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium-media-mock",
+                  "projectName": "chromium-media-mock",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "eb2f5eb81f9766cd3616-9fa0d87c0a93058fdf9d",
+              "file": "live-dual-device-uat.spec.mjs",
+              "line": 256,
+              "column": 3
+            },
+            {
+              "title": "Sender biometric enrollment via API",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 180000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "eb2f5eb81f9766cd3616-2bc754ce25c2bfd1d390",
+              "file": "live-dual-device-uat.spec.mjs",
+              "line": 194,
+              "column": 3
+            },
+            {
+              "title": "Receiver biometric enrollment via API",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 180000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "eb2f5eb81f9766cd3616-3cbdaa721815d6ec4b60",
+              "file": "live-dual-device-uat.spec.mjs",
+              "line": 225,
+              "column": 3
+            },
+            {
+              "title": "Verify DB has both biometric records",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 180000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "eb2f5eb81f9766cd3616-cf96d2a33c486c1a17a0",
+              "file": "live-dual-device-uat.spec.mjs",
+              "line": 256,
+              "column": 3
+            }
+          ]
+        },
+        {
+          "title": "3. Sender File Stage + 60s Transfer Session",
+          "file": "live-dual-device-uat.spec.mjs",
+          "line": 289,
+          "column": 6,
+          "specs": [
+            {
+              "title": "Sender stages file via API",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 180000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium-media-mock",
+                  "projectName": "chromium-media-mock",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "eb2f5eb81f9766cd3616-9681824b2f5792b0fa60",
+              "file": "live-dual-device-uat.spec.mjs",
+              "line": 291,
+              "column": 3
+            },
+            {
+              "title": "Transfer session window (60s) is enforced",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 180000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium-media-mock",
+                  "projectName": "chromium-media-mock",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "eb2f5eb81f9766cd3616-570243e016ef4384b8dc",
+              "file": "live-dual-device-uat.spec.mjs",
+              "line": 309,
+              "column": 3
+            },
+            {
+              "title": "Receiver encrypted payload endpoint requires auth",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 180000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium-media-mock",
+                  "projectName": "chromium-media-mock",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "eb2f5eb81f9766cd3616-941e5bcb7cba35ac7ba7",
+              "file": "live-dual-device-uat.spec.mjs",
+              "line": 333,
+              "column": 3
+            },
+            {
+              "title": "Sender stages file via API",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 180000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "eb2f5eb81f9766cd3616-1e0309f71ccbe01edce3",
+              "file": "live-dual-device-uat.spec.mjs",
+              "line": 291,
+              "column": 3
+            },
+            {
+              "title": "Transfer session window (60s) is enforced",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 180000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "eb2f5eb81f9766cd3616-c8f7d08cea09c8bdf9de",
+              "file": "live-dual-device-uat.spec.mjs",
+              "line": 309,
+              "column": 3
+            },
+            {
+              "title": "Receiver encrypted payload endpoint requires auth",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 180000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "eb2f5eb81f9766cd3616-2e81d41dd78678a591ad",
+              "file": "live-dual-device-uat.spec.mjs",
+              "line": 333,
+              "column": 3
+            }
+          ]
+        },
+        {
+          "title": "4. Live Frontend UAT (Dual Browser)",
+          "file": "live-dual-device-uat.spec.mjs",
+          "line": 356,
+          "column": 6,
+          "specs": [
+            {
+              "title": "Sender page loads and shows transfer UI",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 180000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium-media-mock",
+                  "projectName": "chromium-media-mock",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "eb2f5eb81f9766cd3616-b7259362f18e434389b1",
+              "file": "live-dual-device-uat.spec.mjs",
+              "line": 358,
+              "column": 3
+            },
+            {
+              "title": "Security: nearby-sessions requires auth",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 180000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium-media-mock",
+                  "projectName": "chromium-media-mock",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "eb2f5eb81f9766cd3616-b358d6069518f7321069",
+              "file": "live-dual-device-uat.spec.mjs",
+              "line": 420,
+              "column": 3
+            },
+            {
+              "title": "Security: 11/11 security tests pass (server-side)",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 180000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium-media-mock",
+                  "projectName": "chromium-media-mock",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "eb2f5eb81f9766cd3616-31dac8dbe28d2ab8397f",
+              "file": "live-dual-device-uat.spec.mjs",
+              "line": 434,
+              "column": 3
+            },
+            {
+              "title": "Sender page loads and shows transfer UI",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 180000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "eb2f5eb81f9766cd3616-4e2c39457ce94d9bef47",
+              "file": "live-dual-device-uat.spec.mjs",
+              "line": 358,
+              "column": 3
+            },
+            {
+              "title": "Security: nearby-sessions requires auth",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 180000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "eb2f5eb81f9766cd3616-63a2c4e25db9b04bdd5e",
+              "file": "live-dual-device-uat.spec.mjs",
+              "line": 420,
+              "column": 3
+            },
+            {
+              "title": "Security: 11/11 security tests pass (server-side)",
+              "ok": true,
+              "tags": [],
+              "tests": [
+                {
+                  "timeout": 180000,
+                  "annotations": [],
+                  "expectedStatus": "passed",
+                  "projectId": "chromium",
+                  "projectName": "chromium",
+                  "results": [],
+                  "status": "skipped"
+                }
+              ],
+              "id": "eb2f5eb81f9766cd3616-2f94341bd0e346009e95",
+              "file": "live-dual-device-uat.spec.mjs",
+              "line": 434,
+              "column": 3
+            }
+          ]
+        }
+      ]
     }
   ],
+  "errors": [],
   "stats": {
-    "startTime": "2026-11-13T03:26:55.969Z",
-    "duration": 46.80100000000016,
+    "startTime": "2026-11-21T03:26:26.089Z",
+    "duration": 464.148,
     "expected": 0,
-    "skipped": 0,
+    "skipped": 22,
     "unexpected": 0,
     "flaky": 0
   }
