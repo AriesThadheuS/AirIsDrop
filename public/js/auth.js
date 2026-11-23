@@ -99,6 +99,8 @@ let _fbSignOut    = null;   // signOut fn
     // away from login/signup — even when they deliberately navigated there.
     // The guard already ran synchronously at page load; this callback must not re-run it.
     onAuthStateChanged(_firebaseAuth, async (user) => {
+      // Signal auth state hydration so waitForAuthHydration() resolves
+      if (typeof window.__markAuthHydrated === 'function') window.__markAuthHydrated();
       if (user) {
         try {
           const freshToken = await user.getIdToken(/* forceRefresh */ false);
@@ -448,6 +450,45 @@ function getToken() {
  *             synchronous localStorage state only. Firebase token silently updates in
  *             the background without causing any navigation.
  */
+
+/**
+ * AUTH STATE MACHINE — waitForAuthHydration()
+ * Waits up to 1500ms for Firebase onAuthStateChanged to emit its first event,
+ * hydrating the auth state from IndexedDB before any route decision is made.
+ * Resolves immediately if sessionStorage/localStorage token already exists.
+ * This eliminates the race condition where the synchronous route guard fires
+ * at t=0ms before Firebase restores its session at t=300-500ms.
+ */
+let _authHydrated = false;
+let _authHydrationResolvers = [];
+
+function _markHydrated() {
+  _authHydrated = true;
+  _authHydrationResolvers.forEach(function(resolve) { resolve(); });
+  _authHydrationResolvers = [];
+}
+
+async function waitForAuthHydration(timeoutMs) {
+  timeoutMs = timeoutMs || 1500;
+  // Already hydrated — or we have a local token (no need to wait for Firebase)
+  var localTok = sessionStorage.getItem('airisdrop_token') || localStorage.getItem('airisdrop_token');
+  if (_authHydrated || localTok) return;
+  return new Promise(function(resolve) {
+    var timer = setTimeout(function() {
+      _markHydrated(); // Safety valve: 1500ms max wait
+      resolve();
+    }, timeoutMs);
+    _authHydrationResolvers.push(function() {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+}
+
+// Mark hydrated when Firebase onAuthStateChanged fires (connected to _initFirebase below)
+window.__markAuthHydrated = _markHydrated;
+window.waitForAuthHydration = waitForAuthHydration;
+
 (function _routeGuard () {
   // BUG-B FIX: Idempotency flag — only one redirect per page load.
   // If this flag is already set, a previous script on this page already
@@ -462,7 +503,7 @@ function getToken() {
   const _loopNow    = Date.now();
   const _lastTs     = parseInt(sessionStorage.getItem(LOOP_TS_KEY) || '0', 10);
   const _hops       = parseInt(sessionStorage.getItem(LOOP_KEY) || '0', 10);
-  if (_loopNow - _lastTs < 3000) {
+  if (_loopNow - _lastTs < 5000) {
     if (_hops >= 2) {
       console.error('[L5] Redirect loop detected (' + _hops + ' hops in ' + (_loopNow - _lastTs) + 'ms) — halting auto-redirect');
       sessionStorage.removeItem(LOOP_KEY);
@@ -538,7 +579,7 @@ function getToken() {
   // BUG-C / BUG-B FIX: This block ONLY runs for the synchronous state captured above.
   // It will NOT fire again when Firebase onAuthStateChanged refreshes the token later.
   if (AUTH_ONLY.has(page) && isAuthed) {
-    const dest = sessionStorage.getItem('airisdrop_redirect_after_login') || 'sender.html';
+    const dest = sessionStorage.getItem('airisdrop_redirect_after_login') || 'dashboard.html';
     sessionStorage.removeItem('airisdrop_redirect_after_login');
     window.location.replace(dest);
     return;

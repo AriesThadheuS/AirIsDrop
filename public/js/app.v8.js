@@ -86,7 +86,7 @@ async function verifyAuthWithBackend() {
       credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${localStorage.getItem('airisdrop_token') || ''}`,
+        'Authorization': 'Bearer ' + (sessionStorage.getItem('airisdrop_token') || localStorage.getItem('airisdrop_token') || ''),
       },
       timeout: API_TIMEOUT_MS,
     });
@@ -130,7 +130,7 @@ async function verifyAuthWithBackend() {
  * @returns {boolean}
  */
 function isLocalTokenValid() {
-  const token = localStorage.getItem('airisdrop_token');
+  const token = sessionStorage.getItem('airisdrop_token') || localStorage.getItem('airisdrop_token') || null;
   if (!token) return false;
 
   try {
@@ -176,14 +176,21 @@ async function enforceAuthGuard() {
     return;
   }
 
-  // Verify with backend
+  // Verify with backend (tolerates static-hosting 404 via Client-Auth Mode)
   const authStatus = await verifyAuthWithBackend();
   if (!authStatus.authenticated) {
-    console.warn(`[app.v8] Backend auth verification failed on ${page} → redirecting to /login.html`);
-    localStorage.removeItem('airisdrop_token');
-    sessionStorage.setItem('airisdrop_redirect_after_login', window.location.href);
-    window.location.replace('/login.html');
-    return;
+    if (window._clientAuthMode) {
+      // Client-Auth Mode: API unreachable but valid local JWT exists — stay on page
+      console.info('[app.v8] Client-Auth Mode — keeping session on ' + page);
+    } else {
+      // Real 401 or no token at all — redirect to login
+      console.warn('[app.v8] Auth failed on ' + page + ' — redirecting to login');
+      sessionStorage.removeItem('airisdrop_token');
+      localStorage.removeItem('airisdrop_token');
+      sessionStorage.setItem('airisdrop_redirect_after_login', window.location.href);
+      window.location.replace('/login.html');
+      return;
+    }
   }
 
   // Store user info in window for use by other modules
@@ -254,7 +261,7 @@ async function getBiometricStatus() {
       credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${localStorage.getItem('airisdrop_token') || ''}`,
+        'Authorization': 'Bearer ' + (sessionStorage.getItem('airisdrop_token') || localStorage.getItem('airisdrop_token') || ''),
       },
       timeout: API_TIMEOUT_MS,
     });
