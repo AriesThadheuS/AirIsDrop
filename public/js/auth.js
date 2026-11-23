@@ -133,9 +133,15 @@ function _clearSession () {
   // V10: Clear both sessionStorage (new) and localStorage (legacy) on logout
   sessionStorage.removeItem('airisdrop_token');
   sessionStorage.removeItem('airisdrop_user');
+  // ARCH-FIX #3: also clear 'airisdrop_jwt' — legacy key written by older app.js
+  // getAuthToken() read this key as a fallback. Clearing it prevents stale reads
+  // after logout when the user's browser has a cached old-format session.
   sessionStorage.removeItem('airisdrop_jwt');
   localStorage.removeItem('airisdrop_token');
   localStorage.removeItem('airisdrop_user');
+  localStorage.removeItem('airisdrop_jwt'); // legacy key — belt-and-suspenders clear
+  // Clear biometric registration flag so next login re-checks fresh from backend
+  sessionStorage.removeItem('airisdrop_biometric_registered');
 }
 
 function _mapFirebaseError (code) {
@@ -163,10 +169,16 @@ async function _syncWithBackend (path, firebaseToken, payload) {
   if (typeof window._MCP_KEY !== 'undefined' && window._MCP_KEY) {
     headers['X-MCP-API-Key'] = window._MCP_KEY;
   }
+  // ARCH-FIX #1: Add AbortSignal.timeout so a Render.com cold start (up to 50s)
+  // does not block the login/signup function indefinitely. 8s is generous for a
+  // warm backend; on a cold start the request aborts and the catch block in
+  // login()/signup() falls through — Firebase token is already stored, so the
+  // user reaches dashboard via Client-Auth Mode without waiting 50 seconds.
   const res = await fetch(`${API_BASE}${path}`, {
     method:  'POST',
     headers,
-    body: JSON.stringify(payload),
+    body:    JSON.stringify(payload),
+    signal:  AbortSignal.timeout(8000),
   });
   const data = await res.json().catch(() => ({}));
   
@@ -558,6 +570,11 @@ window.waitForAuthHydration = waitForAuthHydration;
   const PROTECTED = new Set([
     'sender', 'receiver', 'home',
     'hand-registration', 'profile',
+    'dashboard',   // ARCH-FIX #2: dashboard was missing from auth.js PROTECTED set.
+                   // app.v8.js PROTECTED_PAGES already included it, but auth.js's
+                   // synchronous guard ran first and did nothing on /dashboard.
+                   // Adding it here means an unauthenticated direct-URL visit to
+                   // /dashboard.html is caught synchronously before app.v8.js loads.
   ]);
 
   // AUTH_ONLY: pages that authenticated users should NOT be on.

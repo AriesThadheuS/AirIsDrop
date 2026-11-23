@@ -338,6 +338,21 @@ document.addEventListener('DOMContentLoaded', () => {
         result = { hash };
       }
 
+      // ARCH-FIX #4: Write biometric registration flag to sessionStorage so that:
+      // 1. app.v8.js getBiometricStatus() returns 'registered: true' from cache
+      //    (no extra network call needed on dashboard/sender/receiver loads)
+      // 2. dashboard.html message listener unlocks Step 2 & Step 3 immediately
+      //    if the user navigates back to dashboard without a full page reload.
+      sessionStorage.setItem('airisdrop_biometric_registered', 'true');
+
+      // Notify the dashboard (if it's open in opener or parent) that Step 1 is done.
+      // The dashboard message listener will call completeStep(1) + updateStepLocks().
+      try {
+        const msg = { type: 'BIOMETRIC_REGISTERED', step: 1 };
+        if (window.opener && !window.opener.closed) window.opener.postMessage(msg, window.location.origin);
+        if (window.parent !== window) window.parent.postMessage(msg, window.location.origin);
+      } catch(_) { /* cross-origin opener — ignore */ }
+
       // Show success toast
       const toast = document.getElementById('save-success-toast');
       const hashEl = document.getElementById('toast-hash');

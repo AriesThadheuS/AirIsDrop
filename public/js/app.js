@@ -104,8 +104,13 @@ function clearAuth() {
 }
 
 function getAuthToken() {
-  return localStorage.getItem('airisdrop_token')
-    || sessionStorage.getItem('airisdrop_jwt')
+  // ARCH-FIX #5: auth.js V10 stores tokens in sessionStorage under 'airisdrop_token'.
+  // The old fallback read sessionStorage.getItem('airisdrop_jwt') — a legacy key that
+  // is never written by auth.js V10. This meant getAuthToken() returned null for any
+  // user who logged in after the V10 migration, breaking app.js-dependent features.
+  return sessionStorage.getItem('airisdrop_token')
+    || localStorage.getItem('airisdrop_token')
+    || sessionStorage.getItem('airisdrop_jwt')    // legacy fallback — keep for old sessions
     || null;
 }
 
@@ -113,8 +118,15 @@ function wireLogout() {
   const btn = document.getElementById('logout-btn');
   if (!btn) return;
   btn.addEventListener('click', () => {
-    clearAuth();
-    window.location.href = 'index.html';
+    // ARCH-FIX #5: was 'index.html' — that file doesn't exist in this project.
+    // Correct destination is landingpage.html (confirmed from auth.js logout()).
+    if (typeof window.logout === 'function') {
+      // Prefer auth.js logout() which also signs out of Firebase
+      window.logout();
+    } else {
+      clearAuth();
+      window.location.href = 'landingpage.html';
+    }
   });
 }
 

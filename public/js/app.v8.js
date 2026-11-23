@@ -29,7 +29,7 @@
 
 const AUTH_VERIFY_ENDPOINT = '/api/auth/verify';
 const BIOMETRIC_STATUS_ENDPOINT = '/api/user/hand-biometrics/status';
-const API_TIMEOUT_MS = 5000;
+const API_TIMEOUT_MS = 8000; // ARCH-FIX: raised from 5000ms — Render.com warm-up can take 5-8s
 
 // Centralized backend URL — matches auth.js logic
 const BACKEND_URL = (function () {
@@ -268,6 +268,18 @@ function protectSVGElements() {
  * @returns {Promise<{registered: boolean, stage?: string, error?: string}>}
  */
 async function getBiometricStatus() {
+  // ARCH-FIX: Check sessionStorage cache first. hand-registration.html writes
+  // 'airisdrop_biometric_registered'='true' after a successful save, and
+  // _clearSession() clears it on logout. This avoids a network round-trip on
+  // every dashboard/sender/receiver load for already-registered users.
+  const cached = sessionStorage.getItem('airisdrop_biometric_registered');
+  if (cached === 'true') {
+    return { registered: true, source: 'cache' };
+  }
+  if (cached === 'false') {
+    return { registered: false, source: 'cache' };
+  }
+
   try {
     const response = await fetch(BACKEND_URL + BIOMETRIC_STATUS_ENDPOINT, {
       method: 'GET',
@@ -276,13 +288,16 @@ async function getBiometricStatus() {
         'Content-Type': 'application/json',
         'Authorization': 'Bearer ' + (sessionStorage.getItem('airisdrop_token') || localStorage.getItem('airisdrop_token') || ''),
       },
-      timeout: API_TIMEOUT_MS,
+      signal: AbortSignal.timeout(API_TIMEOUT_MS),
     });
 
     if (response.ok) {
       const data = await response.json();
+      const isReg = data.isRegistered === true || data.biometrics_enrolled === true;
+      // Cache the result for the duration of this tab's session
+      sessionStorage.setItem('airisdrop_biometric_registered', isReg ? 'true' : 'false');
       return {
-        registered: data.isRegistered === true || data.biometrics_enrolled === true,
+        registered: isReg,
         stage: data.stage || null,
       };
     }

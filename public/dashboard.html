@@ -124,7 +124,7 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
         </div>
 
         <!-- CTA Button -->
-        <button id="step-1-btn" class="w-full py-2.5 px-4 rounded-lg bg-primary-container/10 border border-primary-container/40 text-primary-container font-label-md text-label-md tracking-wide uppercase hover:bg-primary-container/20 active:scale-95 transition-all duration-200 flex items-center justify-center gap-2" onclick="navigateTo('hand-registration.html')">
+        <button id="step-1-btn" type="button" class="w-full py-2.5 px-4 rounded-lg bg-primary-container/10 border border-primary-container/40 text-primary-container font-label-md text-label-md tracking-wide uppercase hover:bg-primary-container/20 active:scale-95 transition-all duration-200 flex items-center justify-center gap-2" onclick="navigateTo('hand-registration.html')">
           <span class="material-symbols-outlined text-[18px]">pan_tool</span>
           <span>Start Registration</span>
           <span class="material-symbols-outlined text-[16px] group-hover:translate-x-1 transition-transform">arrow_forward</span>
@@ -164,7 +164,7 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
         </div>
 
         <!-- CTA Button (disabled until step 1 complete) -->
-        <button id="step-2-btn" class="w-full py-2.5 px-4 rounded-lg bg-outline-variant/20 border border-outline-variant/40 text-on-surface-variant font-label-md text-label-md tracking-wide uppercase cursor-not-allowed transition-all duration-200 flex items-center justify-center gap-2 disabled:opacity-50" onclick="navigateTo('sender.html')" disabled>
+        <button id="step-2-btn" type="button" class="w-full py-2.5 px-4 rounded-lg bg-outline-variant/20 border border-outline-variant/40 text-on-surface-variant font-label-md text-label-md tracking-wide uppercase cursor-not-allowed transition-all duration-200 flex items-center justify-center gap-2 disabled:opacity-50" onclick="navigateTo('sender.html')" disabled>
           <span class="material-symbols-outlined text-[18px]">cloud_upload</span>
           <span>Complete Step 1 First</span>
         </button>
@@ -203,7 +203,7 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
         </div>
 
         <!-- CTA Button (disabled until step 1 complete) -->
-        <button id="step-3-btn" class="w-full py-2.5 px-4 rounded-lg bg-outline-variant/20 border border-outline-variant/40 text-on-surface-variant font-label-md text-label-md tracking-wide uppercase cursor-not-allowed transition-all duration-200 flex items-center justify-center gap-2 disabled:opacity-50" onclick="navigateTo('receiver.html')" disabled>
+        <button id="step-3-btn" type="button" class="w-full py-2.5 px-4 rounded-lg bg-outline-variant/20 border border-outline-variant/40 text-on-surface-variant font-label-md text-label-md tracking-wide uppercase cursor-not-allowed transition-all duration-200 flex items-center justify-center gap-2 disabled:opacity-50" onclick="navigateTo('receiver.html')" disabled>
           <span class="material-symbols-outlined text-[18px]">radar</span>
           <span>Complete Step 1 First</span>
         </button>
@@ -297,13 +297,16 @@ function initDashboard() {
  * Check which steps are already complete (from user's previous session)
  */
 function checkStepCompletion() {
-  const token = localStorage.getItem('airisdrop_token');
+  // ARCH-FIX #3: check sessionStorage first (V10 token location), then localStorage
+  const token = sessionStorage.getItem('airisdrop_token') || localStorage.getItem('airisdrop_token');
   if (!token) return;
 
-  // TODO: Query backend API to check if:
-  // 1. User has registered hand biometrics → Step 1 complete
-  // 2. User has staged files → Step 2 complete
-  // For now, default to Step 1 being the first incomplete step
+  // If the biometric registration flag was written by hand-registration.html after a
+  // successful save, reflect that immediately without a network round-trip.
+  const bioRegistered = sessionStorage.getItem('airisdrop_biometric_registered') === 'true';
+  if (bioRegistered) {
+    completeStep(STEPS.STEP_1_HAND_REGISTRATION);
+  }
 }
 
 /**
@@ -419,10 +422,23 @@ function navigateTo(page) {
 
 /**
  * Listen for step completion events from other pages
+ * ARCH-FIX #4: Add origin check — unguarded message listener allowed any
+ * page to fire {type:'STEP_COMPLETED',step:1} and unlock Sender/Receiver.
  */
 window.addEventListener('message', (e) => {
-  if (e.data.type === 'STEP_COMPLETED') {
+  // Only trust messages from the same origin
+  if (e.origin !== window.location.origin) return;
+  if (e.data && e.data.type === 'STEP_COMPLETED') {
     completeStep(e.data.step);
+  }
+  // Also handle biometric registration completion from hand-registration page
+  if (e.data && e.data.type === 'BIOMETRIC_REGISTERED') {
+    sessionStorage.setItem('airisdrop_biometric_registered', 'true');
+    completeStep(STEPS.STEP_1_HAND_REGISTRATION);
+    // Refresh app.v8.js step locks now that biometrics are confirmed
+    if (window.AIRISDROP_APP) {
+      window.AIRISDROP_APP.updateStepLocks().catch(() => {});
+    }
   }
 });
 
