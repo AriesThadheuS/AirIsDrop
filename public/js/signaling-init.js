@@ -35,10 +35,24 @@
   }
 
   // Lazy-load Socket.io client from CDN
+  // BUG-SRI FIX: The SRI hash 'sha384-TERF6GdM...' was a placeholder (not a real
+  // hash). Browsers reject scripts with invalid SRI hashes, silently preventing
+  // Socket.io from loading and leaving signaling permanently uninitialised.
+  // Fix: remove the integrity attribute entirely. The CDN URL is pinned to v4.7.5.
   const script = document.createElement('script');
   script.src = 'https://cdn.socket.io/4.7.5/socket.io.min.js';
-  script.integrity = 'sha384-TERF6GdMTEc1qW0qkRqy4bLrBfS5eT5bWq5q5q5q5'; // Replace with actual SRI hash
   script.crossOrigin = 'anonymous';
+
+  // BUG-SRI FIX: added onerror so we surface CDN load failures instead of
+  // silently leaving signaling uninitialised with no console message.
+  script.onerror = () => {
+    console.error('[Signaling] Failed to load Socket.io from CDN — signaling unavailable');
+    window.showToast?.('Signaling connection failed. Please refresh.', 'error');
+    document.querySelectorAll('[data-requires-signaling]').forEach(btn => {
+      btn.setAttribute('disabled', '');
+      btn.classList.add('opacity-40', 'cursor-not-allowed');
+    });
+  };
 
   script.onload = () => {
     // Render backend URL — matches auth.js resolution logic
@@ -129,12 +143,31 @@
             });
           }
         })
-        .catch(err => console.error('[Signaling] applyOffer failed:', err.message));
+        .catch(err => {
+          // BUG-SDP FIX: old code only logged — peer connection left in broken state.
+          // Now: emit error to FSM, clean up engine, and notify UI.
+          console.error('[Signaling] applyOffer failed:', err.message);
+          window.showToast?.('P2P handshake failed — please retry', 'error');
+          if (window._activeP2PEngine) {
+            window._activeP2PEngine._emitError?.(err);
+            window._destroyActiveEngine?.();
+          }
+          window.fsmTransition?.('IDLE');
+        });
     });
 
     socket.on('sdp_answer', ({ sdp }) => {
       window._activeP2PEngine?.applyAnswer(sdp)
-        .catch(err => console.error('[Signaling] applyAnswer failed:', err.message));
+        .catch(err => {
+          // BUG-SDP FIX: same recovery as sdp_offer — FSM reset + engine cleanup.
+          console.error('[Signaling] applyAnswer failed:', err.message);
+          window.showToast?.('P2P answer failed — please retry', 'error');
+          if (window._activeP2PEngine) {
+            window._activeP2PEngine._emitError?.(err);
+            window._destroyActiveEngine?.();
+          }
+          window.fsmTransition?.('IDLE');
+        });
     });
 
     socket.on('peer_disconnected', ({ role, sessionId }) => {

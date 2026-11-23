@@ -89,20 +89,57 @@ async function startHandDetection(videoElement, options = {}) {
     if (!HandTrackingState.hands) {
         await initHandTracking(options.canvas);
     }
-    
-    HandTrackingState.camera = new Camera(videoElement, {
-        onFrame: async () => {
-            if (HandTrackingState.isDetecting && HandTrackingState.hands) {
-                await HandTrackingState.hands.send({ image: videoElement });
-            }
-        },
-        width: options.width || 640,
-        height: options.height || 480
-    });
-    
-    await HandTrackingState.camera.start();
-    HandTrackingState.isDetecting = true;
-    
+
+    // BUG-CAMERA FIX: wrap Camera construction + start() in try/catch.
+    // If Camera is undefined (camera_utils.js not yet loaded), or camera.start()
+    // rejects (mic/camera permission denied, no webcam), the exception previously
+    // propagated as an unhandled rejection with no user-visible message.
+    // Now: show a toast, emit a recoverable error, and return false so callers
+    // can branch to a fallback UI rather than hanging in a loading state.
+    try {
+      HandTrackingState.camera = new Camera(videoElement, {
+          onFrame: async () => {
+              if (HandTrackingState.isDetecting && HandTrackingState.hands) {
+                  // BUG-FRAME FIX: guard hands.send() rejection.
+                  // MediaPipe Camera does not attach .catch() to the onFrame promise.
+                  // If hands.send() rejects (GPU context lost, model not loaded yet,
+                  // null frame), the rejection becomes an unhandled promise rejection.
+                  try {
+                      await HandTrackingState.hands.send({ image: videoElement });
+                  } catch (frameErr) {
+                      // Suppress noisy per-frame errors after the first occurrence
+                      if (!HandTrackingState._frameSendErrorLogged) {
+                          console.warn('[HandTracking] hands.send() error (suppressing repeats):', frameErr.message);
+                          HandTrackingState._frameSendErrorLogged = true;
+                      }
+                  }
+              }
+          },
+          width: options.width || 640,
+          height: options.height || 480
+      });
+
+      await HandTrackingState.camera.start();
+      HandTrackingState._frameSendErrorLogged = false; // reset on successful start
+      HandTrackingState.isDetecting = true;
+
+    } catch (cameraErr) {
+      const isDenied   = cameraErr.name === 'NotAllowedError' || cameraErr.name === 'PermissionDeniedError';
+      const isNotFound = cameraErr.name === 'NotFoundError';
+      const msg = isDenied
+        ? 'Camera permission denied — hand registration requires camera access.'
+        : isNotFound
+          ? 'No camera found — please connect a webcam.'
+          : `Camera error: ${cameraErr.message}`;
+
+      console.error('[HandTracking] startHandDetection failed:', cameraErr.message);
+      if (typeof window.showToast === 'function') window.showToast(msg, 'error', 8000);
+      else console.error('[HandTracking]', msg);
+
+      HandTrackingState.isDetecting = false;
+      HandTrackingState.camera = null;
+      return false;
+    }
     console.log('Hand detection started');
     return true;
 }
@@ -494,7 +531,20 @@ async function generateCombinedBiometricHash() {
 
 // Save biometrics to backend
 async function saveBiometrics() {
-    const hash = await generateCombinedBiometricHash();
+    // BUG-HASH FIX: wrap hash generation in try/catch — it was outside the retry
+    // loop with no error handler. If crypto.subtle.digest() rejected (non-secure
+    // context) or a landmark had undefined x/y (partial occlusion), the entire
+    // saveBiometrics() function threw with no user-visible message.
+    let hash;
+    try {
+        hash = await generateCombinedBiometricHash();
+    } catch (hashErr) {
+        const msg = `Biometric processing error: ${hashErr.message}. Please re-enrol your hand.`;
+        console.error('[HandTracking] generateCombinedBiometricHash failed:', hashErr.message);
+        if (typeof window.showToast === 'function') window.showToast(msg, 'error', 8000);
+        else alert(msg);
+        throw hashErr;
+    }
 
     if (!hash) {
         throw new Error('No biometrics enrolled');

@@ -502,19 +502,46 @@ window.waitForAuthHydration = waitForAuthHydration;
   const _loopNow    = Date.now();
   const _lastTs     = parseInt(sessionStorage.getItem(LOOP_TS_KEY) || '0', 10);
   const _hops       = parseInt(sessionStorage.getItem(LOOP_KEY) || '0', 10);
-  if (_loopNow - _lastTs < 5000) {
-    if (_hops >= 2) {
-      console.error('[L5] Redirect loop detected (' + _hops + ' hops in ' + (_loopNow - _lastTs) + 'ms) — halting auto-redirect');
+  // BUG-LOOP FIX: raised window to 8s (was 5s) and threshold to 4 hops (was 2)
+  // to avoid false-positive circuit-breaker trips on slow devices / cold starts.
+  if (_loopNow - _lastTs < 8000) {
+    if (_hops >= 4) {
+      console.error('[L5] Redirect loop detected (' + _hops + ' hops in ' + (_loopNow - _lastTs) + 'ms) — attempting silent refresh before halting');
       sessionStorage.removeItem(LOOP_KEY);
       sessionStorage.removeItem(LOOP_TS_KEY);
-      // Show recovery banner instead of redirecting
-      document.addEventListener('DOMContentLoaded', function() {
-        const banner = document.createElement('div');
-        banner.id = 'auth-loop-recovery-banner';
-        banner.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;padding:12px 24px;background:rgba(255,180,171,0.95);color:#1a1a1a;font-family:Inter,sans-serif;font-size:14px;text-align:center;backdrop-filter:blur(8px)';
-        banner.innerHTML = 'Session sync issue detected. <a href="login.html" style="font-weight:bold;text-decoration:underline">Click here to log in again</a> or <a href="landingpage.html" style="font-weight:bold;text-decoration:underline">return to home</a>.';
-        document.body.prepend(banner);
-      });
+
+      // BUG-LOOP FIX: attempt one silent token refresh before showing the banner.
+      // If the refresh succeeds the user stays on the page — no banner shown.
+      // Only if it fails do we render the recovery banner.
+      (async () => {
+        try {
+          const r = await fetch(API_BASE + '/api/auth/refresh', {
+            method: 'POST', credentials: 'include',
+            headers: { 'Content-Type': 'application/json' },
+            signal: AbortSignal.timeout(4000),
+          });
+          if (r.ok) {
+            const d = await r.json().catch(() => ({}));
+            if (d.token) {
+              sessionStorage.setItem('airisdrop_token', d.token);
+              localStorage.removeItem('airisdrop_token');
+              console.log('[L5] Silent refresh succeeded — loop counter reset, reload');
+              window.location.reload();
+              return;
+            }
+          }
+        } catch (_) { /* network error — fall through to banner */ }
+
+        // Show recovery banner only after refresh attempt failed
+        document.addEventListener('DOMContentLoaded', function() {
+          if (document.getElementById('auth-loop-recovery-banner')) return; // already shown
+          const banner = document.createElement('div');
+          banner.id = 'auth-loop-recovery-banner';
+          banner.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;padding:12px 24px;background:rgba(255,180,171,0.95);color:#1a1a1a;font-family:Inter,sans-serif;font-size:14px;text-align:center;backdrop-filter:blur(8px)';
+          banner.innerHTML = 'Session sync issue detected. <a href="login.html" style="font-weight:bold;text-decoration:underline">Click here to log in again</a> or <a href="landingpage.html" style="font-weight:bold;text-decoration:underline">return to home</a>.';
+          document.body.prepend(banner);
+        });
+      })();
       return; // HALT — no more auto-redirect
     }
     sessionStorage.setItem(LOOP_KEY, String(_hops + 1));
@@ -553,9 +580,10 @@ window.waitForAuthHydration = waitForAuthHydration;
       const nowSec  = Math.floor(Date.now() / 1000);
 
       if (payload && payload.exp && payload.exp < nowSec) {
-        // Expired — clear silently, treat as unauthenticated for this page load.
-        // onAuthStateChanged will refresh a new token if Firebase session is active,
-        // but that refresh does NOT re-run this guard (BUG-C FIX).
+        // Expired — clear from BOTH sessionStorage and localStorage (BUG-LOOP FIX:
+        // old code only cleared localStorage, leaving stale token in sessionStorage
+        // which got re-read on the next guard invocation causing spurious hop counts).
+        sessionStorage.removeItem('airisdrop_token');
         localStorage.removeItem('airisdrop_token');
         isAuthed = false;
       } else {

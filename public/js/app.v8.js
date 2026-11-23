@@ -90,6 +90,9 @@ console.log('[app.v8.js] Initializing strict auth + SVG sanitizer + biometric on
  */
 async function verifyAuthWithBackend() {
   try {
+    // BUG-VERIFY FIX: add AbortSignal.timeout — the `timeout` fetch option is not
+    // a valid fetch API property and was silently ignored, leaving verifyAuthWithBackend
+    // hanging indefinitely when the backend is unresponsive.
     const response = await fetch(BACKEND_URL + AUTH_VERIFY_ENDPOINT, {
       method: 'GET',
       credentials: 'include',
@@ -97,7 +100,7 @@ async function verifyAuthWithBackend() {
         'Content-Type': 'application/json',
         'Authorization': 'Bearer ' + (sessionStorage.getItem('airisdrop_token') || localStorage.getItem('airisdrop_token') || ''),
       },
-      timeout: API_TIMEOUT_MS,
+      signal: AbortSignal.timeout(API_TIMEOUT_MS),
     });
 
     if (response.status === 401) {
@@ -179,8 +182,8 @@ async function enforceAuthGuard() {
   const hasLocalToken = isLocalTokenValid();
   if (!hasLocalToken) {
     console.warn(`[app.v8] No valid token on protected page: ${page} → redirecting to /login.html`);
-    // Store return URL so user goes back to intended page after login
     sessionStorage.setItem('airisdrop_redirect_after_login', window.location.href);
+    window._authRedirectIssued = true;
     window.location.replace('/login.html');
     return;
   }
@@ -197,6 +200,7 @@ async function enforceAuthGuard() {
       sessionStorage.removeItem('airisdrop_token');
       localStorage.removeItem('airisdrop_token');
       sessionStorage.setItem('airisdrop_redirect_after_login', window.location.href);
+      window._authRedirectIssued = true;
       window.location.replace('/login.html');
       return;
     }
@@ -478,8 +482,13 @@ async function initializeApp() {
     // 1. Protect SVG elements immediately
     protectSVGElements();
 
-    // 2. Enforce auth guard (may redirect)
+    // 2. Enforce auth guard (may redirect — if it redirects, subsequent steps are moot)
     await enforceAuthGuard();
+
+    // BUG-INIT FIX: If enforceAuthGuard issued a redirect (window.location.replace),
+    // the page is unloading. Stop here — do not run biometric gate or onboarding
+    // because those would add more navigation hops to the loop counter.
+    if (window._authRedirectIssued) return;
 
     // 3. Enforce biometric gate (may redirect)
     await enforceBiometricGate();
@@ -492,7 +501,19 @@ async function initializeApp() {
 
     console.log('[app.v8] ✓ Initialization complete');
   } catch (error) {
-    console.error('[app.v8] Initialization error:', error);
+    // BUG-INIT FIX: distinguish redirect-induced aborts from real errors.
+    // A redirect throws nothing — this catch only fires for genuine exceptions.
+    // Log them but do NOT silently swallow auth-redirect failures.
+    console.error('[app.v8] Initialization error:', error.message);
+    // If we have no token and we're on a protected page, force redirect to login
+    // rather than leaving the user on a broken protected page.
+    const page = window.location.pathname.split('/').pop().replace('.html', '').toLowerCase() || 'index';
+    const PROTECTED_CHECK = new Set(['sender', 'receiver', 'home', 'dashboard', 'hand-registration', 'profile']);
+    const hasToken = !!(sessionStorage.getItem('airisdrop_token') || localStorage.getItem('airisdrop_token'));
+    if (PROTECTED_CHECK.has(page) && !hasToken && !window._authRedirectIssued) {
+      console.warn('[app.v8] Exception on protected page with no token — redirecting to login');
+      window.location.replace('/login.html');
+    }
   }
 }
 

@@ -40,8 +40,12 @@
  */
 
 // ── API base ───────────────────────────────────────────────────────────────
+// BUG-AUTH FIX: Old getAuthHeader read only localStorage. Auth.js V10 stores
+// tokens in sessionStorage (tab-scoped), so all P2P fetch calls sent an empty
+// Authorization header whenever the user logged in after the V10 change.
+// Now reads sessionStorage first, falls back to localStorage (legacy tabs).
 function getAuthHeader() {
-  const token = localStorage.getItem('airisdrop_token');
+  const token = sessionStorage.getItem('airisdrop_token') || localStorage.getItem('airisdrop_token');
   return token ? { 'Authorization': `Bearer ${token}` } : {};
 }
 
@@ -284,18 +288,29 @@ class P2PTransferEngineEncrypted {
     this.encryptionKey = await window.E2ECrypto.generateKey();
 
     // Store key in signaling server (zero-knowledge: server stores encrypted form only)
-    await fetch(`${API_BASE_P2P}/api/p2p/stage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
-      body: JSON.stringify({
-        session_id:    sessionId,
-        sender_id:     localStorage.getItem('airisdrop_user_id') || 'anonymous',
-        expires_at:    new Date(Date.now() + 300_000).toISOString(),
-        encryptionKey: btoa(String.fromCharCode(...new Uint8Array(
-          await window.E2ECrypto.exportKey(this.encryptionKey)
-        ))),
-      }),
-    });
+    // BUG-SENDER FIX: wrap in try/catch — a network failure here left RTCPeerConnection
+    // open with no staged session, causing the receiver to get 404 on /api/p2p/session/:id.
+    try {
+      await fetch(`${API_BASE_P2P}/api/p2p/stage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
+        body: JSON.stringify({
+          session_id:    sessionId,
+          sender_id:     localStorage.getItem('airisdrop_user_id') || sessionStorage.getItem('airisdrop_user_id') || 'anonymous',
+          expires_at:    new Date(Date.now() + 300_000).toISOString(),
+          encryptionKey: btoa(String.fromCharCode(...new Uint8Array(
+            await window.E2ECrypto.exportKey(this.encryptionKey)
+          ))),
+        }),
+        signal: AbortSignal.timeout(8000),
+      });
+    } catch (stageErr) {
+      // Clean up peer connection before re-throwing — prevents stranded RTCPeerConnection
+      if (this.peerConnection) { try { this.peerConnection.close(); } catch(_) {} this.peerConnection = null; }
+      if (this.dataChannel) { this.dataChannel = null; }
+      this._setStatus('error');
+      throw new Error(`[P2P] Session staging failed: ${stageErr.message}`);
+    }
 
     // Build WebRTC peer connection
     this.peerConnection = new RTCPeerConnection(this.rtcConfig);
@@ -337,8 +352,11 @@ class P2PTransferEngineEncrypted {
     this._setStatus('initializing');
 
     // Fetch session + encryption key from signaling server
+    // BUG-RECEIVER FIX: add AbortSignal.timeout — without it initReceiver hung
+    // indefinitely when the backend was slow, with no feedback to the UI.
     const res = await fetch(`${API_BASE_P2P}/api/p2p/session/${sessionId}`, {
       headers: { ...getAuthHeader() },
+      signal: AbortSignal.timeout(10000),
     });
     if (!res.ok) throw new Error(`Failed to fetch session: ${res.status}`);
 
