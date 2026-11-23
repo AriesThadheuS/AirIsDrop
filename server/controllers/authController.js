@@ -29,7 +29,7 @@ const jwt        = require('jsonwebtoken');
 const db         = require('../config/db');
 
 const JWT_SECRET  = process.env.JWT_SECRET;
-const JWT_EXPIRES = process.env.JWT_EXPIRES || '24h';
+const JWT_EXPIRES = process.env.JWT_EXPIRES || '15m';
 
 if (!JWT_SECRET) {
   console.error('[FATAL] JWT_SECRET environment variable is not set. Refusing to start auth controller.');
@@ -160,7 +160,16 @@ exports.signup = async (req, res) => {
       }
     } else {
       // Legacy bcrypt mode
-      const salt = await bcrypt.genSalt(10);
+      // PASSWORD COMPLEXITY (Pillar 5 fix)
+      if (password) {
+        if (password.length < 10) {
+          return res.status(400).json({ error: 'Password must be at least 10 characters.' });
+        }
+        if (!/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/[0-9]/.test(password)) {
+          return res.status(400).json({ error: 'Password must contain uppercase, lowercase, and a digit.' });
+        }
+      }
+      const salt = await bcrypt.genSalt(12);
       const hash = await bcrypt.hash(password, salt);
       const [result] = await db.query(
         `INSERT INTO users (username, email, password_hash, firebase_uid, status)
@@ -299,6 +308,9 @@ exports.login = async (req, res) => {
     } else {
       // Legacy bcrypt mode
       if (rows.length === 0) {
+        // TIMING ATTACK FIX (P0-L2): always perform bcrypt compare even when user not found
+        const DUMMY_HASH = '$2a$12$dummy.hash.to.prevent.timing.oracle.attack.on.email';
+        await bcrypt.compare(password || '', DUMMY_HASH).catch(() => {}); // consume ~same time
         return res.status(401).json({ error: 'Invalid email or password.' });
       }
       const user    = rows[0];

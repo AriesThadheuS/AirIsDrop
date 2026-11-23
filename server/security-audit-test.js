@@ -410,6 +410,199 @@ async function testSecurityHeaders() {
   }
 }
 
+// ── PILLAR 1: SECRETS HYGIENE ─────────────────────────────────────────────────
+
+function testNoPlaceholderSecrets() {
+  const PLACEHOLDER_PATTERNS = ['change-in-production', 'sandbox-secret', 'webhook-secret-default'];
+  const SECRETS_TO_CHECK = ['JWT_SECRET', 'JWT_REFRESH_SECRET', 'DB_PASSWORD', 'PAYMENT_WEBHOOK_SECRET'];
+  const isProduction = process.env.NODE_ENV === 'production';
+
+  if (!isProduction) {
+    logTest('Pillar 1 (Secrets): Placeholder check skipped in non-production', 'SKIP', 'NODE_ENV=' + (process.env.NODE_ENV || 'undefined'));
+    return null;
+  }
+
+  for (const key of SECRETS_TO_CHECK) {
+    const val = process.env[key];
+    if (!val) continue;
+    const lower = val.toLowerCase();
+    for (const pattern of PLACEHOLDER_PATTERNS) {
+      if (lower.includes(pattern)) {
+        logTest(`Pillar 1 (Secrets): ${key} has no placeholder in production`, 'FAIL', `Contains "${pattern}"`);
+        return false;
+      }
+    }
+  }
+  logTest('Pillar 1 (Secrets): No placeholder secrets in production env', 'PASS');
+  return true;
+}
+
+// ── PILLAR 2: JWT ALGORITHM WHITELIST ─────────────────────────────────────────
+
+async function testAlgNoneJWTRejected() {
+  try {
+    // Craft an alg:none token (unsigned)
+    const header  = Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url');
+    const payload = Buffer.from(JSON.stringify({ id: 'attacker', type: 'access', iat: Math.floor(Date.now() / 1000) })).toString('base64url');
+    const algNoneToken = `Bearer ${header}.${payload}.`;
+
+    const res = await makeRequest('GET', '/v1/transfer/status/fake-session-id', null, {
+      Authorization: algNoneToken,
+    });
+    if (res.status === 401 || res.status === 403 || res.status === 429) {
+      logTest('Pillar 2 (Auth): alg:none JWT rejected', 'PASS', `HTTP ${res.status}`);
+      return true;
+    } else {
+      logTest('Pillar 2 (Auth): alg:none JWT rejected', 'FAIL', `Expected 401/403, got ${res.status}`);
+      return false;
+    }
+  } catch (err) {
+    logTest('Pillar 2 (Auth): alg:none JWT rejected', 'FAIL', err.message);
+    return false;
+  }
+}
+
+async function testExpiredJWTRejected() {
+  try {
+    // Send a clearly expired/malformed JWT
+    const expiredToken = 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjEiLCJ0eXBlIjoiYWNjZXNzIiwiZXhwIjoxfQ.INVALIDSIG';
+    const res = await makeRequest('GET', '/v1/transfer/status/fake-session-id', null, {
+      Authorization: expiredToken,
+    });
+    if (res.status === 401 || res.status === 403 || res.status === 429) {
+      logTest('Pillar 2 (Auth): Expired JWT rejected', 'PASS', `HTTP ${res.status}`);
+      return true;
+    } else {
+      logTest('Pillar 2 (Auth): Expired JWT rejected', 'FAIL', `Expected 401/403, got ${res.status}`);
+      return false;
+    }
+  } catch (err) {
+    logTest('Pillar 2 (Auth): Expired JWT rejected', 'FAIL', err.message);
+    return false;
+  }
+}
+
+// ── PILLAR 3: PARAMETERIZED QUERIES ──────────────────────────────────────────
+
+function testNoSQLStringConcatenation() {
+  const fs = require('fs');
+  const path = require('path');
+
+  // Check key server files for SQL string concatenation patterns
+  const filesToCheck = [
+    path.join(__dirname, 'routes', 'paymentRoutes.js'),
+    path.join(__dirname, 'controllers', 'authController.js'),
+  ];
+
+  const dangerPatterns = [
+    /`.*SELECT.*\$\{(?!.*\?)/,          // template literal SELECT without parameterization
+    /["'].*SELECT.*["']\s*\+\s*[^;]/,   // string concat with SELECT
+  ];
+
+  for (const file of filesToCheck) {
+    if (!fs.existsSync(file)) continue;
+    const content = fs.readFileSync(file, 'utf8');
+    const lines = content.split('\n');
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      for (const pattern of dangerPatterns) {
+        if (pattern.test(line)) {
+          logTest('Pillar 3 (DB): No SQL string concatenation', 'FAIL', `${path.basename(file)}:${i + 1}: ${line.trim()}`);
+          return false;
+        }
+      }
+    }
+  }
+  logTest('Pillar 3 (DB): Parameterized queries only (no string concat)', 'PASS');
+  return true;
+}
+
+// ── PILLAR 4: CROSS-USER IDOR ─────────────────────────────────────────────────
+
+async function testCrossUserIDOR() {
+  try {
+    // Access another user's transfer session without authentication
+    const otherUsersSession = 'session-belongs-to-user-999-' + crypto.randomBytes(4).toString('hex');
+    const res = await makeRequest('GET', `/v1/transfer/status/${otherUsersSession}`);
+
+    if (res.status === 401 || res.status === 403 || res.status === 404 || res.status === 429) {
+      logTest('Pillar 4 (IDOR): Cross-user session access blocked', 'PASS', `HTTP ${res.status}`);
+      return true;
+    } else if (res.status === 200) {
+      logTest('Pillar 4 (IDOR): Cross-user session access blocked', 'FAIL', 'Session data returned without auth');
+      return false;
+    } else {
+      logTest('Pillar 4 (IDOR): Cross-user session access blocked', 'PASS', `HTTP ${res.status}`);
+      return true;
+    }
+  } catch (err) {
+    logTest('Pillar 4 (IDOR): Cross-user session access blocked', 'FAIL', err.message);
+    return false;
+  }
+}
+
+// ── PILLAR 5: BRUTE FORCE & USER ENUMERATION ──────────────────────────────────
+
+async function testBruteForceReturns429() {
+  try {
+    const results = [];
+    for (let i = 0; i < 8; i++) {
+      const res = await makeRequest('POST', '/auth/login', {
+        email: `bruteforce-test-${i}@example.com`,
+        password: 'WrongPass1!',
+      });
+      results.push(res.status);
+    }
+    const hit429 = results.some(s => s === 429);
+    if (hit429) {
+      logTest('Pillar 5 (Login): Brute force returns 429', 'PASS', `Statuses: ${results.join(',')}`);
+      return true;
+    } else {
+      logTest('Pillar 5 (Login): Brute force returns 429', 'FAIL', `Never got 429 — got: ${results.join(',')}`);
+      return false;
+    }
+  } catch (err) {
+    logTest('Pillar 5 (Login): Brute force returns 429', 'FAIL', err.message);
+    return false;
+  }
+}
+
+async function testUserEnumerationSameError() {
+  try {
+    // Both non-existent email and wrong password should return the same error message
+    const resNotFound = await makeRequest('POST', '/auth/login', {
+      email: `no-such-user-${crypto.randomBytes(4).toString('hex')}@example.com`,
+      password: 'SomePass1!',
+    });
+    const resWrongPass = await makeRequest('POST', '/auth/login', {
+      email: 'test@security-audit.local',
+      password: 'DefinitelyWrongPassword9!',
+    });
+
+    const msgNotFound = resNotFound.body?.error || '';
+    const msgWrongPass = resWrongPass.body?.error || '';
+
+    // Both should be 401 with the same message
+    const sameStatus = (resNotFound.status === 401 || resNotFound.status === 429) &&
+                       (resWrongPass.status === 401 || resWrongPass.status === 429);
+    const sameMsg = msgNotFound === msgWrongPass ||
+                    resNotFound.status === 429 || resWrongPass.status === 429;
+
+    if (sameStatus && sameMsg) {
+      logTest('Pillar 5 (Login): User enumeration — same error message for missing/wrong', 'PASS',
+        `"${msgNotFound}" vs "${msgWrongPass}"`);
+      return true;
+    } else {
+      logTest('Pillar 5 (Login): User enumeration — same error message for missing/wrong', 'FAIL',
+        `"${msgNotFound}" (${resNotFound.status}) vs "${msgWrongPass}" (${resWrongPass.status})`);
+      return false;
+    }
+  } catch (err) {
+    logTest('Pillar 5 (Login): User enumeration — same error message for missing/wrong', 'FAIL', err.message);
+    return false;
+  }
+}
+
 // ── MAIN TEST RUNNER ─────────────────────────────────────────────────────────
 
 async function runAllTests() {

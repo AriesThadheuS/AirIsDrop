@@ -7,6 +7,9 @@ require('dotenv').config({
   quiet:    true,    // suppress ◇ verbose output
 });
 
+// P0-S2 FIX: Validate secrets at startup — exits in production if placeholders found
+require('./config/env-validator').validateSecrets();
+
 const express = require('express');
 const cors    = require('cors');
 const helmet  = require('helmet');
@@ -218,7 +221,6 @@ if (process.env.NODE_ENV !== 'production') {
       db_port: process.env.DB_PORT,
       db_name: process.env.DB_NAME,
       has_password: !!process.env.DB_PASSWORD,
-      password_length: process.env.DB_PASSWORD ? process.env.DB_PASSWORD.length : 0,
       pm2_instance_id: process.env.NODE_APP_INSTANCE || 'standalone',
       pid: process.pid,
       uptime_seconds: Math.floor(process.uptime()),

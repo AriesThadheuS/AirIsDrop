@@ -53,7 +53,7 @@ async function _verifyFirebase(token) {
 function _verifyJWT(token) {
   const secret = process.env.JWT_SECRET;
   if (!secret) throw new Error('JWT_SECRET not configured');
-  const decoded = jwt.verify(token, secret);
+  const decoded = jwt.verify(token, secret, { algorithms: ['HS256'] });
 
   // Enforce token type for Phase 1 architecture
   if (decoded.type !== 'access') {

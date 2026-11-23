@@ -54,9 +54,13 @@ const SESSION_WINDOW_SECONDS = 60;
 const SANDBOX_MODE = !process.env.RAZORPAY_LIVE_KEY || !process.env.STRIPE_LIVE_KEY;
 
 // Webhook secrets for payment verification
-const RAZORPAY_WEBHOOK_SECRET = process.env.RAZORPAY_LIVE_KEY_SECRET || 'sandbox-secret';
-const STRIPE_WEBHOOK_SECRET = process.env.STRIPE_LIVE_KEY_SECRET || 'sandbox-secret';
-const PAYMENT_WEBHOOK_SECRET = process.env.PAYMENT_WEBHOOK_SECRET || 'webhook-secret-default';
+// P0-S1 FIX: No hardcoded fallback secrets — null means unconfigured
+const RAZORPAY_WEBHOOK_SECRET = process.env.RAZORPAY_LIVE_KEY_SECRET || null;
+const STRIPE_WEBHOOK_SECRET = process.env.STRIPE_LIVE_KEY_SECRET || null;
+const PAYMENT_WEBHOOK_SECRET = process.env.PAYMENT_WEBHOOK_SECRET || null;
+if (!RAZORPAY_WEBHOOK_SECRET) console.warn('[Security] RAZORPAY_LIVE_KEY_SECRET is not set (payment key optional in dev)');
+if (!STRIPE_WEBHOOK_SECRET) console.warn('[Security] STRIPE_LIVE_KEY_SECRET is not set (payment key optional in dev)');
+if (!PAYMENT_WEBHOOK_SECRET) console.warn('[Security] PAYMENT_WEBHOOK_SECRET is not set (payment key optional in dev)');
 
 // ── HELPERS ──────────────────────────────────────────────────────────────────
 
@@ -265,9 +269,10 @@ router.post('/verify', verifyToken, async (req, res) => {
 
     const conn = getPool().getConnection ? await getPool().getConnection() : getPool();
     try {
-      // Find transaction
+      // Find transaction (P0-D1 FIX: explicit columns instead of SELECT *)
       const [transactions] = await conn.execute(
-        `SELECT * FROM payment_transactions 
+        `SELECT id, user_id, plan_name, plan_tier, payment_method, amount, currency, gateway_order_id, status, expires_at, created_at
+         FROM payment_transactions
          WHERE gateway_order_id = ? AND user_id = ? AND status = 'pending'
          LIMIT 1`,
         [order_id, userId]
@@ -458,7 +463,8 @@ router.get('/status', verifyToken, async (req, res) => {
       );
 
       if (!users || users.length === 0) {
-        return res.status(404).json({ error: 'User not found' });
+        // P0-A3 FIX: Return 400 to avoid user enumeration
+        return res.status(400).json({ error: 'Invalid request' });
       }
 
       const user = users[0];
