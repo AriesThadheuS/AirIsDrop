@@ -31,6 +31,15 @@ const AUTH_VERIFY_ENDPOINT = '/api/auth/verify';
 const BIOMETRIC_STATUS_ENDPOINT = '/api/user/hand-biometrics/status';
 const API_TIMEOUT_MS = 5000;
 
+// Centralized backend URL — matches auth.js logic
+const BACKEND_URL = (function () {
+  if (typeof window.__AIRISDROP_API_BASE !== 'undefined' && window.__AIRISDROP_API_BASE) return window.__AIRISDROP_API_BASE;
+  if (typeof window._API_BASE !== 'undefined' && window._API_BASE) return window._API_BASE;
+  const o = window.location.origin;
+  if (o.includes('web.app') || o.includes('firebaseapp.com') || o.includes('airisdrop')) return 'https://airisdrop.onrender.com';
+  return o;
+})();
+
 // Protected pages that require authentication
 const PROTECTED_PAGES = new Set([
   'home',
@@ -81,7 +90,7 @@ console.log('[app.v8.js] Initializing strict auth + SVG sanitizer + biometric on
  */
 async function verifyAuthWithBackend() {
   try {
-    const response = await fetch(AUTH_VERIFY_ENDPOINT, {
+    const response = await fetch(BACKEND_URL + AUTH_VERIFY_ENDPOINT, {
       method: 'GET',
       credentials: 'include',
       headers: {
@@ -256,7 +265,7 @@ function protectSVGElements() {
  */
 async function getBiometricStatus() {
   try {
-    const response = await fetch(BIOMETRIC_STATUS_ENDPOINT, {
+    const response = await fetch(BACKEND_URL + BIOMETRIC_STATUS_ENDPOINT, {
       method: 'GET',
       credentials: 'include',
       headers: {

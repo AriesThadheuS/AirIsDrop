@@ -90,6 +90,8 @@ app.use(helmet({
             imgSrc:         ["'self'", 'data:', 'blob:'],  // Tightened: removed 'https:'
             connectSrc:     [
                 "'self'",
+                'https://airisdrop.onrender.com',         // Render backend API
+                'wss://airisdrop.onrender.com',           // Render WebSocket
                 'https://*.firebaseio.com',           // Firebase Realtime Database
                 'https://identitytoolkit.googleapis.com',  // Firebase Auth
                 'wss://*.firebaseio.com',             // Firebase WebSocket
@@ -124,6 +126,9 @@ const ALLOWED_ORIGINS = (process.env.CORS_ORIGIN || '')
     .concat([
         'https://airisdrop.web.app',
         'https://airdrop-e819e.web.app',
+        'https://airisdrop.firebaseapp.com',
+        'https://airdrop-e819e.firebaseapp.com',
+        'https://airisdrop.onrender.com',
     ]);
 
 // Add localhost variants in non-production

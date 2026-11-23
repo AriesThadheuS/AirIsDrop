@@ -45,20 +45,19 @@ const _FIREBASE_CONFIG = {
 
 // Express backend base URL — read from env at build time or fall back to same-origin
 const API_BASE = (function () {
-  // window.__AIRISDROP_API_BASE can be injected by the server at runtime (server-side rendering)
+  // Priority 1: explicitly injected at runtime (server-side rendering or config.js)
   if (typeof window !== 'undefined' && window.__AIRISDROP_API_BASE) {
     return window.__AIRISDROP_API_BASE;
   }
+  // Priority 2: set by public/js/config.js (loaded before auth.js in HTML)
+  if (typeof window._API_BASE !== 'undefined' && window._API_BASE) return window._API_BASE;
   const origin = window.location.origin;
-  // On Firebase Hosting, point to the backend tunnel/cloud URL via env
-  // The backend URL is set in public/js/config.js which is generated at deploy time
-  if (typeof window._API_BASE !== 'undefined') return window._API_BASE;
-  if (origin.includes('web.app') || origin.includes('firebaseapp.com')) {
-    // Production: use the same origin (Firebase Hosting proxies /api/* to backend)
-    // If you have a separate backend URL, set window._API_BASE in your HTML or config.js
-    return origin;
+  // Priority 3: Firebase Hosting production — point to Render backend
+  if (origin.includes('web.app') || origin.includes('firebaseapp.com') || origin.includes('airisdrop')) {
+    return 'https://airisdrop.onrender.com';
   }
-  return origin; // localhost dev — Express serves on same origin
+  // Priority 4: local dev — Express on same origin
+  return origin;
 })();
 
 /* ─── FIREBASE INIT (lazy, non-blocking) ─────────────────── */

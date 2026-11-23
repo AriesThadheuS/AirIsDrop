@@ -67,9 +67,18 @@ let proxysqlHost, proxysqlPort;
 let dbPoolMinSize, dbPoolMaxSize, dbPoolAcquireTimeout;
 let dbIdleConnectionTimeout, dbKeepAliveInterval;
 
+// ── TCP SSL support (Aiven / PlanetScale / any cloud MySQL) ──────────────────
+// When DB_SOCKET_PATH is set (Cloud SQL), Unix socket is used and SSL is skipped.
+// When DB_SOCKET_PATH is empty and (DB_SSL=true OR NODE_ENV=production), SSL is enabled.
+const DB_SOCKET_PATH = getOptionalEnv('DB_SOCKET_PATH', null);
+const useSSL = !DB_SOCKET_PATH && (
+  getOptionalEnv('DB_SSL', 'false') === 'true' ||
+  getOptionalEnv('NODE_ENV', 'development') === 'production'
+);
+
 try {
   // REQUIRED variables
-  masterHost = getOptionalEnv('DB_HOST', '127.0.0.1');
+  masterHost = DB_SOCKET_PATH ? getOptionalEnv('DB_HOST', '127.0.0.1') : getOptionalEnv('DB_HOST', '127.0.0.1');
   masterPort = parseInt(getOptionalEnv('DB_PORT', '3306'), 10);
   masterUser = getOptionalEnv('DB_USER', 'root');
   masterPassword = getRequiredEnv('DB_PASSWORD', 'Master database password');
@@ -205,13 +214,25 @@ function validateQuerySyntax(sql) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 function createMasterPool() {
-  // Use ProxySQL for write traffic (hostgroup 10)
+  // Use Unix socket (Cloud SQL) if DB_SOCKET_PATH is set, otherwise TCP with optional SSL
+  const baseConfig = DB_SOCKET_PATH
+    ? {
+        socketPath: DB_SOCKET_PATH,
+        user:       masterUser,
+        password:   masterPassword,
+        database,
+      }
+    : {
+        host:     masterHost,
+        port:     masterPort,
+        user:     masterUser,
+        password: masterPassword,
+        database,
+        ...(useSSL ? { ssl: { rejectUnauthorized: false } } : {}),
+      };
+
   return mysql.createPool({
-    host:                  proxysqlHost,
-    port:                  proxysqlPort,
-    user:                  masterUser,
-    password:              masterPassword,
-    database,
+    ...baseConfig,
     waitForConnections:    true,
     connectionLimit:       dbPoolMaxSize,                  // 200 max
     // minConnections removed (not a valid mysql2 pool option)
@@ -235,10 +256,10 @@ function createMasterPool() {
 }
 
 function createReplicaPool() {
-  // Read replicas via ProxySQL (hostgroup 20) - if ProxySQL not available, direct replica
-  const useProxySQL = process.env.USE_PROXYSQL_READS !== 'false';
-  
-  if (useProxySQL) {
+  // If no replica configured and no ProxySQL, skip replica pool entirely
+  const useProxySQL = process.env.USE_PROXYSQL_READS !== 'false' && !DB_SOCKET_PATH;
+
+  if (useProxySQL && proxysqlHost !== masterHost) {
     return mysql.createPool({
       host:                  proxysqlHost,
       port:                  proxysqlPort,
@@ -292,13 +313,25 @@ function createReplicaPool() {
 }
 
 function createDirectMasterPool() {
-  // Direct master connection for transactions (bypass ProxySQL)
+  // Direct master connection for transactions — socket path or TCP+SSL
+  const baseConfig = DB_SOCKET_PATH
+    ? {
+        socketPath: DB_SOCKET_PATH,
+        user:       masterUser,
+        password:   masterPassword,
+        database,
+      }
+    : {
+        host:     masterHost,
+        port:     masterPort,
+        user:     masterUser,
+        password: masterPassword,
+        database,
+        ...(useSSL ? { ssl: { rejectUnauthorized: false } } : {}),
+      };
+
   return mysql.createPool({
-    host:                  masterHost,
-    port:                  masterPort,
-    user:                  masterUser,
-    password:              masterPassword,
-    database,
+    ...baseConfig,
     waitForConnections:    true,
     connectionLimit:       50,  // Smaller pool for direct master access
     minConnections:        5,

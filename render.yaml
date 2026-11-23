@@ -1,0 +1,58 @@
+services:
+  - type: web
+    name: airisdrop-api
+    runtime: node
+    rootDir: server
+    buildCommand: npm install
+    startCommand: node server.js
+    healthCheckPath: /api/health
+    plan: free
+
+    # Auto-deploy on push to main
+    autoDeploy: true
+
+    # Environment variables — set sensitive values in Render dashboard, not here
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "10000"
+      - key: CORS_ORIGIN
+        value: https://airisdrop.web.app
+
+      # DB connection (Aiven / external MySQL via TCP + SSL)
+      # Set these in Render → Environment tab (never commit secrets to git)
+      - key: DB_HOST
+        sync: false        # Must be set manually in dashboard
+      - key: DB_PORT
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_NAME
+        sync: false
+      - key: DB_SSL
+        value: "true"
+
+      # JWT secrets — set in Render dashboard
+      - key: JWT_SECRET
+        sync: false
+      - key: JWT_REFRESH_SECRET
+        sync: false
+
+      # Firebase Admin SDK — set ONE of these in Render dashboard:
+      #   Option A (recommended): paste the full base64-encoded service account JSON
+      - key: FIREBASE_SERVICE_ACCOUNT_BASE64
+        sync: false
+      #   Option B: individual fields
+      - key: FIREBASE_PROJECT_ID
+        sync: false
+      - key: FIREBASE_CLIENT_EMAIL
+        sync: false
+      - key: FIREBASE_PRIVATE_KEY
+        sync: false          # Include \\n newlines as literal \n in the value
+
+      # Optional: payment webhook
+      - key: PAYMENT_WEBHOOK_SECRET
+        sync: false

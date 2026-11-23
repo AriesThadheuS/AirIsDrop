@@ -41,9 +41,19 @@
   script.crossOrigin = 'anonymous';
 
   script.onload = () => {
-    const socket = io(window._API_BASE || window.location.origin, {
+    // Render backend URL — matches auth.js resolution logic
+    const _signalingBase = (function () {
+      if (typeof window.__AIRISDROP_API_BASE !== 'undefined' && window.__AIRISDROP_API_BASE) return window.__AIRISDROP_API_BASE;
+      if (typeof window._API_BASE !== 'undefined' && window._API_BASE) return window._API_BASE;
+      const o = window.location.origin;
+      if (o.includes('web.app') || o.includes('firebaseapp.com') || o.includes('airisdrop')) return 'https://airisdrop.onrender.com';
+      return o;
+    })();
+
+    const socket = io(_signalingBase, {
       path:               SOCKET_PATH,
-      transports:         ['websocket'],
+      transports:         ['websocket', 'polling'],
+      withCredentials:    true,
       auth:               { token },
       reconnection:       true,
       reconnectionDelay:  1000,
