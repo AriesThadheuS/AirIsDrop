@@ -372,3 +372,10 @@ router.post('/sync',      (req, res) => res.status(410).json({ error: 'Deprecate
 router.post('/sync-user', (req, res) => res.status(410).json({ error: 'Deprecated — use /login'  }));
 
 module.exports = router;
+
+/**
+ * DELETE /api/auth/account
+ * Permanently delete the authenticated user and all associated data.
+ * Body: { confirm: "DELETE MY ACCOUNT" }
+ */
+router.delete('/account', verifyToken, authController.deleteAccount);

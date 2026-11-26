@@ -235,22 +235,60 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
 document.addEventListener('DOMContentLoaded', () => {
   /* — Mode toggle — */
   document.getElementById('btn-image-mode')?.addEventListener('click', ()=>{
+    // Show consent modal first if not yet accepted
+    if(!sessionStorage.getItem('airisdrop_biometric_consent')) {
+      _pendingMode = 'image';
+      document.getElementById('biometric-consent-modal')?.classList.remove('hidden');
+      return;
+    }
+    _activateImageMode();
+  });
+  document.getElementById('btn-camera-mode')?.addEventListener('click', async ()=>{
+    // Show consent modal first if not yet accepted
+    if(!sessionStorage.getItem('airisdrop_biometric_consent')) {
+      _pendingMode = 'camera';
+      document.getElementById('biometric-consent-modal')?.classList.remove('hidden');
+      return;
+    }
+    await _activateCameraMode();
+  });
+
+  // Track which mode the user was trying to enter when consent was shown
+  let _pendingMode = null;
+
+  function _activateImageMode() {
     document.getElementById('upload-cards-section')?.classList.remove('hidden');
     const cameraContainer = document.getElementById('camera-container');
     if(cameraContainer) cameraContainer.classList.add('hidden');
     if(window.HandTracking) window.HandTracking.stopHandDetection();
-  });
-  document.getElementById('btn-camera-mode')?.addEventListener('click', async ()=>{
+  }
+
+  async function _activateCameraMode() {
     document.getElementById('upload-cards-section')?.classList.add('hidden');
     const cameraContainer = document.getElementById('camera-container');
     if(cameraContainer) cameraContainer.classList.remove('hidden');
-    // Start hand tracking via hand_tracking.js
     if(window.HandTracking){
       window.HandTracking.startEnrollment();
       const video = document.getElementById('bio-video');
       const canvas = document.getElementById('bio-canvas');
       await window.HandTracking.startHandDetection(video, {canvas});
     }
+  }
+
+  /* — Biometric consent modal handlers — */
+  document.getElementById('biometric-consent-accept')?.addEventListener('click', async ()=>{
+    // Record consent with timestamp
+    sessionStorage.setItem('airisdrop_biometric_consent', new Date().toISOString());
+    document.getElementById('biometric-consent-modal')?.classList.add('hidden');
+    // Proceed to the mode the user originally requested
+    if(_pendingMode === 'camera') await _activateCameraMode();
+    else if(_pendingMode === 'image') _activateImageMode();
+    _pendingMode = null;
+  });
+  document.getElementById('biometric-consent-decline')?.addEventListener('click', ()=>{
+    document.getElementById('biometric-consent-modal')?.classList.add('hidden');
+    _pendingMode = null;
+    window.showToast?.('Biometric processing consent is required to use hand registration.','warning', 5000);
   });
 
   /* — File drop wiring — */
@@ -372,8 +410,46 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('toast-close-btn')?.addEventListener('click', ()=>document.getElementById('save-success-toast')?.classList.add('hidden'));
 });
 </script>
+<!-- Biometric Consent Modal (GDPR Article 9 / Apple biometric guidelines) -->
+<div id="biometric-consent-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+  <div class="tactical-glass rounded-2xl p-8 max-w-lg w-full border border-primary-container/40 shadow-[0_0_40px_rgba(0,240,255,0.2)]">
+    <div class="flex items-center gap-3 mb-5">
+      <div class="w-10 h-10 rounded-full bg-primary-container/15 border border-primary-container/40 flex items-center justify-center shrink-0">
+        <span class="material-symbols-outlined text-primary-container text-[22px]">fingerprint</span>
+      </div>
+      <h2 class="font-headline-sm font-bold text-primary-container text-lg uppercase tracking-wide">Biometric Data Consent</h2>
+    </div>
+    <div class="space-y-3 mb-6 text-body-sm text-on-surface-variant">
+      <p>AirIsDrop needs your permission to process your <strong class="text-on-surface">hand geometry data</strong> for biometric authentication.</p>
+      <p><strong class="text-on-surface">What we collect:</strong> A one-way SHA-256 cryptographic hash of your hand shape, plus 21 hand landmark coordinates. No photos or videos are stored.</p>
+      <p><strong class="text-on-surface">Why:</strong> To verify your identity during secure file transfers — only your device and the person receiving your file sees your biometric signature.</p>
+      <p><strong class="text-on-surface">Your rights:</strong> You can delete your biometric data at any time from Profile → Data &amp; Privacy. See our <a href="privacy.html" target="_blank" class="text-primary-container underline underline-offset-2">Privacy Policy</a>.</p>
+      <div class="flex items-start gap-3 p-3 rounded-lg bg-primary-container/5 border border-primary-container/20 mt-2">
+        <input type="checkbox" id="biometric-consent-checkbox" class="mt-0.5 shrink-0 w-4 h-4 rounded accent-primary cursor-pointer">
+        <label for="biometric-consent-checkbox" class="text-label-sm text-on-surface cursor-pointer">
+          I understand and consent to AirIsDrop processing my hand geometry data as described above and in the Privacy Policy.
+        </label>
+      </div>
+    </div>
+    <div class="flex gap-3">
+      <button type="button" id="biometric-consent-decline"
+        class="flex-1 py-2.5 rounded-lg border border-outline-variant/60 text-on-surface-variant hover:bg-surface-container/80 transition-colors font-label-md font-bold uppercase tracking-wider">
+        Decline
+      </button>
+      <button type="button" id="biometric-consent-accept" disabled
+        class="flex-1 py-2.5 rounded-lg bg-primary-container/90 hover:bg-primary-container text-surface-container-lowest font-label-md font-bold uppercase tracking-wider transition-all disabled:opacity-40 disabled:cursor-not-allowed active:scale-95 shadow-[0_0_16px_rgba(0,240,255,0.3)]">
+        I Agree — Continue
+      </button>
+    </div>
+  </div>
+</div>
+
 <script>
-/* INLINE ICON FIX v3 � overrides cached app.js sanitizeDOM.
+/* Enable accept button only when checkbox is ticked */
+document.getElementById('biometric-consent-checkbox')?.addEventListener('change', (e)=>{
+  document.getElementById('biometric-consent-accept').disabled = !e.target.checked;
+});
+</script>� overrides cached app.js sanitizeDOM.
  * The Firebase CDN may serve stale app.js (without the FILTER_REJECT
  * TreeWalker fix). This inline script patches sanitizeDOM directly in
  * the HTML so it always runs with the correct icon-safe logic, bypassing
@@ -420,6 +496,43 @@ document.addEventListener('DOMContentLoaded', () => {
   } else {
     safeSanitizeDOM(document.body);
   }
+})();
+</script>
+</body>
+</html>
+
+<script>
+/* INLINE ICON FIX v3 — overrides cached app.js sanitizeDOM */
+(function() {
+  'use strict';
+  function safeSanitizeDOM(root) {
+    if (!root) return;
+    var filter = {
+      acceptNode: function(node) {
+        var el = node.parentNode, depth = 0;
+        while (el && depth < 3) {
+          if (el.classList && el.classList.contains('material-symbols-outlined'))
+            return NodeFilter.FILTER_REJECT;
+          var tag = el.tagName && el.tagName.toLowerCase();
+          if (tag === 'script' || tag === 'style' || tag === 'input' || tag === 'textarea')
+            return NodeFilter.FILTER_REJECT;
+          el = el.parentNode; depth++;
+        }
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    };
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, filter, false);
+    var node;
+    while ((node = walker.nextNode())) {
+      if (node.nodeValue && node.nodeValue.includes('_'))
+        node.nodeValue = node.nodeValue.replace(/_/g, ' ');
+    }
+  }
+  window.sanitizeDOM = safeSanitizeDOM;
+  if (window.__globalObserver) { window.__globalObserver.disconnect(); window.__globalObserver = null; }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function() { safeSanitizeDOM(document.body); }, { once: true });
+  } else { safeSanitizeDOM(document.body); }
 })();
 </script>
 </body>

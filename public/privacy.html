@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html class="dark" lang="en">
+<head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>AirIsDrop — Privacy Policy</title>
+<meta name="description" content="AirIsDrop Privacy Policy — how we collect, use, store, and delete your data.">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script src="js/tailwind-config.js"></script>
+<style>
+body{background-color:#0B0D14;color:#E0E0E0}
+.prose h2{color:#00F0FF;margin-top:2.5rem;margin-bottom:0.75rem;font-size:1.25rem;font-weight:700;border-bottom:1px solid rgba(0,240,255,0.2);padding-bottom:0.5rem}
+.prose h3{color:#deb7ff;margin-top:1.5rem;margin-bottom:0.4rem;font-size:1rem;font-weight:600}
+.prose p,.prose li{color:rgba(255,255,255,0.75);line-height:1.75;font-size:0.95rem}
+.prose ul{list-style-type:disc;padding-left:1.5rem;margin-top:0.5rem}
+.prose a{color:#00F0FF;text-decoration:underline}
+.badge{display:inline-flex;align-items:center;gap:0.4rem;padding:0.2rem 0.75rem;border-radius:9999px;background:rgba(0,240,255,0.08);border:1px solid rgba(0,240,255,0.3);font-size:0.75rem;color:#00F0FF}
+</style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+<!-- NAV -->
+<header class="sticky top-0 z-40 bg-[rgba(11,13,20,0.9)] backdrop-blur-xl border-b border-white/10 px-6 py-3 flex items-center justify-between">
+  <a href="landingpage.html" class="text-primary-container font-bold text-lg tracking-tight">AirIsDrop</a>
+  <nav class="flex gap-6 text-sm text-white/60">
+    <a href="landingpage.html" class="hover:text-white transition-colors">Home</a>
+    <a href="terms.html" class="hover:text-white transition-colors">Terms</a>
+    <a href="login.html" class="hover:text-white transition-colors">Login</a>
+  </nav>
+</header>
+
+<!-- MAIN -->
+<main class="flex-1 max-w-3xl mx-auto w-full px-6 py-16">
+  <div class="mb-8">
+    <span class="badge"><span class="material-symbols-outlined text-[14px]">privacy_tip</span>Privacy Policy</span>
+    <h1 class="text-3xl font-bold text-white mt-4 mb-2">Privacy Policy</h1>
+    <p class="text-white/50 text-sm">Effective date: November 22, 2026 &nbsp;·&nbsp; Last updated: November 22, 2026</p>
+  </div>
+
+  <div class="prose">
+    <p>AirIsDrop ("we", "our", "us") is committed to protecting your privacy. This policy describes what personal data we collect, why we collect it, how it is used, stored, and deleted, and your rights over that data.</p>
+
+    <h2>1. Data We Collect</h2>
+
+    <h3>1.1 Account Information</h3>
+    <ul>
+      <li><strong>Email address</strong> — used for account creation, login, and security notifications.</li>
+      <li><strong>Username</strong> — public display name within the app.</li>
+      <li><strong>Hashed password</strong> — stored as a bcrypt hash (cost factor 12). We never store your plaintext password.</li>
+      <li><strong>Firebase UID</strong> — a unique identifier from Firebase Authentication used to link your Firebase identity to our database.</li>
+    </ul>
+
+    <h3>1.2 Biometric Data (Hand Geometry)</h3>
+    <p>To use AirIsDrop's secure transfer features, you may voluntarily register your hand biometrics. Here is exactly what we collect:</p>
+    <ul>
+      <li><strong>SHA-256 biometric hash</strong> — a one-way cryptographic hash of your hand landmark geometry. This hash cannot be reversed to reconstruct your hand image.</li>
+      <li><strong>Hand landmark vectors</strong> — 21 normalized (x, y, z) coordinates of hand joints derived from MediaPipe Hands. These are stored server-side to allow similarity matching. They are not raw images.</li>
+      <li><strong>What we do NOT collect:</strong> raw photographs, video recordings, fingerprints, or facial data.</li>
+    </ul>
+    <p><strong>Legal basis (GDPR Article 9):</strong> Biometric processing is performed only with your explicit consent, given via the consent modal on the Hand Registration page. You may withdraw consent and delete your biometric data at any time.</p>
+
+    <h3>1.3 Camera &amp; Microphone Access</h3>
+    <ul>
+      <li><strong>Camera</strong> — accessed only on the Hand Registration page when you click "Live Camera Mode". The camera feed is processed locally by MediaPipe to extract hand landmarks. No video frames are transmitted to our servers.</li>
+      <li><strong>Microphone</strong> — accessed on Sender/Receiver pages to detect ultrasonic proximity beacons from nearby devices. No audio is recorded, stored, or transmitted. The microphone stream is processed entirely in-browser using the Web Audio API (Goertzel algorithm).</li>
+    </ul>
+
+    <h3>1.4 Transfer Metadata</h3>
+    <ul>
+      <li>Session IDs, transfer timestamps, file sizes (not file contents), and sender/receiver user IDs are logged for audit and security purposes.</li>
+      <li>File contents are transferred peer-to-peer via WebRTC data channels and are <strong>never routed through or stored on our servers</strong>.</li>
+    </ul>
+
+    <h3>1.5 Payment &amp; Subscription Data</h3>
+    <ul>
+      <li>If you upgrade to Pro or Enterprise, payment processing is handled by <strong>Razorpay</strong> (India) or <strong>Stripe</strong> (international). We do not store credit/debit card numbers.</li>
+      <li>We store your subscription tier (FREE / PRO / ENTERPRISE), plan expiry date, and payment transaction IDs for billing purposes.</li>
+      <li>Razorpay and Stripe are PCI-DSS compliant payment processors. See <a href="https://razorpay.com/privacy/" target="_blank" rel="noopener">Razorpay Privacy Policy</a> and <a href="https://stripe.com/privacy" target="_blank" rel="noopener">Stripe Privacy Policy</a>.</li>
+    </ul>
+
+    <h3>1.6 Technical &amp; Usage Data</h3>
+    <ul>
+      <li>IP addresses (used for rate limiting and security audit logs, retained for 30 days).</li>
+      <li>Browser user-agent strings (for security audit logs only).</li>
+      <li>Session tokens stored in your browser's sessionStorage (tab-scoped, cleared when the tab is closed).</li>
+    </ul>
+
+    <h2>2. How We Use Your Data</h2>
+    <ul>
+      <li>To authenticate you and maintain your account.</li>
+      <li>To verify your hand biometric during file transfer authorization.</li>
+      <li>To process subscription payments and manage plan access.</li>
+      <li>To detect and prevent fraud, abuse, and security incidents.</li>
+      <li>To comply with legal obligations.</li>
+    </ul>
+    <p>We do <strong>not</strong> sell, rent, or share your personal data with third parties for advertising purposes.</p>
+
+    <h2>3. Data Retention</h2>
+    <ul>
+      <li><strong>Account data:</strong> Retained for the life of your account. Deleted within 30 days of account deletion request.</li>
+      <li><strong>Biometric data:</strong> Retained until you delete it via Profile → Data &amp; Privacy → Delete Biometrics, or until your account is deleted.</li>
+      <li><strong>Transfer audit logs:</strong> Retained for 90 days, then permanently deleted.</li>
+      <li><strong>IP / security logs:</strong> Retained for 30 days.</li>
+      <li><strong>Payment records:</strong> Retained for 7 years as required by financial regulations.</li>
+    </ul>
+
+    <h2>4. Your Rights</h2>
+    <p>You have the following rights regarding your personal data:</p>
+    <ul>
+      <li><strong>Access:</strong> Request a copy of all data we hold about you.</li>
+      <li><strong>Correction:</strong> Update inaccurate account information via your profile page.</li>
+      <li><strong>Deletion (Right to Erasure):</strong> Delete your biometric data independently via Profile → Data &amp; Privacy → Delete Biometrics, or delete your entire account via Profile → Account → Delete Account. Account deletion removes all personal data within 30 days.</li>
+      <li><strong>Data Portability:</strong> Request an export of your account data in JSON format by contacting us.</li>
+      <li><strong>Withdraw Consent:</strong> You can withdraw biometric processing consent at any time by deleting your biometric data. This will disable transfer features until you re-register.</li>
+      <li><strong>CCPA (California):</strong> California residents have the right to know what personal information is collected, to opt out of sale (we do not sell data), and to request deletion.</li>
+    </ul>
+
+    <h2>5. Data Security</h2>
+    <ul>
+      <li>All data is transmitted over TLS 1.3 (HTTPS).</li>
+      <li>Passwords are hashed with bcrypt (cost factor 12).</li>
+      <li>Biometric hashes use SHA-256 — irreversible.</li>
+      <li>JWT tokens expire in 15 minutes; refresh tokens are stored in HTTP-Only cookies.</li>
+      <li>Payment webhook signatures are verified using HMAC-SHA256 with timing-safe comparison.</li>
+      <li>Database is hosted on Aiven (encrypted at rest, TLS in transit).</li>
+    </ul>
+
+    <h2>6. Third-Party Services</h2>
+    <ul>
+      <li><strong>Firebase (Google):</strong> Authentication — <a href="https://firebase.google.com/support/privacy" target="_blank" rel="noopener">Firebase Privacy</a></li>
+      <li><strong>Razorpay:</strong> Payment processing (India) — <a href="https://razorpay.com/privacy/" target="_blank" rel="noopener">Razorpay Privacy</a></li>
+      <li><strong>Stripe:</strong> Payment processing (international) — <a href="https://stripe.com/privacy" target="_blank" rel="noopener">Stripe Privacy</a></li>
+      <li><strong>Render.com:</strong> Backend hosting — <a href="https://render.com/privacy" target="_blank" rel="noopener">Render Privacy</a></li>
+      <li><strong>Google CDN (MediaPipe, Fonts):</strong> MediaPipe models loaded from Google CDN. See <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google Privacy Policy</a>.</li>
+    </ul>
+
+    <h2>7. Children's Privacy</h2>
+    <p>AirIsDrop is not directed at children under 13 (or under 16 in the EU). We do not knowingly collect personal data from children. If you believe a child has provided us with personal data, contact us immediately.</p>
+
+    <h2>8. Changes to This Policy</h2>
+    <p>We may update this policy. We will notify you via email or an in-app notice at least 14 days before material changes take effect. Continued use of the service after notification constitutes acceptance.</p>
+
+    <h2>9. Contact Us</h2>
+    <p>For privacy requests, data access/deletion, or questions:</p>
+    <ul>
+      <li><strong>Email:</strong> <a href="mailto:privacy@airisdrop.app">privacy@airisdrop.app</a></li>
+      <li><strong>Web:</strong> <a href="https://airisdrop.web.app">https://airisdrop.web.app</a></li>
+    </ul>
+  </div>
+</main>
+
+<!-- FOOTER -->
+<footer class="border-t border-white/10 px-6 py-6 text-center text-white/40 text-sm">
+  <p>© 2026 AirIsDrop &nbsp;·&nbsp; <a href="privacy.html" class="hover:text-white/70">Privacy</a> &nbsp;·&nbsp; <a href="terms.html" class="hover:text-white/70">Terms</a> &nbsp;·&nbsp; <a href="landingpage.html" class="hover:text-white/70">Home</a></p>
+</footer>
+
+<script src="js/app.js" defer></script>
+</body>
+</html>

@@ -153,8 +153,94 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
         <span class="material-symbols-outlined text-[20px]">power_settings_new</span><span>LOGOUT</span>
       </button>
     </div>
+
+    <!-- ── DATA & PRIVACY SECTION ─────────────────────────────────────────── -->
+    <div class="mt-10 pt-8 border-t border-outline-variant/30">
+      <h2 class="text-headline-sm font-headline-sm font-bold text-on-surface mb-6 flex items-center gap-2">
+        <span class="material-symbols-outlined text-primary-container text-[22px]">privacy_tip</span>
+        Data &amp; Privacy
+      </h2>
+
+      <!-- Subscription Management -->
+      <div class="tactical-glass rounded-xl p-5 mb-4 border border-outline-variant/40">
+        <div class="flex items-start justify-between gap-4 flex-wrap">
+          <div>
+            <h3 class="font-label-lg font-bold text-on-surface tracking-wide uppercase mb-1">Subscription</h3>
+            <p class="text-body-sm text-on-surface-variant" id="plan-current-label">Loading plan…</p>
+          </div>
+          <button type="button" id="cancel-subscription-btn"
+            class="px-4 py-2 rounded-lg border border-outline-variant/60 text-on-surface-variant hover:border-error/60 hover:text-error hover:bg-error/5 transition-all text-label-sm font-label-sm uppercase tracking-wider font-bold hidden">
+            Cancel Subscription
+          </button>
+        </div>
+        <div id="cancel-subscription-status" class="hidden mt-3 p-3 rounded-lg bg-tertiary-container/10 border border-tertiary-container/30 text-body-sm text-tertiary-container"></div>
+      </div>
+
+      <!-- Delete Biometrics -->
+      <div class="tactical-glass rounded-xl p-5 mb-4 border border-outline-variant/40">
+        <div class="flex items-start justify-between gap-4 flex-wrap">
+          <div>
+            <h3 class="font-label-lg font-bold text-on-surface tracking-wide uppercase mb-1">Hand Biometric Data</h3>
+            <p class="text-body-sm text-on-surface-variant">Delete your stored hand hash and landmark vectors. Transfer features will be disabled until you re-register.</p>
+          </div>
+          <button type="button" id="delete-biometrics-btn"
+            class="px-4 py-2 rounded-lg border border-orange-500/60 text-orange-400 hover:bg-orange-500/10 transition-all text-label-sm font-label-sm uppercase tracking-wider font-bold">
+            Delete Biometrics
+          </button>
+        </div>
+        <div id="delete-biometrics-status" class="hidden mt-3 p-3 rounded-lg bg-error-container/20 border border-error/40 text-body-sm text-error"></div>
+      </div>
+
+      <!-- Privacy &amp; Terms links -->
+      <div class="flex gap-4 text-label-sm text-on-surface-variant mb-6">
+        <a href="privacy.html" class="hover:text-primary-container transition-colors underline underline-offset-2">Privacy Policy</a>
+        <span class="text-outline-variant">·</span>
+        <a href="terms.html" class="hover:text-primary-container transition-colors underline underline-offset-2">Terms of Service</a>
+      </div>
+
+      <!-- Delete Account — danger zone -->
+      <div class="rounded-xl border-2 border-red-600/50 bg-red-950/20 p-5">
+        <h3 class="font-label-lg font-bold text-red-400 tracking-wide uppercase mb-1 flex items-center gap-2">
+          <span class="material-symbols-outlined text-[18px]">delete_forever</span>
+          Delete Account
+        </h3>
+        <p class="text-body-sm text-on-surface-variant mb-4">Permanently deletes your account, all biometric data, payment history, and transfer records. This action cannot be undone.</p>
+        <button type="button" id="delete-account-btn"
+          class="px-6 py-2.5 rounded-lg bg-red-700/80 hover:bg-red-600 border border-red-500/60 text-white font-label-md font-bold uppercase tracking-wider transition-all active:scale-95 shadow-[0_0_16px_rgba(220,38,38,0.3)]">
+          <span class="material-symbols-outlined text-[18px] align-middle mr-1">warning</span>Delete My Account
+        </button>
+        <div id="delete-account-status" class="hidden mt-3 p-3 rounded-lg bg-error-container/20 border border-error/40 text-body-sm text-error"></div>
+      </div>
+    </div>
   </div>
 </main>
+
+<!-- Account Deletion Confirmation Modal -->
+<div id="delete-account-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+  <div class="tactical-glass rounded-2xl p-8 max-w-md w-full border-2 border-red-600/50 shadow-[0_0_40px_rgba(220,38,38,0.3)]">
+    <div class="flex items-center gap-3 mb-4">
+      <div class="w-10 h-10 rounded-full bg-red-600/20 border border-red-600/50 flex items-center justify-center">
+        <span class="material-symbols-outlined text-red-400 text-[22px]">delete_forever</span>
+      </div>
+      <h2 class="font-headline-sm font-bold text-red-400 text-lg uppercase tracking-wide">Confirm Deletion</h2>
+    </div>
+    <p class="text-body-sm text-on-surface-variant mb-4">This will permanently delete your account, all biometric data, transfer history, and payment records. <strong class="text-on-surface">This cannot be undone.</strong></p>
+    <p class="text-label-sm text-on-surface-variant mb-3">Type <strong class="text-red-400 font-mono">DELETE MY ACCOUNT</strong> to confirm:</p>
+    <input type="text" id="delete-confirm-input" placeholder="DELETE MY ACCOUNT"
+      class="w-full px-4 py-3 rounded-lg bg-surface-container-lowest border border-red-600/40 text-on-surface font-mono text-sm focus:border-red-500 focus:outline-none mb-4 transition-colors"
+      autocomplete="off" spellcheck="false">
+    <div class="flex gap-3">
+      <button type="button" id="delete-account-cancel-btn"
+        class="flex-1 py-2.5 rounded-lg border border-outline-variant/60 text-on-surface-variant hover:bg-surface-container/80 transition-colors font-label-md font-bold uppercase tracking-wider">
+        Cancel
+      </button>
+      <button type="button" id="delete-account-confirm-btn" disabled
+        class="flex-1 py-2.5 rounded-lg bg-red-700 hover:bg-red-600 border border-red-500/60 text-white font-label-md font-bold uppercase tracking-wider transition-all disabled:opacity-40 disabled:cursor-not-allowed active:scale-95">
+        <span id="delete-account-confirm-text">Delete Forever</span>
+      </button>
+    </div>
+  </div>
+</div>
 
 <!-- FOOTER -->
 <footer class="bg-surface-container-lowest/90 backdrop-blur-2xl docked full-width bottom w-full border-t border-outline-variant/30 shadow-[0_-4px_24px_rgba(0,0,0,0.7)] mt-12 z-20">
@@ -251,6 +337,105 @@ document.addEventListener('DOMContentLoaded', () => {
       window.showToast?.(`Logout error: ${err.message}`,'error');
       if(btn){ btn.disabled=false; btn.innerHTML='<span class="material-symbols-outlined text-[20px]">power_settings_new</span><span>LOGOUT</span>'; }
     }
+  });
+
+  /* ── DATA & PRIVACY HANDLERS ─────────────────────────────────────────── */
+  const _API = (function(){
+    if(typeof window.__AIRISDROP_API_BASE!=='undefined') return window.__AIRISDROP_API_BASE;
+    if(typeof window._API_BASE!=='undefined') return window._API_BASE;
+    const o=window.location.origin;
+    if(o.includes('web.app')||o.includes('firebaseapp.com')||o.includes('airisdrop')) return 'https://airisdrop.onrender.com';
+    return o;
+  })();
+  const _hdr = ()=>({'Authorization':'Bearer '+(sessionStorage.getItem('airisdrop_token')||localStorage.getItem('airisdrop_token')||''),'Content-Type':'application/json'});
+
+  /* Plan label */
+  (async ()=>{
+    const lbl=document.getElementById('plan-current-label');
+    const cancelBtn=document.getElementById('cancel-subscription-btn');
+    try{
+      const r=await fetch(_API+'/api/v1/payments/status',{headers:_hdr(),credentials:'include',signal:AbortSignal.timeout(8000)});
+      if(r.ok){
+        const d=await r.json();
+        const tier=d.plan_tier||d.tier||'FREE';
+        const exp=d.plan_expires_at?new Date(d.plan_expires_at).toLocaleDateString():null;
+        if(lbl) lbl.textContent=tier==='FREE'?'Free plan — no active subscription':`${tier} plan${exp?' · renews '+exp:''}`;
+        if(cancelBtn&&tier!=='FREE') cancelBtn.classList.remove('hidden');
+      }
+    }catch(_){ if(lbl) lbl.textContent='Could not load plan info.'; }
+  })();
+
+  /* Cancel subscription */
+  document.getElementById('cancel-subscription-btn')?.addEventListener('click',async()=>{
+    const btn=document.getElementById('cancel-subscription-btn');
+    const st=document.getElementById('cancel-subscription-status');
+    if(!confirm('Cancel your subscription? You keep access until the billing period ends.')) return;
+    btn.disabled=true; btn.textContent='Cancelling…';
+    try{
+      const r=await fetch(_API+'/api/v1/payments/cancel',{method:'POST',headers:_hdr(),credentials:'include',signal:AbortSignal.timeout(10000)});
+      const d=await r.json().catch(()=>({}));
+      if(r.ok){
+        st.textContent=d.message||'Subscription cancelled. Access continues until period ends.';
+        st.classList.remove('hidden'); btn.classList.add('hidden');
+        window.showToast?.('Subscription cancelled','success');
+      } else {
+        st.textContent=d.error||'Cancellation failed — contact support@airisdrop.app';
+        st.classList.remove('hidden'); btn.disabled=false; btn.textContent='Cancel Subscription';
+      }
+    }catch(){ st.textContent='Network error — try again.'; st.classList.remove('hidden'); btn.disabled=false; btn.textContent='Cancel Subscription'; }
+  });
+
+  /* Delete biometrics */
+  document.getElementById('delete-biometrics-btn')?.addEventListener('click',async()=>{
+    const btn=document.getElementById('delete-biometrics-btn');
+    const st=document.getElementById('delete-biometrics-status');
+    if(!confirm('Delete your hand biometric data? You will need to re-register to use transfer features.')) return;
+    btn.disabled=true; btn.textContent='Deleting…';
+    try{
+      const r=await fetch(_API+'/api/user/hand-biometrics',{method:'DELETE',headers:_hdr(),credentials:'include',signal:AbortSignal.timeout(10000)});
+      const d=await r.json().catch(()=>({}));
+      if(r.ok){
+        sessionStorage.removeItem('airisdrop_biometric_registered');
+        window.showToast?.('Biometric data deleted','success');
+        st.textContent=d.message||'Biometric data deleted.'; st.classList.remove('hidden');
+        btn.textContent='Deleted ✓'; btn.disabled=true;
+      } else {
+        st.textContent=d.error||'Deletion failed — try again.'; st.classList.remove('hidden');
+        btn.disabled=false; btn.textContent='Delete Biometrics';
+      }
+    }catch(){ st.textContent='Network error — try again.'; st.classList.remove('hidden'); btn.disabled=false; btn.textContent='Delete Biometrics'; }
+  });
+
+  /* Delete account — open modal */
+  document.getElementById('delete-account-btn')?.addEventListener('click',()=>{
+    document.getElementById('delete-account-modal')?.classList.remove('hidden');
+    document.getElementById('delete-confirm-input').value='';
+    document.getElementById('delete-account-confirm-btn').disabled=true;
+    document.getElementById('delete-confirm-input').focus();
+  });
+  document.getElementById('delete-confirm-input')?.addEventListener('input',(e)=>{
+    document.getElementById('delete-account-confirm-btn').disabled=(e.target.value!=='DELETE MY ACCOUNT');
+  });
+  document.getElementById('delete-account-cancel-btn')?.addEventListener('click',()=>{
+    document.getElementById('delete-account-modal')?.classList.add('hidden');
+  });
+  document.getElementById('delete-account-confirm-btn')?.addEventListener('click',async()=>{
+    const confirmBtn=document.getElementById('delete-account-confirm-btn');
+    const st=document.getElementById('delete-account-status');
+    confirmBtn.disabled=true;
+    document.getElementById('delete-account-confirm-text').textContent='Deleting…';
+    try{
+      const r=await fetch(_API+'/api/auth/account',{method:'DELETE',headers:_hdr(),credentials:'include',body:JSON.stringify({confirm:'DELETE MY ACCOUNT'}),signal:AbortSignal.timeout(15000)});
+      const d=await r.json().catch(()=>({}));
+      if(r.ok){
+        sessionStorage.clear(); localStorage.removeItem('airisdrop_token'); localStorage.removeItem('airisdrop_user');
+        window.location.replace('landingpage.html?deleted=1');
+      } else {
+        document.getElementById('delete-account-modal')?.classList.add('hidden');
+        st.textContent=d.error||'Deletion failed — contact support@airisdrop.app'; st.classList.remove('hidden');
+        confirmBtn.disabled=false; document.getElementById('delete-account-confirm-text').textContent='Delete Forever';
+      }
+    }catch(){ document.getElementById('delete-account-modal')?.classList.add('hidden'); st.textContent='Network error — try again.'; st.classList.remove('hidden'); confirmBtn.disabled=false; document.getElementById('delete-account-confirm-text').textContent='Delete Forever'; }
   });
 });
 </script>

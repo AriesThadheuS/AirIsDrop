@@ -574,10 +574,51 @@ async function checkHandUniqueness(userId, landmarks, gestureType = 'COMBINED_OP
   }
 }
 
+/**
+ * DELETE /api/user/hand-biometrics
+ * Delete the authenticated user's biometric data independently.
+ * Does NOT delete the account — only removes hand hashes + landmark data.
+ * After deletion, biometric-gated features (Sender/Receiver) become inaccessible
+ * until the user re-registers their hand.
+ * GDPR Article 17 — right to erasure of specific biometric data category.
+ */
+router.delete('/hand-biometrics', verifyToken, async (req, res) => {
+  const userId = req.user?.id || req.user?.userId;
+  if (!userId) return res.status(401).json({ error: 'Not authenticated.' });
+
+  try {
+    // Delete biometric rows in dependency order
+    await pool.execute(
+      `DELETE FROM hand_biometric_verification_log WHERE sender_user_id = ? OR receiver_user_id = ?`,
+      [userId, userId]
+    );
+    await pool.execute(`DELETE FROM user_hand_biometrics WHERE user_id = ?`, [userId]);
+    await pool.execute(`DELETE FROM hand_registration_sessions WHERE user_id = ?`, [userId]);
+
+    // Clear the biometrics_enrolled flag and cipher key on the user row
+    await pool.execute(
+      `UPDATE users SET biometrics_enrolled = 0, biometric_cipher_key = NULL WHERE id = ?`,
+      [userId]
+    );
+
+    console.log(`[BiometricDelete] Biometric data deleted for userId=${userId}`);
+    return res.status(200).json({
+      success: true,
+      message: 'Your biometric data has been permanently deleted. Re-register to use transfer features.',
+    });
+  } catch (err) {
+    console.error('[BiometricDelete] Error:', err.message);
+    return res.status(500).json({ error: 'Failed to delete biometric data. Please try again.' });
+  }
+});
+
 module.exports = router;
 module.exports.getUserLandmarks = getUserLandmarks;
 module.exports.checkHandUniqueness = checkHandUniqueness;
 module.exports.calculateLandmarkSimilarity = calculateLandmarkSimilarity;
+module.exports.detectHandedness = detectHandedness;
+module.exports.generateBiometricCipherKey = generateBiometricCipherKey;
+module.exports.deriveAesKeyFromCipherKey = deriveAesKeyFromCipherKey;
 module.exports.detectHandedness = detectHandedness;
 module.exports.generateBiometricCipherKey = generateBiometricCipherKey;
 module.exports.deriveAesKeyFromCipherKey = deriveAesKeyFromCipherKey;

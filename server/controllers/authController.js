@@ -382,3 +382,103 @@ exports.login = async (req, res) => {
     return res.status(500).json({ error: 'Database error during authentication.' });
   }
 };
+
+/**
+ * DELETE /api/auth/account
+ * Permanently delete the authenticated user's account.
+ *
+ * Deletes (in a single transaction):
+ *   1. hand_biometric_verification_log rows (references user)
+ *   2. user_hand_biometrics rows
+ *   3. hand_registration_sessions rows
+ *   4. payment_transactions rows
+ *   5. p2p_sessions rows (sender or receiver)
+ *   6. audit_logs rows
+ *   7. user_sessions rows
+ *   8. users row
+ *
+ * Also revokes Firebase account if Admin SDK is available.
+ * Returns 200 on success; never 204 so the client gets a parseable body.
+ *
+ * Security: requires a valid JWT (verifyToken middleware) + re-confirmation
+ * password/phrase sent in body to prevent CSRF / accidental deletion.
+ */
+exports.deleteAccount = async (req, res) => {
+  const userId = req.user?.id || req.user?.userId;
+  if (!userId) {
+    return res.status(401).json({ error: 'Not authenticated.' });
+  }
+
+  // Require explicit confirmation string to prevent accidental / CSRF deletion
+  const { confirm } = req.body;
+  if (confirm !== 'DELETE MY ACCOUNT') {
+    return res.status(400).json({
+      error: 'Confirmation required.',
+      hint: 'Send { "confirm": "DELETE MY ACCOUNT" } in the request body.',
+    });
+  }
+
+  try {
+    await db.withTransaction(async (conn) => {
+      // 1. biometric verification logs
+      await conn.execute(
+        `DELETE FROM hand_biometric_verification_log WHERE sender_user_id = ? OR receiver_user_id = ?`,
+        [userId, userId]
+      );
+      // 2. biometric data
+      await conn.execute(`DELETE FROM user_hand_biometrics WHERE user_id = ?`, [userId]);
+      // 3. biometric enrollment sessions
+      await conn.execute(
+        `DELETE FROM hand_registration_sessions WHERE user_id = ?`,
+        [userId]
+      );
+      // 4. payment transactions
+      await conn.execute(
+        `DELETE FROM payment_transactions WHERE user_id = ?`,
+        [userId]
+      );
+      // 5. p2p sessions
+      await conn.execute(
+        `DELETE FROM p2p_sessions WHERE sender_id = ? OR receiver_id = ?`,
+        [userId, userId]
+      );
+      // 6. audit logs
+      await conn.execute(`DELETE FROM audit_logs WHERE user_id = ?`, [userId]);
+      // 7. active sessions
+      await conn.execute(`DELETE FROM user_sessions WHERE user_id = ?`, [userId]);
+      // 8. user row (CASCADE will clean any remaining FK references)
+      await conn.execute(`DELETE FROM users WHERE id = ?`, [userId]);
+    });
+
+    // Revoke Firebase account if Admin SDK is available
+    try {
+      const admin = require('../config/firebaseAdmin');
+      const firebaseUid = req.user?.firebase_uid || req.user?.uid;
+      if (firebaseUid && admin.apps && admin.apps.length > 0) {
+        await admin.auth().deleteUser(firebaseUid);
+        console.log(`[AccountDelete] Firebase account revoked for uid=${firebaseUid}`);
+      }
+    } catch (fbErr) {
+      // Non-fatal — MySQL data is already deleted
+      console.warn('[AccountDelete] Firebase revocation failed (non-fatal):', fbErr.message);
+    }
+
+    // Clear refresh token cookie
+    res.clearCookie('refresh_token', {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'strict',
+      path: '/',
+    });
+
+    console.log(`[AccountDelete] Account permanently deleted: userId=${userId}`);
+    return res.status(200).json({
+      success: true,
+      message: 'Your account and all associated data have been permanently deleted.',
+    });
+
+  } catch (err) {
+    console.error('[AccountDelete] Transaction failed:', err.message);
+    return res.status(500).json({ error: 'Account deletion failed. Please try again or contact support.' });
+  }
+};
