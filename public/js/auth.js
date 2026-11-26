@@ -258,7 +258,7 @@ async function signup (username, email, password) {
       }
     }
 
-    window.location.href = 'dashboard.html';
+    window.location.replace('dashboard.html');
     return;
   }
 
@@ -344,7 +344,7 @@ async function login (email, password) {
               });
             }
 
-            window.location.href = 'dashboard.html';
+            window.location.replace('dashboard.html');
             return;
           } else {
             // User cancelled — throw error to prevent redirect
@@ -364,7 +364,7 @@ async function login (email, password) {
       }
     }
 
-    window.location.href = 'dashboard.html';
+    window.location.replace('dashboard.html');
     return;
   }
 
@@ -379,7 +379,7 @@ async function login (email, password) {
   if (data.token) {
     _storeSession(data.token, data.user || { email });
   }
-  window.location.href = 'dashboard.html';
+  window.location.replace('dashboard.html');
 }
 
 /* ─── LOGOUT ─────────────────────────────────────────────── */
@@ -389,7 +389,7 @@ async function logout () {
   if (_fbSignOut) {
     try { await _fbSignOut(); } catch (_) { /* silent */ }
   }
-  window.location.href = 'landingpage.html';
+  window.location.replace('landingpage.html');
 }
 
 /* ─── AUTH HEADER HELPER ─────────────────────────────────── */
