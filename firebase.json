@@ -30,11 +30,18 @@
         {
           "source": "**/*.@(css|js)",
           "headers": [
-            {"key": "Content-Type", "value": "application/octet-stream"},
+            {"key": "Content-Type",  "value": "text/javascript; charset=utf-8"},
             {"key": "Cache-Control", "value": "public, max-age=0, must-revalidate"},
-            {"key": "Pragma", "value": "no-cache"},
-            {"key": "Expires", "value": "0"},
-            {"key": "ETag", "value": "${deployment-id}"}
+            {"key": "Pragma",        "value": "no-cache"},
+            {"key": "Expires",       "value": "0"},
+            {"key": "ETag",          "value": "${deployment-id}"}
+          ]
+        },
+        {
+          "source": "**/*.css",
+          "headers": [
+            {"key": "Content-Type",  "value": "text/css; charset=utf-8"},
+            {"key": "Cache-Control", "value": "public, max-age=0, must-revalidate"}
           ]
         },
         {

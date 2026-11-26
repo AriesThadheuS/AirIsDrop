@@ -155,6 +155,20 @@ function _mapFirebaseError (code) {
     'auth/too-many-requests':       'Too many attempts. Please wait and try again.',
     'auth/network-request-failed':  'Network error. Check your connection.',
     'auth/user-disabled':           'This account has been disabled.',
+    // FIX: 'operation-not-allowed' fires when Firebase Email/Password provider is
+    // disabled in Firebase Console → Authentication → Sign-in Methods.
+    // Without this mapping, the error code falls through to the generic fallback and
+    // the browser surfaces the raw Firebase error text as a red alert.
+    'auth/operation-not-allowed':   'Email/password sign-in is not configured. Please contact support.',
+    'auth/admin-restricted-operation': 'Sign-in is temporarily restricted. Please try again later.',
+    'auth/popup-blocked':           'Sign-in popup was blocked. Allow popups for this site.',
+    'auth/popup-closed-by-user':    'Sign-in popup was closed before completing.',
+    'auth/requires-recent-login':   'Please log out and log in again to continue.',
+    'auth/account-exists-with-different-credential': 'An account already exists with the same email address.',
+    'auth/credential-already-in-use': 'This credential is already linked to another account.',
+    'auth/email-change-needs-verification': 'Please verify your new email address.',
+    'auth/session-cookie-expired':  'Your session has expired. Please log in again.',
+    'auth/uid-already-exists':      'An account with this ID already exists.',
   };
   return map[code] || 'Authentication error. Please try again.';
 }
