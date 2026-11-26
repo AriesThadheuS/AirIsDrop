@@ -2,7 +2,7 @@
   "name": "AirIsDrop - Ephemeral Biometric P2P File Sharing",
   "short_name": "AirIsDrop",
   "description": "Zero-knowledge ephemeral file sharing with biometric hand gestures",
-  "start_url": "/landing.html",
+  "start_url": "/landingpage.html",
   "display": "standalone",
   "background_color": "#11131A",
   "theme_color": "#00F0FF",

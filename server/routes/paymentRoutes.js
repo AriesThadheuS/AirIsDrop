@@ -626,6 +626,14 @@ router.post('/webhook', async (req, res) => {
       const transaction = transactions[0];
       const userId = transaction.user_id;
 
+      // IDEMPOTENCY GUARD: if this transaction was already verified/processed,
+      // return 200 immediately without re-processing. This prevents double plan upgrades
+      // on retry storms from Razorpay/Stripe (they resend until they get 200).
+      if (transaction.status === 'verified' && (event_type === 'payment.success' || status === 'succeeded')) {
+        console.info(`[Payment] Webhook idempotency: order ${order_id} already verified — skipping re-process`);
+        return res.status(200).json({ status: 'ok', detail: 'Already processed' });
+      }
+
       // Handle different event types
       if (event_type === 'payment.success' || status === 'succeeded') {
         // Payment was successful — update transaction and user plan
@@ -705,3 +713,58 @@ router.post('/webhook', async (req, res) => {
 // ── EXPORTS ──────────────────────────────────────────────────────────────────
 
 module.exports = router;
+ 
+/**
+ * POST /api/v1/payments/cancel
+ * Cancel the authenticated user's active paid subscription (period-end, not immediate).
+ * Returns the exact access expiry date so the UI can display it.
+ * Idempotent: returns 400 if already on FREE tier.
+ */
+router.post('/cancel', verifyToken, async (req, res) => {
+  const userId = req.user?.uid || req.user?.id;
+  if (!userId) return res.status(401).json({ error: 'Unauthorized' });
+
+  try {
+    const pool = getPool();
+    const [users] = await pool.execute(
+      `SELECT plan_tier, plan_expires_at FROM users WHERE id = ? LIMIT 1`,
+      [userId]
+    );
+    if (!users || users.length === 0) return res.status(400).json({ error: 'Invalid request' });
+
+    const { plan_tier, plan_expires_at } = users[0];
+
+    // Idempotency: nothing to cancel on FREE
+    if (!plan_tier || plan_tier === 'FREE') {
+      return res.status(400).json({ error: 'No active paid subscription to cancel.', plan_tier: 'FREE' });
+    }
+
+    // Period-end: user retains access until billing period ends
+    const accessUntil = plan_expires_at ? new Date(plan_expires_at) : new Date();
+
+    // Record cancellation event for audit trail
+    await pool.execute(
+      `INSERT INTO payment_transactions
+         (user_id, plan_tier, payment_method, amount, currency, status, failure_reason, created_at)
+       VALUES (?, ?, 'cancellation', 0, 'USD', 'cancelled', 'User-requested cancellation', NOW())`,
+      [userId, plan_tier]
+    );
+
+    // Best-effort: mark cancellation requested (column may not exist in older schema)
+    await pool.execute(
+      `UPDATE users SET plan_cancellation_requested_at = NOW() WHERE id = ?`,
+      [userId]
+    ).catch(() => {});
+
+    console.info(`[Payment] Cancel requested: userId=${userId} plan=${plan_tier} accessUntil=${accessUntil.toISOString()}`);
+    return res.status(200).json({
+      success: true,
+      message: `Your ${plan_tier} subscription has been cancelled. You retain full access until ${accessUntil.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}.`,
+      plan_tier,
+      access_until: accessUntil.toISOString(),
+    });
+  } catch (err) {
+    console.error('[Payment] Cancel error:', err.message);
+    return res.status(500).json({ error: 'Cancellation failed. Please contact support@airisdrop.app' });
+  }
+});

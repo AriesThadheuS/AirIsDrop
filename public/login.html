@@ -184,11 +184,11 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
       <p class="text-body-sm font-body-sm text-on-surface-variant">© 2026 AirIsDrop Protocol. Zero-Knowledge Cryptographic Infrastructure. All rights reserved.</p>
     </div>
     <div class="flex flex-wrap items-center justify-center gap-x-space-md gap-y-2">
-      <a class="text-on-surface-variant hover:text-primary-container font-label-sm text-label-sm transition-colors" href="#">Telemetry</a>
-      <a class="text-on-surface-variant hover:text-primary-container font-label-sm text-label-sm transition-colors" href="#">Security Spec</a>
-      <a class="text-on-surface-variant hover:text-primary-container font-label-sm text-label-sm transition-colors" href="#">Consensus Matrix</a>
-      <a class="text-on-surface-variant hover:text-primary-container font-label-sm text-label-sm transition-colors" href="#">Zero-Knowledge Proofs</a>
-      <a class="text-on-surface-variant hover:text-primary-container font-label-sm text-label-sm transition-colors" href="#">Terms of Mesh</a>
+      <a class="text-on-surface-variant hover:text-primary-container font-label-sm text-label-sm transition-colors" href="privacy.html">Telemetry</a>
+      <a class="text-on-surface-variant hover:text-primary-container font-label-sm text-label-sm transition-colors" href="privacy.html">Security Spec</a>
+      <a class="text-on-surface-variant hover:text-primary-container font-label-sm text-label-sm transition-colors" href="terms.html">Consensus Matrix</a>
+      <a class="text-on-surface-variant hover:text-primary-container font-label-sm text-label-sm transition-colors" href="privacy.html">Zero-Knowledge Proofs</a>
+      <a class="text-on-surface-variant hover:text-primary-container font-label-sm text-label-sm transition-colors" href="terms.html">Terms of Mesh</a>
       <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-surface-container border border-primary-container/30 text-primary-container font-label-sm text-label-sm font-semibold">
         <span class="w-1.5 h-1.5 rounded-full bg-primary-container animate-pulse"></span>Status: Operational
       </span>
@@ -197,6 +197,15 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
 </footer>
 
 <div id="toast-root" aria-live="polite" aria-atomic="true"></div>
+
+<!-- Cold-start notice — shown after 4s if backend is waking up (Render free tier) -->
+<div id="cold-start-banner" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-md w-full px-5 py-3 rounded-xl bg-surface-container-lowest/95 border border-primary-container/40 backdrop-blur-xl shadow-[0_0_24px_rgba(0,240,255,0.2)] flex items-center gap-3">
+  <div class="w-5 h-5 border-2 border-primary-container border-t-transparent rounded-full animate-spin shrink-0"></div>
+  <div>
+    <p class="text-label-md font-bold text-primary-container">Backend waking up…</p>
+    <p class="text-label-sm text-on-surface-variant">The server is starting — this takes up to 30 seconds on first use. Please wait.</p>
+  </div>
+</div>
 
 <!-- auth.js MUST load first (contains __AIRISDROP_NAV_GUARD route guard IIFE) -->
 <script src="js/auth.js"></script>
@@ -244,10 +253,21 @@ async function handleLoginSubmit(e){
   spinner.classList.remove('hidden');
   arrow.style.display='none';
 
+  // COLD-START UX: Show a friendly notice after 4s if the backend is still waking up.
+  // Render.com free tier spins down after inactivity — first request can take 30-50s.
+  const coldStartBanner = document.getElementById('cold-start-banner');
+  const coldStartTimer = setTimeout(()=>{
+    if(coldStartBanner) coldStartBanner.classList.remove('hidden');
+    btnText.textContent='Waking up server…';
+  }, 4000);
+
   try{
     await window.login(email,password);
+    clearTimeout(coldStartTimer);
     // login() redirects on success — reaching here means error was thrown
   }catch(err){
+    clearTimeout(coldStartTimer);
+    if(coldStartBanner) coldStartBanner.classList.add('hidden');
     errText.textContent=err.message||'Authentication failed. Please try again.';
     errBox.classList.remove('hidden');
     errBox.style.display='flex';

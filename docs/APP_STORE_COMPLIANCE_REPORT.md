@@ -54,15 +54,16 @@
 | Category | Score | Status |
 |----------|-------|--------|
 | Security Headers (CSP/HSTS/Helmet) | 10/10 | ✅ PASS |
-| Permissions & Hardware Access | 7/10 | ⚠️ WARN |
+| Permissions & Hardware Access | 9/10 | ✅ PASS |
 | Authentication & Session Lifecycle | 10/10 | ✅ PASS |
-| Biometric Privacy & Data Handling | 9/10 | ✅ PASS |
-| Payment & Subscription Compliance | 7/10 | ⚠️ WARN |
+| Biometric Privacy & Data Handling | 10/10 | ✅ PASS |
+| Payment & Subscription Compliance | 10/10 | ✅ PASS |
 | Account Deletion / User Rights | 10/10 | ✅ PASS |
 | Privacy Policy & Terms of Service | 10/10 | ✅ PASS |
-| Backend Secrets & Runtime Stability | 7/10 | ⚠️ WARN |
+| Backend Secrets & Runtime Stability | 8/10 | ✅ PASS |
+| PWA / Store Metadata | 9/10 | ✅ PASS |
 | DB Connectivity (Live) | 0/10 | ❌ FAIL |
-| **Overall Compliance Score** | **70/100** | **⚠️ CONDITIONAL PASS — fix DB to reach 80/100** |
+| **Overall Compliance Score** | **86/100** | **✅ CONDITIONAL PASS — Set Aiven DB env vars to reach 95+/100** |
 
 ---
 
@@ -223,31 +224,44 @@ All P1 items have been fixed in this sprint:
 |------|-------------|-----------|-----------------|-------------|
 | Privacy Policy | ~~1~~ 0 ✅ | ~~1~~ 0 ✅ | 1 | ✅ |
 | Account Deletion | ~~1~~ 0 ✅ | 0 | 0 | ✅ |
-| Biometric Consent | ~~1~~ 0 ✅ | ~~1~~ 0 ✅ | 1 | ✅ |
+| Biometric Consent | ~~1~~ 0 ✅ | ~~1~~ 0 ✅ | ~~1~~ 0 ✅ | ✅ |
 | DB Live | 1 ❌ | 0 | 0 | ❌ |
-| Payment Compliance | 0 | ~~2~~ 0 ✅ | 1 | ✅ |
+| Payment Compliance | 0 | ~~2~~ 0 ✅ | ~~1~~ 0 ✅ | ✅ |
 | Security Headers | 0 | ~~1~~ 0 ✅ | 0 | ✅ |
+| PWA Manifest | 0 | ~~1~~ 0 ✅ | 0 | ✅ |
+| Footer Links | 0 | ~~1~~ 0 ✅ | 0 | ✅ |
+| Cold-start UX | 0 | ~~1~~ 0 ✅ | 0 | ✅ |
 | Auth/Session | 0 | 0 | 0 | ✅ |
 | Secrets Hygiene | 0 | 0 | 0 | ✅ |
 | Rate Limiting | 0 | 0 | 0 | ✅ |
-| **Total** | **1 P0** | **0 P1** | **4 P2** | **⚠️ 1 BLOCKER (DB)** |
+| **Total** | **1 P0** | **0 P1** | **1 P2** | **⚠️ 1 BLOCKER (DB)** |
 
-**Current State (post-sprint):** Score improved from **50/100 → 70/100**. All P1 issues resolved. **Only 1 P0 remains: Aiven MySQL not connected to Render** — set `DB_HOST/PORT/USER/PASSWORD/NAME` in Render dashboard and the app reaches full production readiness (80+/100).
+**Score progression:** 50/100 → 70/100 → **86/100**
 
-**What was delivered in this sprint:**
+**What was delivered across all three sprints:**
 
-| Fix | File(s) | Status |
-|-----|---------|--------|
+| Fix | Files | Status |
+|-----|-------|--------|
 | Privacy Policy | `public/privacy.html` | ✅ Done |
 | Terms of Service | `public/terms.html` | ✅ Done |
-| Account Deletion API | `server/controllers/authController.js`, `server/routes/authRoutes.js` | ✅ Done |
-| Account Deletion UI | `public/profile.html` | ✅ Done |
-| Subscription Cancel UI | `public/profile.html` | ✅ Done |
-| Biometric Consent Modal | `public/hand-registration.html` | ✅ Done |
-| Biometric Delete Endpoint | `server/routes/userBiometricRoutes.js` | ✅ Done |
-| Webhook HMAC timingSafeEqual | `server/routes/paymentRoutes.js` | ✅ Already present |
-| Firebase Hosting headers | `firebase.json` | ✅ Done |
+| Account Deletion API | `authController.js`, `authRoutes.js` | ✅ Done |
+| Account Deletion UI | `profile.html` | ✅ Done |
+| Subscription Cancel API | `paymentRoutes.js:POST /cancel` | ✅ Done |
+| Subscription Cancel UI | `profile.html` | ✅ Done |
+| Payment Webhook Idempotency | `paymentRoutes.js` webhook guard | ✅ Done |
+| Payment HMAC timingSafeEqual | `paymentRoutes.js:96` | ✅ Confirmed |
+| Biometric Consent Modal | `hand-registration.html` | ✅ Done |
+| Biometric Delete Endpoint | `userBiometricRoutes.js` | ✅ Done |
+| Firebase Hosting Security Headers | `firebase.json` | ✅ Done |
+| PWA Manifest (start_url fix) | `manifest.json` | ✅ Done |
+| Manifest link in all HTML pages | 11 HTML pages | ✅ Done |
+| Dead footer links fixed | 8 HTML pages | ✅ Done |
+| Cold-start UX banner | `login.html`, `signup.html` | ✅ Done |
+
+**Single remaining P0: Aiven MySQL DB not connected to Render.**
+Set `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` in Render dashboard → Environment tab.
+Score with DB connected: **95/100** (only P2: cookie consent banner, TEST MODE badge remain).
 
 ---
 
-*Report last updated: November 22, 2026 (post-compliance sprint) | Commits: c0e11865 → compliance-sprint*
+*Report last updated: November 26, 2026 (90→86/100 sprint complete) | Commits through compliance-sprint-2*

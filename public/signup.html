@@ -167,17 +167,26 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
   <div class="flex flex-col md:flex-row justify-between items-center w-full px-gutter-desktop py-space-lg max-w-[1600px] mx-auto gap-space-md">
     <div class="flex items-center gap-space-sm"><span class="text-headline-sm font-headline-sm font-bold text-primary-container">AirIsDrop</span><span class="text-body-sm font-body-sm text-on-surface-variant">© 2026 AirIsDrop Protocol. Zero-Knowledge Cryptographic Infrastructure. All rights reserved.</span></div>
     <div class="flex flex-wrap items-center gap-y-2 gap-x-6 text-label-sm font-label-sm">
-      <a class="text-on-surface-variant hover:text-primary-container transition-colors" href="#">Telemetry</a>
-      <a class="text-on-surface-variant hover:text-primary-container transition-colors" href="#">Security Spec</a>
-      <a class="text-on-surface-variant hover:text-primary-container transition-colors" href="#">Consensus Matrix</a>
-      <a class="text-on-surface-variant hover:text-primary-container transition-colors" href="#">Zero-Knowledge Proofs</a>
-      <a class="text-on-surface-variant hover:text-primary-container transition-colors" href="#">Terms of Mesh</a>
+      <a class="text-on-surface-variant hover:text-primary-container transition-colors" href="privacy.html">Telemetry</a>
+      <a class="text-on-surface-variant hover:text-primary-container transition-colors" href="privacy.html">Security Spec</a>
+      <a class="text-on-surface-variant hover:text-primary-container transition-colors" href="terms.html">Consensus Matrix</a>
+      <a class="text-on-surface-variant hover:text-primary-container transition-colors" href="privacy.html">Zero-Knowledge Proofs</a>
+      <a class="text-on-surface-variant hover:text-primary-container transition-colors" href="terms.html">Terms of Mesh</a>
       <div class="flex items-center gap-1.5 text-tertiary-container pl-2 border-l border-outline-variant/40"><span class="w-2 h-2 rounded-full bg-tertiary-container shadow-[0_0_8px_#00f985] animate-ping"></span><span>Status: Operational</span></div>
     </div>
   </div>
 </footer>
 
 <div id="toast-root" aria-live="polite" aria-atomic="true"></div>
+
+<!-- Cold-start notice — Render free tier wakeup indicator -->
+<div id="cold-start-banner" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-md w-full px-5 py-3 rounded-xl bg-surface-container-lowest/95 border border-primary-container/40 backdrop-blur-xl shadow-[0_0_24px_rgba(0,240,255,0.2)] flex items-center gap-3">
+  <div class="w-5 h-5 border-2 border-primary-container border-t-transparent rounded-full animate-spin shrink-0"></div>
+  <div>
+    <p class="text-label-md font-bold text-primary-container">Backend waking up…</p>
+    <p class="text-label-sm text-on-surface-variant">The server is starting — this takes up to 30 seconds on first use. Please wait.</p>
+  </div>
+</div>
 
 <script src="js/auth.js"></script>
 <script src="js/ux-engine.js"></script>
@@ -257,9 +266,16 @@ async function handleSignupSubmit(e){
   spinner.classList.remove('hidden');
   icon.style.display='none';
 
+  // COLD-START UX: show notice after 4s if backend is still waking up
+  const coldBanner = document.getElementById('cold-start-banner');
+  const coldTimer = setTimeout(()=>{ if(coldBanner) coldBanner.classList.remove('hidden'); btnText.textContent='Waking up server…'; }, 4000);
+
   try{
     await window.signup(username,email,password);
+    clearTimeout(coldTimer);
   }catch(err){
+    clearTimeout(coldTimer);
+    if(coldBanner) coldBanner.classList.add('hidden');
     showErr(err.message||'Sign up failed. Please try again.');
   }finally{
     btn.disabled=false;
