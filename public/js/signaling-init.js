@@ -126,7 +126,10 @@
     // ── WebRTC signaling event handlers ──
     socket.on('ice_candidates_batch', ({ sessionId, candidates, fromRole }) => {
       if (window._activeP2PEngine) {
-        window._activeP2PEngine.addIceCandidates(candidates);
+        // BUG-A10 FIX: addIceCandidates is async — add .catch() to surface errors
+        // rather than leaving an unhandled promise rejection in the browser console.
+        Promise.resolve(window._activeP2PEngine.addIceCandidates(candidates))
+          .catch(err => console.error('[Signaling] ICE batch error:', err.message));
       }
     });
 

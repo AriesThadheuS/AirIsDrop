@@ -217,6 +217,8 @@ app.get('/health', healthLimiter, healthHandler);
 app.get('/api/health', healthLimiter, healthHandler);
 
 // Runtime Environment Diagnostic (Development Only - Infrastructure Audit)
+// NOTE: Both `if` and `else` register the same route — only one fires at runtime
+// based on NODE_ENV. This is intentional: dev gets full info, prod gets auth-gated.
 if (process.env.NODE_ENV !== 'production') {
   app.get('/api/debug-env', (req, res) => {
     res.json({
