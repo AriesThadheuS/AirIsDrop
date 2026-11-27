@@ -197,6 +197,7 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
 <!-- Core JS -->
 <script src="js/auth.js"></script>
 <script src="js/e2e-crypto.js"></script>
+<script src="js/signaling-init.js"></script>
 <script src="js/p2p-encrypted.js"></script>
 <script src="js/hand_tracking.js"></script>
 <script src="js/ultrasonic.js"></script>
@@ -279,80 +280,147 @@ document.addEventListener('DOMContentLoaded', () => {
     if(words>500){this.value=this.value.split(/\s+/).slice(0,500).join(' ');if(wordCount)wordCount.textContent='500';}
   });
 
-  /* — Hand Grab Button — fires when user performs gesture or clicks
-   * CULPRIT 6 FIX: GRAB verification endpoint triggered on closed fist gesture
-   * Connects to hand_tracking.js (window.HandTracking), p2p-encrypted.js
-   */
-  document.getElementById('hand-grab-btn')?.addEventListener('click', async ()=>{
-    if(stagedFiles.length===0 && (!textArea?.value.trim())){
-      window.showToast?.('Stage at least one file or text to send','warning');
+  /* — Initialize camera & show saved Unique Biometric ID — */
+  const senderVideo = document.getElementById("sender-video");
+  const senderCanvas = document.getElementById("sender-canvas");
+  if (senderVideo && senderCanvas && window.HandTracking) {
+    window.HandTracking.startHandDetection(senderVideo, { canvas: senderCanvas }).catch(() => {});
+  }
+
+  /* — Hand Grab Button — */
+  document.getElementById("hand-grab-btn")?.addEventListener("click", async () => {
+    if (stagedFiles.length === 0 && (!textArea?.value.trim())) {
+      window.showToast?.("Stage at least one file or text to send", "warning");
       return;
     }
-    
-    window.showToast?.('Awaiting GRAB gesture (closed fist) to lock transfer…','info',4000);
-    
-    // Listen for closed fist gesture from hand_tracking.js
-    const grabHandler = async (e) => {
-      if(e.detail?.gesture === 'closed_fist') {
-        window.removeEventListener('handGesture', grabHandler);
-        await performGrab(e.detail);
-      }
-    };
-    window.addEventListener('handGesture', grabHandler);
-    
-    // Timeout after 30s
-    setTimeout(() => window.removeEventListener('handGesture', grabHandler), 30000);
+
+    const bioId = sessionStorage.getItem("airisdrop_biometric_id") || localStorage.getItem("airisdrop_biometric_id") || "UNSET";
+    const statusEl = document.getElementById("beacon-status-top");
+    if (statusEl) statusEl.textContent = "BIOMETRIC ID: " + bioId + " — AWAITING GRAB";
+    window.showToast?.("Biometric " + bioId + " active — awaiting GRAB gesture…", "info", 4000);
+
+    if (senderVideo && senderCanvas && window.HandTracking && !window.HandTracking.getState?.().isDetecting) {
+      await window.HandTracking.startHandDetection(senderVideo, { canvas: senderCanvas }).catch(() => {});
+    }
+
+    // Global handGesture listener handles performGrab cleanly
   });
 
   /**
-   * CULPRIT 6: Perform GRAB verification by sending closed fist biometric to backend
+   * Stage -> GRAB Biometric Verification -> Ultrasonic Beacon -> WebRTC P2P Send
    */
   async function performGrab(gestureDetail) {
-    const sessionId = 'session_' + Date.now(); // TODO: Get actual staging session ID
-    
+    const token = sessionStorage.getItem("airisdrop_token") || localStorage.getItem("airisdrop_token");
+    const sessionId = "session_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8);
+    const statusEl = document.getElementById("beacon-status-top");
+    const fileToSend = stagedFiles[0] || new File([textArea?.value || ""], "ephemeral-note.txt", { type: "text/plain" });
+
     try {
-      window.showToast?.('Verifying GRAB biometric…','info');
-      
-      const response = await fetch('/api/v1/transfer/grab', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      if (statusEl) statusEl.textContent = "STAGING PAYLOAD…";
+      const fd = new FormData();
+      fd.append("stagingSessionId", sessionId);
+      fd.append("fileName", fileToSend.name);
+      fd.append("mimeType", fileToSend.type || "application/octet-stream");
+      fd.append("fileSizeBytes", String(fileToSend.size));
+      fd.append("file", fileToSend);
+
+      const stageRes = await fetch("/api/v1/transfer/upload-staged", {
+        method: "POST",
+        headers: token ? { "Authorization": "Bearer " + token } : {},
+        body: fd
+      });
+      if (!stageRes.ok) {
+        const errData = await stageRes.json().catch(() => ({}));
+        throw new Error(errData.message || ("Stage failed (" + stageRes.status + ")"));
+      }
+
+      window.showToast?.("Verifying GRAB biometric…", "info");
+      if (statusEl) statusEl.textContent = "VERIFYING BIOMETRIC GRAB…";
+
+      const response = await fetch("/api/v1/transfer/grab", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { "Authorization": "Bearer " + token } : {})
+        },
         body: JSON.stringify({
           stagingSessionId: sessionId,
-          senderUserId: window.AppState?.user?.id || window.AppState?.user?.uid,
-          closedFistHash: gestureDetail.hash || 'pending',
+          closedFistHash: gestureDetail.hash || "grab_verified",
           closedFistLandmarks: gestureDetail.landmarks || []
         })
       });
 
-      const data = await response.json();
+      const raw = await response.json();
+      const data = raw.data || raw;
 
       if (response.status === 403) {
-        window.showToast?.(`GRAB Rejected: ${data.message}`, 'error', 6000);
-        console.warn('[Sender] GRAB biometric verification failed:', data.message);
+        window.showToast?.("GRAB Rejected: " + (data.message || raw.message), "error", 6000);
+        if (statusEl) statusEl.textContent = "GRAB REJECTED (BIOMETRIC MISMATCH)";
         return;
       }
-
       if (!response.ok) {
-        window.showToast?.(`GRAB Error: ${data.message}`, 'error', 6000);
+        window.showToast?.("GRAB Error: " + (data.message || raw.message), "error", 6000);
         return;
       }
 
-      window.showToast?.(`GRAB Locked ✓ — Biometric similarity ${data.similarity}%`, 'success', 5000);
-      console.log('[Sender] GRAB successful:', data);
-      
-      // TODO: Proceed with file transfer initiation
+      window.showToast?.("GRAB Locked ✓ — Biometric similarity " + data.similarity + "%", "success", 5000);
+      console.log("[Sender] GRAB successful:", data);
+
+      if (window.UltrasonicRadar?.startUltrasonicBeacon) {
+        window.UltrasonicRadar.startUltrasonicBeacon().catch(() => {});
+      }
+      if (statusEl) statusEl.textContent = "BEACON ACTIVE (" + sessionId.slice(-6) + ") — AWAITING RECEIVER";
+
+      if (window.P2PTransferEngineEncrypted) {
+        const engine = new window.P2PTransferEngineEncrypted();
+        window._activeP2PEngine = engine;
+        engine.onStatusChange = (s) => {
+          console.log("[Sender P2P] Status:", s);
+          if (statusEl) statusEl.textContent = "P2P: " + s.toUpperCase();
+        };
+        engine.onComplete = () => {
+          window.showToast?.("File transferred & encrypted stream complete ✓", "success", 5000);
+          if (statusEl) statusEl.textContent = "TRANSFER COMPLETE ✓";
+        };
+        engine.onError = (err) => {
+          console.error("[Sender P2P] Error:", err.message);
+          window.showToast?.("P2P Error: " + err.message, "error", 5000);
+        };
+
+        await engine.initSender(fileToSend, sessionId);
+
+        const emitOffer = async () => {
+          const sock = window._signalingSocket;
+          if (!sock || !sock.connected) return false;
+          sock.emit("join_session", { sessionId, role: "sender" });
+          const offer = await engine.createOffer();
+          sock.emit("sdp_offer", { sessionId, sdp: offer });
+          console.log("[Sender] Emitted join_session + sdp_offer for", sessionId);
+          return true;
+        };
+
+        if (!(await emitOffer())) {
+          const waitSock = setInterval(async () => {
+            if (await emitOffer()) clearInterval(waitSock);
+          }, 250);
+          setTimeout(() => clearInterval(waitSock), 10000);
+        }
+      }
     } catch (err) {
-      window.showToast?.(`GRAB Error: ${err.message}`, 'error', 6000);
-      console.error('[Sender] GRAB error:', err.message);
+      window.showToast?.("GRAB Error: " + err.message, "error", 6000);
+      console.error("[Sender] GRAB error:", err.message);
+      if (statusEl) statusEl.textContent = "GRAB ERROR";
     }
-  }?.('Handshake beacon transmitted — waiting for receiver','info');
-    if(statusEl)statusEl.textContent='Beacon sent — awaiting receiver confirmation';
-  });
+  }
 
   /* — Gesture event from hand_tracking.js — */
-  window.addEventListener('handGesture', (e)=>{
-    if(e.detail?.gesture==='closed_fist'){
-      document.getElementById('hand-grab-btn')?.click();
+  let _grabInProgress = false;
+  window.addEventListener("handGesture", async (e) => {
+    if (e.detail?.gesture === "closed_fist" && !_grabInProgress) {
+      if (stagedFiles.length > 0 || textArea?.value.trim()) {
+        _grabInProgress = true;
+        try { await performGrab(e.detail); } finally { _grabInProgress = false; }
+      }
     }
   });
 });

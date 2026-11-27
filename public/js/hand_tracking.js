@@ -86,6 +86,7 @@ function loadMediaPipeHands() {
 
 // Start camera and detection
 async function startHandDetection(videoElement, options = {}) {
+    HandTrackingState._videoElement = videoElement;
     if (!HandTrackingState.hands) {
         await initHandTracking(options.canvas);
     }
@@ -97,29 +98,36 @@ async function startHandDetection(videoElement, options = {}) {
     // Now: show a toast, emit a recoverable error, and return false so callers
     // can branch to a fallback UI rather than hanging in a loading state.
     try {
-      HandTrackingState.camera = new Camera(videoElement, {
-          onFrame: async () => {
-              if (HandTrackingState.isDetecting && HandTrackingState.hands) {
-                  // BUG-FRAME FIX: guard hands.send() rejection.
-                  // MediaPipe Camera does not attach .catch() to the onFrame promise.
-                  // If hands.send() rejects (GPU context lost, model not loaded yet,
-                  // null frame), the rejection becomes an unhandled promise rejection.
-                  try {
-                      await HandTrackingState.hands.send({ image: videoElement });
-                  } catch (frameErr) {
-                      // Suppress noisy per-frame errors after the first occurrence
-                      if (!HandTrackingState._frameSendErrorLogged) {
-                          console.warn('[HandTracking] hands.send() error (suppressing repeats):', frameErr.message);
-                          HandTrackingState._frameSendErrorLogged = true;
-                      }
-                  }
-              }
-          },
-          width: options.width || 640,
-          height: options.height || 480
-      });
+      if (typeof Camera !== 'undefined') {
+        HandTrackingState.camera = new Camera(videoElement, {
+            onFrame: async () => {
+                if (HandTrackingState.isDetecting && HandTrackingState.hands) {
+                    try {
+                        await HandTrackingState.hands.send({ image: videoElement });
+                    } catch (frameErr) {
+                        if (!HandTrackingState._frameSendErrorLogged) {
+                            console.warn('[HandTracking] hands.send() error (suppressing repeats):', frameErr.message);
+                            HandTrackingState._frameSendErrorLogged = true;
+                        }
+                    }
+                }
+            },
+            width: options.width || 640,
+            height: options.height || 480
+        });
 
-      await HandTrackingState.camera.start();
+        await HandTrackingState.camera.start();
+      } else if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+        // Fallback when MediaPipe camera_utils.js is not loaded (e.g. receiver.html)
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { width: options.width || 640, height: options.height || 480 }
+        });
+        videoElement.srcObject = stream;
+        await videoElement.play().catch(() => {});
+        HandTrackingState.camera = { stop: () => stream.getTracks().forEach(t => t.stop()) };
+      } else {
+        throw new Error('Camera API unavailable');
+      }
       HandTrackingState._frameSendErrorLogged = false; // reset on successful start
       HandTrackingState.isDetecting = true;
 
@@ -672,13 +680,18 @@ async function saveBiometrics() {
           if (data.success) {
               HandTrackingState.enrollmentMode = false;
               HandTrackingState.enrollmentStep = 0;
+              // Persist Unique Biometric ID (AIR_HAND_...) for Sender/Receiver verification
+              const uniqueId = `AIR_HAND_${hash.slice(0, 12).toUpperCase()}`;
+              sessionStorage.setItem('airisdrop_biometric_id', uniqueId);
+              localStorage.setItem('airisdrop_biometric_id', uniqueId);
+              sessionStorage.setItem('airisdrop_biometric_registered', 'true');
               // MANDATE 5: Persist gesture count to localStorage for offline badge display
               const count = parseInt(localStorage.getItem('airis_gestures') || '0') + 1;
               localStorage.setItem('airis_gestures', String(count));
               if (typeof window.showToast === 'function') {
-                  window.showToast('Biometrics enrolled successfully! ✓', 'success', 5000);
+                  window.showToast(`Biometrics enrolled (${uniqueId})! ✓`, 'success', 5000);
               }
-              return data;
+              return { ...data, uniqueId, fullHash: hash };
           }
 
           throw new Error(data.message || 'Failed to save biometrics');
@@ -772,12 +785,18 @@ function getState() {
 }
 
 // Export
+function setEnrolledLandmarks(openHand, closedFist) {
+    if (openHand) HandTrackingState.enrolledLandmarks.openHand = openHand;
+    if (closedFist) HandTrackingState.enrolledLandmarks.closedFist = closedFist;
+}
+
 window.HandTracking = {
     initHandTracking,
     startHandDetection,
     stopHandDetection,
     startEnrollment,
     cancelEnrollment,
+    setEnrolledLandmarks,
     saveBiometrics,
     verifyGesture,
     generateBiometricHash,

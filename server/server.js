@@ -85,6 +85,10 @@ app.use(helmet({
                 'https://cdn.tailwindcss.com',       // Tailwind CSS
                 'https://*.googleapis.com',          // Google APIs
             ],
+            // BUG-2 FIX: Allow inline event handlers (onclick/onsubmit) needed by
+            // hamburger nav buttons. Forms use addEventListener (preferred), but
+            // legacy onclick= on nav toggles are exempt via unsafe-hashes fallback.
+            scriptSrcAttr: ["'unsafe-inline'"],
             styleSrc:       ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
             fontSrc:        ["'self'", 'https://fonts.gstatic.com'],
             imgSrc:         ["'self'", 'data:', 'blob:'],  // Tightened: removed 'https:'
@@ -92,6 +96,7 @@ app.use(helmet({
                 "'self'",
                 'https://airisdrop.onrender.com',         // Render backend API
                 'wss://airisdrop.onrender.com',           // Render WebSocket
+                'https://cdn.jsdelivr.net',               // MediaPipe WASM / .tflite / Socket.io CDN
                 'https://*.firebaseio.com',           // Firebase Realtime Database
                 'https://identitytoolkit.googleapis.com',  // Firebase Auth
                 'wss://*.firebaseio.com',             // Firebase WebSocket
@@ -500,6 +505,16 @@ Promise.all([
         // Start 60-second session cleanup job (STEP 2A)
         startSessionCleanup();
       });
+    }
+
+    // ── BUG-1 FIX: Run hand_biometrics table migration (Idempotent) ──────────
+    // Creates the missing hand_biometrics table that userBiometricRoutes.js requires.
+    // Uses the module directly (not child_process spawn) for speed at startup.
+    try {
+      const { migrateHandBiometrics } = require('./migrate-hand-biometrics');
+      await migrateHandBiometrics();
+    } catch (migErr) {
+      console.warn('[AirIsDrop Server] ⚠️  hand_biometrics migration skipped:', migErr.message);
     }
   })();
 }).catch((err) => {

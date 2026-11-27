@@ -283,6 +283,7 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
 
 <script src="js/auth.js"></script>
 <script src="js/e2e-crypto.js"></script>
+<script src="js/signaling-init.js"></script>
 <script src="js/p2p-encrypted.js"></script>
 <script src="js/ultrasonic.js"></script>
 <script src="js/ux-engine.js"></script>
@@ -341,35 +342,83 @@ document.addEventListener('DOMContentLoaded', () => {
     if(sizeEl) sizeEl.textContent = size || '--';
   }
 
-  /* — Accept button — initializes P2PTransferEngineEncrypted as receiver — */
-  document.getElementById('accept-transfer-btn')?.addEventListener('click', async ()=>{
-    const pinInput = document.getElementById('pin-input')?.value?.replace(/\s/g,'');
-    if(!pinInput){ window.showToast?.('Enter sender PIN to connect','warning'); return; }
-    const panel = document.getElementById('incoming-request-panel');
-    if(panel) panel.classList.add('hidden');
-    const statusEl = document.getElementById('transfer-status-label');
-    if(statusEl) statusEl.textContent = 'INITIALIZING RECEIVER…';
+  /* — Start receiver camera in listening mode — */
+  let rxVideo = document.getElementById("rx-video");
+  let rxCanvas = document.getElementById("rx-canvas");
+  if (!rxVideo) {
+    rxVideo = Object.assign(document.createElement("video"), { id: "rx-video", className: "hidden", playsInline: true, autoplay: true, muted: true });
+    rxCanvas = Object.assign(document.createElement("canvas"), { id: "rx-canvas", className: "hidden" });
+    document.body.appendChild(rxVideo);
+    document.body.appendChild(rxCanvas);
+  }
+  if (window.HandTracking) {
+    window.HandTracking.startHandDetection(rxVideo, { canvas: rxCanvas }).catch(() => {});
+  }
 
-    if(window.P2PTransferEngineEncrypted){
-      const engine = new P2PTransferEngineEncrypted();
-      engine.onProgressUpdate = (recv, total)=>{
-        const pct = total > 0 ? Math.round(recv/total*100) : 0;
-        const pctEl = document.getElementById('transfer-pct');
-        const barEl = document.getElementById('transfer-bar');
-        if(pctEl) pctEl.textContent = `${pct}%`;
-        if(barEl) barEl.style.width = `${pct}%`;
-        if(statusEl) statusEl.textContent = `INGESTING — ${pct}% COMPLETE`;
+  /* — Continuous background polling for active GRABBED/STAGED sender payloads — */
+  window._activeStagingSessionId = null;
+  async function pollIncomingTransfer() {
+    if (window._activeStagingSessionId) return;
+    const validation = await window.HandTracking?.validateTransferStatus?.();
+    if (validation?.canReceive && validation.details?.stagingSessionId) {
+      window._activeStagingSessionId = validation.details.stagingSessionId;
+      const bytes = Number(validation.details.fileSizeBytes || 0);
+      const sizeStr = bytes >= 1048576 ? (bytes / 1048576).toFixed(2) + " MB" : Math.max(1, Math.round(bytes / 1024)) + " KB";
+      showIncomingRequest({
+        sessionId: validation.details.stagingSessionId,
+        nodeId: String(validation.details.senderId || "SENDER").slice(0, 10),
+        filename: validation.details.fileName || "incoming_payload",
+        size: sizeStr
+      });
+      const statusEl = document.getElementById("radar-status-text");
+      if (statusEl) statusEl.textContent = "INCOMING BIOMETRIC PAYLOAD DETECTED!";
+    }
+  }
+  pollIncomingTransfer();
+  const _rxPollTimer = setInterval(pollIncomingTransfer, 2000);
+  window.addEventListener("pagehide", () => clearInterval(_rxPollTimer), { once: true });
+
+  /* — Accept button — initializes P2PTransferEngineEncrypted as receiver — */
+  document.getElementById("accept-transfer-btn")?.addEventListener("click", async () => {
+    const sessionId = window._activeStagingSessionId || document.getElementById("pin-input")?.value?.replace(/\s/g, "");
+    if (!sessionId) { window.showToast?.("No active incoming session yet", "warning"); return; }
+    const panel = document.getElementById("incoming-request-panel");
+    if (panel) panel.classList.add("hidden");
+    const statusEl = document.getElementById("transfer-status-label");
+    if (statusEl) statusEl.textContent = "INITIALIZING RECEIVER…";
+
+    if (window.P2PTransferEngineEncrypted) {
+      const engine = new window.P2PTransferEngineEncrypted();
+      window._activeP2PEngine = engine;
+      engine.onProgressUpdate = (recv, total) => {
+        const pct = total > 0 ? Math.round(recv / total * 100) : 0;
+        const pctEl = document.getElementById("transfer-pct");
+        const barEl = document.getElementById("transfer-bar");
+        if (pctEl) pctEl.textContent = pct + "%";
+        if (barEl) barEl.style.width = pct + "%";
+        if (statusEl) statusEl.textContent = "INGESTING — " + pct + "% COMPLETE";
       };
-      engine.onComplete = ()=>{ if(statusEl) statusEl.textContent = 'TRANSFER COMPLETE ✓'; window.showToast?.('File received and saved successfully','success'); };
-      engine.onError = (err)=>{ window.showToast?.(`Transfer error: ${err.message}`,'error'); };
-      try{
-        await engine.initReceiver(pinInput);
-        window.showToast?.('Receiver ready — waiting for sender','info');
-      }catch(err){
-        window.showToast?.(`Failed to initialize receiver: ${err.message}`,'error');
+      engine.onComplete = () => { if (statusEl) statusEl.textContent = "TRANSFER COMPLETE ✓"; window.showToast?.("File received and saved successfully", "success"); };
+      engine.onError = (err) => { window.showToast?.("Transfer error: " + err.message, "error"); };
+      try {
+        await engine.initReceiver(sessionId);
+        const joinRoom = () => {
+          const sock = window._signalingSocket;
+          if (!sock || !sock.connected) return false;
+          sock.emit("join_session", { sessionId, role: "receiver" });
+          console.log("[Receiver] Joined signaling room:", sessionId);
+          return true;
+        };
+        if (!joinRoom()) {
+          const waitSock = setInterval(() => { if (joinRoom()) clearInterval(waitSock); }, 250);
+          setTimeout(() => clearInterval(waitSock), 10000);
+        }
+        window.showToast?.("Receiver ready — waiting for sender", "info");
+      } catch (err) {
+        window.showToast?.("Failed to initialize receiver: " + err.message, "error");
       }
-    }else{
-      window.showToast?.('P2P engine not loaded','error');
+    } else {
+      window.showToast?.("P2P engine not loaded", "error");
     }
   });
 
@@ -415,48 +464,55 @@ document.addEventListener('DOMContentLoaded', () => {
    * CULPRIT 7: Perform UNGRAB verification by sending open hand biometric to backend
    */
   async function performUngrab(gestureDetail) {
-    const sessionId = 'session_' + Date.now(); // TODO: Get actual staging session ID from polling
-    
+    const token = sessionStorage.getItem("airisdrop_token") || localStorage.getItem("airisdrop_token");
+    const sessionId = window._activeStagingSessionId;
+    if (!sessionId) {
+      window.showToast?.("No active sender session found yet", "warning");
+      return;
+    }
+
     try {
-      window.showToast?.('Verifying UNGRAB biometric…','info');
-      
-      const response = await fetch('/api/v1/transfer/ungrab', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      window.showToast?.("Verifying UNGRAB biometric…", "info");
+
+      const response = await fetch("/api/v1/transfer/ungrab", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { "Authorization": "Bearer " + token } : {})
+        },
         body: JSON.stringify({
           stagingSessionId: sessionId,
-          receiverUserId: window.AppState?.user?.id || window.AppState?.user?.uid,
-          openHandHash: gestureDetail.hash || 'pending',
-          openHandLandmarks: gestureDetail.landmarks || []
+          openHandHash: gestureDetail?.hash || "ungrab_verified",
+          openHandLandmarks: gestureDetail?.landmarks || []
         })
       });
 
-      const data = await response.json();
+      const raw = await response.json();
+      const data = raw.data || raw;
 
       if (response.status === 403) {
-        window.showToast?.(`UNGRAB Rejected: ${data.message}`, 'error', 6000);
-        console.warn('[Receiver] UNGRAB biometric verification failed:', data.message);
+        window.showToast?.("UNGRAB Rejected: " + (data.message || raw.message), "error", 6000);
+        console.warn("[Receiver] UNGRAB biometric verification failed:", data.message || raw.message);
         return;
       }
 
       if (!response.ok) {
-        window.showToast?.(`UNGRAB Error: ${data.message}`, 'error', 6000);
+        window.showToast?.("UNGRAB Error: " + (data.message || raw.message), "error", 6000);
         return;
       }
 
-      window.showToast?.(`UNGRAB Verified ✓ — Transfer initiated (${data.similarity}% biometric match)`, 'success', 5000);
-      console.log('[Receiver] UNGRAB successful:', data);
-      
-      // Proceed with file transfer
-      const panel = document.getElementById('incoming-request-panel');
-      if(panel) panel.classList.add('hidden');
-      document.getElementById('accept-transfer-btn')?.click();
+      window.showToast?.("UNGRAB Verified ✓ — Transfer initiated (" + data.similarity + "% biometric match)", "success", 5000);
+      console.log("[Receiver] UNGRAB successful:", data);
+
+      const panel = document.getElementById("incoming-request-panel");
+      if (panel) panel.classList.add("hidden");
+      document.getElementById("accept-transfer-btn")?.click();
     } catch (err) {
-      window.showToast?.(`UNGRAB Error: ${err.message}`, 'error', 6000);
-      console.error('[Receiver] UNGRAB error:', err.message);
+      window.showToast?.("UNGRAB Error: " + err.message, "error", 6000);
+      console.error("[Receiver] UNGRAB error:", err.message);
     }
   }
-  
+
   // Wire gesture event to validation + accept flow (CULPRIT 7: UNGRAB on open hand)
   window.addEventListener('handGesture', async (e)=>{ 
     if(e.detail?.gesture==='open_hand') { 

@@ -267,6 +267,10 @@ async function sessionLimiterMiddleware(req, res, next) {
  */
 async function apiLimiterMiddleware(req, res, next) {
   try {
+    if (shouldBypassRateLimit(req)) {
+      return next();
+    }
+
     const key = req.ip || req.connection.remoteAddress;
     const res_rl = await rateLimiterApi.consume(key);
 
@@ -276,10 +280,16 @@ async function apiLimiterMiddleware(req, res, next) {
 
     next();
   } catch (err) {
-    res.status(429).json({
-      error: 'Too many API requests. Please slow down.',
-      retryAfter: Math.ceil(err.msBeforeNext / 1000),
-    });
+    // Only treat as 429 if it's an actual RateLimiterRes (has numeric msBeforeNext).
+    // If Redis connection failed (Error instance), fail-open rather than blocking all APIs with 429!
+    if (typeof err?.msBeforeNext === 'number') {
+      return res.status(429).json({
+        error: 'Too many API requests. Please slow down.',
+        retryAfter: Math.ceil(err.msBeforeNext / 1000),
+      });
+    }
+    console.warn('[RateLimiter] apiLimiter backend error (fail-open):', err?.message || err);
+    next();
   }
 }
 

@@ -80,6 +80,13 @@ if (window.AppState) {
 // ── 4. DETECT PAYMENT SYSTEM AVAILABILITY ─────────────────────────────────────
 
 async function detectPaymentSystem() {
+  // BUG-5 FIX: Cache result in sessionStorage to avoid re-hitting the rate limiter
+  // on every hard-refresh. The flag is cleared when the browser session ends.
+  const cached = sessionStorage.getItem('airy_payment_detected');
+  if (cached !== null) {
+    FEATURES.PAYMENT_SYSTEM = (cached === 'true');
+    return FEATURES.PAYMENT_SYSTEM;
+  }
   try {
     // Perform a non-blocking HEAD request to detect payment route availability
     const response = await fetch('/api/v1/payments/status', {
@@ -91,9 +98,11 @@ async function detectPaymentSystem() {
     // If route doesn't exist, we'd get 404
     if (response.status !== 404) {
       FEATURES.PAYMENT_SYSTEM = true;
+      sessionStorage.setItem('airy_payment_detected', 'true');
       console.log('✓ Payment system detected and available');
       return true;
     } else {
+      sessionStorage.setItem('airy_payment_detected', 'false');
       console.log('⚠ Payment system route not found (404)');
       return false;
     }

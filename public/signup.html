@@ -73,7 +73,7 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
     </div>
 
     <!-- Form -->
-    <form class="space-y-4" id="signup-form" onsubmit="handleSignupSubmit(event)">
+    <form class="space-y-4" id="signup-form" novalidate>
       <!-- Username -->
       <div class="space-y-1">
         <label class="block text-label-sm font-label-sm text-on-surface-variant uppercase tracking-wider">Username</label>
@@ -284,6 +284,13 @@ async function handleSignupSubmit(e){
     icon.style.display='';
   }
 }
+
+/* BUG-2 FIX: bind submit via addEventListener, not onsubmit= attribute,
+   to comply with CSP script-src-attr 'none'. */
+(function() {
+  var form = document.getElementById('signup-form');
+  if (form) form.addEventListener('submit', handleSignupSubmit);
+})();
 </script>
 <script>
 /* INLINE ICON FIX v3 � overrides cached app.js sanitizeDOM.

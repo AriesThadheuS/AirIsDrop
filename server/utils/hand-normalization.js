@@ -51,15 +51,20 @@ function normalizeHandLandmarks(landmarks) {
   }
 
   try {
+    // Support both {x, y, z} objects (MediaPipe) and [x, y, z] arrays (stored DB JSON)
+    const pts = landmarks.map(p =>
+      Array.isArray(p) ? { x: p[0], y: p[1], z: p[2] || 0 } : p
+    );
+
     // Wrist position (landmark 0)
-    const wrist = landmarks[0];
+    const wrist = pts[0];
     if (!wrist || wrist.x === undefined || wrist.y === undefined) {
       console.warn('[hand-normalization] Invalid wrist landmark');
       return landmarks; // Fallback
     }
 
     // Palm scale: distance from wrist (0) to middle MCP (9)
-    const middleMcp = landmarks[9];
+    const middleMcp = pts[9];
     if (!middleMcp || middleMcp.x === undefined || middleMcp.y === undefined) {
       console.warn('[hand-normalization] Invalid middle MCP landmark');
       return landmarks; // Fallback
@@ -67,9 +72,6 @@ function normalizeHandLandmarks(landmarks) {
 
     const palmScale = distance(wrist, middleMcp);
     if (palmScale < 0.001) {
-      // V10 HP FIX: Throw instead of silently returning raw coordinates.
-      // Callers (biometricRoutes.js) must reject this — enrolling un-normalized
-      // coordinates causes false-rejection on later verification.
       const normErr = new Error(
         'INVALID_HAND_SCALE: palmScale=' + palmScale +
         '. Hand may be too far, partially occluded, or in low light.' +
@@ -79,6 +81,9 @@ function normalizeHandLandmarks(landmarks) {
       normErr.palmScale = palmScale;
       throw normErr;
     }
+
+    // Continue with normalized pts
+    landmarks = pts;
 
     // Normalize: translate to wrist origin, scale by palm distance
     const normalized = landmarks.map((landmark, idx) => {

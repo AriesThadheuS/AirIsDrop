@@ -384,7 +384,14 @@ class P2PTransferEngineEncrypted {
       this.dataChannel            = e.channel;
       this.dataChannel.binaryType = 'arraybuffer';
 
-      this.dataChannel.onmessage = (ev) => this._handleIncomingMessage(ev.data);
+      // Serialize async message handling (IDB _get/put + AES-GCM decrypt) so
+      // END never races ahead of in-flight CHUNK writes!
+      this._msgQueue = Promise.resolve();
+      this.dataChannel.onmessage = (ev) => {
+        this._msgQueue = this._msgQueue
+          .then(() => this._handleIncomingMessage(ev.data))
+          .catch((err) => this._emitError(err));
+      };
       this.dataChannel.onerror   = (err) => this._emitError(new Error(`DataChannel: ${err}`));
       this.dataChannel.onopen    = () => this._setStatus('connected');
     };
@@ -927,7 +934,10 @@ function getNetworkLayerMetrics(pc) {
     candidateType: sel ? sel.localCandidateType : 'unknown', // host/srflx/relay
   };
 }
-if (typeof window !== 'undefined') window.getNetworkLayerMetrics = getNetworkLayerMetrics;
+if (typeof window !== 'undefined') {
+  window.P2PTransferEngineEncrypted = P2PTransferEngineEncrypted;
+  window.getNetworkLayerMetrics = getNetworkLayerMetrics;
+}
 
 // ── Module exports ─────────────────────────────────────────────────────────
 if (typeof module !== 'undefined' && module.exports) {

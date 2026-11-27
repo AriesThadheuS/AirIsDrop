@@ -391,10 +391,11 @@ document.addEventListener('DOMContentLoaded', () => {
         if (window.parent !== window) window.parent.postMessage(msg, window.location.origin);
       } catch(_) { /* cross-origin opener — ignore */ }
 
-      // Show success toast
+      // Show success toast with AIR_HAND_... Unique ID
       const toast = document.getElementById('save-success-toast');
       const hashEl = document.getElementById('toast-hash');
-      if(hashEl && result?.hash) hashEl.textContent = `0x${String(result.hash).slice(0,8)}…`;
+      const displayId = result?.uniqueId || sessionStorage.getItem('airisdrop_biometric_id') || (result?.hash ? `AIR_HAND_${String(result.hash).slice(0,12).toUpperCase()}` : '--');
+      if(hashEl) hashEl.textContent = displayId;
       toast?.classList.remove('hidden');
       setTimeout(()=>toast?.classList.add('hidden'), 5000);
       window.showToast?.('Hand biometrics saved to secure enclave','success');

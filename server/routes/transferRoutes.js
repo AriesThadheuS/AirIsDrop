@@ -362,8 +362,10 @@ router.post('/grab', verifyToken, async (req, res) => {
         return err(res, 403, 'BIOMETRIC_NOT_REGISTERED', 'Hand biometric not enrolled for this user');
       }
 
-      // Parse registered landmarks
-      const registeredLandmarks = JSON.parse(bioRows[0].landmark_vector);
+      // Parse registered landmarks (mysql2 auto-parses JSON columns into objects)
+      const registeredLandmarks = typeof bioRows[0].landmark_vector === 'string'
+        ? JSON.parse(bioRows[0].landmark_vector)
+        : bioRows[0].landmark_vector;
       const registeredClosedFist = registeredLandmarks.closedFist || [];
 
       if (!Array.isArray(registeredClosedFist) || registeredClosedFist.length !== 21) {
@@ -476,11 +478,21 @@ router.post('/ungrab', verifyToken, async (req, res) => {
       }
 
       // Parse registered landmarks and compare with current UNGRAB gesture
-      const registeredLandmarks = JSON.parse(bioRows[0].landmark_vector);
+      const registeredLandmarks = typeof bioRows[0].landmark_vector === 'string'
+        ? JSON.parse(bioRows[0].landmark_vector)
+        : bioRows[0].landmark_vector;
       const registeredOpenHand = registeredLandmarks.openHand || [];
 
+      if (!Array.isArray(openHandLandmarks) || openHandLandmarks.length !== 21 ||
+          !Array.isArray(registeredOpenHand) || registeredOpenHand.length !== 21) {
+        return err(res, 400, 'INVALID_LANDMARKS', 'openHandLandmarks must be array of 21 MediaPipe points');
+      }
+
+      const normCurrentOpen = normalizeHandLandmarks(openHandLandmarks);
+      const normRegOpen     = normalizeHandLandmarks(registeredOpenHand);
+
       // Calculate similarity between current and registered open hand
-      const similarity = calculateLandmarkSimilarity(openHandLandmarks, registeredOpenHand);
+      const similarity = calculateLandmarkSimilarity(normCurrentOpen, normRegOpen);
       const BIOMETRIC_THRESHOLD = 0.85;
 
       if (similarity < BIOMETRIC_THRESHOLD) {
@@ -509,6 +521,12 @@ router.post('/ungrab', verifyToken, async (req, res) => {
          WHERE session_id = ?`,
         [receiverUserId, transferredAt, stagingSessionId]
       );
+
+      // Also bind receiver_uid in p2p_sessions if a P2P signaling session already exists
+      await pool.execute(
+        `UPDATE p2p_sessions SET receiver_uid = ? WHERE session_id = ? AND receiver_uid IS NULL`,
+        [String(receiverUserId), stagingSessionId]
+      ).catch(() => {});
 
       // CULPRIT 8 FIX: Schedule 60-second auto-purge (will be implemented in Node.js timer below)
       // Mark for cleanup after 60s
@@ -770,10 +788,13 @@ router.get('/status', verifyToken, async (req, res) => {
     }
 
     // Check 1: Is user's hand biometric registered?
+    // BUG-E2E-6 FIX: hand_biometrics does not have a 'status' column.
     const [biometricRows] = await pool.execute(
       `SELECT COUNT(*) as count FROM hand_biometrics 
-       WHERE user_id = ? AND status = 'REGISTERED' LIMIT 1`,
-      [userId]
+       WHERE user_id = ? OR user_id = (
+         SELECT id FROM users WHERE firebase_uid = ? LIMIT 1
+       )`,
+      [userId, String(userId)]
     );
 
     const handRegistered = biometricRows[0].count > 0;
@@ -787,19 +808,22 @@ router.get('/status', verifyToken, async (req, res) => {
       }, 200);
     }
 
-    // Check 2: Is there an active sender payload staged?
-    // Query for staged files from OTHER users (senders) that are NOT owned by this receiver
+    // Check 2: Is there an active sender payload staged or grabbed?
+    // Query for staged/grabbed files from OTHER users (senders)
     const [stagedRows] = await pool.execute(
-      `SELECT COUNT(*) as count FROM encrypted_sessions 
-       WHERE status IN ('STAGED_FOR_TRANSFER', 'PENDING_HANDSHAKE')
+      `SELECT session_id, sender_id, file_name, file_size_bytes, status
+       FROM encrypted_sessions 
+       WHERE status IN ('STAGED_FOR_TRANSFER', 'PENDING_HANDSHAKE', 'GRABBED')
        AND sender_id != ?
+       AND (expires_at IS NULL OR expires_at > NOW())
+       ORDER BY created_at DESC
        LIMIT 1`,
       [userId]
     );
 
-    const activeSenderPayload = stagedRows[0].count > 0;
+    const activeSession = stagedRows[0] || null;
 
-    if (!activeSenderPayload) {
+    if (!activeSession) {
       console.log(`[TransferAPI] No active sender payload for receiver ${userId}`);
       return ok(res, {
         status: 'NO_SENDER_PAYLOAD',
@@ -809,11 +833,16 @@ router.get('/status', verifyToken, async (req, res) => {
     }
 
     // Both checks passed: ready to receive
-    console.log(`[TransferAPI] Receiver ${userId} is READY — hand registered + sender payload active`);
+    console.log(`[TransferAPI] Receiver ${userId} is READY — hand registered + sender payload active (${activeSession.session_id})`);
     return ok(res, {
       status: 'READY',
       message: '✓ System ready: Your hand is registered and sender data is staged. Show open hand gesture to receive.',
       canReceive: true,
+      stagingSessionId: activeSession.session_id,
+      fileName: activeSession.file_name,
+      fileSizeBytes: activeSession.file_size_bytes,
+      senderId: activeSession.sender_id,
+      sessionStatus: activeSession.status,
     }, 200);
 
   } catch (e) {

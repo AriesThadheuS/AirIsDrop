@@ -146,6 +146,30 @@ const verifyToken = async (req, res, next) => {
     const isFirebaseError = err.code && err.code.startsWith('auth/');
     const isJWTError      = err.name === 'JsonWebTokenError' || err.name === 'TokenExpiredError';
 
+    // BUG-7 FIX (LOCAL DEV): When Firebase Admin is unavailable and the token is a
+    // Firebase ID token (3-segment JWT, fails type==='access' check), decode it
+    // without verification in development mode so local devs can test the full flow.
+    // This path is NEVER reached in production (Firebase Admin IS configured there).
+    if (isJWTError && process.env.NODE_ENV !== 'production') {
+      try {
+        const decoded = _decodeWithoutVerify(authHeader.slice(7).trim());
+        // Firebase ID tokens have 'sub' (UID), 'email', 'iss' containing 'securetoken.google.com'
+        if (decoded && decoded.sub && decoded.iss && decoded.iss.includes('securetoken')) {
+          console.warn('[verifyToken] DEV-MODE: Firebase ID token decoded without verification — uid:', decoded.sub);
+          req.user = {
+            id:       null,          // Will be resolved from DB by route if needed
+            uid:      decoded.sub,
+            email:    decoded.email || '',
+            firebase: true,
+            devMode:  true,
+          };
+          return next();
+        }
+      } catch (_) {
+        // Fall through to 401
+      }
+    }
+
     console.warn('[verifyToken] Auth failure:', {
       ip:    req.ip,
       path:  req.path,

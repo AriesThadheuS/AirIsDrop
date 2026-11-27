@@ -34,13 +34,9 @@
     return;
   }
 
-  // Lazy-load Socket.io client from CDN
-  // BUG-SRI FIX: The SRI hash 'sha384-TERF6GdM...' was a placeholder (not a real
-  // hash). Browsers reject scripts with invalid SRI hashes, silently preventing
-  // Socket.io from loading and leaving signaling permanently uninitialised.
-  // Fix: remove the integrity attribute entirely. The CDN URL is pinned to v4.7.5.
+  // Load Socket.io client from jsdelivr CDN (allowed by server.js CSP script-src)
   const script = document.createElement('script');
-  script.src = 'https://cdn.socket.io/4.7.5/socket.io.min.js';
+  script.src = 'https://cdn.jsdelivr.net/npm/socket.io-client@4.7.5/dist/socket.io.min.js';
   script.crossOrigin = 'anonymous';
 
   // BUG-SRI FIX: added onerror so we surface CDN load failures instead of
@@ -64,7 +60,8 @@
       return o;
     })();
 
-    const socket = io(_signalingBase, {
+    // Connect to the /signal namespace (matches server/routes/socketSignaling.js io.of('/signal'))
+    const socket = io(`${_signalingBase}/signal`, {
       path:               SOCKET_PATH,
       transports:         ['websocket', 'polling'],
       withCredentials:    true,
@@ -133,16 +130,17 @@
       }
     });
 
-    socket.on('sdp_offer', ({ sdp }) => {
+    socket.on('sdp_offer', ({ sessionId, sdp }) => {
       if (!window._activeP2PEngine) {
         console.warn('[Signaling] sdp_offer received but no active P2P engine');
         return;
       }
+      const sid = sessionId || window._activeSessionId || window._activeP2PEngine?._sessionId;
       window._activeP2PEngine.applyOffer(sdp)
         .then(ans => {
           if (socket.connected) {
             socket.emit('sdp_answer', {
-              sessionId: window._activeSessionId, sdp: ans,
+              sessionId: sid, sdp: ans,
             });
           }
         })

@@ -116,10 +116,13 @@ exports.signup = async (req, res) => {
 
   // Determine mode
   const firebaseUser  = req.user || null;   // set by verifyFirebaseToken if Firebase token present
-  const isFirebaseMode = !!firebaseUser;
+  // BUG-7 FIX: Also treat as Firebase mode when client sends firebase_uid without password
+  // (happens when Firebase Admin is unavailable locally — client is Firebase-authed but
+  // backend has no Admin SDK to verify the token, so tryVerifyFirebase sets req.user=null)
+  const isFirebaseMode = !!firebaseUser || (!!bodyUid && !password);
 
-  const effectiveEmail = (isFirebaseMode ? firebaseUser.email : email) || email;
-  const effectiveUid   = isFirebaseMode ? firebaseUser.uid : (bodyUid || null);
+  const effectiveEmail = (isFirebaseMode && firebaseUser ? firebaseUser.email : email) || email;
+  const effectiveUid   = isFirebaseMode ? (firebaseUser?.uid || bodyUid || null) : (bodyUid || null);
 
   if (!username || !effectiveEmail) {
     return res.status(400).json({ error: 'username and email are required.' });

@@ -228,21 +228,41 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
   });
 
   // ── Authentication middleware ─────────────────────────────────────────
-  ns.use((socket, next) => {
+  ns.use(async (socket, next) => {
     const token = socket.handshake.auth?.token || socket.handshake.headers?.authorization?.slice(7);
     if (!token) {
       return next(new Error('Authentication required'));
     }
-    // Validate JWT (reuse existing verifyToken logic)
     try {
-      const jwt = require('jsonwebtoken');
+      // Mode A: Firebase Admin if configured
+      const admin = require('../config/firebaseAdmin');
+      if (admin && admin.apps && admin.apps.length > 0) {
+        const fbDecoded = await admin.auth().verifyIdToken(token);
+        socket.userId = fbDecoded.uid;
+        socket.tokenDecoded = fbDecoded;
+        return next();
+      }
+    } catch (_) {
+      // Fall through to self-signed JWT / dev-mode check
+    }
+    // Mode B: Self-signed JWT (or dev-mode Firebase ID token)
+    const jwt = require('jsonwebtoken');
+    try {
       const decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
       socket.userId = decoded.id || decoded.uid || decoded.sub;
       socket.tokenDecoded = decoded;
-      next();
+      return next();
     } catch (err) {
+      if (process.env.NODE_ENV !== 'production') {
+        const unverified = jwt.decode(token);
+        if (unverified && unverified.sub && unverified.iss && unverified.iss.includes('securetoken')) {
+          socket.userId = unverified.sub;
+          socket.tokenDecoded = unverified;
+          return next();
+        }
+      }
       log('warn', 'Socket auth rejected', { error: err.message, ip: socket.handshake.address });
-      next(new Error('Invalid or expired token'));
+      return next(new Error('Invalid or expired token'));
     }
   });
 
@@ -314,6 +334,13 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
       // Notify peer that partner arrived
       socket.to(sessionId).emit('peer_joined', { role, sessionId });
 
+      // If receiver joins after sender already emitted sdp_offer, replay pendingOffer immediately
+      const sessObj = _sessions.get(sessionId);
+      if (role === 'receiver' && sessObj && sessObj.pendingOffer) {
+        socket.emit('sdp_offer', sessObj.pendingOffer);
+        log('info', 'Replayed buffered SDP offer to late-joining receiver', { sessionId });
+      }
+
       // BUG-013 FIX: Flush any ICE candidates that arrived before this peer joined.
       // Old code logged "buffering" but had no buffer — all early candidates were lost.
       const peerRole   = role === 'receiver' ? 'sender' : 'receiver';
@@ -337,7 +364,10 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
       if (!_validateSessionAccess(socket, sessionId, 'sender')) return;
 
       const start = Date.now();
-      socket.to(sessionId).emit('sdp_offer', { sessionId, sdp, fromSocketId: socket.id });
+      const offerPayload = { sessionId, sdp, fromSocketId: socket.id };
+      const sess = _sessions.get(sessionId);
+      if (sess) sess.pendingOffer = offerPayload;
+      socket.to(sessionId).emit('sdp_offer', offerPayload);
       log('info', 'SDP offer relayed', { sessionId, latencyMs: Date.now() - start });
     });
 

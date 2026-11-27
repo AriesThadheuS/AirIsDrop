@@ -20,11 +20,11 @@ const verifyToken = require('../middleware/verifyToken');
 // BUG-012: All routes require authentication
 router.post('/stage', verifyToken, async (req, res) => {
   const { session_id, sender_id, payload_meta, expires_at, encryptionKey } = req.body;
-  // Enforce that sender_id matches the authenticated user (session ownership)
+  // Enforce that sender_id (when explicitly provided and not 'anonymous') matches authenticated user
   const authenticatedUserId = String(req.user?.id || req.user?.uid || '');
   const claimedSenderId     = String(sender_id || '');
 
-  if (authenticatedUserId && claimedSenderId && authenticatedUserId !== claimedSenderId) {
+  if (authenticatedUserId && claimedSenderId && claimedSenderId !== 'anonymous' && authenticatedUserId !== claimedSenderId) {
     return res.status(403).json({ error: 'sender_id must match authenticated user' });
   }
 
@@ -37,13 +37,13 @@ router.post('/stage', verifyToken, async (req, res) => {
     // key, causing initReceiver() to throw "Encryption key not in session".
     await db.query(
       `INSERT INTO p2p_sessions
-         (session_id, sender_id, status, expires_at, signal_type, encryption_key)
+         (session_id, sender_uid, status, expires_at, signal_type, encryption_key)
        VALUES (?, ?, "INITIATED", ?, "ULTRASONIC_FSK", ?)
-       ON DUPLICATE KEY UPDATE status = "INITIATED"`,
+       ON DUPLICATE KEY UPDATE status = "INITIATED", encryption_key = VALUES(encryption_key)`,
       [
         session_id,
-        sender_id,
-        expires_at || new Date(Date.now() + 60000),
+        authenticatedUserId || sender_id || 'anonymous',
+        expires_at ? new Date(expires_at) : new Date(Date.now() + 300000),
         encryptionKey || null,
       ]
     );
@@ -61,7 +61,7 @@ router.get('/session/:sessionId', verifyToken, async (req, res) => {
     // is snake_case 'encryption_key'; without the alias session.encryptionKey would
     // be undefined and every receiver would throw "Encryption key not in session".
     const [rows] = await db.query(
-      `SELECT session_id, sender_id, receiver_id, status, expires_at,
+      `SELECT session_id, sender_uid, receiver_uid, status, expires_at,
               signal_type, encryption_key AS encryptionKey
        FROM p2p_sessions
        WHERE session_id = ? AND status = "INITIATED"
@@ -76,10 +76,20 @@ router.get('/session/:sessionId', verifyToken, async (req, res) => {
     const session = rows[0];
     const requesterId = String(req.user?.id || req.user?.uid || '');
 
-    // BUG-018 FIX: Only return the encryption key to the designated receiver.
-    // Any other authenticated user gets session metadata only (no key).
-    const isReceiver = session.receiver_id && String(session.receiver_id) === requesterId;
-    const isSender   = String(session.sender_id) === requesterId;
+    // BUG-018 + BUG-E2E-7 FIX:
+    // If receiver_uid is not yet bound on p2p_sessions and the authenticated requester
+    // is NOT the sender, allow them to claim receiver_uid (once) so initReceiver()
+    // receives the encryptionKey.
+    let isReceiver = session.receiver_uid && String(session.receiver_uid) === requesterId;
+    const isSender = String(session.sender_uid) === requesterId;
+
+    if (!session.receiver_uid && requesterId && !isSender) {
+      await db.query(
+        `UPDATE p2p_sessions SET receiver_uid = ? WHERE session_id = ? AND receiver_uid IS NULL`,
+        [requesterId, req.params.sessionId]
+      );
+      isReceiver = true;
+    }
 
     if (!isReceiver && !isSender) {
       // Third-party authenticated caller — return metadata only, no key
