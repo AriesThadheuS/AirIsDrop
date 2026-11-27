@@ -28,7 +28,9 @@
 /* ─── CONSTANTS ─────────────────────────────────────────────── */
 
 const AUTH_VERIFY_ENDPOINT = '/api/auth/verify';
-const BIOMETRIC_STATUS_ENDPOINT = '/api/user/hand-biometrics/status';
+// BUG-FIX: Was '/api/user/hand-biometrics/status' (404 — doesn't exist).
+// Correct route: GET /api/user/biometric-status (userBiometricRoutes.js line 382)
+const BIOMETRIC_STATUS_ENDPOINT = '/api/user/biometric-status';
 const API_TIMEOUT_MS = 8000; // ARCH-FIX: raised from 5000ms — Render.com warm-up can take 5-8s
 
 // Centralized backend URL — matches auth.js logic
@@ -293,7 +295,9 @@ async function getBiometricStatus() {
 
     if (response.ok) {
       const data = await response.json();
-      const isReg = data.isRegistered === true || data.biometrics_enrolled === true;
+      // /api/user/biometric-status returns { enrolled, gestureCount }
+      // /api/v1/transfer/hand-biometrics-status returns { isRegistered, biometrics_enrolled }
+      const isReg = data.enrolled === true || data.isRegistered === true || data.biometrics_enrolled === true;
       // Cache the result for the duration of this tab's session
       sessionStorage.setItem('airisdrop_biometric_registered', isReg ? 'true' : 'false');
       return {
