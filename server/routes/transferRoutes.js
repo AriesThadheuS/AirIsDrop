@@ -984,13 +984,14 @@ router.get('/session/:sessionId', verifyToken, async (req, res) => {
     }
 
     // ── Check 1: Session exists and user is authorized ───────────────────────
+    // BUG-FIX: p2p_sessions uses sender_uid/receiver_uid (not sender_id/receiver_id)
     const [sessions] = await pool.execute(
-      `SELECT session_id, sender_id, receiver_id, status, 
+      `SELECT session_id, sender_uid AS sender_id, receiver_uid AS receiver_id, status,
               created_at, initiated_at, receiver_accepted_at, multi_share_enabled
-       FROM p2p_sessions WHERE session_id = ? AND (sender_id = ? OR receiver_id = ?)
+       FROM p2p_sessions WHERE session_id = ? AND (sender_uid = ? OR receiver_uid = ?)
        UNION
-       SELECT session_id, sender_uid, NULL, status, created_at, created_at, NULL, 0
-       FROM encrypted_sessions WHERE session_id = ? AND sender_uid = ?`,
+       SELECT session_id, sender_id, NULL, status, created_at, created_at, NULL, 0
+       FROM encrypted_sessions WHERE session_id = ? AND sender_id = ?`,
       [sessionId, userId, userId, sessionId, userId]
     );
 
@@ -1198,9 +1199,11 @@ router.get('/session/:sessionId/encrypted-payload', verifyToken, async (req, res
     }
 
     // ── Check 2: Fetch session and encrypted payload ──────────────────────────
+    // BUG-FIX: p2p_sessions uses sender_uid/receiver_uid columns
     const [sessions] = await pool.execute(
       `SELECT 
-         session_id, sender_id, receiver_id, file_name, file_size_bytes,
+         session_id, sender_uid AS sender_id, receiver_uid AS receiver_id,
+         file_name, file_size_bytes,
          status, initiated_at, receiver_accepted_at
        FROM p2p_sessions 
        WHERE session_id = ? AND status IN ('INITIATED', 'PAIRING', 'ACTIVE')`,

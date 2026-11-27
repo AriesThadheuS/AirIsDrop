@@ -122,8 +122,9 @@ router.post('/complete', verifyToken, async (req, res) => {
 
   try {
     // Verify the caller owns this session before marking complete
+    // BUG-FIX: p2p_sessions schema uses sender_uid/receiver_uid (not sender_id/receiver_id)
     const [rows] = await db.query(
-      `SELECT sender_id, receiver_id FROM p2p_sessions WHERE session_id = ?`,
+      `SELECT sender_uid, receiver_uid FROM p2p_sessions WHERE session_id = ?`,
       [session_id]
     );
 
@@ -131,8 +132,8 @@ router.post('/complete', verifyToken, async (req, res) => {
       return res.status(404).json({ error: 'Session not found' });
     }
 
-    const { sender_id, receiver_id } = rows[0];
-    const isOwner = String(sender_id) === userId || String(receiver_id || '') === userId;
+    const { sender_uid, receiver_uid } = rows[0];
+    const isOwner = String(sender_uid) === userId || String(receiver_uid || '') === userId;
 
     if (!isOwner) {
       return res.status(403).json({ error: 'Not authorized to complete this session' });

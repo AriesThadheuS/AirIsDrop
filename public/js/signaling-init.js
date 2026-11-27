@@ -50,8 +50,7 @@
     });
   };
 
-  script.onload = () => {
-    // Render backend URL — matches auth.js resolution logic
+  script.onload = () => {    // Render backend URL — matches auth.js resolution logic
     const _signalingBase = (function () {
       if (typeof window.__AIRISDROP_API_BASE !== 'undefined' && window.__AIRISDROP_API_BASE) return window.__AIRISDROP_API_BASE;
       if (typeof window._API_BASE !== 'undefined' && window._API_BASE) return window._API_BASE;
@@ -270,11 +269,6 @@
         if (_visTimer) { clearTimeout(_visTimer); _visTimer = null; }
       }
     });
-  };
-
-  script.onerror = () => {
-    console.error('[Signaling] Socket.io CDN failed to load — signaling unavailable');
-    window.showToast?.('Cannot connect to signaling server. Use PIN entry mode.', 'warning');
   };
 
   document.head.appendChild(script);
