@@ -17,4 +17,4 @@
  *   window.location.origin  (same-origin / local dev fallback)
  */
 
-// window.__AIRISDROP_API_BASE = 'http://<EC2_PUBLIC_IP>:3000';
+window.__AIRISDROP_API_BASE = 'http://16.179.221.47:3000';
