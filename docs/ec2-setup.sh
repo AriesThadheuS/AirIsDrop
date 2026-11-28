@@ -51,8 +51,8 @@ cd /home/ubuntu/AirIsDrop/server
 npm install
 cd /home/ubuntu/AirIsDrop
 
-echo "=== [6/8] Creating uploads directory ==="
-mkdir -p /home/ubuntu/AirIsDrop/server/uploads
+echo "=== [6/8] Creating uploads & logs directories ==="
+mkdir -p /home/ubuntu/AirIsDrop/server/uploads /home/ubuntu/AirIsDrop/server/logs
 
 echo "=== [7/8] Initialising RDS schema ==="
 node server/scripts/init-cloud-db.js
