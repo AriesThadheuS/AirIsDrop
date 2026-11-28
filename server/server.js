@@ -105,7 +105,7 @@ app.use(helmet({
             workerSrc:      ["'self'", 'blob:'],      // Web Workers, MediaPipe WASM
             frameSrc:       ["'none'"],
             objectSrc:      ["'none'"],
-            upgradeInsecureRequests: [],
+            upgradeInsecureRequests: process.env.FORCE_HTTPS === 'true' ? [] : null,
         },
     },
     hsts: {

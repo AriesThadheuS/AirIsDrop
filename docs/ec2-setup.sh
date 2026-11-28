@@ -59,7 +59,7 @@ node server/scripts/init-cloud-db.js
 
 echo "=== [8/8] Starting backend with PM2 ==="
 cd /home/ubuntu/AirIsDrop/server
-pm2 delete airisdrop 2>/dev/null || true
+pm2 delete airisdrop-server 2>/dev/null || true
 pm2 start ecosystem.config.js --env production
 pm2 save
 sudo env PATH=$PATH:/usr/bin pm2 startup systemd -u ubuntu --hp /home/ubuntu
