@@ -33,13 +33,17 @@ const AUTH_VERIFY_ENDPOINT = '/api/auth/verify';
 const BIOMETRIC_STATUS_ENDPOINT = '/api/user/biometric-status';
 const API_TIMEOUT_MS = 8000; // ARCH-FIX: raised from 5000ms — Render.com warm-up can take 5-8s
 
-// Centralized backend URL — matches auth.js logic
+// Centralized backend URL — supports runtime override, meta tag, or same-origin (AWS EC2 / local)
 const BACKEND_URL = (function () {
   if (typeof window.__AIRISDROP_API_BASE !== 'undefined' && window.__AIRISDROP_API_BASE) return window.__AIRISDROP_API_BASE;
   if (typeof window._API_BASE !== 'undefined' && window._API_BASE) return window._API_BASE;
-  const o = window.location.origin;
-  if (o.includes('web.app') || o.includes('firebaseapp.com') || o.includes('airisdrop')) return 'https://airisdrop.onrender.com';
-  return o;
+  try {
+    const stored = localStorage.getItem('airisdrop_api_base');
+    if (stored) return stored.replace(/\/+$/, '');
+    const meta = document.querySelector('meta[name="airisdrop-api-base"]')?.getAttribute('content');
+    if (meta) return meta.replace(/\/+$/, '');
+  } catch (_) {}
+  return window.location.origin;
 })();
 
 // Protected pages that require authentication

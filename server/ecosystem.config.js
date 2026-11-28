@@ -27,17 +27,11 @@ module.exports = {
       max_restarts: 5,
       restart_delay: 2000,                           // 2s between restarts
       min_uptime:   '5s',                            // must stay up 5s to count as healthy
+      // Do NOT hardcode DB/JWT secrets here — server.js loads server/.env via dotenv
       env: {
-        NODE_ENV:    'production',
-        PORT:        '3000',
-        DB_HOST:     '127.0.0.1',
-        DB_PORT:     '3306',
-        DB_USER:     'airisdrop_app',
-        DB_PASSWORD: 'AirIsDropApp2026_qAFnkW6R7b5gU6iy',
-        DB_NAME:     'airisdrop',
-        JWT_SECRET:  '99878149e570c43a92036eaa17671b83dffa666cf64fd9966774dc77cd913c50',
-        JWT_EXPIRES: '1h',
-        CORS_ORIGIN: 'https://airisdrop.web.app,https://airdrop-e819e.web.app',
+        NODE_ENV: 'production',
+        PORT:     process.env.PORT || '3000',
+      },
       },
       error_file:   'logs/pm2-error.log',
       out_file:     'logs/pm2-out.log',

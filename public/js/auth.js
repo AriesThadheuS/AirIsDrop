@@ -43,21 +43,22 @@ const _FIREBASE_CONFIG = {
   appId:             '1:253583993856:web:0a8766abd30e91bd817ce5',
 };
 
-// Express backend base URL — read from env at build time or fall back to same-origin
+// Express backend base URL — supports runtime override, meta tag, or same-origin (AWS EC2 / local)
 const API_BASE = (function () {
-  // Priority 1: explicitly injected at runtime (server-side rendering or config.js)
+  // Priority 1: explicitly injected at runtime (config.js or EC2/Firebase bootstrap)
   if (typeof window !== 'undefined' && window.__AIRISDROP_API_BASE) {
     return window.__AIRISDROP_API_BASE;
   }
-  // Priority 2: set by public/js/config.js (loaded before auth.js in HTML)
   if (typeof window._API_BASE !== 'undefined' && window._API_BASE) return window._API_BASE;
-  const origin = window.location.origin;
-  // Priority 3: Firebase Hosting production — point to Render backend
-  if (origin.includes('web.app') || origin.includes('firebaseapp.com') || origin.includes('airisdrop')) {
-    return 'https://airisdrop.onrender.com';
-  }
-  // Priority 4: local dev — Express on same origin
-  return origin;
+  // Priority 2: stored override or <meta name="airisdrop-api-base" content="https://...">
+  try {
+    const stored = localStorage.getItem('airisdrop_api_base');
+    if (stored) return stored.replace(/\/+$/, '');
+    const meta = document.querySelector('meta[name="airisdrop-api-base"]')?.getAttribute('content');
+    if (meta) return meta.replace(/\/+$/, '');
+  } catch (_) {}
+  // Priority 3: same origin (AWS EC2 Express serving public/ + /api/*, or local dev)
+  return window.location.origin;
 })();
 
 /* ─── FIREBASE INIT (lazy, non-blocking) ─────────────────── */

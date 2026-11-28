@@ -94,14 +94,12 @@ app.use(helmet({
             imgSrc:         ["'self'", 'data:', 'blob:'],  // Tightened: removed 'https:'
             connectSrc:     [
                 "'self'",
-                'https://airisdrop.onrender.com',         // Render backend API
-                'wss://airisdrop.onrender.com',           // Render WebSocket
                 'https://cdn.jsdelivr.net',               // MediaPipe WASM / .tflite / Socket.io CDN
-                'https://*.firebaseio.com',           // Firebase Realtime Database
-                'https://identitytoolkit.googleapis.com',  // Firebase Auth
-                'wss://*.firebaseio.com',             // Firebase WebSocket
-                'https://*.cloudfunctions.net',       // Cloud Functions
-                'https://firestore.googleapis.com',   // Firestore
+                'https://*.firebaseio.com',               // Firebase Realtime Database
+                'https://identitytoolkit.googleapis.com', // Firebase Auth
+                'wss://*.firebaseio.com',                 // Firebase WebSocket
+                'https://*.cloudfunctions.net',           // Cloud Functions
+                'https://firestore.googleapis.com',       // Firestore
             ],
             mediaSrc:       ["'self'", 'blob:'],      // Camera/audio stream support
             workerSrc:      ["'self'", 'blob:'],      // Web Workers, MediaPipe WASM

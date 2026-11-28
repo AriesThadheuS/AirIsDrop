@@ -49,9 +49,17 @@ function getAuthHeader() {
   return token ? { 'Authorization': `Bearer ${token}` } : {};
 }
 
-const API_BASE_P2P = (typeof window._API_BASE !== 'undefined' && window._API_BASE)
-  ? window._API_BASE
-  : window.location.origin;
+const API_BASE_P2P = (function () {
+  if (typeof window.__AIRISDROP_API_BASE !== 'undefined' && window.__AIRISDROP_API_BASE) return window.__AIRISDROP_API_BASE;
+  if (typeof window._API_BASE !== 'undefined' && window._API_BASE) return window._API_BASE;
+  try {
+    const stored = localStorage.getItem('airisdrop_api_base');
+    if (stored) return stored.replace(/\/+$/, '');
+    const meta = document.querySelector('meta[name="airisdrop-api-base"]')?.getAttribute('content');
+    if (meta) return meta.replace(/\/+$/, '');
+  } catch (_) {}
+  return window.location.origin;
+})();
 
 // ── TURN credential helper ─────────────────────────────────────────────────
 /**
@@ -116,13 +124,13 @@ async function fetchTurnServers() {
  * Zero copies in JS heap — each chunk is committed to IDB as it arrives.
  */
 class ChunkStore {
-  static DB_NAME    = 'airisdrop_transfer';
+  static DB_NAME = 'airisdrop_transfer';
   static STORE_NAME = 'chunks';
   static DB_VERSION = 1;
 
   constructor(sessionId) {
     this.sessionId = sessionId;
-    this._db       = null;
+    this._db = null;
   }
 
   async open() {
@@ -135,7 +143,7 @@ class ChunkStore {
         }
       };
       req.onsuccess = (e) => { this._db = e.target.result; resolve(); };
-      req.onerror   = (e) => reject(e.target.error);
+      req.onerror = (e) => reject(e.target.error);
     });
   }
 
@@ -143,15 +151,15 @@ class ChunkStore {
   async put(index, arrayBuffer) {
     if (!this._db) throw new Error('ChunkStore not opened');
     return new Promise((resolve, reject) => {
-      const tx    = this._db.transaction(ChunkStore.STORE_NAME, 'readwrite');
+      const tx = this._db.transaction(ChunkStore.STORE_NAME, 'readwrite');
       const store = tx.objectStore(ChunkStore.STORE_NAME);
-      const req   = store.put({ index, data: arrayBuffer });
+      const req = store.put({ index, data: arrayBuffer });
       req.onsuccess = resolve;
-      req.onerror   = (e) => {
+      req.onerror = (e) => {
         // BUG-011 FIX: Explicitly abort the transaction on request error.
         // Without this, a QuotaExceededError leaves the transaction open for ~30s,
         // blocking all subsequent IDB writes until it times out.
-        try { tx.abort(); } catch (_) {}
+        try { tx.abort(); } catch (_) { }
         reject(e.target.error);
       };
       // Also handle transaction-level errors (e.g. version change mid-write)
@@ -184,7 +192,7 @@ class ChunkStore {
   async assembleBlob(mimeType = 'application/octet-stream') {
     if (!this._db) throw new Error('ChunkStore not opened');
     const totalChunks = await this.count();
-    const blobs       = [];                                    // ← Blob[], not ArrayBuffer[]
+    const blobs = [];                                    // ← Blob[], not ArrayBuffer[]
 
     for (let i = 0; i < totalChunks; i++) {
       const chunk = await this._get(i);
@@ -200,19 +208,19 @@ class ChunkStore {
 
   async count() {
     return new Promise((resolve, reject) => {
-      const tx    = this._db.transaction(ChunkStore.STORE_NAME, 'readonly');
-      const req   = tx.objectStore(ChunkStore.STORE_NAME).count();
+      const tx = this._db.transaction(ChunkStore.STORE_NAME, 'readonly');
+      const req = tx.objectStore(ChunkStore.STORE_NAME).count();
       req.onsuccess = (e) => resolve(e.target.result);
-      req.onerror   = (e) => reject(e.target.error);
+      req.onerror = (e) => reject(e.target.error);
     });
   }
 
   async _get(index) {
     return new Promise((resolve, reject) => {
-      const tx    = this._db.transaction(ChunkStore.STORE_NAME, 'readonly');
-      const req   = tx.objectStore(ChunkStore.STORE_NAME).get(index);
+      const tx = this._db.transaction(ChunkStore.STORE_NAME, 'readonly');
+      const req = tx.objectStore(ChunkStore.STORE_NAME).get(index);
       req.onsuccess = (e) => resolve(e.target.result);
-      req.onerror   = (e) => reject(e.target.error);
+      req.onerror = (e) => reject(e.target.error);
     });
   }
 
@@ -225,7 +233,7 @@ class ChunkStore {
     return new Promise((resolve, reject) => {
       const req = indexedDB.deleteDatabase(`${ChunkStore.DB_NAME}_${this.sessionId}`);
       req.onsuccess = resolve;
-      req.onerror   = (e) => reject(e.target.error);
+      req.onerror = (e) => reject(e.target.error);
       req.onblocked = resolve;  // ignore blocked — DB will be cleared on next open
     });
   }
@@ -238,25 +246,25 @@ class P2PTransferEngineEncrypted {
 
   constructor() {
     this.peerConnection = null;
-    this.dataChannel    = null;
-    this.encryptionKey  = null;
-    this.rtcConfig      = null;   // set asynchronously via _buildRtcConfig()
+    this.dataChannel = null;
+    this.encryptionKey = null;
+    this.rtcConfig = null;   // set asynchronously via _buildRtcConfig()
 
     // Sender state
-    this._file          = null;
-    this._totalChunks   = 0;
-    this._sentChunks    = 0;
+    this._file = null;
+    this._totalChunks = 0;
+    this._sentChunks = 0;
 
     // Receiver state — IndexedDB replaces the old receivedChunks[]
-    this._chunkStore    = null;
+    this._chunkStore = null;
     this._receivedCount = 0;
-    this._fileMetadata  = { name: '', size: 0, type: '', totalChunks: 0 };
+    this._fileMetadata = { name: '', size: 0, type: '', totalChunks: 0 };
 
     // Callbacks
     this.onProgressUpdate = null;   // (sent, total) => {}
-    this.onComplete       = null;   // (blob or null) => {}
-    this.onError          = null;   // (error) => {}
-    this.onStatusChange   = null;   // (status: string) => {}
+    this.onComplete = null;   // (blob or null) => {}
+    this.onError = null;   // (error) => {}
+    this.onStatusChange = null;   // (status: string) => {}
   }
 
   // ── SENDER ───────────────────────────────────────────────────────────────
@@ -267,7 +275,7 @@ class P2PTransferEngineEncrypted {
    * @param {string} sessionId — from ultrasonic beacon
    */
   async initSender(file, sessionId) {
-    this._file     = file;
+    this._file = file;
     this._sessionId = sessionId;
     this._totalChunks = Math.ceil(file.size / P2PTransferEngineEncrypted.CHUNK_SIZE);
 
@@ -278,8 +286,8 @@ class P2PTransferEngineEncrypted {
     // hiding the user's real IP address from the peer and from STUN server logs.
     const turnConfig = await fetchTurnServers();
     this.rtcConfig = {
-      iceServers:          turnConfig.iceServers,
-      iceTransportPolicy:  turnConfig.iceTransportPolicy,  // 'relay' or 'all'
+      iceServers: turnConfig.iceServers,
+      iceTransportPolicy: turnConfig.iceTransportPolicy,  // 'relay' or 'all'
       iceCandidatePoolSize: 10,
     };
 
@@ -295,9 +303,9 @@ class P2PTransferEngineEncrypted {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...getAuthHeader() },
         body: JSON.stringify({
-          session_id:    sessionId,
-          sender_id:     localStorage.getItem('airisdrop_user_id') || sessionStorage.getItem('airisdrop_user_id') || 'anonymous',
-          expires_at:    new Date(Date.now() + 300_000).toISOString(),
+          session_id: sessionId,
+          sender_id: localStorage.getItem('airisdrop_user_id') || sessionStorage.getItem('airisdrop_user_id') || 'anonymous',
+          expires_at: new Date(Date.now() + 300_000).toISOString(),
           encryptionKey: btoa(String.fromCharCode(...new Uint8Array(
             await window.E2ECrypto.exportKey(this.encryptionKey)
           ))),
@@ -306,7 +314,7 @@ class P2PTransferEngineEncrypted {
       });
     } catch (stageErr) {
       // Clean up peer connection before re-throwing — prevents stranded RTCPeerConnection
-      if (this.peerConnection) { try { this.peerConnection.close(); } catch(_) {} this.peerConnection = null; }
+      if (this.peerConnection) { try { this.peerConnection.close(); } catch (_) { } this.peerConnection = null; }
       if (this.dataChannel) { this.dataChannel = null; }
       this._setStatus('error');
       throw new Error(`[P2P] Session staging failed: ${stageErr.message}`);
@@ -314,15 +322,15 @@ class P2PTransferEngineEncrypted {
 
     // Build WebRTC peer connection
     this.peerConnection = new RTCPeerConnection(this.rtcConfig);
-    this.dataChannel    = this.peerConnection.createDataChannel('encryptedFileTransfer', {
-      ordered:         true,
-      maxRetransmits:  30,   // LangGraph: increased from 10 (handles 20% packet loss)
+    this.dataChannel = this.peerConnection.createDataChannel('encryptedFileTransfer', {
+      ordered: true,
+      maxRetransmits: 30,   // LangGraph: increased from 10 (handles 20% packet loss)
     });
     this.dataChannel.binaryType = 'arraybuffer';
 
     // L4 FIX: SCTP backpressure — pause sending when buffer is high
     const BUFFER_HIGH_WATER = 1 * 1024 * 1024;  // 1MB high water mark
-    const BUFFER_LOW_WATER  = 256 * 1024;        // 256KB low water mark
+    const BUFFER_LOW_WATER = 256 * 1024;        // 256KB low water mark
     this.dataChannel.bufferedAmountLowThreshold = BUFFER_LOW_WATER;
     this.dataChannel.onbufferedamountlow = () => {
       if (this._sendPaused) {
@@ -333,7 +341,7 @@ class P2PTransferEngineEncrypted {
     };
     this._bufferHighWater = BUFFER_HIGH_WATER;
 
-    this.dataChannel.onopen  = () => { this._setStatus('connected'); this._startSend(); };
+    this.dataChannel.onopen = () => { this._setStatus('connected'); this._startSend(); };
     this.dataChannel.onclose = () => this._setStatus('closed');
     this.dataChannel.onerror = (e) => this._emitError(new Error(`DataChannel error: ${e.message || e}`));
 
@@ -363,14 +371,14 @@ class P2PTransferEngineEncrypted {
     const { session } = await res.json();
     if (!session?.encryptionKey) throw new Error('Encryption key not in session');
 
-    const keyBytes        = Uint8Array.from(atob(session.encryptionKey), c => c.charCodeAt(0));
-    this.encryptionKey    = await window.E2ECrypto.importKey(keyBytes);
+    const keyBytes = Uint8Array.from(atob(session.encryptionKey), c => c.charCodeAt(0));
+    this.encryptionKey = await window.E2ECrypto.importKey(keyBytes);
 
     // SECURITY FIX — IP Leak: same relay-only config for receiver
     const turnConfig = await fetchTurnServers();
     this.rtcConfig = {
-      iceServers:          turnConfig.iceServers,
-      iceTransportPolicy:  turnConfig.iceTransportPolicy,
+      iceServers: turnConfig.iceServers,
+      iceTransportPolicy: turnConfig.iceTransportPolicy,
       iceCandidatePoolSize: 10,
     };
 
@@ -381,7 +389,7 @@ class P2PTransferEngineEncrypted {
     await this._chunkStore.open();
 
     this.peerConnection.ondatachannel = (e) => {
-      this.dataChannel            = e.channel;
+      this.dataChannel = e.channel;
       this.dataChannel.binaryType = 'arraybuffer';
 
       // Serialize async message handling (IDB _get/put + AES-GCM decrypt) so
@@ -392,8 +400,8 @@ class P2PTransferEngineEncrypted {
           .then(() => this._handleIncomingMessage(ev.data))
           .catch((err) => this._emitError(err));
       };
-      this.dataChannel.onerror   = (err) => this._emitError(new Error(`DataChannel: ${err}`));
-      this.dataChannel.onopen    = () => this._setStatus('connected');
+      this.dataChannel.onerror = (err) => this._emitError(new Error(`DataChannel: ${err}`));
+      this.dataChannel.onopen = () => this._setStatus('connected');
     };
 
     this._setupPeerConnectionHandlers('receiver');
@@ -403,16 +411,16 @@ class P2PTransferEngineEncrypted {
   // ── Sending ───────────────────────────────────────────────────────────────
 
   async _startSend() {
-    const file        = this._file;
-    const chunkSize   = P2PTransferEngineEncrypted.CHUNK_SIZE;
+    const file = this._file;
+    const chunkSize = P2PTransferEngineEncrypted.CHUNK_SIZE;
     const totalChunks = this._totalChunks;
 
     // Send metadata frame first
     this._sendJSON({
-      type:        'METADATA',
-      name:        file.name,
-      size:        file.size,
-      mimeType:    file.type || 'application/octet-stream',
+      type: 'METADATA',
+      name: file.name,
+      size: file.size,
+      mimeType: file.type || 'application/octet-stream',
       totalChunks,
     });
 
@@ -442,7 +450,7 @@ class P2PTransferEngineEncrypted {
       const BUFFER_HIGH = this._bufferHighWater || 1_048_576;
       if (this.dataChannel.bufferedAmount > BUFFER_HIGH) {
         this._sendPaused = true;
-        console.log('[L4] DataChannel buffer full (' + (this.dataChannel.bufferedAmount/1024).toFixed(0) + 'KB) — throttling');
+        console.log('[L4] DataChannel buffer full (' + (this.dataChannel.bufferedAmount / 1024).toFixed(0) + 'KB) — throttling');
         await new Promise(resolve => { this._resumeSend = resolve; });
       }
       // Safety fallback: if event-based resume didn't fire, poll with timeout
@@ -460,18 +468,18 @@ class P2PTransferEngineEncrypted {
         await new Promise(r => setTimeout(r, 15));
       }
 
-      const start      = i * chunkSize;
-      const slice      = file.slice(start, start + chunkSize);
-      const plaintext  = await slice.arrayBuffer();
+      const start = i * chunkSize;
+      const slice = file.slice(start, start + chunkSize);
+      const plaintext = await slice.arrayBuffer();
       if (shouldHash) plaintextParts.push(plaintext);
 
       const { iv, ciphertext } = await window.E2ECrypto.encryptChunk(plaintext, this.encryptionKey);
 
       this._sendJSON({
-        type:  'CHUNK',
+        type: 'CHUNK',
         index: i,
-        iv:    btoa(String.fromCharCode(...new Uint8Array(iv))),
-        data:  btoa(String.fromCharCode(...new Uint8Array(ciphertext))),
+        iv: btoa(String.fromCharCode(...new Uint8Array(iv))),
+        data: btoa(String.fromCharCode(...new Uint8Array(ciphertext))),
       });
 
       this._sentChunks++;
@@ -487,7 +495,7 @@ class P2PTransferEngineEncrypted {
       try {
         const combined = await new Blob(plaintextParts).arrayBuffer();
         plaintextParts.length = 0;  // release references immediately
-        const digest   = await crypto.subtle.digest('SHA-256', combined);
+        const digest = await crypto.subtle.digest('SHA-256', combined);
         checksum = Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
         console.info('[P2P] Sender SHA-256 computed ✓');
       } catch (hashErr) {
@@ -497,7 +505,7 @@ class P2PTransferEngineEncrypted {
     } else {
       // Large file — AEAD-only integrity (per-chunk AES-GCM auth tags)
       checksum = 'AEAD_ONLY';
-      console.info(`[P2P] File > ${SENDER_HASH_LIMIT/1048576}MB — using AEAD_ONLY sentinel`);
+      console.info(`[P2P] File > ${SENDER_HASH_LIMIT / 1048576}MB — using AEAD_ONLY sentinel`);
     }
 
     this._sendJSON({ type: 'END', plaintextChecksum: checksum });
@@ -517,9 +525,9 @@ class P2PTransferEngineEncrypted {
     switch (msg.type) {
       case 'METADATA':
         this._fileMetadata = {
-          name:        msg.name,
-          size:        msg.size,
-          type:        msg.mimeType,
+          name: msg.name,
+          size: msg.size,
+          type: msg.mimeType,
           totalChunks: msg.totalChunks,
         };
         this._setStatus('receiving');
@@ -529,7 +537,7 @@ class P2PTransferEngineEncrypted {
         // BUG-008 FIX: Validate chunk index range before processing.
         const idx = msg.index;
         if (typeof idx !== 'number' || idx < 0 ||
-            (this._fileMetadata.totalChunks > 0 && idx >= this._fileMetadata.totalChunks)) {
+          (this._fileMetadata.totalChunks > 0 && idx >= this._fileMetadata.totalChunks)) {
           this._emitError(new Error(`Invalid chunk index: ${idx}`));
           break;
         }
@@ -544,8 +552,8 @@ class P2PTransferEngineEncrypted {
 
         // Decrypt
         const cipherBuf = Uint8Array.from(atob(msg.data), c => c.charCodeAt(0)).buffer;
-        const ivBytes   = Uint8Array.from(atob(msg.iv),  c => c.charCodeAt(0));
-        let   decrypted;
+        const ivBytes = Uint8Array.from(atob(msg.iv), c => c.charCodeAt(0));
+        let decrypted;
         try {
           decrypted = await window.E2ECrypto.decryptChunk(
             { iv: ivBytes, ciphertext: cipherBuf },
@@ -630,8 +638,8 @@ class P2PTransferEngineEncrypted {
 
     // Trigger browser download
     const url = URL.createObjectURL(blob);
-    const a   = Object.assign(document.createElement('a'), {
-      href:     url,
+    const a = Object.assign(document.createElement('a'), {
+      href: url,
       download: this._fileMetadata.name || 'airisdrop_payload',
     });
     document.body.appendChild(a);
@@ -643,8 +651,8 @@ class P2PTransferEngineEncrypted {
 
     // Clean up IndexedDB + encryption key (forward secrecy)
     await this._chunkStore.destroy();
-    this._chunkStore    = null;
-    this.encryptionKey  = null;
+    this._chunkStore = null;
+    this.encryptionKey = null;
 
     this._setStatus('complete');
     if (this.onComplete) this.onComplete();
@@ -757,7 +765,7 @@ class P2PTransferEngineEncrypted {
                 this.peerConnection.restartIce();
                 console.log('[L3] ICE restart triggered');
               }
-            } catch(e) { console.error('[L3] ICE restart failed:', e.message); }
+            } catch (e) { console.error('[L3] ICE restart failed:', e.message); }
             this._iceRestarting = false;
           }, 2000);
         }
@@ -834,7 +842,7 @@ class P2PTransferEngineEncrypted {
   // completion retry fails.
   async _markComplete() {
     const MAX_RETRIES = 3;
-    const BASE_DELAY  = 500; // ms
+    const BASE_DELAY = 500; // ms
 
     for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
       try {
@@ -878,13 +886,13 @@ class P2PTransferEngineEncrypted {
   }
 
   async _sha256File(file) {
-    const buf    = await file.arrayBuffer();
+    const buf = await file.arrayBuffer();
     const digest = await crypto.subtle.digest('SHA-256', buf);
     return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
   }
 
   async _sha256Blob(blob) {
-    const buf    = await blob.arrayBuffer();
+    const buf = await blob.arrayBuffer();
     const digest = await crypto.subtle.digest('SHA-256', buf);
     return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
   }
@@ -899,9 +907,9 @@ class P2PTransferEngineEncrypted {
   }
 
   destroy() {
-    if (this.dataChannel)    this.dataChannel.close();
+    if (this.dataChannel) this.dataChannel.close();
     if (this.peerConnection) this.peerConnection.close();
-    if (this._chunkStore)    this._chunkStore.destroy().catch(() => {});
+    if (this._chunkStore) this._chunkStore.destroy().catch(() => { });
     // PR2 FIX: Clear the ICE candidate buffer
     if (this._iceCandidateBuffer) {
       this._iceCandidateBuffer.length = 0;
