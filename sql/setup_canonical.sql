@@ -1,4 +1,4 @@
-﻿-- =============================================================================
+-- =============================================================================
 -- AirIsDrop — sql/setup_canonical.sql
 -- Canonical Single-Command Idempotent Database Setup (V10)
 -- =============================================================================
@@ -70,6 +70,8 @@ CREATE TABLE IF NOT EXISTS `encrypted_sessions` (
   `status`           VARCHAR(64)   NOT NULL DEFAULT 'PENDING',
   `sender_verified`  TINYINT(1)    NOT NULL DEFAULT 0,
   `receiver_verified`TINYINT(1)    NOT NULL DEFAULT 0,
+  `transferred_at`   DATETIME      NULL,
+  `expires_at`       DATETIME      NULL,
   `initiated_at`     TIMESTAMP     NULL,
   `updated_at`       TIMESTAMP     NULL ON UPDATE CURRENT_TIMESTAMP,
   `created_at`       TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -83,12 +85,12 @@ CREATE TABLE IF NOT EXISTS `encrypted_sessions` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- ---------------------------------------------------------------------------
--- TABLE: p2p_sessions  (WebRTC signaling)
+-- TABLE: p2p_sessions  (WebRTC signaling — matches p2pRoutes.js)
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `p2p_sessions` (
   `session_id`           VARCHAR(64)   NOT NULL,
   `sender_uid`           VARCHAR(128)  NOT NULL,
-  `receiver_id`          VARCHAR(128)  NULL,
+  `receiver_uid`         VARCHAR(128)  NULL,
   `signal_type`          VARCHAR(32)   NOT NULL DEFAULT 'ULTRASONIC_FSK',
   `status`               VARCHAR(32)   NOT NULL DEFAULT 'INITIATED',
   `initiated_at`         TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -141,6 +143,20 @@ CREATE TABLE IF NOT EXISTS `user_hand_biometrics` (
   `created_at`        TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY `uq_user_biometric`   (`user_id`),
   INDEX `idx_biometric_sha256`     (`biometric_sha256`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- ---------------------------------------------------------------------------
+-- TABLE: hand_biometrics (21-point landmark vector + cipher key)
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `hand_biometrics` (
+  `id`                   INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `user_id`              VARCHAR(128) NOT NULL,
+  `landmark_vector`      JSON         NOT NULL,
+  `gesture_type`         VARCHAR(64)  NOT NULL DEFAULT 'COMBINED_OPEN_FIST',
+  `biometric_cipher_key` TEXT         NOT NULL,
+  `cipher_salt`          VARCHAR(128) NOT NULL,
+  `updated_at`           TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY `uq_user_gesture` (`user_id`(64), `gesture_type`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- ---------------------------------------------------------------------------

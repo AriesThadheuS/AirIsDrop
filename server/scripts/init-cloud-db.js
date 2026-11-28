@@ -113,12 +113,13 @@ async function main() {
   console.log(`  SSL      : ${useSSL ? 'enabled (rejectUnauthorized: false)' : 'disabled'}`);
   console.log(`  SQL file : ${SQL_FILE}\n`);
 
+  // Connect without selecting `database` first so fresh cloud instances
+  // (e.g. AWS RDS database-1) can run CREATE DATABASE IF NOT EXISTS
   const connConfig = {
     host,
     port,
     user,
     password,
-    database,
     multipleStatements: false,
     connectTimeout: 10000,
     ...(useSSL ? { ssl: { rejectUnauthorized: false } } : {}),
@@ -128,7 +129,9 @@ async function main() {
   try {
     console.log('[init-cloud-db] Connecting...');
     conn = await mysql.createConnection(connConfig);
-    console.log('[init-cloud-db] ✅ Connected\n');
+    await conn.query(`CREATE DATABASE IF NOT EXISTS \`${database.replace(/`/g, '')}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
+    await conn.query(`USE \`${database.replace(/`/g, '')}\``);
+    console.log('[init-cloud-db] ✅ Connected & database selected\n');
   } catch (err) {
     console.error('[init-cloud-db] ❌ Connection failed:', err.message);
     console.error('  Check DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME in your .env');

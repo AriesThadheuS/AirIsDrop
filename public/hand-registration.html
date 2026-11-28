@@ -348,7 +348,11 @@ document.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('enrollmentComplete', async (e)=>{
     const gestureLabel = document.getElementById('bio-gesture-label');
     if(gestureLabel) gestureLabel.textContent = 'GESTURES CAPTURED — Saving…';
-    document.getElementById('save-biometrics-btn')?.click();
+    const saveBtn = document.getElementById('save-biometrics-btn');
+    if (saveBtn) {
+      saveBtn.disabled = false;
+      saveBtn.click();
+    }
   });
 
   window.addEventListener('enrollmentStep', (e)=>{

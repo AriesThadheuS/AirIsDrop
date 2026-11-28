@@ -606,6 +606,15 @@ window.UltrasonicRadarV6 = {
   getNearestSenders: () => receiverRadarState.nearestSenders,
 };
 
+// Back-compat alias expected by sender.html (window.UltrasonicRadar.startUltrasonicBeacon)
+window.UltrasonicRadar = {
+  ...window.UltrasonicRadarV6,
+  startUltrasonicBeacon,
+  stopUltrasonicBeacon,
+  startUltrasonicScanner,
+  stopUltrasonicScanner,
+};
+
 // Initialize on load
 document.addEventListener('DOMContentLoaded', () => {
   // Auto-initialize radar on receiver page

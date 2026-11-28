@@ -879,7 +879,10 @@ class UltrasonicFSK {
   }
 }
 
-// ── Module export (Node.js test harness compatibility) ─────────────────────
+// ── Global & Module export ─────────────────────────────────────────────────
+if (typeof window !== 'undefined') {
+  window.UltrasonicFSK = UltrasonicFSK;
+}
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { UltrasonicFSK };
 }

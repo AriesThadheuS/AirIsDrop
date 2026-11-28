@@ -124,7 +124,30 @@ async function startHandDetection(videoElement, options = {}) {
         });
         videoElement.srcObject = stream;
         await videoElement.play().catch(() => {});
-        HandTrackingState.camera = { stop: () => stream.getTracks().forEach(t => t.stop()) };
+        let rafId = null;
+        let running = true;
+        const pumpFrame = async () => {
+          if (!running) return;
+          if (HandTrackingState.isDetecting && HandTrackingState.hands && videoElement.readyState >= 2) {
+            try {
+              await HandTrackingState.hands.send({ image: videoElement });
+            } catch (frameErr) {
+              if (!HandTrackingState._frameSendErrorLogged) {
+                console.warn('[HandTracking] fallback hands.send() error (suppressing repeats):', frameErr.message);
+                HandTrackingState._frameSendErrorLogged = true;
+              }
+            }
+          }
+          if (running) rafId = requestAnimationFrame(pumpFrame);
+        };
+        rafId = requestAnimationFrame(pumpFrame);
+        HandTrackingState.camera = {
+          stop: () => {
+            running = false;
+            if (rafId) cancelAnimationFrame(rafId);
+            stream.getTracks().forEach(t => t.stop());
+          }
+        };
       } else {
         throw new Error('Camera API unavailable');
       }

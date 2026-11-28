@@ -369,6 +369,17 @@ document.addEventListener('DOMContentLoaded', () => {
       if (window.UltrasonicRadar?.startUltrasonicBeacon) {
         window.UltrasonicRadar.startUltrasonicBeacon().catch(() => {});
       }
+      // Also emit TDMA FSK frame carrying sessionId so UltrasonicFSK receiver discovers it
+      let _fskTimer = null;
+      if (window.UltrasonicFSK) {
+        try {
+          const senderUlt = window._senderUlt || (window._senderUlt = new window.UltrasonicFSK({ deviceId: 'tx-' + nodeId }));
+          await senderUlt.init().catch(() => {});
+          senderUlt.transmitBeacon(sessionId).catch(() => {});
+          _fskTimer = setInterval(() => senderUlt.transmitBeacon(sessionId).catch(() => {}), 2000);
+          window.addEventListener('pagehide', () => clearInterval(_fskTimer), { once: true });
+        } catch (_) {}
+      }
       if (statusEl) statusEl.textContent = "BEACON ACTIVE (" + sessionId.slice(-6) + ") — AWAITING RECEIVER";
 
       if (window.P2PTransferEngineEncrypted) {
@@ -379,6 +390,8 @@ document.addEventListener('DOMContentLoaded', () => {
           if (statusEl) statusEl.textContent = "P2P: " + s.toUpperCase();
         };
         engine.onComplete = () => {
+          if (_fskTimer) clearInterval(_fskTimer);
+          window.UltrasonicRadar?.stopUltrasonicBeacon?.();
           window.showToast?.("File transferred & encrypted stream complete ✓", "success", 5000);
           if (statusEl) statusEl.textContent = "TRANSFER COMPLETE ✓";
         };

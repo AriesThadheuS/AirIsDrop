@@ -11,6 +11,8 @@
 <style>@font-face{font-family:'Material Symbols Outlined';font-display:block}</style>
 <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
 <script src="js/tailwind-config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous" defer></script>
 <style>
 @keyframes radarSweep{0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}
 @keyframes pulseRing{0%{transform:scale(0.85);opacity:0.8}50%{transform:scale(1.03);opacity:0.3}100%{transform:scale(0.85);opacity:0.8}}
@@ -323,7 +325,11 @@ document.addEventListener('DOMContentLoaded', () => {
         const usEl = document.getElementById('ultrasonic-status');
         if(usEl) usEl.textContent = 'Signal Detected!';
         // Show incoming panel with mock data (real data from p2p-encrypted.js METADATA message)
-        showIncomingRequest({sessionId, nodeId:'alpha-'+(slot||'77'), filename:'incoming_payload', size:'--'});
+        // Only surface ultrasonic preview if backend poll hasn't already locked a verified stagingSessionId
+        if (!window._activeStagingSessionId && sessionId) {
+          window._activeStagingSessionId = sessionId;
+          showIncomingRequest({sessionId, nodeId:'alpha-'+(slot||'77'), filename:'incoming_payload', size:'--'});
+        }
       };
       ult.init().then(()=>ult.startListening()).catch(err=>console.warn('[Receiver] Ultrasonic listen error:',err.message));
     }catch(err){console.warn('[Receiver] UltrasonicFSK init error:',err.message);}
@@ -514,10 +520,16 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // Wire gesture event to validation + accept flow (CULPRIT 7: UNGRAB on open hand)
-  window.addEventListener('handGesture', async (e)=>{ 
-    if(e.detail?.gesture==='open_hand') { 
-      await validateGestureAndAccept(e.detail);
-    } 
+  let _ungrabInProgress = false;
+  let _lastGestureCheckAt = 0;
+  window.addEventListener('handGesture', async (e) => {
+    if (e.detail?.gesture === 'open_hand' && !_ungrabInProgress) {
+      const now = Date.now();
+      if (now - _lastGestureCheckAt < 2000) return;
+      _lastGestureCheckAt = now;
+      _ungrabInProgress = true;
+      try { await validateGestureAndAccept(e.detail); } finally { _ungrabInProgress = false; }
+    }
   });
 });
 </script>
