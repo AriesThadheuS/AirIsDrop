@@ -30,25 +30,33 @@ async function getConsoleFrame(page) {
   return page.mainFrame();
 }
 
-async function waitForAwsConsoleReady(page, timeoutMs = 180000) {
+async function waitForAwsConsoleReady(page, timeoutMs = 600000) {
   const start = Date.now();
   let printedWait = false;
+  let lastHeartbeat = 0;
   while (Date.now() - start < timeoutMs) {
     const url = page.url();
-    if (url.includes('signin.aws.amazon.com') || url.includes('awsapps.com') || url.includes('oauth')) {
+    const isAuthPage = url.includes('signin.') || url.includes('awsapps.com') || url.includes('oauth');
+    if (isAuthPage) {
+      const elapsed = Math.floor((Date.now() - start) / 1000);
       if (!printedWait) {
-        console.log('[AWS-AUDIT] WAITING_FOR_LOGIN: Please sign in to AWS Console in the open browser window (up to 180s)...');
+        console.log('[AWS-AUDIT] WAITING_FOR_LOGIN: Please sign in to AWS Console in the open browser window (waiting up to 600s)...');
         printedWait = true;
+        lastHeartbeat = elapsed;
+      } else if (elapsed - lastHeartbeat >= 30) {
+        console.log(`[AWS-AUDIT] Still waiting for AWS Console sign-in (${elapsed}s / 600s)...`);
+        lastHeartbeat = elapsed;
       }
       await page.waitForTimeout(2000);
       continue;
     }
     if (url.includes('console.aws.amazon.com')) {
+      console.log('[AWS-AUDIT] Authenticated AWS Console detected! Resuming automation...');
       return true;
     }
     await page.waitForTimeout(1000);
   }
-  throw new Error('Timed out waiting for AWS Console authentication');
+  throw new Error('Timed out waiting for AWS Console authentication (600s)');
 }
 
 async function main() {
@@ -72,7 +80,7 @@ async function main() {
   try {
     console.log(`[AWS-AUDIT] Navigating to EC2 Instance ${EC2_INSTANCE_ID}...`);
     await page.goto(EC2_URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
-    await waitForAwsConsoleReady(page, 180000);
+    await waitForAwsConsoleReady(page, 600000);
     await page.waitForTimeout(5000);
 
     // ── 1. Audit EC2 Instance Details ────────────────────────────────────────
@@ -162,19 +170,82 @@ async function main() {
       console.log('[AWS-AUDIT] Route Table:', JSON.stringify(result.routeTable));
     }
 
-    // ── 3. Audit RDS database-1 ──────────────────────────────────────────────
+    // ── 3. Audit & Edit RDS database-1 ───────────────────────────────────────
     console.log(`[AWS-AUDIT] Navigating to RDS ${RDS_DB_ID}...`);
     await page.goto(RDS_URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
     await page.waitForTimeout(5000);
     const rdsFrame = await getConsoleFrame(page);
     const rdsText = await rdsFrame.evaluate(() => document.body?.innerText || '').catch(() => '');
     const pubMatch = rdsText.match(/Publicly accessible\s*([^\n\r]+)/i);
+    const rdsStatusMatch = rdsText.match(/Status\s*([^\n\r]+)/i);
     const rdsSgMatches = [...new Set(rdsText.match(/sg-[a-z0-9]+/gi) || [])];
     result.rds = {
+      status: rdsStatusMatch ? rdsStatusMatch[1].trim() : 'unknown',
       publiclyAccessible: pubMatch ? pubMatch[1].trim() : 'unknown',
       securityGroups: rdsSgMatches,
+      hasPort3306: /\b3306\b/.test(rdsText),
     };
     console.log('[AWS-AUDIT] RDS Summary:', JSON.stringify(result.rds));
+
+    if (result.rds.publiclyAccessible.toLowerCase() === 'no') {
+      console.log('[AWS-AUDIT] Setting RDS Publicly accessible = Yes...');
+      const modBtn = rdsFrame.locator('button:has-text("Modify")').first();
+      if (await modBtn.isVisible().catch(() => false)) {
+        await modBtn.click();
+        await page.waitForTimeout(4000);
+        const addCfg = rdsFrame.locator('button:has-text("Additional configuration"), span:has-text("Additional configuration")').first();
+        if (await addCfg.isVisible().catch(() => false)) {
+          await addCfg.click().catch(() => {});
+          await page.waitForTimeout(1000);
+        }
+        const pubRadio = rdsFrame.locator('label:has-text("Publicly accessible"), input[type="radio"][value*="public" i]').first();
+        if (await pubRadio.isVisible().catch(() => false)) {
+          await pubRadio.click().catch(() => {});
+          await page.waitForTimeout(500);
+        }
+        const contBtn = rdsFrame.locator('button:has-text("Continue")').first();
+        if (await contBtn.isVisible().catch(() => false)) {
+          await contBtn.click();
+          await page.waitForTimeout(2500);
+          const applyImm = rdsFrame.locator('label:has-text("Apply immediately")').first();
+          if (await applyImm.isVisible().catch(() => false)) {
+            await applyImm.click().catch(() => {});
+          }
+          const saveModBtn = rdsFrame.locator('button:has-text("Modify DB instance")').first();
+          if (await saveModBtn.isVisible().catch(() => false)) {
+            await saveModBtn.click();
+            await page.waitForTimeout(3000);
+            result.editsAttempted.push('Modified RDS database-1 Publicly accessible = Yes (Apply immediately)');
+          }
+        }
+      }
+    }
+
+    if (!result.rds.hasPort3306 && rdsSgMatches.length > 0) {
+      const rdsSgId = rdsSgMatches[0];
+      const rdsSgUrl = `https://${REGION}.console.aws.amazon.com/ec2/home?region=${REGION}#SecurityGroup:group-id=${rdsSgId}`;
+      console.log(`[AWS-AUDIT] Opening RDS SG ${rdsSgId} to add TCP 3306...`);
+      await page.goto(rdsSgUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
+      await page.waitForTimeout(4000);
+      const sgFrame = await getConsoleFrame(page);
+      const editBtn = sgFrame.locator('button:has-text("Edit inbound rules")').first();
+      if (await editBtn.isVisible().catch(() => false)) {
+        await editBtn.click();
+        await page.waitForTimeout(2500);
+        await sgFrame.locator('button:has-text("Add rule")').first().click();
+        await page.waitForTimeout(500);
+        const rows = sgFrame.locator('table tbody tr');
+        const lastRow = rows.last();
+        await lastRow.locator('input').nth(1).fill('3306').catch(() => {});
+        await lastRow.locator('input').last().fill('0.0.0.0/0').catch(() => {});
+        result.editsAttempted.push(`Added TCP 3306 to RDS SG ${rdsSgId}`);
+        const saveBtn = sgFrame.locator('button:has-text("Save rules")').first();
+        if (await saveBtn.isVisible().catch(() => false)) {
+          await saveBtn.click();
+          await page.waitForTimeout(3000);
+        }
+      }
+    }
 
     console.log('[AWS-AUDIT] FINAL_RESULT=' + JSON.stringify(result));
   } catch (err) {
