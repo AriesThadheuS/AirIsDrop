@@ -10,7 +10,7 @@
     "test:qa": "mocha server/tests/qa_critical_major_fixes_test.js --timeout 10000",
     "css:build": "postcss public/css/tailwind-input.css -o public/css/tailwind-compiled.css",
     "css:watch": "postcss -w public/css/tailwind-input.css -o public/css/tailwind-compiled.css",
-    "build": "npm run css:build",
+    "build": "node -e \"const fs=require('fs'); if(fs.existsSync('public/css/tailwind-compiled.css')){console.log('[build] tailwind-compiled.css already exists — skipping postcss build (pre-built in repo).')} else { const {execSync}=require('child_process'); execSync('npm run css:build',{stdio:'inherit'}); }\"",
     "schema": "mysql -u root -p airisdrop < schema.sql",
     "pm2:start": "pm2 start ecosystem.config.js",
     "pm2:logs": "pm2 logs airisdrop-backend",

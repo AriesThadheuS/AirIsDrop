@@ -3,7 +3,9 @@ services:
     name: airisdrop-api
     runtime: node
     # rootDir omitted — build runs from repo root where the full package.json lives
-    buildCommand: npm install
+    # tailwind-compiled.css is pre-built and committed to git — no CSS build needed.
+    # Install only production deps (devDependencies excluded) to keep the image lean.
+    buildCommand: npm install --omit=dev
     startCommand: node server/server.js
     healthCheckPath: /api/health
     plan: free
