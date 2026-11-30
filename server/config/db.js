@@ -77,10 +77,16 @@ const useSSL = !DB_SOCKET_PATH && (
 );
 
 try {
-  // REQUIRED variables
-  masterHost = DB_SOCKET_PATH ? getOptionalEnv('DB_HOST', '127.0.0.1') : getOptionalEnv('DB_HOST', '127.0.0.1');
+  const isProd = getOptionalEnv('NODE_ENV', 'development') === 'production';
+
+  // REQUIRED in production (unless using Cloud SQL Unix socket) — never silently fall back to 127.0.0.1 / root
+  masterHost = (!DB_SOCKET_PATH && isProd)
+    ? getRequiredEnv('DB_HOST', 'MySQL server hostname (e.g. AWS RDS or Aiven endpoint)')
+    : getOptionalEnv('DB_HOST', '127.0.0.1');
   masterPort = parseInt(getOptionalEnv('DB_PORT', '3306'), 10);
-  masterUser = getOptionalEnv('DB_USER', 'root');
+  masterUser = (!DB_SOCKET_PATH && isProd)
+    ? getRequiredEnv('DB_USER', 'MySQL database username')
+    : getOptionalEnv('DB_USER', 'root');
   masterPassword = getRequiredEnv('DB_PASSWORD', 'Master database password');
   database = getOptionalEnv('DB_NAME', 'airisdrop');
 

@@ -47,23 +47,30 @@ const Redis = require('ioredis');
  * Falls back gracefully: if Redis is unreachable, the server starts in
  * single-instance mode (no multi-worker signaling) rather than crashing.
  */
+const hasRedisConfig = !!(process.env.REDIS_HOST || process.env.REDIS_URL);
+const skipRedisInProd = process.env.NODE_ENV === 'production' && !hasRedisConfig;
+
 const _redisSignalingOpts = {
   host:                 process.env.REDIS_HOST || 'localhost',
   port:                 parseInt(process.env.REDIS_PORT, 10) || 6379,
   db:                   2,          // DB 2 — isolated from rate-limiter (DB 1) and sessions (DB 0)
-  retryStrategy:        (times) => Math.min(times * 100, 3000),
+  retryStrategy:        (times) => (times > 3 ? null : Math.min(times * 200, 2000)),
   enableOfflineQueue:   false,      // Don't queue commands while disconnected
   lazyConnect:          true,       // Don't connect until .connect() is called
   connectTimeout:       5000,
 };
-const _redisPub = new Redis({ ..._redisSignalingOpts, connectionName: 'sio-pub' });
-const _redisSub = new Redis({ ..._redisSignalingOpts, connectionName: 'sio-sub' });
+const _redisPub = skipRedisInProd ? null : new Redis({ ..._redisSignalingOpts, connectionName: 'sio-pub' });
+const _redisSub = skipRedisInProd ? null : new Redis({ ..._redisSignalingOpts, connectionName: 'sio-sub' });
 
-// Log Redis adapter connection events for observability
-_redisPub.on('connect', () => console.log('[SocketIO/Redis] Publisher connected'));
-_redisPub.on('error',   (e) => console.warn('[SocketIO/Redis] Publisher error (single-instance fallback):', e.message));
-_redisSub.on('connect', () => console.log('[SocketIO/Redis] Subscriber connected'));
-_redisSub.on('error',   (e) => console.warn('[SocketIO/Redis] Subscriber error (single-instance fallback):', e.message));
+if (skipRedisInProd) {
+  console.info('[SocketIO/Redis] REDIS_HOST not configured in production — running in single-instance mode');
+} else {
+  // Log Redis adapter connection events for observability
+  _redisPub.on('connect', () => console.log('[SocketIO/Redis] Publisher connected'));
+  _redisPub.on('error',   (e) => console.warn('[SocketIO/Redis] Publisher error (single-instance fallback):', e.message));
+  _redisSub.on('connect', () => console.log('[SocketIO/Redis] Subscriber connected'));
+  _redisSub.on('error',   (e) => console.warn('[SocketIO/Redis] Subscriber error (single-instance fallback):', e.message));
+}
 
 const app  = express();
 const PORT = parseInt(process.env.PORT, 10) || 3000;
@@ -183,6 +190,12 @@ const uatConfig = require('./config/uatConfig');
 
 // Health Endpoint Handler
 const healthHandler = async (req, res) => {
+    const dbDiag = {
+        db_host: process.env.DB_HOST ? process.env.DB_HOST.trim() : '(unset)',
+        db_port: parseInt(process.env.DB_PORT || '3306', 10),
+        db_name: (process.env.DB_NAME || 'airisdrop').trim(),
+        db_ssl:  !process.env.DB_SOCKET_PATH && (process.env.DB_SSL === 'true' || process.env.NODE_ENV === 'production'),
+    };
     let dbStatus = 'ok';
     let dbUser = 'unknown';
     try {
@@ -195,7 +208,8 @@ const healthHandler = async (req, res) => {
           errno: err.errno,
           sqlState: err.sqlState,
           sqlMessage: err.sqlMessage,
-          message: err.message
+          message: err.message,
+          ...dbDiag,
         });
         dbStatus = `error: ${err.message}`;
         // In production, return 500 status for genuine DB failures
@@ -206,6 +220,7 @@ const healthHandler = async (req, res) => {
             timestamp: new Date().toISOString(),
             code: err.code,
             message: err.message,
+            ...dbDiag,
           });
         }
     }
@@ -215,6 +230,7 @@ const healthHandler = async (req, res) => {
         system: 'AirIsDrop Spatial Transfer Server',
         timestamp: new Date().toISOString(),
         db: dbStatus,
+        ...dbDiag,
     });
 };
 
@@ -391,18 +407,18 @@ process.on('SIGINT', () => {
 // the first WebSocket upgrade request arrives, eliminating the race that caused
 // signaling failures in the brief window between listen() and adapter attachment.
 Promise.all([
-  _redisPub.connect().catch((e) => {
+  _redisPub ? _redisPub.connect().catch((e) => {
     console.warn('[SocketIO/Redis] Pub connect failed — single-instance mode:', e.message);
     return null;
-  }),
-  _redisSub.connect().catch((e) => {
+  }) : Promise.resolve(null),
+  _redisSub ? _redisSub.connect().catch((e) => {
     console.warn('[SocketIO/Redis] Sub connect failed — single-instance mode:', e.message);
     return null;
-  }),
+  }) : Promise.resolve(null),
 ]).then((results) => {
   // Check if Redis actually connected successfully
-  const redisPubConnected = results[0] !== null && _redisPub.status === 'ready';
-  const redisSubConnected = results[1] !== null && _redisSub.status === 'ready';
+  const redisPubConnected = results[0] !== null && _redisPub?.status === 'ready';
+  const redisSubConnected = results[1] !== null && _redisSub?.status === 'ready';
   
   // Only pass Redis clients if BOTH are connected; otherwise pass null to fallback to single-instance
   const pubClient = redisPubConnected ? _redisPub : null;
@@ -419,8 +435,8 @@ Promise.all([
   // Graceful shutdown: close Redis signaling connections on SIGTERM/SIGINT
   const _shutdownSignaling = () => {
     shutdown();
-    _redisPub.disconnect();
-    _redisSub.disconnect();
+    if (_redisPub) _redisPub.disconnect();
+    if (_redisSub) _redisSub.disconnect();
   };
   process.once('SIGTERM', _shutdownSignaling);
   process.once('SIGINT',  _shutdownSignaling);

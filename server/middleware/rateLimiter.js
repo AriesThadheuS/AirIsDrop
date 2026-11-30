@@ -41,6 +41,12 @@ let rateLimiterSession = null;
  * Falls back to in-memory if Redis unavailable.
  */
 function initializeRateLimiters() {
+  if (process.env.NODE_ENV === 'production' && !process.env.REDIS_HOST && !process.env.REDIS_URL) {
+    console.info('[RateLimiter] REDIS_HOST not configured in production — using in-memory rate limiters');
+    initializeInMemoryLimiters();
+    return;
+  }
+
   try {
     // Attempt Redis connection
     redisClient = new Redis({

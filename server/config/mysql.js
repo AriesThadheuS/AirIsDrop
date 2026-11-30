@@ -1,4 +1,4 @@
-﻿'use strict';
+'use strict';
 /**
  * ============================================================
  * AirIsDrop — server/config/mysql.js  (Singleton Bridge)
@@ -28,12 +28,20 @@ function getUnifiedPool() {
   const mysql = require('mysql2/promise');
   const dotenv = require('dotenv');
   dotenv.config({ path: require('path').join(__dirname, '..', '.env'), override: false });
+  const isProd = process.env.NODE_ENV === 'production';
+  const dbHost = process.env.DB_HOST ? process.env.DB_HOST.trim() : (isProd ? '' : 'localhost');
+  const dbUser = process.env.DB_USER ? process.env.DB_USER.trim() : (isProd ? '' : 'root');
+  if (isProd && (!dbHost || !dbUser)) {
+    console.error('[AirIsDrop Config] mysql.js FATAL: DB_HOST or DB_USER missing in production');
+  }
+  const useSSL = !process.env.DB_SOCKET_PATH && (process.env.DB_SSL === 'true' || isProd);
   _pool = mysql.createPool({
-    host:              process.env.DB_HOST     || 'localhost',
+    host:              dbHost || '127.0.0.1',
     port:              parseInt(process.env.DB_PORT || '3306', 10),
-    user:              process.env.DB_USER     || 'root',
+    user:              dbUser || 'root',
     password:          process.env.DB_PASSWORD,
-    database:          process.env.DB_NAME     || 'airisdrop',
+    database:          (process.env.DB_NAME || 'airisdrop').trim(),
+    ...(useSSL ? { ssl: { rejectUnauthorized: false } } : {}),
     waitForConnections: true,
     connectionLimit:   50,
     queueLimit:        0,
