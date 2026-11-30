@@ -2,9 +2,9 @@ services:
   - type: web
     name: airisdrop-api
     runtime: node
-    rootDir: server
+    # rootDir omitted — build runs from repo root where the full package.json lives
     buildCommand: npm install
-    startCommand: node server.js
+    startCommand: node server/server.js
     healthCheckPath: /api/health
     plan: free
 
@@ -15,10 +15,9 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
-      - key: PORT
-        value: "10000"
+      # PORT is auto-injected by Render; no need to hardcode
       - key: CORS_ORIGIN
-        value: https://airisdrop.web.app
+        value: "https://airisdrop.web.app,https://airdrop-e819e.web.app,https://airisdrop.firebaseapp.com,https://airdrop-e819e.firebaseapp.com"
 
       # DB connection (Aiven / external MySQL via TCP + SSL)
       # Set these in Render → Environment tab (never commit secrets to git)

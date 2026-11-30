@@ -1,20 +1,21 @@
 /**
  * AirIsDrop - Runtime API Base Configuration
  * ------------------------------------------
- * When frontend is served from Firebase Hosting (airisdrop.web.app) and the
- * backend runs on AWS EC2, set window.__AIRISDROP_API_BASE here BEFORE any
- * other script loads.
+ * Frontend is served from Firebase Hosting (https://airisdrop.web.app).
+ * Backend runs on Render (https://airisdrop-api.onrender.com).
  *
- * HOW TO USE:
- *   1. After you have your EC2 Public IP (e.g. 13.x.x.x), uncomment the line below.
- *   2. Replace <EC2_PUBLIC_IP> with the real IP.
- *   3. Run:  firebase deploy --only hosting
+ * This file is loaded BEFORE any other script so all fetch/XHR calls
+ * resolve through window.__AIRISDROP_API_BASE — zero Mixed Content errors
+ * because both Firebase (HTTPS) and Render (HTTPS) are on TLS.
  *
  * Priority chain (highest → lowest):
  *   window.__AIRISDROP_API_BASE  ← this file
  *   localStorage.getItem('airisdrop_api_base')
  *   <meta name="airisdrop-api-base" content="...">
  *   window.location.origin  (same-origin / local dev fallback)
+ *
+ * To switch backends (e.g., back to EC2):
+ *   Change the URL below, then run: firebase deploy --only hosting
  */
 
-window.__AIRISDROP_API_BASE = 'http://16.179.221.47:3000';
+window.__AIRISDROP_API_BASE = 'https://airisdrop-api.onrender.com';

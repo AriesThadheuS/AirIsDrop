@@ -100,6 +100,8 @@ app.use(helmet({
                 'wss://*.firebaseio.com',                 // Firebase WebSocket
                 'https://*.cloudfunctions.net',           // Cloud Functions
                 'https://firestore.googleapis.com',       // Firestore
+                'https://*.onrender.com',                 // Render backend (Firebase → Render API calls)
+                'wss://*.onrender.com',                   // Render WebSocket / Socket.io over WSS
             ],
             mediaSrc:       ["'self'", 'blob:'],      // Camera/audio stream support
             workerSrc:      ["'self'", 'blob:'],      // Web Workers, MediaPipe WASM
