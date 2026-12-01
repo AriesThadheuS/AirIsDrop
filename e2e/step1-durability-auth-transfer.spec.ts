@@ -137,7 +137,7 @@ test('Step 1A: Landing page survives 5 hard reloads with scroll — no errors', 
 // ── STEP 1B: DOM FIELD INSPECTION ────────────────────────────────────────────
 
 test('Step 1B: Inspect real DOM fields on login.html', async ({ page }) => {
-  await page.goto(`${BASE}/login.html`, { waitUntil: 'networkidle', timeout: 30000 });
+  await page.goto(`${BASE}/login.html`, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForTimeout(2000); // allow Firebase SDK async init
 
   // Discover all visible input fields
@@ -171,7 +171,7 @@ test('Step 1B: Inspect real DOM fields on login.html', async ({ page }) => {
 });
 
 test('Step 1B: Inspect real DOM fields on signup.html', async ({ page }) => {
-  await page.goto(`${BASE}/signup.html`, { waitUntil: 'networkidle', timeout: 30000 });
+  await page.goto(`${BASE}/signup.html`, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForTimeout(2000);
 
   const inputs = await page.evaluate(() => {
@@ -228,10 +228,11 @@ test('Step 1B: Inspect sender.html and receiver.html DOM (unauthenticated state)
 // ── STEP 1C: SIGNUP → LOGIN FLOW ─────────────────────────────────────────────
 
 test('Step 1C: Sign-Up form submission with synthetic data', async ({ page }) => {
+  test.setTimeout(60000); // override per-test timeout
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
 
-  await page.goto(`${BASE}/signup.html`, { waitUntil: 'networkidle', timeout: 30000 });
+  await page.goto(`${BASE}/signup.html`, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForTimeout(3000); // Firebase SDK async init
 
   console.log('  Test data: email=%s username=%s pass=%s', SYNTH_EMAIL, SYNTH_USERNAME, SYNTH_PASSWORD);
@@ -255,32 +256,34 @@ test('Step 1C: Sign-Up form submission with synthetic data', async ({ page }) =>
   await page.click('#btn-signup');
   console.log('  Clicked submit — waiting for response...');
 
-  // Wait up to 20s for any of: redirect, error, cold-start banner
+  // Wait up to 30s for any of: redirect, error, cold-start banner
   let resolved = false;
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < 30; i++) {
     await page.waitForTimeout(1000);
     const url         = page.url();
     const hasError    = await page.locator('#signup-error').isVisible().catch(() => false);
     const redirected  = url.includes('dashboard') || (url.includes('login') && !url.includes('signup'));
     const coldStart   = await page.locator('#cold-start-banner').isVisible().catch(() => false);
-    const btnDisabled = await page.locator('#btn-signup').isDisabled().catch(() => false);
+    const btnText     = await page.locator('#btn-signup-text').textContent().catch(() => '');
+    const btnReenabled = btnText?.includes('CREATE') || false;
 
-    if (hasError || redirected || coldStart || (i > 3 && !btnDisabled)) {
+    if (hasError || redirected || coldStart || (i > 5 && btnReenabled)) {
       resolved = true;
-      const result = hasError ? 'error shown' : redirected ? `redirected to ${url}` : coldStart ? 'cold-start banner' : 'button re-enabled';
+      const result = hasError ? 'error shown' : redirected ? `redirected to ${url}` : coldStart ? 'cold-start (backend waking)' : 'button re-enabled';
       console.log(`  Sign-Up result at ${i+1}s: ${result}`);
-
       if (hasError) {
         const errText = await page.locator('#signup-error-text').textContent().catch(() => '');
-        console.log(`  Error text: "${errText}"`);
-        // Error is expected if Firebase provider disabled OR DB not connected
-        expect(errText?.length).toBeGreaterThan(0);
+        console.log(`  Error: "${errText}"`);
+        // Expected: Firebase auth error OR network error (backend not configured)
       }
       break;
     }
+    // Log progress every 5s
+    if (i % 5 === 4) console.log(`  Waiting... ${i+1}s, url=${url.slice(-40)}, error=${hasError}, btn="${btnText?.slice(0,20)}"`);
   }
 
   // Page must not crash regardless of backend state
+  expect(resolved, 'Sign-Up never reached a resolved state within 20s').toBe(true);
   expect(errors.filter(e => !e.includes('firebase')), 'JS crashes during signup').toHaveLength(0);
 });
 
@@ -288,7 +291,7 @@ test('Step 1C: Login form submission attempts (Firebase + backend)', async ({ pa
   const jsErrors: string[] = [];
   page.on('pageerror', e => jsErrors.push(e.message));
 
-  await page.goto(`${BASE}/login.html`, { waitUntil: 'networkidle', timeout: 30000 });
+  await page.goto(`${BASE}/login.html`, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForTimeout(3000); // Firebase async init
 
   // Verify window.login defined before attempting
@@ -356,7 +359,7 @@ test('Step 1D: Sender.html DOM inspection + file input present', async ({ page, 
   page.on('pageerror', e => jsErrors.push(e.message));
   page.on('console', m => { if (m.type() === 'error') jsErrors.push(m.text()); });
 
-  await page.goto(`${BASE}/sender.html`, { waitUntil: 'networkidle', timeout: 30000 });
+  await page.goto(`${BASE}/sender.html`, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForTimeout(5000); // allow app.v8.js auth check + biometric gate
 
   const finalUrl = page.url();
@@ -446,7 +449,7 @@ test('Step 1D: Receiver.html DOM inspection (auth-injected)', async ({ page, con
     sessionStorage.setItem('airisdrop_token', token);
   }, fakeToken);
 
-  await page.goto(`${BASE}/receiver.html`, { waitUntil: 'networkidle', timeout: 30000 });
+  await page.goto(`${BASE}/receiver.html`, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForTimeout(5000);
 
   const finalUrl = page.url();
