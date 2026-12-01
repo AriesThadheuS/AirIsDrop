@@ -1,0 +1,39 @@
+# ============================================================
+# AirIsDrop — Ansible Inventory EXAMPLE
+# ============================================================
+# INSTRUCTIONS:
+#   cp inventory.ini.example inventory.ini
+#   Fill in real values. inventory.ini is gitignored.
+#   For CI: use -i <(echo "[render]\nlocalhost ansible_connection=local")
+#
+# NOTE: Render is a managed PaaS — there are no SSH hosts to manage.
+#   This inventory uses localhost (the CI/CD runner or your machine)
+#   to run verification playbooks against the live Render/Firebase URLs.
+# ============================================================
+
+[render]
+# The "host" is localhost because playbooks connect to Render via HTTPS
+# (not SSH). The actual Render service URL is passed as a variable.
+localhost ansible_connection=local
+
+[firebase]
+localhost ansible_connection=local
+
+[all:vars]
+# ── Live endpoints (non-secret) ───────────────────────────────────────────────
+render_base_url=https://airisdrop-1.onrender.com
+firebase_base_url=https://airisdrop.web.app
+health_endpoint=/api/health
+
+# ── Database connectivity (secrets — override at runtime, not here) ───────────
+# Pass secrets via: ansible-playbook -e @secrets.yml (gitignored)
+# or via environment variables: export AIRISDROP_DB_HOST=...
+#
+# db_host=REPLACE
+# db_port=REPLACE
+# db_user=REPLACE
+# db_name=REPLACE
+
+# ── Schema init script path ───────────────────────────────────────────────────
+init_script_path=../../server/scripts/init-cloud-db.js
+sql_schema_path=../../sql/setup_canonical.sql

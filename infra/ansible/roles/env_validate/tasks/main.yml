@@ -1,0 +1,92 @@
+---
+# ============================================================
+# Role: env_validate
+# Verifies that required environment variables are present and
+# not placeholder values before attempting DB init or deployment.
+# Idempotent: safe to run multiple times.
+# ============================================================
+
+- name: "Check DB_HOST is set and not a placeholder"
+  ansible.builtin.assert:
+    that:
+      - db_host | length > 0
+      - db_host != "REPLACE"
+      - db_host != "localhost"
+      - db_host != "127.0.0.1"
+    fail_msg: >
+      DB_HOST is missing or is a placeholder value: '{{ db_host }}'.
+      Set the real Aiven MySQL hostname via:
+        export DB_HOST=mysql-xxx.aivencloud.com
+      or pass -e "db_host=..." to ansible-playbook.
+    success_msg: "DB_HOST: {{ db_host }} ✓"
+
+- name: "Check DB_USER is set"
+  ansible.builtin.assert:
+    that:
+      - db_user | length > 0
+      - db_user != "REPLACE"
+      - db_user != "root"
+    fail_msg: "DB_USER is missing or is 'root'. Set to your Aiven username (e.g. avnadmin)."
+    success_msg: "DB_USER: {{ db_user }} ✓"
+
+- name: "Check DB_PASSWORD is set and not empty"
+  ansible.builtin.assert:
+    that:
+      - db_password | length > 0
+      - db_password != "REPLACE"
+    fail_msg: "DB_PASSWORD is missing. Set via export DB_PASSWORD=... or -e 'db_password=...'"
+    success_msg: "DB_PASSWORD: [SET, length={{ db_password | length }}] ✓"
+  no_log: true  # Never log the actual password value
+
+- name: "Check DB_PORT is numeric"
+  ansible.builtin.assert:
+    that:
+      - db_port | int > 0
+      - db_port | int < 65536
+    fail_msg: "DB_PORT must be a valid TCP port number, got: '{{ db_port }}'"
+    success_msg: "DB_PORT: {{ db_port }} ✓"
+
+- name: "Check DB_NAME is set"
+  ansible.builtin.assert:
+    that:
+      - db_name | length > 0
+    fail_msg: "DB_NAME is missing."
+    success_msg: "DB_NAME: {{ db_name }} ✓"
+
+- name: "Check Node.js is available"
+  ansible.builtin.command: "{{ node_binary }} --version"
+  register: node_version_result
+  changed_when: false
+  failed_when: node_version_result.rc != 0
+
+- name: "Print Node.js version"
+  ansible.builtin.debug:
+    msg: "Node.js: {{ node_version_result.stdout }} ✓"
+
+- name: "Verify init-cloud-db.js exists"
+  ansible.builtin.stat:
+    path: "{{ repo_root }}/server/scripts/init-cloud-db.js"
+  register: init_script_stat
+
+- name: "Assert init-cloud-db.js is present"
+  ansible.builtin.assert:
+    that: init_script_stat.stat.exists
+    fail_msg: "server/scripts/init-cloud-db.js not found at {{ repo_root }}/server/scripts/init-cloud-db.js"
+    success_msg: "init-cloud-db.js found ✓"
+
+- name: "Verify sql/setup_canonical.sql exists"
+  ansible.builtin.stat:
+    path: "{{ repo_root }}/sql/setup_canonical.sql"
+  register: sql_stat
+
+- name: "Assert setup_canonical.sql is present"
+  ansible.builtin.assert:
+    that: sql_stat.stat.exists
+    fail_msg: "sql/setup_canonical.sql not found at {{ repo_root }}/sql/setup_canonical.sql"
+    success_msg: "setup_canonical.sql found ✓"
+
+- name: "All environment variables validated successfully"
+  ansible.builtin.debug:
+    msg: >
+      ✅ env_validate PASSED
+      DB: {{ db_user }}@{{ db_host }}:{{ db_port }}/{{ db_name }} (SSL={{ db_ssl }})

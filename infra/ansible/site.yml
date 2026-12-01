@@ -1,0 +1,66 @@
+---
+# ============================================================
+# AirIsDrop — Ansible Master Playbook
+# ============================================================
+# Runs three roles in order, each idempotent:
+#   1. env_validate  — verify required env vars are set
+#   2. db_init       — initialize Cloud DB schema via init-cloud-db.js
+#   3. health_check  — verify Render /api/health + Firebase live
+#
+# Usage (local, secrets from environment variables):
+#   ansible-playbook site.yml -i inventory.ini
+#
+# Usage (CI/CD, secrets injected by GitHub Actions):
+#   ansible-playbook site.yml \
+#     -i "localhost," \
+#     -e "render_base_url=$RENDER_URL" \
+#     -e "db_host=$DB_HOST" \
+#     -e "db_port=$DB_PORT" \
+#     -e "db_user=$DB_USER" \
+#     -e "db_password=$DB_PASSWORD" \
+#     -e "db_name=$DB_NAME"
+#
+# Syntax check (no-op):
+#   ansible-playbook site.yml --syntax-check
+#
+# Dry run:
+#   ansible-playbook site.yml -i inventory.ini --check --diff
+# ============================================================
+
+- name: "AirIsDrop Infrastructure Bootstrap"
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    # Non-secret defaults — override via -e or inventory.ini
+    render_base_url:  "{{ lookup('env', 'RENDER_URL') | default('https://airisdrop-1.onrender.com', true) }}"
+    firebase_base_url: "https://airisdrop.web.app"
+    health_endpoint:  "/api/health"
+    health_timeout_s: 60
+    health_retries:   5
+    health_delay_s:   10
+    node_binary:      "node"
+    repo_root:        "{{ playbook_dir }}/../.."
+
+    # Secret vars — provided at runtime, NEVER stored here
+    # db_host, db_port, db_user, db_password, db_name
+    # Loaded from environment variables using lookup('env', ...) below
+
+    db_host:     "{{ lookup('env', 'DB_HOST') }}"
+    db_port:     "{{ lookup('env', 'DB_PORT') | default('3306', true) }}"
+    db_user:     "{{ lookup('env', 'DB_USER') }}"
+    db_password: "{{ lookup('env', 'DB_PASSWORD') }}"
+    db_name:     "{{ lookup('env', 'DB_NAME') | default('defaultdb', true) }}"
+    db_ssl:      "{{ lookup('env', 'DB_SSL') | default('true', true) }}"
+
+  roles:
+    - role: env_validate
+      tags: [validate, always]
+
+    - role: db_init
+      tags: [db, init]
+      when: db_host | length > 0
+
+    - role: health_check
+      tags: [health, verify]

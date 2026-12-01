@@ -1,0 +1,25 @@
+# ── Terraform state — NEVER commit ───────────────────────────────────────────
+*.tfstate
+*.tfstate.*
+*.tfstate.backup
+.terraform.tfstate.lock.info
+
+# ── Terraform working directory ───────────────────────────────────────────────
+.terraform/
+.terraform.lock.hcl
+
+# ── Actual variable values — NEVER commit ────────────────────────────────────
+terraform.tfvars
+*.auto.tfvars
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# ── Sensitive plan output ─────────────────────────────────────────────────────
+*.tfplan
+plan.out
+
+# ── Crash logs ────────────────────────────────────────────────────────────────
+crash.log
+crash.*.log

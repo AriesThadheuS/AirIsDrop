@@ -1,0 +1,55 @@
+# ============================================================
+# AirIsDrop — Terraform Variables EXAMPLE File
+# ============================================================
+# INSTRUCTIONS:
+#   1. Copy this file:  cp terraform.tfvars.example terraform.tfvars
+#   2. Fill in REAL values in terraform.tfvars
+#   3. NEVER commit terraform.tfvars — it is gitignored
+#   4. For CI/CD, use GitHub Secrets → TF_VAR_* environment variables
+# ============================================================
+
+# ── Render API credentials ────────────────────────────────────────────────────
+# Get from: https://dashboard.render.com/u/settings → API Keys
+render_api_key  = "rnd_REPLACE_WITH_YOUR_RENDER_API_KEY"
+render_owner_id = "REPLACE_WITH_YOUR_RENDER_OWNER_ID"
+
+# ── Service settings (non-secret) ────────────────────────────────────────────
+render_service_name = "airisdrop-api"
+render_region       = "oregon"
+render_plan         = "free"
+render_branch       = "main"
+
+# ── Application environment ───────────────────────────────────────────────────
+node_env    = "production"
+cors_origin = "https://airisdrop.web.app,https://airdrop-e819e.web.app,https://airisdrop.firebaseapp.com"
+db_ssl      = "true"
+
+# ── Aiven MySQL credentials ───────────────────────────────────────────────────
+# Get from: https://console.aiven.io → Your MySQL Service → Overview
+db_host     = "mysql-REPLACE.aivencloud.com"
+db_port     = "REPLACE_PORT_NUMBER"
+db_user     = "avnadmin"
+db_password = "REPLACE_WITH_AIVEN_PASSWORD"
+db_name     = "defaultdb"
+
+# ── JWT Secrets ───────────────────────────────────────────────────────────────
+# Generate: node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+jwt_secret         = "REPLACE_WITH_64_CHAR_HEX_SECRET"
+jwt_refresh_secret = "REPLACE_WITH_ANOTHER_64_CHAR_HEX_SECRET"
+
+# ── Firebase Admin SDK ────────────────────────────────────────────────────────
+# Option A (recommended): base64-encode the entire service account JSON
+# Generate: base64 -i path/to/serviceAccount.json
+firebase_service_account_base64 = "REPLACE_WITH_BASE64_ENCODED_SERVICE_ACCOUNT_JSON"
+firebase_project_id              = "airdrop-e819e"
+
+# Option B (alternative): individual fields
+# firebase_client_email = "firebase-adminsdk-xxx@airdrop-e819e.iam.gserviceaccount.com"
+# firebase_private_key  = "-----BEGIN PRIVATE KEY-----\nREPLACE\n-----END PRIVATE KEY-----\n"
+
+# ── Payment webhook secret (optional) ────────────────────────────────────────
+# payment_webhook_secret = "REPLACE_WITH_PAYMENT_WEBHOOK_SECRET"
+
+# ── Redis (optional — enables token blacklist + distributed rate limiting) ────
+# redis_host = "redis-REPLACE.aivencloud.com"
+# redis_port = "REPLACE_REDIS_PORT"

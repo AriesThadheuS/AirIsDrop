@@ -1,0 +1,82 @@
+---
+# ============================================================
+# Role: db_init
+# Runs server/scripts/init-cloud-db.js to create all 11 MySQL
+# tables on the Aiven Cloud DB. Idempotent — the script uses
+# CREATE TABLE IF NOT EXISTS and skips existing tables.
+# ============================================================
+
+- name: "Set DB environment for init-cloud-db.js"
+  ansible.builtin.set_fact:
+    db_env_vars:
+      DB_HOST:     "{{ db_host }}"
+      DB_PORT:     "{{ db_port }}"
+      DB_USER:     "{{ db_user }}"
+      DB_PASSWORD: "{{ db_password }}"
+      DB_NAME:     "{{ db_name }}"
+      DB_SSL:      "{{ db_ssl }}"
+      NODE_ENV:    "production"
+  no_log: true  # Prevent password from appearing in task output
+
+- name: "Run init-cloud-db.js to initialize Cloud MySQL schema"
+  ansible.builtin.command:
+    cmd: "{{ node_binary }} {{ repo_root }}/server/scripts/init-cloud-db.js"
+    chdir: "{{ repo_root }}"
+  environment: "{{ db_env_vars }}"
+  register: db_init_result
+  # idempotent: IF NOT EXISTS prevents duplicate table errors
+  changed_when: >
+    'initialized' in db_init_result.stdout or
+    'created' in db_init_result.stdout.lower()
+  failed_when: >
+    db_init_result.rc != 0 and
+    'ER_TABLE_EXISTS_ERROR' not in db_init_result.stderr
+  no_log: false   # We DO want to see init output but not env vars
+  # Strip the env to avoid leaking in verbose mode
+  ignore_errors: false
+
+- name: "DB init stdout"
+  ansible.builtin.debug:
+    var: db_init_result.stdout_lines
+  when: db_init_result.stdout_lines | length > 0
+
+- name: "DB init result"
+  ansible.builtin.debug:
+    msg: >
+      {% if db_init_result.rc == 0 %}
+      ✅ db_init PASSED — All tables initialized on {{ db_host }}/{{ db_name }}
+      {% else %}
+      ⚠️  db_init completed with return code {{ db_init_result.rc }}
+      {% endif %}
+
+- name: "Verify DB connectivity with a quick ping"
+  ansible.builtin.command:
+    cmd: >
+      {{ node_binary }} -e "
+        const mysql = require('mysql2/promise');
+        (async () => {
+          const conn = await mysql.createConnection({
+            host: process.env.DB_HOST,
+            port: parseInt(process.env.DB_PORT || '3306'),
+            user: process.env.DB_USER,
+            password: process.env.DB_PASSWORD,
+            database: process.env.DB_NAME,
+            ssl: process.env.DB_SSL === 'true' ? { rejectUnauthorized: false } : undefined,
+            connectTimeout: 10000,
+          });
+          const [rows] = await conn.query('SELECT COUNT(*) as cnt FROM information_schema.tables WHERE table_schema = DATABASE()');
+          console.log('Tables in DB:', rows[0].cnt);
+          await conn.end();
+          process.exit(0);
+        })().catch(e => { console.error(e.message); process.exit(1); });
+      "
+    chdir: "{{ repo_root }}/server"
+  environment: "{{ db_env_vars }}"
+  register: db_ping_result
+  changed_when: false
+  no_log: false
+  failed_when: db_ping_result.rc != 0
+
+- name: "DB ping output"
+  ansible.builtin.debug:
+    msg: "DB connectivity: {{ db_ping_result.stdout }} ✓"

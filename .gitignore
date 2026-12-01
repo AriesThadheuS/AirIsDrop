@@ -82,3 +82,42 @@ audit_screenshots/
 # OS / editor
 .DS_Store
 Thumbs.db
+
+# ── Environment files — NEVER commit ─────────────────────────────────────────
+.env
+.env.*
+!.env.example
+!.env.ci
+server/.env
+server/.env.*
+!server/.env.example
+
+# ── Terraform — NEVER commit secrets or state ─────────────────────────────────
+infra/terraform/terraform.tfvars
+infra/terraform/*.auto.tfvars
+infra/terraform/.terraform/
+infra/terraform/.terraform.lock.hcl
+infra/terraform/*.tfstate
+infra/terraform/*.tfstate.*
+infra/terraform/*.tfstate.backup
+infra/terraform/.terraform.tfstate.lock.info
+infra/terraform/*.tfplan
+infra/terraform/plan.out
+infra/terraform/crash.log
+infra/terraform/crash.*.log
+infra/terraform/override.tf
+infra/terraform/override.tf.json
+
+# ── Ansible — NEVER commit inventory or secrets ───────────────────────────────
+infra/ansible/inventory.ini
+infra/ansible/secrets.yml
+infra/ansible/vault_password
+infra/ansible/*.retry
+
+# ── Render env sync helper output ─────────────────────────────────────────────
+scripts/render-env-sync-output.txt
+
+# ── Playwright test artifacts ─────────────────────────────────────────────────
+test-results/
+playwright-report/
+audit_artifacts/

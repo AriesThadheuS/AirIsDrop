@@ -1,0 +1,119 @@
+---
+# ============================================================
+# Role: health_check
+# Verifies that the Render backend /api/health returns 200
+# with db:connected and that Firebase Hosting returns 200.
+# Retries up to health_retries times with health_delay_s delay
+# to handle Render.com cold starts (up to 50s on free plan).
+# ============================================================
+
+- name: "Wait for Render backend to become healthy"
+  ansible.builtin.uri:
+    url: "{{ render_base_url }}{{ health_endpoint }}"
+    method: GET
+    return_content: true
+    status_code: [200, 500]  # Accept 500 (DB down but server alive) for cold-start check
+    timeout: "{{ health_timeout_s }}"
+    validate_certs: true
+  register: render_health_response
+  until: render_health_response.status == 200
+  retries: "{{ health_retries }}"
+  delay: "{{ health_delay_s }}"
+  failed_when: render_health_response.status not in [200, 500]
+
+- name: "Parse health response JSON"
+  ansible.builtin.set_fact:
+    health_json: "{{ render_health_response.json }}"
+  when: render_health_response.content | length > 0
+
+- name: "Assert Render service is responding"
+  ansible.builtin.assert:
+    that:
+      - render_health_response.status == 200
+    fail_msg: >
+      Render /api/health returned HTTP {{ render_health_response.status }}.
+      Expected 200. URL: {{ render_base_url }}{{ health_endpoint }}
+    success_msg: "Render backend: HTTP 200 ✓"
+
+- name: "Show health response body"
+  ansible.builtin.debug:
+    msg: >
+      Render health response:
+        status:   {{ health_json.status | default('unknown') }}
+        db:       {{ health_json.db | default('unknown') }}
+        db_host:  {{ health_json.db_host | default('(not shown)') }}
+        system:   {{ health_json.system | default('') }}
+
+- name: "Warn if DB is not connected"
+  ansible.builtin.debug:
+    msg: >
+      ⚠️  WARNING: DB is not connected: {{ health_json.db }}
+      This means DB_HOST/DB_PASSWORD are not set correctly in Render.
+      Run: terraform apply -var-file=terraform.tfvars
+      to push the correct environment variables.
+  when: >
+    health_json.db is defined and
+    'error' in health_json.db
+
+- name: "Assert DB is connected (fatal in production)"
+  ansible.builtin.assert:
+    that:
+      - "'connected' in health_json.db"
+      - "'error' not in health_json.db"
+    fail_msg: >
+      DB is not connected: {{ health_json.db }}
+      Fix: Set correct DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME in Render.
+    success_msg: "DB connected: {{ health_json.db }} ✓"
+  when:
+    - health_json.db is defined
+    - require_db_connected | default(true) | bool
+
+- name: "Check Firebase Hosting is reachable"
+  ansible.builtin.uri:
+    url: "{{ firebase_base_url }}/landingpage.html"
+    method: GET
+    status_code: 200
+    timeout: 15
+    validate_certs: true
+    follow_redirects: safe
+  register: firebase_response
+  failed_when: firebase_response.status != 200
+
+- name: "Assert Firebase Hosting is live"
+  ansible.builtin.assert:
+    that:
+      - firebase_response.status == 200
+    fail_msg: "Firebase Hosting returned HTTP {{ firebase_response.status }}. Expected 200."
+    success_msg: "Firebase Hosting: {{ firebase_base_url }} HTTP 200 ✓"
+
+- name: "Verify CORS header present on backend"
+  ansible.builtin.uri:
+    url: "{{ render_base_url }}{{ health_endpoint }}"
+    method: OPTIONS
+    headers:
+      Origin: "https://airisdrop.web.app"
+      Access-Control-Request-Method: GET
+    status_code: [200, 204]
+    timeout: 15
+  register: cors_response
+  failed_when: false  # Don't fail if OPTIONS not supported — just report
+  changed_when: false
+
+- name: "CORS pre-flight result"
+  ansible.builtin.debug:
+    msg: >
+      CORS pre-flight: HTTP {{ cors_response.status | default('N/A') }}
+      {% if cors_response.access_control_allow_origin is defined %}
+      Access-Control-Allow-Origin: {{ cors_response.access_control_allow_origin }}
+      {% endif %}
+
+- name: "Health check summary"
+  ansible.builtin.debug:
+    msg: |
+      ═══════════════════════════════════════════════════════════
+      ✅ HEALTH CHECK COMPLETE
+      ───────────────────────────────────────────────────────────
+      Render backend : {{ render_base_url }}  → HTTP {{ render_health_response.status }}
+      DB status      : {{ health_json.db | default('unknown') }}
+      Firebase       : {{ firebase_base_url }}  → HTTP {{ firebase_response.status }}
+      ═══════════════════════════════════════════════════════════
