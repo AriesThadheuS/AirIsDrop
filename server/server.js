@@ -141,6 +141,7 @@ const ALLOWED_ORIGINS = (process.env.CORS_ORIGIN || '')
         'https://airisdrop.firebaseapp.com',
         'https://airdrop-e819e.firebaseapp.com',
         'https://airisdrop.onrender.com',
+        'https://airisdrop-1.onrender.com',
     ]);
 
 // Add localhost variants in non-production

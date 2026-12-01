@@ -2,7 +2,7 @@
  * AirIsDrop - Runtime API Base Configuration
  * ------------------------------------------
  * Frontend is served from Firebase Hosting (https://airisdrop.web.app).
- * Backend runs on Render (https://airisdrop-api.onrender.com).
+ * Backend runs on Render (https://airisdrop-1.onrender.com).
  *
  * This file is loaded BEFORE any other script so all fetch/XHR calls
  * resolve through window.__AIRISDROP_API_BASE — zero Mixed Content errors
@@ -18,4 +18,4 @@
  *   Change the URL below, then run: firebase deploy --only hosting
  */
 
-window.__AIRISDROP_API_BASE = 'https://airisdrop-api.onrender.com';
+window.__AIRISDROP_API_BASE = 'https://airisdrop-1.onrender.com';
