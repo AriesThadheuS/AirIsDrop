@@ -69,7 +69,7 @@ test('window.login is defined on login.html (no "not allowed" red alert)', async
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', e => errors.push(e.message));
 
-  await page.goto(`${BASE}/login.html`, { waitUntil: 'networkidle', timeout: 30000 });
+  await page.goto(`${BASE}/login.html`, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await waitForStable(page, 2500);
 
   // Check window.login is defined
@@ -77,7 +77,7 @@ test('window.login is defined on login.html (no "not allowed" red alert)', async
   expect(loginDefined, 'window.login must be a function').toBe(true);
 
   // Check window.signup is defined on signup.html
-  await page.goto(`${BASE}/signup.html`, { waitUntil: 'networkidle', timeout: 30000 });
+  await page.goto(`${BASE}/signup.html`, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await waitForStable(page, 2500);
   const signupDefined = await page.evaluate(() => typeof (window as any).signup === 'function');
   expect(signupDefined, 'window.signup must be a function').toBe(true);
@@ -98,7 +98,7 @@ test('Sign-Up form fills, submits, shows loading state (DB-blocked in production
   const errors: string[] = [];
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
 
-  await page.goto(`${BASE}/signup.html`, { waitUntil: 'networkidle', timeout: 30000 });
+  await page.goto(`${BASE}/signup.html`, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await waitForStable(page, 2000);
 
   // Fill form
@@ -147,7 +147,7 @@ test('Login form: empty submit shows validation error (not JS crash)', async ({ 
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
 
-  await page.goto(`${BASE}/login.html`, { waitUntil: 'networkidle', timeout: 30000 });
+  await page.goto(`${BASE}/login.html`, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await waitForStable(page, 1500);
 
   // Click login with empty fields
@@ -168,7 +168,7 @@ test('Login form: fills and submits (shows loading or auth error — no crash)',
   const jsErrors: string[] = [];
   page.on('pageerror', e => jsErrors.push(e.message));
 
-  await page.goto(`${BASE}/login.html`, { waitUntil: 'networkidle', timeout: 30000 });
+  await page.goto(`${BASE}/login.html`, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await waitForStable(page, 2500); // Wait for Firebase SDK async init
 
   await page.fill('#login-email', TEST_EMAIL);
@@ -201,7 +201,7 @@ test.describe('A–Z Button Audit — Public Pages', () => {
     page.on('pageerror', e => errors.push(e.message));
     page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
 
-    await page.goto(`${BASE}/landingpage.html`, { waitUntil: 'networkidle', timeout: 30000 });
+    await page.goto(`${BASE}/landingpage.html`, { waitUntil: 'domcontentloaded', timeout: 30000 });
     await waitForStable(page, 2000);
 
     // Count buttons and links
@@ -247,7 +247,7 @@ test.describe('A–Z Button Audit — Public Pages', () => {
     const errors: string[] = [];
     page.on('pageerror', e => errors.push(e.message));
 
-    await page.goto(`${BASE}/login.html`, { waitUntil: 'networkidle', timeout: 30000 });
+    await page.goto(`${BASE}/login.html`, { waitUntil: 'domcontentloaded', timeout: 30000 });
 
     // Form elements present
     await expect(page.locator('#login-email')).toBeVisible();
@@ -274,7 +274,7 @@ test.describe('A–Z Button Audit — Public Pages', () => {
     const errors: string[] = [];
     page.on('pageerror', e => errors.push(e.message));
 
-    await page.goto(`${BASE}/signup.html`, { waitUntil: 'networkidle', timeout: 30000 });
+    await page.goto(`${BASE}/signup.html`, { waitUntil: 'domcontentloaded', timeout: 30000 });
 
     await expect(page.locator('#signup-username')).toBeVisible();
     await expect(page.locator('#signup-email')).toBeVisible();
@@ -301,7 +301,7 @@ test.describe('Protected Pages — Auth Guard Redirect', () => {
         localStorage.removeItem('airisdrop_user');
       });
 
-      await page.goto(`${BASE}/${p}`, { waitUntil: 'networkidle', timeout: 30000 });
+      await page.goto(`${BASE}/${p}`, { waitUntil: 'domcontentloaded', timeout: 30000 });
       // Auth guard runs async (app.v8.js defer + verifyAuthWithBackend up to 8s)
       // Firebase cleanUrls strips .html — wait up to 12s for redirect
       await waitForStable(page, 5000);
@@ -322,7 +322,7 @@ test.describe('Protected Pages — Auth Guard Redirect', () => {
 
 test('After login redirect to dashboard, back-button does not loop back to login', async ({ page }) => {
   // Simulate authenticated state
-  await page.goto(`${BASE}/login.html`, { waitUntil: 'networkidle', timeout: 30000 });
+  await page.goto(`${BASE}/login.html`, { waitUntil: 'domcontentloaded', timeout: 30000 });
 
   // Inject a fake valid token (non-expired JWT structure)
   const fakePayload = btoa(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600, email: TEST_EMAIL, userId: 999 }));
@@ -330,7 +330,7 @@ test('After login redirect to dashboard, back-button does not loop back to login
   await page.evaluate((token) => { sessionStorage.setItem('airisdrop_token', token); }, fakeToken);
 
   // Navigate to dashboard (simulating post-login)
-  await page.goto(`${BASE}/dashboard.html`, { waitUntil: 'networkidle', timeout: 30000 });
+  await page.goto(`${BASE}/dashboard.html`, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await waitForStable(page, 2000);
 
   const urlAfterDash = page.url();
@@ -347,7 +347,7 @@ test('After login redirect to dashboard, back-button does not loop back to login
 // ── TEST 8: Cold-Start Banner ─────────────────────────────────────────────────
 
 test('login.html — cold-start banner is hidden on initial load', async ({ page }) => {
-  await page.goto(`${BASE}/login.html`, { waitUntil: 'networkidle', timeout: 30000 });
+  await page.goto(`${BASE}/login.html`, { waitUntil: 'domcontentloaded', timeout: 30000 });
 
   const banner = page.locator('#cold-start-banner');
   if (await banner.count() > 0) {
@@ -366,7 +366,7 @@ test('landingpage.html — no CSP violations on page load', async ({ page }) => 
     }
   });
 
-  await page.goto(`${BASE}/landingpage.html`, { waitUntil: 'networkidle', timeout: 30000 });
+  await page.goto(`${BASE}/landingpage.html`, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await waitForStable(page, 2000);
 
   expect(cspViolations, `CSP violations: ${cspViolations.join(', ')}`).toHaveLength(0);
