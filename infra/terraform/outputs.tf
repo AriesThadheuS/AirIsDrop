@@ -19,9 +19,10 @@ output "render_health_url" {
 }
 
 output "render_deploy_hook" {
-  description = "Render deploy hook URL (trigger manual redeploy via POST)"
-  value       = render_web_service.airisdrop_api.deploy_hook
-  sensitive   = true
+  description = "Render deploy hook URL — not available via Terraform provider v1.9; configure manually in Render dashboard"
+  value       = "Configure via Render Dashboard → Settings → Deploy Hook"
+  # Note: deploy_hook is not exposed by render-oss/render provider v1.9.x
+  # To trigger manual redeploys: use Render API POST /v1/services/{id}/deploys
 }
 
 output "deployment_summary" {
