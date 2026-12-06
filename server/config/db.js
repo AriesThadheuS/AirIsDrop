@@ -480,6 +480,27 @@ function isTransactionQuery(sql) {
          trimmed.startsWith('SET AUTOCOMMIT=0');
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// H1 FIX: QUERY TIMEOUT GUARD
+// mysql2 does not support acquireTimeoutMillis or queryTimeoutMillis as pool
+// options. Without this guard, a slow Aiven connection or long GC pause causes
+// every in-flight query to hang indefinitely, exhausting the Node.js event loop.
+// This wrapper races every DB call against an 8-second deadline.
+// ─────────────────────────────────────────────────────────────────────────────
+const QUERY_TIMEOUT_MS = parseInt(getOptionalEnv('DB_QUERY_TIMEOUT_MS', '8000'), 10);
+
+function withQueryTimeout(promise, sql) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      const err = new Error(`[db] Query timeout after ${QUERY_TIMEOUT_MS}ms: ${sql.slice(0, 80)}`);
+      err.code = 'QUERY_TIMEOUT';
+      reject(err);
+    }, QUERY_TIMEOUT_MS);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
 async function query(sql, params = [], retryCount = 0) {
   const isRead = isReadQuery(sql);
   const isTransaction = isTransactionQuery(sql);
@@ -497,7 +518,7 @@ async function query(sql, params = [], retryCount = 0) {
   // Transaction queries: always use direct master pool
   if (isTransaction) {
     try {
-      return await directMasterPool.query(sql, params);
+      return await withQueryTimeout(directMasterPool.query(sql, params), sql);
     } catch (err) {
       if (retryCount < 1) {
         const backoffMs = _calculateBackoffDelay(retryCount);
@@ -517,7 +538,7 @@ async function query(sql, params = [], retryCount = 0) {
   // Write queries: use ProxySQL writer (hostgroup 10)
   if (!isRead) {
     try {
-      return await masterPool.query(sql, params);
+      return await withQueryTimeout(masterPool.query(sql, params), sql);
     } catch (err) {
       if (retryCount < 1) {
         const backoffMs = _calculateBackoffDelay(retryCount);
@@ -537,7 +558,7 @@ async function query(sql, params = [], retryCount = 0) {
   // Read queries: try ProxySQL reader (hostgroup 20) first
   if (shouldUseReplica()) {
     try {
-      return await replicaPool.query(sql, params);
+      return await withQueryTimeout(replicaPool.query(sql, params), sql);
     } catch (err) {
       openReplicaCircuit(err, sql);
 
@@ -556,7 +577,7 @@ async function query(sql, params = [], retryCount = 0) {
 
   // Fallback to master (via ProxySQL writer)
   try {
-    return await masterPool.query(sql, params);
+    return await withQueryTimeout(masterPool.query(sql, params), sql);
   } catch (err) {
     if (retryCount < 2) {
       const backoffMs = _calculateBackoffDelay(retryCount);

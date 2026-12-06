@@ -54,10 +54,20 @@ services:
       - key: REDIS_ENABLED
         value: "false"
 
-      # Firebase Admin SDK — set ONE of these in Render dashboard:
-      #   Option A (recommended): paste the full base64-encoded service account JSON
+      # Firebase Admin SDK — REQUIRED for production token verification.
+      # Without this, Firebase ID tokens are NOT cryptographically verified
+      # and any client can impersonate any user by sending a firebase_uid in
+      # the POST body. This is a security-critical secret.
+      #
+      # How to set:
+      #   1. Firebase Console → Project Settings → Service Accounts → Generate new private key
+      #   2. base64-encode the downloaded JSON:
+      #      PowerShell: [Convert]::ToBase64String([IO.File]::ReadAllBytes("serviceAccountKey.json"))
+      #      bash: base64 -w0 serviceAccountKey.json
+      #   3. Paste the result as FIREBASE_SERVICE_ACCOUNT_BASE64 in Render dashboard
+      #      Render → Service → Environment → Add Variable
       - key: FIREBASE_SERVICE_ACCOUNT_BASE64
-        sync: false
+        sync: false   # SECRET — set in Render dashboard, never committed to git
       #   Option B: individual fields
       - key: FIREBASE_PROJECT_ID
         sync: false

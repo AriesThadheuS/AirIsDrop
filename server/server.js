@@ -19,12 +19,31 @@ const cookieParser = require('cookie-parser');
 const { createServer } = require('http');
 
 // Load and reset the pool singleton BEFORE loading any routes
-// This ensures routes that require('./config/mysql') get a fresh pool
-const pool = require('./config/mysql');
-if (pool._reset) pool._reset();
+// This ensures routes that require('./config/db') get a fresh pool.
+// Use the unified master pool from db.js (200 connections) for all server.js queries
+// — eliminates the C3 fragmentation where mysql.js created a separate 50-connection pool.
+const dbModule = require('./config/db');
+const pool = dbModule._masterPool || require('./config/mysql');
 
 const authRoutes  = require('./routes/authRoutes');
 const auditRoutes = require('./routes/auditRoutes');
+
+// C1 FIX: Warn loudly at startup if Firebase Admin SDK is not configured.
+// When FIREBASE_SERVICE_ACCOUNT_BASE64 is missing, verifyToken falls back to
+// unverified mode — firebase_uid values in the POST body are trusted without
+// cryptographic proof. This is a security gap that must be fixed before launch.
+const admin = require('./config/firebaseAdmin');
+if (!admin || !admin.apps || admin.apps.length === 0) {
+  console.error('[SECURITY] ⛔  Firebase Admin SDK is NOT initialized.');
+  console.error('[SECURITY]     Firebase ID tokens will NOT be verified in production.');
+  console.error('[SECURITY]     ACTION REQUIRED: Set FIREBASE_SERVICE_ACCOUNT_BASE64 in Render dashboard.');
+  console.error('[SECURITY]     See render.yaml comments for instructions.');
+  if (process.env.NODE_ENV === 'production') {
+    console.warn('[SECURITY]     Server will start but auth is in DEGRADED mode.');
+  }
+} else {
+  console.log('[SECURITY] ✅ Firebase Admin SDK ready — token verification active.');
+}
 const { authLimiter, apiLimiter, healthLimiter } = require('./middleware/rateLimiter');
 const { correlationMiddleware } = require('./middleware/correlation');
 const { sanitizeRequestForLogging } = require('./middleware/telemetrySanitizer');
@@ -167,7 +186,7 @@ const corsOptions = {
     maxAge:      86400,  // preflight cache 24 h
 };
 app.use(cors(corsOptions));
-app.options('/{*path}', cors(corsOptions));  // handle preflight — Express 5 wildcard syntax
+app.options('*', cors(corsOptions));  // handle preflight — Express 4 wildcard syntax
 
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
