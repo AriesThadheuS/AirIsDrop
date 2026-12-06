@@ -2,11 +2,13 @@ services:
   - type: web
     name: airisdrop-api
     runtime: node
-    # rootDir omitted — build runs from repo root where the full package.json lives
-    # tailwind-compiled.css is pre-built and committed to git — no CSS build needed.
-    # Install only production deps (devDependencies excluded) to keep the image lean.
+    # rootDir: server — build runs inside server/ where server/package.json lives.
+    # This ensures npm install picks up ALL server dependencies (cookie-parser,
+    # firebase-admin, multer, etc.) from server/package.json, not the root
+    # package.json. Node.js resolves require() from server/node_modules/ ✅
+    rootDir: server
     buildCommand: npm install --omit=dev
-    startCommand: node server/server.js
+    startCommand: node server.js
     healthCheckPath: /api/health
     plan: free
 
