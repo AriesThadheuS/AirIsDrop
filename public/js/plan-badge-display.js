@@ -39,7 +39,8 @@
    */
   async function fetchPlanStatus() {
     try {
-      const response = await fetch('/api/v1/payments/status', {
+      const apiBase = (window.__AIRISDROP_API_BASE || window._API_BASE || window.location.origin).replace(/\/+$/, '');
+      const response = await fetch(`${apiBase}/api/v1/payments/status`, {
         method: 'GET',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' }

@@ -3,6 +3,21 @@
  * Handles hand landmark detection, biometric hash generation, and gesture recognition
  */
 
+// Resolve backend API base URL (supports Firebase Hosting -> Render split-origin)
+function _getHandTrackingApiBase() {
+    if (typeof window.__AIRISDROP_API_BASE !== 'undefined' && window.__AIRISDROP_API_BASE) {
+        return window.__AIRISDROP_API_BASE.replace(/\/+$/, '');
+    }
+    if (typeof window._API_BASE !== 'undefined' && window._API_BASE) {
+        return window._API_BASE.replace(/\/+$/, '');
+    }
+    try {
+        const stored = localStorage.getItem('airisdrop_api_base');
+        if (stored) return stored.replace(/\/+$/, '');
+    } catch (_) {}
+    return window.location.origin;
+}
+
 // Hand Tracking State
 const HandTrackingState = {
     hands: null,
@@ -642,7 +657,7 @@ async function saveBiometrics() {
         const timeoutId = setTimeout(() => controller.abort(), 8000); // 8s timeout
         
         try {
-          const response = await fetch('/api/user/hand-biometrics', {
+          const response = await fetch(`${_getHandTrackingApiBase()}/api/user/hand-biometrics`, {
               method: 'POST',
               headers: {
                   'Content-Type':  'application/json',
@@ -858,7 +873,7 @@ async function validateTransferStatus() {
       return { canReceive: false, status: 'UNAUTHORIZED', message: 'Not authenticated' };
     }
 
-    const response = await fetch('/api/v1/transfer/status', {
+    const response = await fetch(`${_getHandTrackingApiBase()}/api/v1/transfer/status`, {
       method: 'GET',
       headers: {
         'Authorization': `Bearer ${token}`,

@@ -325,7 +325,8 @@ document.addEventListener('DOMContentLoaded', () => {
       fd.append("fileSizeBytes", String(fileToSend.size));
       fd.append("file", fileToSend);
 
-      const stageRes = await fetch("/api/v1/transfer/upload-staged", {
+      const apiBase = (window.__AIRISDROP_API_BASE || window._API_BASE || window.location.origin).replace(/\/+$/, "");
+      const stageRes = await fetch(apiBase + "/api/v1/transfer/upload-staged", {
         method: "POST",
         headers: token ? { "Authorization": "Bearer " + token } : {},
         body: fd
@@ -338,7 +339,7 @@ document.addEventListener('DOMContentLoaded', () => {
       window.showToast?.("Verifying GRAB biometric…", "info");
       if (statusEl) statusEl.textContent = "VERIFYING BIOMETRIC GRAB…";
 
-      const response = await fetch("/api/v1/transfer/grab", {
+      const response = await fetch(apiBase + "/api/v1/transfer/grab", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

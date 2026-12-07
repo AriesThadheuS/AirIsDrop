@@ -109,13 +109,17 @@ async function verifyAuthWithBackend() {
       signal: AbortSignal.timeout(API_TIMEOUT_MS),
     });
 
-    if (response.status === 401) {
+    if (response.status === 401 || response.status === 403) {
       return { authenticated: false };
     }
 
     if (response.ok) {
       const user = await response.json();
       return { authenticated: true, user };
+    }
+
+    if (response.status === 429 || response.status >= 500) {
+      throw new Error(`Verify returned HTTP ${response.status}`);
     }
 
     return { authenticated: false, error: 'Verification failed' };
@@ -558,7 +562,7 @@ async function detectPaymentSystem() {
   if (window._paymentSystemDetected !== undefined) return window._paymentSystemDetected;
 
   try {
-    const response = await fetch('/api/v1/payments/status', {
+    const response = await fetch(`${BACKEND_URL}/api/v1/payments/status`, {
       method: 'HEAD',
       credentials: 'include',
     });

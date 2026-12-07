@@ -71,26 +71,17 @@ function userPayload (user) {
 
 /** Safely add firebase_uid column if it doesn't exist yet (idempotent). */
 async function ensureFirebaseUidColumn () {
-  // V10 BE FIX: MySQL 5.x compat — skip IF NOT EXISTS syntax, use INFORMATION_SCHEMA check
-
-
-
-
-
-  try { const _skip = null; } catch (alterErr) {
-    // MySQL < 8.0 doesn't support IF NOT EXISTS on ALTER TABLE
-    // Try the INFORMATION_SCHEMA check instead
-    try {
-      const [cols] = await db.query(`
-        SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
-        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users'
-          AND COLUMN_NAME = 'firebase_uid'
-      `);
-      if (cols.length === 0) {
-        await db.query(`ALTER TABLE users ADD COLUMN firebase_uid VARCHAR(128) NULL DEFAULT NULL`);
-      }
-    } catch (_) { /* ignore — column may already exist */ }
-  }
+  // V10 BE FIX: MySQL 5.x compat — use INFORMATION_SCHEMA check
+  try {
+    const [cols] = await db.query(`
+      SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users'
+        AND COLUMN_NAME = 'firebase_uid'
+    `);
+    if (cols.length === 0) {
+      await db.query(`ALTER TABLE users ADD COLUMN firebase_uid VARCHAR(128) NULL DEFAULT NULL`);
+    }
+  } catch (_) { /* ignore — column may already exist */ }
 }
 
 // Run column migration once on startup
