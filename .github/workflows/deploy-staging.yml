@@ -1,7 +1,12 @@
-name: AirIsDrop Staging CD Deployment
+﻿name: AirIsDrop Staging CD Deployment
+# ARCHIVED 2026-12: Staging deploys Docker images; no live staging env — archived
+# No push/PR auto-triggers. Manual dispatch only. See deploy-production.yml.
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:
+    inputs:
+      archived:
+        description: "ARCHIVED workflow — do not run. See deploy-production.yml."
+        required: false
 env:
   REGISTRY: ghcr.io
   IMAGE_BACKEND: ghcr.io/${{ github.repository }}/backend

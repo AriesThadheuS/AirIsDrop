@@ -1,4 +1,4 @@
-##############################################################################
+﻿##############################################################################
 # AirIsDrop — Production Deployment Pipeline (Consolidated)
 #
 # Replaces:
@@ -19,10 +19,14 @@
 
 name: Production Deployment Pipeline
 
+# ARCHIVED 2026-12: Superseded by deploy-production.yml
+# No push/PR auto-triggers. Manual dispatch only. See deploy-production.yml.
 on:
-  push:
-    branches: [ main ]
-
+  workflow_dispatch:
+    inputs:
+      archived:
+        description: "ARCHIVED workflow — do not run. See deploy-production.yml."
+        required: false
 concurrency:
   group: production-deploy-${{ github.ref }}
   cancel-in-progress: false   # never cancel a deploy mid-flight

@@ -1,11 +1,13 @@
 name: AirIsDrop Enterprise CI/CD Pipeline
 
+# ARCHIVED 2026-12: Superseded by deploy-production.yml
+# No push/PR auto-triggers. Manual dispatch only. See deploy-production.yml.
 on:
-  push:
-    branches: [ main ]
-  pull_request:
-    branches: [ main ]
-
+  workflow_dispatch:
+    inputs:
+      archived:
+        description: "ARCHIVED workflow  do not run. See deploy-production.yml."
+        required: false
 env:
   PYTHON_VERSION: '3.10'
   NODE_VERSION: '20.x'
@@ -86,10 +88,10 @@ jobs:
           echo "FastAPI Microservice @ ws://localhost:8000 is healthy!"
 
   # ===========================================================================
-  # STAGE 3: PLAYWRIGHT 360ÃÂ° CHAOS & HARDWARE EMULATION SUITE
+  # STAGE 3: PLAYWRIGHT 360 CHAOS & HARDWARE EMULATION SUITE
   # ===========================================================================
   playwright_chaos_audit:
-    name: "Stage 3: Playwright 360ÃÂ° Chaos & Mobile Hardware Suite"
+    name: "Stage 3: Playwright 360 Chaos & Mobile Hardware Suite"
     needs: backend_and_database
     runs-on: ubuntu-24.04
 
@@ -225,7 +227,7 @@ jobs:
                   "type": "section",
                   "text": {
                     "type": "mrkdwn",
-                    "text": "*AirIsDrop CI/CD Status:* ${{ needs.deploy_production.result == 'success' && 'Ã¢ÂÂ PASSED & DEPLOYED' || 'Ã¢ÂÂ BUILD FAILED' }}\n*Branch:* `${{ github.ref }}`\n*Triggered by:* `${{ github.actor }}`\n<${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}|View GitHub Actions Logs>"
+                    "text": "*AirIsDrop CI/CD Status:* ${{ needs.deploy_production.result == 'success' && ' PASSED & DEPLOYED' || ' BUILD FAILED' }}\n*Branch:* `${{ github.ref }}`\n*Triggered by:* `${{ github.actor }}`\n<${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}|View GitHub Actions Logs>"
                   }
                 }
               ]

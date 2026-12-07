@@ -1,10 +1,13 @@
-name: Deploy UAT to Firebase Hosting
+﻿name: Deploy UAT to Firebase Hosting
 
+# ARCHIVED 2026-12: Superseded by deploy-uat.yml (canonical UAT workflow)
+# No push/PR auto-triggers. Manual dispatch only. See deploy-production.yml.
 on:
-  push:
-    branches:
-      - UAT
-
+  workflow_dispatch:
+    inputs:
+      archived:
+        description: "ARCHIVED workflow — do not run. See deploy-production.yml."
+        required: false
 jobs:
   build_and_deploy_uat:
     runs-on: ubuntu-24.04

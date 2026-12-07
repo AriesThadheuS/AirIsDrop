@@ -1,11 +1,13 @@
-name: AirIsDrop CI/CD Automated Testing & UAT Pipeline
+﻿name: AirIsDrop CI/CD Automated Testing & UAT Pipeline
 
+# ARCHIVED 2026-12: Superseded by deploy-production.yml + qa_pipeline.yml
+# No push/PR auto-triggers. Manual dispatch only. See deploy-production.yml.
 on:
-  push:
-    branches: [ main, develop, uat ]
-  pull_request:
-    branches: [ main ]
-
+  workflow_dispatch:
+    inputs:
+      archived:
+        description: "ARCHIVED workflow — do not run. See deploy-production.yml."
+        required: false
 jobs:
   # Job 1: Headless Playwright Video Injection E2E Tests inside Docker
   playwright-e2e-tests:

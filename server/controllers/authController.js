@@ -212,7 +212,15 @@ exports.signup = async (req, res) => {
 /* ─── LOGIN ─────────────────────────────────────────────── */
 
 exports.login = async (req, res) => {
-  const { email, password, firebase_uid: bodyUid, forceTakeover } = req.body;
+  const { email, password, firebase_uid: bodyUid } = req.body;
+  // SECURITY FIX (forceTakeover): Raw forceTakeover body flag is REMOVED.
+  // Session takeover is now controlled server-side only:
+  //   - Stale sessions (>5 min old) are automatically superseded.
+  //   - Same-device re-login: caller provides takeoverToken = current active_session_token,
+  //     proving they already hold that session. This is never truthy for a different device
+  //     that never received the token.
+  //   - No unauthenticated forceTakeover flag accepted.
+  const takeoverToken  = typeof req.body.takeoverToken === 'string' ? req.body.takeoverToken.trim() : null;
   const firebaseUser  = req.user || null;
   const isFirebaseMode = !!firebaseUser;
 
@@ -263,27 +271,50 @@ exports.login = async (req, res) => {
       const hasActiveSession = user.active_session_token && user.last_active_at
         && sessionAge < SESSION_WINDOW_MS;
 
-      // V10 HP FIX: Only block if session is genuinely active (< 5 min old).
-      // Sessions older than 5 minutes are treated as crashed/stale and auto-superseded.
-      if (hasActiveSession && sessionAge < 300000 && !forceTakeover) {
-        // User is already logged in somewhere else — return 409 with Force Logout option
-        console.warn(`[AUTH] Active session detected for user ${user.id} (${effectiveEmail}) — login from new device blocked`);
+      // SECURITY FIX: Determine if the requesting device may supersede the existing session.
+      //
+      // allowTakeover is true only when ONE of these is verified server-side:
+      //   A) Session is stale (>= 5 min old) — treated as crashed/abandoned.
+      //   B) The caller supplies takeoverToken that matches the active_session_token
+      //      in the DB, proving they already hold the current session's credential
+      //      (i.e. this is a re-login from the SAME device that owns the session).
+      //
+      // A raw 'forceTakeover: true' body flag is NEVER trusted — it was removed above.
+      // A missing or wrong takeoverToken from a different device gets 409.
+      const tokenMatchesCurrent = takeoverToken &&
+        user.active_session_token &&
+        crypto.timingSafeEqual(
+          Buffer.from(takeoverToken.padEnd(64, '\0').slice(0, 64)),
+          Buffer.from(user.active_session_token.padEnd(64, '\0').slice(0, 64))
+        );
+
+      const allowTakeover = !hasActiveSession ||                // no competing session
+                            sessionAge >= 300000  ||             // stale (>= 5 min)
+                            tokenMatchesCurrent;                 // same-device re-login
+
+      if (hasActiveSession && sessionAge < 300000 && !allowTakeover) {
+        // Different device, fresh session, no matching token — block.
+        console.warn(
+          `[AUTH SECURITY] Session takeover attempt blocked for user ${user.id} ` +
+          `(${effectiveEmail}) from IP=${req.ip} — ` +
+          `takeoverToken=${takeoverToken ? 'provided_but_wrong' : 'not_provided'}`
+        );
         return res.status(409).json({
           error: 'ACTIVE_SESSION_EXISTS',
           code: 'SESSION_OVERLAP',
-          message: '⚠️ ACCOUNT IN USE: You are already logged in on another device. Please logout from that device first to prevent session overlap.',
+          message: '⚠️ ACCOUNT IN USE: You are already logged in on another device. ' +
+                   'Please logout from that device first to prevent session overlap.',
           forceLogoutOption: true,
           lastActiveAt: user.last_active_at,
         });
       }
 
       // Generate new session token (UUID v4)
-      const crypto = require('crypto');
       const newSessionToken = crypto.randomUUID();
 
-      // If forceTakeover=true or stale session (>= 5 min), supersede the old session
-      if (forceTakeover) {
-        console.info(`[AUTH] Force logout initiated for user ${user.id} — previous session terminated`);
+      // Log the supersede reason
+      if (hasActiveSession && tokenMatchesCurrent) {
+        console.info(`[AUTH] Same-device re-login for user ${user.id} — session refreshed`);
       } else if (hasActiveSession && sessionAge >= 300000) {
         console.info(`[AUTH] Stale session auto-superseded for user ${user.id} (session age: ${Math.floor(sessionAge / 1000)}s)`);
       }
@@ -305,7 +336,7 @@ exports.login = async (req, res) => {
         token, 
         user: userPayload(user),
         sessionToken: newSessionToken,  // Return for client-side tracking
-        message: forceTakeover ? 'Previous session terminated. New login session established.' : 'Login successful',
+        message: tokenMatchesCurrent ? 'Session refreshed on same device.' : 'Login successful',
       });
 
     } else {
@@ -330,16 +361,32 @@ exports.login = async (req, res) => {
       }
 
       // ── PART 3 FIX: Single-Device Session Lock (bcrypt mode) ────────────────
-      const currentTime = Date.now();
-      const SESSION_WINDOW_MS = 30 * 60 * 1000; // 30-minute session window
-      const sessionAge = currentTime - new Date(user.last_active_at).getTime();
-      const hasActiveSession = user.active_session_token && user.last_active_at
-        && sessionAge < SESSION_WINDOW_MS;
+      const currentTimeBcrypt = Date.now();
+      const SESSION_WINDOW_MS_BCRYPT = 30 * 60 * 1000;
+      const sessionAgeBcrypt = currentTimeBcrypt - new Date(user.last_active_at).getTime();
+      const hasActiveSessionBcrypt = user.active_session_token && user.last_active_at
+        && sessionAgeBcrypt < SESSION_WINDOW_MS_BCRYPT;
 
-      // V10 HP FIX: Only block if session is genuinely active (< 5 min old).
-      // Sessions older than 5 minutes are treated as crashed/stale and auto-superseded.
-      if (hasActiveSession && sessionAge < 300000 && !forceTakeover) {
-        console.warn(`[AUTH] Active session detected for user ${user.id} (${effectiveEmail}) — login from new device blocked`);
+      // SECURITY FIX: Same takeover rules as Firebase mode.
+      // Stale sessions auto-superseded. Same-device re-login via takeoverToken.
+      // Raw forceTakeover flag removed — not trusted.
+      const tokenMatchesBcrypt = takeoverToken &&
+        user.active_session_token &&
+        crypto.timingSafeEqual(
+          Buffer.from(takeoverToken.padEnd(64, '\0').slice(0, 64)),
+          Buffer.from(user.active_session_token.padEnd(64, '\0').slice(0, 64))
+        );
+
+      const allowTakeoverBcrypt = !hasActiveSessionBcrypt ||
+                                  sessionAgeBcrypt >= 300000 ||
+                                  tokenMatchesBcrypt;
+
+      if (hasActiveSessionBcrypt && sessionAgeBcrypt < 300000 && !allowTakeoverBcrypt) {
+        console.warn(
+          `[AUTH SECURITY] Session takeover attempt blocked for user ${user.id} ` +
+          `(${effectiveEmail}) from IP=${req.ip} — ` +
+          `takeoverToken=${takeoverToken ? 'provided_but_wrong' : 'not_provided'}`
+        );
         return res.status(409).json({
           error: 'ACTIVE_SESSION_EXISTS',
           code: 'SESSION_OVERLAP',
@@ -350,13 +397,12 @@ exports.login = async (req, res) => {
       }
 
       // Generate new session token
-      const crypto = require('crypto');
       const newSessionToken = crypto.randomUUID();
 
-      if (forceTakeover) {
-        console.info(`[AUTH] Force logout initiated for user ${user.id} — previous session terminated`);
-      } else if (hasActiveSession && sessionAge >= 300000) {
-        console.info(`[AUTH] Stale session auto-superseded for user ${user.id} (session age: ${Math.floor(sessionAge / 1000)}s)`);
+      if (tokenMatchesBcrypt) {
+        console.info(`[AUTH] Same-device re-login for user ${user.id} — session refreshed`);
+      } else if (hasActiveSessionBcrypt && sessionAgeBcrypt >= 300000) {
+        console.info(`[AUTH] Stale session auto-superseded for user ${user.id} (session age: ${Math.floor(sessionAgeBcrypt / 1000)}s)`);
       }
 
       // Update session token in database
@@ -376,7 +422,7 @@ exports.login = async (req, res) => {
         token, 
         user: userPayload(user),
         sessionToken: newSessionToken,
-        message: forceTakeover ? 'Previous session terminated. New login session established.' : 'Login successful',
+        message: tokenMatchesBcrypt ? 'Session refreshed on same device.' : 'Login successful',
       });
     }
 

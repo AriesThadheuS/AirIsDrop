@@ -1,10 +1,13 @@
-name: Deploy Main to Firebase Hosting
+﻿name: Deploy Main to Firebase Hosting
 
+# ARCHIVED 2026-12: Flutter-only build, outdated — superseded by deploy-production.yml
+# No push/PR auto-triggers. Manual dispatch only. See deploy-production.yml.
 on:
-  push:
-    branches:
-      - main
-
+  workflow_dispatch:
+    inputs:
+      archived:
+        description: "ARCHIVED workflow — do not run. See deploy-production.yml."
+        required: false
 jobs:
   build_and_deploy:
     runs-on: ubuntu-24.04
