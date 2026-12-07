@@ -69,10 +69,29 @@ function userPayload (user) {
   return { id: user.id, username: user.username, email: user.email };
 }
 
-/** Safely add firebase_uid column if it doesn't exist yet (idempotent). */
+/** Safely create users table if missing and add firebase_uid column if it doesn't exist yet (idempotent). */
 async function ensureFirebaseUidColumn () {
-  // V10 BE FIX: MySQL 5.x compat — use INFORMATION_SCHEMA check
+  // V10 BE FIX: Ensure users table exists on fresh cloud DBs (e.g. Aiven defaultdb),
+  // then ensure firebase_uid column exists using INFORMATION_SCHEMA check.
   try {
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS users (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        username VARCHAR(64) NOT NULL,
+        email VARCHAR(255) NOT NULL,
+        password_hash VARCHAR(255) NOT NULL,
+        firebase_uid VARCHAR(128) NULL DEFAULT NULL,
+        status VARCHAR(32) NOT NULL DEFAULT 'ACTIVE',
+        active_session_token VARCHAR(64) NULL DEFAULT NULL,
+        last_active_at TIMESTAMP NULL DEFAULT NULL,
+        plan_tier VARCHAR(32) NOT NULL DEFAULT 'FREE',
+        plan_expires_at TIMESTAMP NULL DEFAULT NULL,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_email (email),
+        UNIQUE KEY uq_username (username),
+        INDEX idx_firebase_uid (firebase_uid)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    `);
     const [cols] = await db.query(`
       SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users'
@@ -81,7 +100,9 @@ async function ensureFirebaseUidColumn () {
     if (cols.length === 0) {
       await db.query(`ALTER TABLE users ADD COLUMN firebase_uid VARCHAR(128) NULL DEFAULT NULL`);
     }
-  } catch (_) { /* ignore — column may already exist */ }
+  } catch (err) {
+    console.warn('[authController] ensureFirebaseUidColumn warning:', err.message);
+  }
 }
 
 // Run column migration once on startup

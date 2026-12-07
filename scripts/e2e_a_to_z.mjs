@@ -103,10 +103,16 @@ function attachListeners(page, label, logs) {
   page.on('requestfailed', (req) => {
     logs.networkErrors.push(`[${label}][FAILED] ${req.method()} ${req.url()} -> ${req.failure()?.errorText || 'unknown'}`);
   });
-  page.on('response', (res) => {
+  page.on('response', async (res) => {
     const status = res.status();
     if (status >= 400) {
-      logs.networkErrors.push(`[${label}][HTTP ${status}] ${res.request().method()} ${res.url()}`);
+      let detail = '';
+      if (status >= 500) {
+        try {
+          detail = ' :: ' + redact((await res.text()).slice(0, 200));
+        } catch (_) {}
+      }
+      logs.networkErrors.push(`[${label}][HTTP ${status}] ${res.request().method()} ${res.url()}${detail}`);
     }
   });
 }
