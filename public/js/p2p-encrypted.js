@@ -359,13 +359,17 @@ class P2PTransferEngineEncrypted {
     this._sessionId = sessionId;
     this._setStatus('initializing');
 
-    // Fetch session + encryption key from signaling server
-    // BUG-RECEIVER FIX: add AbortSignal.timeout — without it initReceiver hung
-    // indefinitely when the backend was slow, with no feedback to the UI.
-    const res = await fetch(`${API_BASE_P2P}/api/p2p/session/${sessionId}`, {
-      headers: { ...getAuthHeader() },
-      signal: AbortSignal.timeout(10000),
-    });
+    // Fetch session + encryption key from signaling server.
+    // Retry briefly on 404 in case Receiver accepts before Sender's /api/p2p/stage finishes.
+    let res;
+    for (let attempt = 0; attempt < 8; attempt++) {
+      res = await fetch(`${API_BASE_P2P}/api/p2p/session/${sessionId}`, {
+        headers: { ...getAuthHeader() },
+        signal: AbortSignal.timeout(10000),
+      });
+      if (res.status !== 404) break;
+      await new Promise(r => setTimeout(r, 700));
+    }
     if (!res.ok) throw new Error(`Failed to fetch session: ${res.status}`);
 
     const { session } = await res.json();
