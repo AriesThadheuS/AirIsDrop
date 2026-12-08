@@ -17,6 +17,39 @@ const router      = express.Router();
 const db          = require('../config/db');
 const verifyToken = require('../middleware/verifyToken');
 
+// Ensure P2P tables exist on fresh cloud DBs
+(async function ensureP2PTables() {
+  try {
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS p2p_sessions (
+        session_id VARCHAR(64) PRIMARY KEY,
+        sender_uid VARCHAR(128) NOT NULL,
+        receiver_uid VARCHAR(128) NULL DEFAULT NULL,
+        status VARCHAR(32) NOT NULL DEFAULT 'INITIATED',
+        expires_at DATETIME NULL DEFAULT NULL,
+        signal_type VARCHAR(32) NOT NULL DEFAULT 'ULTRASONIC_FSK',
+        encryption_key TEXT NULL,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_p2p_status (session_id, status)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    `);
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS transfer_logs (
+        id BIGINT AUTO_INCREMENT PRIMARY KEY,
+        session_id VARCHAR(64) NOT NULL,
+        file_name VARCHAR(255) NULL,
+        file_size_bytes BIGINT NULL,
+        sha256_checksum VARCHAR(64) NULL,
+        transfer_status VARCHAR(32) NOT NULL DEFAULT 'SUCCESS',
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_tl_session (session_id)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    `);
+  } catch (err) {
+    console.warn('[p2pRoutes] ensureP2PTables warning:', err.message);
+  }
+})();
+
 // BUG-012: All routes require authentication
 router.post('/stage', verifyToken, async (req, res) => {
   const { session_id, sender_id, payload_meta, expires_at, encryptionKey } = req.body;
@@ -38,8 +71,8 @@ router.post('/stage', verifyToken, async (req, res) => {
     await db.query(
       `INSERT INTO p2p_sessions
          (session_id, sender_uid, status, expires_at, signal_type, encryption_key)
-       VALUES (?, ?, "INITIATED", ?, "ULTRASONIC_FSK", ?)
-       ON DUPLICATE KEY UPDATE status = "INITIATED", encryption_key = VALUES(encryption_key)`,
+       VALUES (?, ?, 'INITIATED', ?, 'ULTRASONIC_FSK', ?)
+       ON DUPLICATE KEY UPDATE status = 'INITIATED', encryption_key = VALUES(encryption_key)`,
       [
         session_id,
         authenticatedUserId || sender_id || 'anonymous',
@@ -64,7 +97,7 @@ router.get('/session/:sessionId', verifyToken, async (req, res) => {
       `SELECT session_id, sender_uid, receiver_uid, status, expires_at,
               signal_type, encryption_key AS encryptionKey
        FROM p2p_sessions
-       WHERE session_id = ? AND status = "INITIATED"
+       WHERE session_id = ? AND status = 'INITIATED'
          AND (expires_at IS NULL OR expires_at > NOW())`,
       [req.params.sessionId]
     );
@@ -140,11 +173,11 @@ router.post('/complete', verifyToken, async (req, res) => {
     }
 
     await db.query(
-      'UPDATE p2p_sessions SET status = "COMPLETED" WHERE session_id = ?',
+      "UPDATE p2p_sessions SET status = 'COMPLETED' WHERE session_id = ?",
       [session_id]
     );
     await db.query(
-      'INSERT INTO transfer_logs (session_id, transfer_status) VALUES (?, "SUCCESS")',
+      "INSERT INTO transfer_logs (session_id, transfer_status) VALUES (?, 'SUCCESS')",
       [session_id]
     );
     res.json({ success: true });
