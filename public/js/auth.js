@@ -103,10 +103,26 @@ let _fbSignOut    = null;   // signOut fn
       if (typeof window.__markAuthHydrated === 'function') window.__markAuthHydrated();
       if (user) {
         try {
-          const freshToken = await user.getIdToken(/* forceRefresh */ false);
-          // V10: Store in sessionStorage (not localStorage) + clear legacy localStorage
-          sessionStorage.setItem('airisdrop_token', freshToken);
-          localStorage.removeItem('airisdrop_token');
+          // Do not overwrite an active backend-issued access JWT with a Firebase ID token
+          const existing = sessionStorage.getItem('airisdrop_token') || localStorage.getItem('airisdrop_token');
+          let hasValidBackendJwt = false;
+          if (existing) {
+            try {
+              const parts = existing.split('.');
+              if (parts.length === 3) {
+                const p = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
+                if (p && p.jti && p.type === 'access' && p.exp && p.exp > Math.floor(Date.now() / 1000)) {
+                  hasValidBackendJwt = true;
+                }
+              }
+            } catch (_) {}
+          }
+          if (!hasValidBackendJwt) {
+            const freshToken = await user.getIdToken(/* forceRefresh */ false);
+            // V10: Store in sessionStorage (not localStorage) + clear legacy localStorage
+            sessionStorage.setItem('airisdrop_token', freshToken);
+            localStorage.removeItem('airisdrop_token');
+          }
         } catch (_) { /* silent — expired Firebase session, leave token as-is */ }
       }
       // user === null means signed out — handled by explicit logout(), not here
