@@ -114,8 +114,8 @@ async function verifyAuthWithBackend() {
     }
 
     if (response.ok) {
-      const user = await response.json();
-      return { authenticated: true, user };
+      const data = await response.json();
+      return { authenticated: true, user: data.user || data };
     }
 
     if (response.status === 429 || response.status >= 500) {
@@ -188,6 +188,47 @@ async function enforceAuthGuard() {
     return; // Public page, no auth required
   }
 
+function hydrateUserUI(verifiedUser) {
+  let stored = {};
+  try {
+    stored = JSON.parse(sessionStorage.getItem('airisdrop_user') || localStorage.getItem('airisdrop_user') || '{}') || {};
+  } catch (_) {}
+
+  const user = { ...stored, ...(verifiedUser || {}) };
+  if (stored.username && !verifiedUser?.username) user.username = stored.username;
+
+  if (user && (user.username || user.email || user.id || user.uid)) {
+    try {
+      sessionStorage.setItem('airisdrop_user', JSON.stringify(user));
+    } catch (_) {}
+  }
+
+  window.__AIRISDROP_USER = user;
+  window.AppState = window.AppState || {};
+  window.AppState.user = user;
+
+  const displayName = user.username || user.displayName || (user.email ? user.email.split('@')[0] : '') || '';
+  if (!displayName) return;
+
+  ['dashboard-nav-user', 'nav-username', 'user-name', 'profile-nav-user', 'profile-display-name', 'sender-nav-user', 'rx-nav-user'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = displayName;
+  });
+
+  const profileHandle = document.getElementById('profile-username');
+  if (profileHandle) {
+    profileHandle.textContent = `@${displayName.toLowerCase().replace(/\s+/g, '_')}`;
+  }
+  const profileEmail = document.getElementById('profile-email');
+  if (profileEmail && user.email) {
+    profileEmail.textContent = user.email;
+    profileEmail.setAttribute('title', user.email);
+  }
+}
+
+  // Hydrate immediately from stored session before backend verify completes
+  hydrateUserUI();
+
   // Fast local check first
   const hasLocalToken = isLocalTokenValid();
   if (!hasLocalToken) {
@@ -216,9 +257,9 @@ async function enforceAuthGuard() {
     }
   }
 
-  // Store user info in window for use by other modules
-  window.__AIRISDROP_USER = authStatus.user;
-  console.log(`[app.v8] Auth verified for user: ${authStatus.user?.email || 'unknown'}`);
+  // Store user info in window and hydrate UI across all pages
+  hydrateUserUI(authStatus.user);
+  console.log(`[app.v8] Auth verified for user: ${authStatus.user?.username || authStatus.user?.email || 'unknown'}`);
 }
 
 /* ─── PHASE 2: SVG SANITIZER PROTECTION ──────────────────────── */

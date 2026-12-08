@@ -194,23 +194,25 @@ router.get('/verify', verifyToken, async (req, res) => {
       });
     }
 
-    // If user has session token in database, verify jti matches
+    // Look up user in MySQL to surface real registered username & verify session
+    let dbUser = null;
     const userId = user.id || user.uid;
     if (userId) {
       try {
         const db = require('../config/db');
         const [rows] = await db.query(
-          `SELECT active_session_token FROM users WHERE id = ? OR firebase_uid = ? LIMIT 1`,
+          `SELECT id, username, email, active_session_token FROM users WHERE id = ? OR firebase_uid = ? LIMIT 1`,
           [userId, String(userId)]
         );
         
-        if (rows.length > 0 && rows[0].active_session_token) {
-          // Optional: verify jti against stored session (advanced revocation check)
-          // For now, just confirm user exists and session is not explicitly revoked
-          console.info(`[authRoutes /verify] Session verified for user ${userId}`, {
-            jti: decoded.jti,
-            email: user.email,
-          });
+        if (rows.length > 0) {
+          dbUser = rows[0];
+          if (rows[0].active_session_token) {
+            console.info(`[authRoutes /verify] Session verified for user ${userId}`, {
+              jti: decoded.jti,
+              email: user.email,
+            });
+          }
         }
       } catch (dbErr) {
         console.warn('[authRoutes /verify] Database session check failed:', dbErr.message);
@@ -223,9 +225,9 @@ router.get('/verify', verifyToken, async (req, res) => {
     return res.status(200).json({
       valid: true,
       user: {
-        id: user.id || user.uid,
-        username: user.username || null,
-        email: user.email,
+        id: dbUser?.id || user.id || user.uid,
+        username: dbUser?.username || user.username || null,
+        email: dbUser?.email || user.email,
         firebase: user.firebase || false,
       },
       session: {

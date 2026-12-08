@@ -651,9 +651,11 @@ window.waitForAuthHydration = waitForAuthHydration;
   }
 
   // Auth-only page + authenticated → send to post-login destination (once, via replace)
-  // BUG-C / BUG-B FIX: This block ONLY runs for the synchronous state captured above.
-  // It will NOT fire again when Firebase onAuthStateChanged refreshes the token later.
-  if (AUTH_ONLY.has(page) && isAuthed) {
+  // Allow explicit navigation to login (?switch=1 or from signup) without bouncing to dashboard.
+  const isExplicitLoginSwitch =
+    page === 'login' &&
+    (window.location.search.includes('switch=1') || /\/signup(\.html)?$/i.test(document.referrer || ''));
+  if (AUTH_ONLY.has(page) && isAuthed && !isExplicitLoginSwitch) {
     const dest = sessionStorage.getItem('airisdrop_redirect_after_login') || 'dashboard.html';
     sessionStorage.removeItem('airisdrop_redirect_after_login');
     window.location.replace(dest);

@@ -30,11 +30,15 @@ const HandTrackingState = {
     handedness: null, // CULPRIT 2 FIX: Track LEFT/RIGHT hand
     enrollmentMode: false, // true when enrolling biometrics
     enrollmentStep: 0, // 0: open hand, 1: closed fist
+    holdFrames: 0,
+    lastHoldGesture: null,
     enrolledLandmarks: {
         openHand: null,
         closedFist: null
     }
 };
+
+const HOLD_FRAMES_REQUIRED = 6;
 
 // MediaPipe Hands configuration
 const HANDS_CONFIG = {
@@ -215,12 +219,30 @@ function stopHandDetection() {
 window.addEventListener('beforeunload', () => stopHandDetection(), { once: true });
 window.addEventListener('pagehide',     () => stopHandDetection(), { once: true });
 
+function updateBioGestureLabel(text, isLocked = false) {
+    const el = document.getElementById('bio-gesture-label');
+    if (!el) return;
+    el.textContent = text;
+    if (isLocked) {
+        el.classList.add('border-[#00FF88]', 'text-[#00FF88]');
+    } else {
+        el.classList.remove('border-[#00FF88]', 'text-[#00FF88]');
+    }
+}
+
 // Process hand detection results
 function onHandResults(results) {
     if (!HandTrackingState.ctx || !HandTrackingState.canvas) return;
     
     const ctx = HandTrackingState.ctx;
     const canvas = HandTrackingState.canvas;
+    const videoEl = HandTrackingState._videoElement;
+    if (videoEl && videoEl.videoWidth > 0 && videoEl.videoHeight > 0) {
+        if (canvas.width !== videoEl.videoWidth || canvas.height !== videoEl.videoHeight) {
+            canvas.width = videoEl.videoWidth;
+            canvas.height = videoEl.videoHeight;
+        }
+    }
     
     // Clear canvas
     ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -236,15 +258,12 @@ function onHandResults(results) {
         const landmarks = results.multiHandLandmarks[0];
         HandTrackingState.landmarks = landmarks;
         
-        // CULPRIT 2 FIX: Capture handedness label (LEFT or RIGHT)
-        // MediaPipe returns results.multiHandedness[0].label which accounts for camera mirror.
-        // For selfie mode (mirror), this already returns the user's actual hand, not the mirrored one.
         if (results.multiHandedness && results.multiHandedness[0]) {
             HandTrackingState.handedness = results.multiHandedness[0].label; // 'Left' or 'Right'
             updateHandednessBadge(HandTrackingState.handedness);
         }
         
-        // Draw landmarks and connections
+        // Draw landmarks, connections, and scan sweep
         drawLandmarks(landmarks);
         drawConnections(landmarks);
         
@@ -252,8 +271,20 @@ function onHandResults(results) {
         const gesture = classifyGesture(landmarks);
         HandTrackingState.currentGesture = gesture;
         
-        // Draw gesture label
+        // Draw gesture label on canvas
         drawGestureLabel(gesture);
+
+        // Update DOM status pill immediately so UI never stays stuck on DETECTING...
+        if (!HandTrackingState.enrollmentMode) {
+            const nameMap = {
+                [GESTURES.OPEN_HAND]: 'GESTURE: OPEN HAND ✋',
+                [GESTURES.CLOSED_FIST]: 'GESTURE: CLOSED FIST ✊',
+                [GESTURES.POINTING]: 'GESTURE: POINTING ☝️',
+                [GESTURES.PEACE]: 'GESTURE: PEACE ✌️',
+                [GESTURES.THUMBS_UP]: 'GESTURE: THUMBS UP 👍'
+            };
+            updateBioGestureLabel(nameMap[gesture] || 'HAND DETECTED — Adjust Pose');
+        }
         
         // Handle enrollment mode
         if (HandTrackingState.enrollmentMode) {
@@ -268,7 +299,18 @@ function onHandResults(results) {
         HandTrackingState.landmarks = null;
         HandTrackingState.currentGesture = null;
         HandTrackingState.handedness = null;
+        HandTrackingState.holdFrames = 0;
+        HandTrackingState.lastHoldGesture = null;
         updateHandednessBadge(null);
+        if (HandTrackingState.enrollmentMode) {
+            updateBioGestureLabel(
+                HandTrackingState.enrollmentStep === 0
+                    ? 'NO HAND IN VIEW — Show OPEN PALM ✋'
+                    : 'OPEN HAND ✓ — Show CLOSED FIST ✊'
+            );
+        } else {
+            updateBioGestureLabel('NO HAND DETECTED');
+        }
     }
 }
 
@@ -425,25 +467,23 @@ function classifyGesture(landmarks) {
 }
 
 function isFingerExtended(landmarks, indices) {
-    // BUG-006 FIX: Guard against missing landmarks (< 21 points from partial occlusion).
-    // If any required landmark is undefined, Math.sqrt(undefined²) → NaN → wrong gesture.
-    if (!landmarks || !landmarks[0] || !landmarks[indices[3]] || !landmarks[indices[4]]) {
+    if (!landmarks || !landmarks[0] || !landmarks[indices[1]] || !landmarks[indices[3]] || !landmarks[indices[4]]) {
         return false;
     }
 
     const wrist = landmarks[0];
-    const tip   = landmarks[indices[4]];
+    const mcp   = landmarks[indices[1]];
     const pip   = landmarks[indices[3]];
+    const tip   = landmarks[indices[4]];
 
-    // Thumb: use the indices array entries, not hardcoded landmarks[2]/[3].
-    // BUG-006 FIX: Old code used `landmarks[3]` and `landmarks[2]` (always thumb anatomy)
-    // regardless of which finger was being tested, corrupting non-thumb classifications.
     if (indices[0] === 0 && indices[1] === 1) {
-        const ip = landmarks[indices[3]];   // ← use indices[3], not hardcoded landmark[3]
-        return distance(tip, wrist) > distance(ip, wrist) * 1.2;
+        return distance(tip, wrist) > distance(pip, wrist) * 1.12;
     }
 
-    return distance(tip, wrist) > distance(pip, wrist) * 1.1;
+    return (
+        distance(tip, wrist) > distance(pip, wrist) * 1.06 &&
+        distance(tip, wrist) > distance(mcp, wrist) * 1.15
+    );
 }
 
 function distance(a, b) {
@@ -513,25 +553,55 @@ function normalizeHandLandmarks(landmarks) {
 function startEnrollment() {
     HandTrackingState.enrollmentMode = true;
     HandTrackingState.enrollmentStep = 0;
+    HandTrackingState.holdFrames = 0;
+    HandTrackingState.lastHoldGesture = null;
     HandTrackingState.enrolledLandmarks = { openHand: null, closedFist: null };
+    updateBioGestureLabel('STEP 1: Show OPEN PALM ✋');
     console.log('Biometric enrollment started - Step 1: Open Hand');
 }
 
 function handleEnrollment(gesture, landmarks) {
-    if (HandTrackingState.enrollmentStep === 0 && gesture === GESTURES.OPEN_HAND) {
-        // ── PART 1A-1: Store normalized landmarks for scale-invariance
-        HandTrackingState.enrolledLandmarks.openHand = normalizeHandLandmarks(landmarks);
-        HandTrackingState.enrollmentStep = 1;
-        console.log('Open hand enrolled - Step 2: Closed Fist');
-        window.dispatchEvent(new CustomEvent('enrollmentStep', { detail: { step: 1, gesture: GESTURES.OPEN_HAND } }));
-    } else if (HandTrackingState.enrollmentStep === 1 && gesture === GESTURES.CLOSED_FIST) {
-        // ── PART 1A-1: Store normalized landmarks for scale-invariance
-        HandTrackingState.enrolledLandmarks.closedFist = normalizeHandLandmarks(landmarks);
-        HandTrackingState.enrollmentStep = 2;
-        console.log('Closed fist enrolled - Enrollment complete');
-        window.dispatchEvent(new CustomEvent('enrollmentComplete', { 
-            detail: { landmarks: HandTrackingState.enrolledLandmarks } 
-        }));
+    const expected = HandTrackingState.enrollmentStep === 0 ? GESTURES.OPEN_HAND : GESTURES.CLOSED_FIST;
+
+    if (gesture !== expected) {
+        HandTrackingState.holdFrames = 0;
+        HandTrackingState.lastHoldGesture = null;
+        if (HandTrackingState.enrollmentStep === 0) {
+            updateBioGestureLabel('STEP 1: Hold OPEN PALM steady ✋');
+        } else {
+            updateBioGestureLabel('OPEN HAND ✓ — Now hold CLOSED FIST ✊');
+        }
+        return;
+    }
+
+    HandTrackingState.holdFrames = (HandTrackingState.lastHoldGesture === expected ? HandTrackingState.holdFrames : 0) + 1;
+    HandTrackingState.lastHoldGesture = expected;
+    const pct = Math.min(100, Math.round((HandTrackingState.holdFrames / HOLD_FRAMES_REQUIRED) * 100));
+
+    if (HandTrackingState.enrollmentStep === 0) {
+        updateBioGestureLabel(`SCANNING OPEN PALM… ${pct}%`);
+        if (HandTrackingState.holdFrames >= HOLD_FRAMES_REQUIRED) {
+            HandTrackingState.enrolledLandmarks.openHand = normalizeHandLandmarks(landmarks);
+            HandTrackingState.enrollmentStep = 1;
+            HandTrackingState.holdFrames = 0;
+            HandTrackingState.lastHoldGesture = null;
+            updateBioGestureLabel('OPEN HAND LOCKED ✓ — Now show CLOSED FIST ✊', true);
+            console.log('Open hand enrolled - Step 2: Closed Fist');
+            window.dispatchEvent(new CustomEvent('enrollmentStep', { detail: { step: 1, gesture: GESTURES.OPEN_HAND } }));
+        }
+    } else if (HandTrackingState.enrollmentStep === 1) {
+        updateBioGestureLabel(`SCANNING CLOSED FIST… ${pct}%`);
+        if (HandTrackingState.holdFrames >= HOLD_FRAMES_REQUIRED) {
+            HandTrackingState.enrolledLandmarks.closedFist = normalizeHandLandmarks(landmarks);
+            HandTrackingState.enrollmentStep = 2;
+            HandTrackingState.holdFrames = 0;
+            HandTrackingState.lastHoldGesture = null;
+            updateBioGestureLabel('BIOMETRICS LOCKED ✓ — Saving…', true);
+            console.log('Closed fist enrolled - Enrollment complete');
+            window.dispatchEvent(new CustomEvent('enrollmentComplete', {
+                detail: { landmarks: HandTrackingState.enrolledLandmarks }
+            }));
+        }
     }
 }
 

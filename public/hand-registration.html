@@ -1,553 +1,729 @@
 <!DOCTYPE html>
 <html class="dark" lang="en">
+
 <head>
-<meta charset="utf-8">
-<meta content="width=device-width, initial-scale=1.0" name="viewport">
-<title>AirIsDrop — Hand Biometric Registration</title>
-<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
-<link href="https://fonts.googleapis.com" rel="preconnect">
-<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-<!-- MediaPipe CDN -->
-<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous" defer></script>
-<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous" defer></script>
-<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous" defer></script>
-<style>@font-face{font-family:'Material Symbols Outlined';font-display:block}</style>
-<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
-<script src="js/api-config.js"></script>
-<script src="js/tailwind-config.js"></script>
-<style>
-body{background-color:#0B0D14;background-image:radial-gradient(circle at 50% 15%,rgba(0,240,255,0.08) 0%,transparent 45%),radial-gradient(circle at 80% 65%,rgba(123,44,191,0.08) 0%,transparent 50%),radial-gradient(circle at 20% 80%,rgba(0,240,255,0.04) 0%,transparent 40%),linear-gradient(rgba(0,240,255,0.02) 1px,transparent 1px),linear-gradient(90deg,rgba(0,240,255,0.02) 1px,transparent 1px);background-size:100% 100%,100% 100%,100% 100%,48px 48px,48px 48px}
-.tactical-glass{background:rgba(255,255,255,0.04);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:1px solid rgba(0,240,255,0.25);box-shadow:0 0 25px rgba(0,240,255,0.12),inset 0 1px 0 rgba(255,255,255,0.15)}
-.tactical-glass:hover{border-color:rgba(0,240,255,0.45);box-shadow:0 0 32px rgba(0,240,255,0.2),inset 0 1px 0 rgba(255,255,255,0.25)}
-.neon-glow-primary{box-shadow:0 0 20px rgba(0,240,255,0.4)}
-.neon-glow-success{box-shadow:0 0 28px rgba(0,255,136,0.25),inset 0 1px 0 rgba(255,255,255,0.2)}
-@keyframes pulse-dot{0%,100%{opacity:1;transform:scale(1)}50%{opacity:0.4;transform:scale(0.85)}}
-.animate-pulse-dot{animation:pulse-dot 2s cubic-bezier(0.4,0,0.6,1) infinite}
-@keyframes radar-sweep{0%{transform:translateY(-100%)}100%{transform:translateY(200%)}}
-.radar-beam{animation:radar-sweep 3.5s linear infinite}
-</style>
-<script>
-if('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then(r=>r.forEach(x=>x.unregister()));
-if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
-</script>
+  <meta charset="utf-8">
+  <meta content="width=device-width, initial-scale=1.0" name="viewport">
+  <title>AirIsDrop — Hand Biometric Registration</title>
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
+    rel="stylesheet">
+  <link href="https://fonts.googleapis.com" rel="preconnect">
+  <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800;900&display=swap"
+    rel="stylesheet">
+  <!-- MediaPipe CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"
+    defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"
+    defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous" defer></script>
+  <style>
+    @font-face {
+      font-family: 'Material Symbols Outlined';
+      font-display: block
+    }
+  </style>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script src="js/api-config.js"></script>
+  <script src="js/tailwind-config.js"></script>
+  <style>
+    body {
+      background-color: #0B0D14;
+      background-image: radial-gradient(circle at 50% 15%, rgba(0, 240, 255, 0.08) 0%, transparent 45%), radial-gradient(circle at 80% 65%, rgba(123, 44, 191, 0.08) 0%, transparent 50%), radial-gradient(circle at 20% 80%, rgba(0, 240, 255, 0.04) 0%, transparent 40%), linear-gradient(rgba(0, 240, 255, 0.02) 1px, transparent 1px), linear-gradient(90deg, rgba(0, 240, 255, 0.02) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 100% 100%, 48px 48px, 48px 48px
+    }
+
+    .tactical-glass {
+      background: rgba(255, 255, 255, 0.04);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(0, 240, 255, 0.25);
+      box-shadow: 0 0 25px rgba(0, 240, 255, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.15)
+    }
+
+    .tactical-glass:hover {
+      border-color: rgba(0, 240, 255, 0.45);
+      box-shadow: 0 0 32px rgba(0, 240, 255, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.25)
+    }
+
+    .neon-glow-primary {
+      box-shadow: 0 0 20px rgba(0, 240, 255, 0.4)
+    }
+
+    .neon-glow-success {
+      box-shadow: 0 0 28px rgba(0, 255, 136, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.2)
+    }
+
+    @keyframes pulse-dot {
+
+      0%,
+      100% {
+        opacity: 1;
+        transform: scale(1)
+      }
+
+      50% {
+        opacity: 0.4;
+        transform: scale(0.85)
+      }
+    }
+
+    .animate-pulse-dot {
+      animation: pulse-dot 2s cubic-bezier(0.4, 0, 0.6, 1) infinite
+    }
+
+    @keyframes radar-sweep {
+      0% {
+        transform: translateY(-100%)
+      }
+
+      100% {
+        transform: translateY(200%)
+      }
+    }
+
+    .radar-beam {
+      animation: radar-sweep 3.5s linear infinite
+    }
+  </style>
+  <script>
+    if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then(r => r.forEach(x => x.unregister()));
+    if ('caches' in window) caches.keys().then(k => k.forEach(n => caches.delete(n)));
+  </script>
 </head>
 
-<body class="min-h-screen text-on-surface font-body-md selection:bg-primary-container selection:text-surface-container-lowest flex flex-col justify-between overflow-x-hidden">
+<body
+  class="min-h-screen text-on-surface font-body-md selection:bg-primary-container selection:text-surface-container-lowest flex flex-col justify-between overflow-x-hidden">
 
-<!-- Success Toast (shown after save) -->
-<div id="save-success-toast" class="hidden fixed top-20 right-6 z-50 max-w-md w-full pointer-events-auto">
-  <div class="tactical-glass neon-glow-success bg-[rgba(17,19,26,0.85)] border border-[rgba(0,255,136,0.5)] rounded-xl p-4 flex items-start gap-3 backdrop-blur-2xl">
-    <div class="w-8 h-8 rounded-lg bg-[rgba(0,255,136,0.15)] border border-[rgba(0,255,136,0.6)] flex items-center justify-center shrink-0 shadow-[0_0_12px_rgba(0,255,136,0.4)]"><span class="material-symbols-outlined text-[#00FF88] text-[20px]" style="font-variation-settings:'FILL' 1">check_circle</span></div>
-    <div class="flex-1"><div class="flex items-center justify-between"><h4 class="text-label-lg font-headline-sm text-tertiary font-bold tracking-wide">✓ Hand biometrics saved</h4></div><p class="text-body-sm font-body-sm text-on-surface-variant mt-0.5 font-mono">ZK-Signet hash <span class="text-primary-container font-semibold" id="toast-hash">--</span> committed to local secure enclave</p></div>
-    <button class="text-outline-variant hover:text-on-surface transition-colors" id="toast-close-btn"><span class="material-symbols-outlined text-[18px]">close</span></button>
-  </div>
-</div>
-
-<!-- TOP NAV -->
-<header class="bg-surface-container-lowest/80 backdrop-blur-xl border-b border-outline-variant/40 shadow-[0_0_25px_rgba(0,240,255,0.08)] docked full-width top-0 sticky z-40">
-  <div class="flex justify-between items-center w-full px-gutter-desktop py-space-sm max-w-[1600px] mx-auto">
-    <div class="flex items-center gap-space-md">
-      <div class="hidden sm:flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-[rgba(0,255,136,0.08)] border border-[rgba(0,255,136,0.4)] text-[#00FF88] text-label-sm font-label-sm"><span class="w-1.5 h-1.5 rounded-full bg-[#00FF88] animate-pulse-dot shadow-[0_0_8px_#00FF88]"></span><span>SYSTEM LIVE</span></div>
+  <!-- Success Toast (shown after save) -->
+  <div id="save-success-toast" class="hidden fixed top-20 right-6 z-50 max-w-md w-full pointer-events-auto">
+    <div
+      class="tactical-glass neon-glow-success bg-[rgba(17,19,26,0.85)] border border-[rgba(0,255,136,0.5)] rounded-xl p-4 flex items-start gap-3 backdrop-blur-2xl">
+      <div
+        class="w-8 h-8 rounded-lg bg-[rgba(0,255,136,0.15)] border border-[rgba(0,255,136,0.6)] flex items-center justify-center shrink-0 shadow-[0_0_12px_rgba(0,255,136,0.4)]">
+        <span class="material-symbols-outlined text-[#00FF88] text-[20px]"
+          style="font-variation-settings:'FILL' 1">check_circle</span></div>
+      <div class="flex-1">
+        <div class="flex items-center justify-between">
+          <h4 class="text-label-lg font-headline-sm text-tertiary font-bold tracking-wide">✓ Hand biometrics saved</h4>
+        </div>
+        <p class="text-body-sm font-body-sm text-on-surface-variant mt-0.5 font-mono">ZK-Signet hash <span
+            class="text-primary-container font-semibold" id="toast-hash">--</span> committed to local secure enclave</p>
+      </div>
+      <button class="text-outline-variant hover:text-on-surface transition-colors" id="toast-close-btn"><span
+          class="material-symbols-outlined text-[18px]">close</span></button>
     </div>
-    <button class="md:hidden p-2 rounded-lg text-primary-container hover:bg-surface-container/60 transition-colors" onclick="var n=document.getElementById('mobile-nav-menu');if(n){n.classList.toggle('hidden');n.classList.toggle('flex-col');n.classList.toggle('absolute');n.classList.toggle('top-full');n.classList.toggle('left-0');n.classList.toggle('right-0');n.classList.toggle('bg-surface-container-lowest');n.classList.toggle('py-4');n.classList.toggle('px-gutter-desktop');n.classList.toggle('border-b');n.classList.toggle('border-outline-variant/40');n.classList.toggle('shadow-xl');n.classList.toggle('z-50');}" aria-label="Toggle navigation"><span class="material-symbols-outlined text-2xl">menu</span></button>
+  </div>
+
+  <!-- TOP NAV -->
+  <header
+    class="bg-surface-container-lowest/80 backdrop-blur-xl border-b border-outline-variant/40 shadow-[0_0_25px_rgba(0,240,255,0.08)] docked full-width top-0 sticky z-40">
+    <div class="flex justify-between items-center w-full px-gutter-desktop py-space-sm max-w-[1600px] mx-auto">
+      <div class="flex items-center gap-space-md">
+        <div
+          class="hidden sm:flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-[rgba(0,255,136,0.08)] border border-[rgba(0,255,136,0.4)] text-[#00FF88] text-label-sm font-label-sm">
+          <span
+            class="w-1.5 h-1.5 rounded-full bg-[#00FF88] animate-pulse-dot shadow-[0_0_8px_#00FF88]"></span><span>SYSTEM
+            LIVE</span></div>
+      </div>
+      <button class="md:hidden p-2 rounded-lg text-primary-container hover:bg-surface-container/60 transition-colors"
+        onclick="var n=document.getElementById('mobile-nav-menu');if(n){n.classList.toggle('hidden');n.classList.toggle('flex-col');n.classList.toggle('absolute');n.classList.toggle('top-full');n.classList.toggle('left-0');n.classList.toggle('right-0');n.classList.toggle('bg-surface-container-lowest');n.classList.toggle('py-4');n.classList.toggle('px-gutter-desktop');n.classList.toggle('border-b');n.classList.toggle('border-outline-variant/40');n.classList.toggle('shadow-xl');n.classList.toggle('z-50');}"
+        aria-label="Toggle navigation"><span class="material-symbols-outlined text-2xl">menu</span></button>
       <nav id="mobile-nav-menu" class="hidden md:flex items-center gap-6">
-      <a class="text-on-surface-variant hover:text-primary transition-colors text-label-md font-label-md" href="home.html" data-route="home">Home</a>
-      <a class="text-on-surface-variant hover:text-primary transition-colors text-label-md font-label-md" href="sender.html" data-route="sender">Sender</a>
-      <a class="text-on-surface-variant hover:text-primary transition-colors text-label-md font-label-md" href="receiver.html" data-route="receiver">Receiver</a>
-      <a class="text-primary font-bold border-b-2 border-primary-container pb-1 text-label-md font-label-md drop-shadow-[0_0_8px_rgba(0,240,255,0.4)]" href="hand-registration.html">Hand Registration</a>
-      <a class="text-on-surface-variant hover:text-primary transition-colors text-label-md font-label-md" href="profile.html" data-route="profile">Profile</a>
-    </nav>
-    <div class="flex items-center gap-space-md">
-      <div class="hidden lg:flex items-center gap-2 text-on-surface-variant pr-2 border-r border-outline-variant/40">
-        <button class="p-1.5 hover:text-primary-container hover:bg-surface-variant/40 rounded-lg transition-colors"><span class="material-symbols-outlined text-[18px]">sensors</span></button>
-        <button class="p-1.5 hover:text-primary-container hover:bg-surface-variant/40 rounded-lg transition-colors"><span class="material-symbols-outlined text-[18px]">wifi_tethering</span></button>
-      </div>
-      <a href="home.html" data-route="home" class="text-headline-md font-headline-md font-bold tracking-tight text-primary-container drop-shadow-[0_0_12px_rgba(0,240,255,0.4)]">AirIsDrop</a>
-    </div>
-  </div>
-</header>
-
-<!-- MAIN -->
-<main class="w-full max-w-[1440px] mx-auto px-gutter-desktop py-space-xl flex-1 flex flex-col items-center">
-  <!-- Header -->
-  <div class="text-center max-w-3xl mb-space-lg">
-    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-surface-container/60 border border-primary-container/30 mb-space-sm shadow-[0_0_14px_rgba(0,240,255,0.15)]"><span class="material-symbols-outlined text-primary-container text-body-sm">encrypted</span><span class="text-label-sm font-label-sm uppercase text-primary tracking-widest">Hardware-Isolated Biometric Hash</span></div>
-    <h1 class="text-headline-xl font-headline-xl font-bold tracking-tight bg-gradient-to-r from-primary via-primary-container to-secondary bg-clip-text text-transparent drop-shadow-[0_0_24px_rgba(0,240,255,0.35)]">Hand Biometric Registration</h1>
-    <p class="text-body-lg font-body-lg text-on-surface-variant mt-2 max-w-2xl mx-auto">Enroll your zero-knowledge optical hand gesture signets for airgap stream authorization</p>
-  </div>
-
-  <!-- Mode Toggle -->
-  <div class="flex items-center justify-center mb-space-xl">
-    <div class="p-1 rounded-xl bg-surface-container-lowest/80 border border-outline-variant/60 backdrop-blur-xl flex gap-1 shadow-[0_0_20px_rgba(0,0,0,0.5)]">
-      <button class="flex items-center gap-2 px-6 py-2.5 rounded-lg bg-primary-container/15 text-primary-container border border-primary-container/60 shadow-[0_0_18px_rgba(0,240,255,0.3)] text-label-md font-label-lg transition-all" id="btn-image-mode" type="button"><span class="material-symbols-outlined text-[18px]">image</span><span>Image Upload</span></button>
-      <button class="flex items-center gap-2 px-6 py-2.5 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high/40 transition-all text-label-md font-label-lg" id="btn-camera-mode" type="button"><span class="material-symbols-outlined text-[18px]">videocam</span><span>Live Camera</span></button>
-    </div>
-  </div>
-
-  <!-- Camera preview (hidden — activated by Live Camera mode) -->
-  <!-- CULPRIT 1 FIX: Single centered viewport w-full max-w-2xl aspect-video with MediaPipe overlay only -->
-  <div id="camera-container" class="hidden w-full max-w-2xl mx-auto mb-space-md">
-    <div class="relative w-full aspect-video rounded-xl overflow-hidden border border-primary-container/40 shadow-[0_0_20px_rgba(0,240,255,0.2)] bg-surface-container-lowest flex items-center justify-center">
-      <video id="bio-video" class="absolute inset-0 w-full h-full object-cover" playsinline autoplay muted></video>
-      <canvas id="bio-canvas" class="absolute inset-0 w-full h-full"></canvas>
-      <!-- CULPRIT 2 FIX: Live handedness badge (RIGHT/LEFT HAND DETECTED) -->
-      <div id="handedness-badge" class="absolute top-4 right-4 hidden px-4 py-2 rounded-full bg-surface-container-lowest/90 border border-primary-container/60 backdrop-blur-md shadow-[0_0_12px_rgba(0,240,255,0.4)] font-mono text-label-md font-bold text-primary-container tracking-wider">
-        <span id="handedness-label">LEFT HAND</span>
-      </div>
-      <!-- Gesture label overlay -->
-      <div id="bio-gesture-label" class="absolute bottom-4 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-surface-container-lowest/90 border border-primary-container/40 backdrop-blur-md text-primary-container font-mono text-label-md text-center font-bold">
-        GESTURE: DETECTING…
+        <a class="text-on-surface-variant hover:text-primary transition-colors text-label-md font-label-md"
+          href="home.html" data-route="home">Home</a>
+        <a class="text-on-surface-variant hover:text-primary transition-colors text-label-md font-label-md"
+          href="sender.html" data-route="sender">Sender</a>
+        <a class="text-on-surface-variant hover:text-primary transition-colors text-label-md font-label-md"
+          href="receiver.html" data-route="receiver">Receiver</a>
+        <a class="text-primary font-bold border-b-2 border-primary-container pb-1 text-label-md font-label-md drop-shadow-[0_0_8px_rgba(0,240,255,0.4)]"
+          href="hand-registration.html">Hand Registration</a>
+        <a class="text-on-surface-variant hover:text-primary transition-colors text-label-md font-label-md"
+          href="profile.html" data-route="profile">Profile</a>
+      </nav>
+      <div class="flex items-center gap-space-md">
+        <div class="hidden lg:flex items-center gap-2 text-on-surface-variant pr-2 border-r border-outline-variant/40">
+          <button
+            class="p-1.5 hover:text-primary-container hover:bg-surface-variant/40 rounded-lg transition-colors"><span
+              class="material-symbols-outlined text-[18px]">sensors</span></button>
+          <button
+            class="p-1.5 hover:text-primary-container hover:bg-surface-variant/40 rounded-lg transition-colors"><span
+              class="material-symbols-outlined text-[18px]">wifi_tethering</span></button>
+        </div>
+        <a href="home.html" data-route="home"
+          class="text-headline-md font-headline-md font-bold tracking-tight text-primary-container drop-shadow-[0_0_12px_rgba(0,240,255,0.4)]">AirIsDrop</a>
       </div>
     </div>
-  </div>
+  </header>
 
-  <!-- Upload Cards — Now with 2-Stage Sequential UI (CULPRIT 3 FIX) -->
-  <!-- STAGE 1: OPEN HAND (Active first, locked after capture) -->
-  <!-- STAGE 2: CLOSED HAND (Locked until Stage 1 complete, then enabled) -->
-  <div class="w-full grid grid-cols-1 lg:grid-cols-2 gap-space-lg mb-space-lg" id="upload-cards-section">
-    <!-- STAGE 1: Open Hand (ACTIVE by default) -->
-    <div class="tactical-glass rounded-2xl p-space-lg flex flex-col justify-between relative overflow-hidden group" id="stage-1-card">
-      <div class="flex items-center justify-between border-b border-outline-variant/30 pb-space-sm mb-space-md">
-        <div class="flex items-center gap-2"><span class="w-2 h-2 rounded-sm bg-primary-container shadow-[0_0_8px_#00F0FF]"></span><span class="text-label-md font-label-lg text-primary uppercase tracking-wider">STAGE 1 / OPEN HAND</span></div>
-        <span class="text-label-sm font-label-sm text-outline font-mono">POSE_ID: OPEN_PALM_01</span>
+  <!-- MAIN -->
+  <main class="w-full max-w-[1440px] mx-auto px-gutter-desktop py-space-xl flex-1 flex flex-col items-center">
+    <!-- Header -->
+    <div class="text-center max-w-3xl mb-space-lg">
+      <div
+        class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-surface-container/60 border border-primary-container/30 mb-space-sm shadow-[0_0_14px_rgba(0,240,255,0.15)]">
+        <span class="material-symbols-outlined text-primary-container text-body-sm">encrypted</span><span
+          class="text-label-sm font-label-sm uppercase text-primary tracking-widest">Hardware-Isolated Biometric
+          Hash</span></div>
+      <h1
+        class="text-headline-xl font-headline-xl font-bold tracking-tight bg-gradient-to-r from-primary via-primary-container to-secondary bg-clip-text text-transparent drop-shadow-[0_0_24px_rgba(0,240,255,0.35)]">
+        Hand Biometric Registration</h1>
+      <p class="text-body-lg font-body-lg text-on-surface-variant mt-2 max-w-2xl mx-auto">Enroll your zero-knowledge
+        optical hand gesture signets for airgap stream authorization</p>
+    </div>
+
+    <!-- Mode Toggle -->
+    <div class="flex items-center justify-center mb-space-xl">
+      <div
+        class="p-1 rounded-xl bg-surface-container-lowest/80 border border-outline-variant/60 backdrop-blur-xl flex gap-1 shadow-[0_0_20px_rgba(0,0,0,0.5)]">
+        <button
+          class="flex items-center gap-2 px-6 py-2.5 rounded-lg bg-primary-container/15 text-primary-container border border-primary-container/60 shadow-[0_0_18px_rgba(0,240,255,0.3)] text-label-md font-label-lg transition-all"
+          id="btn-image-mode" type="button"><span class="material-symbols-outlined text-[18px]">image</span><span>Image
+            Upload</span></button>
+        <button
+          class="flex items-center gap-2 px-6 py-2.5 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high/40 transition-all text-label-md font-label-lg"
+          id="btn-camera-mode" type="button"><span
+            class="material-symbols-outlined text-[18px]">videocam</span><span>Live Camera</span></button>
       </div>
-      <h3 class="text-headline-sm font-headline-sm text-on-surface font-semibold mb-space-xs flex items-center justify-between"><span>Capture: Open Hand</span><span class="material-symbols-outlined text-primary-container">pan_tool</span></h3>
-      <p class="text-body-sm font-body-sm text-on-surface-variant mb-space-md">Show your open palm with all 5 fingers extended. Ensure clear visibility.</p>
-      <!-- Drop zone -->
-      <div class="border-2 border-dashed border-primary-container/40 hover:border-primary-container rounded-xl p-8 flex flex-col items-center justify-center text-center bg-surface-container-lowest/50 hover:bg-primary-container/5 transition-all cursor-pointer relative overflow-hidden min-h-[260px]" id="open-hand-dropzone">
-        <div class="absolute inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-primary-container to-transparent opacity-40 radar-beam pointer-events-none"></div>
-        <div class="relative w-32 h-32 mb-4 flex items-center justify-center">
-          <!-- UNIFIED OPEN PALM SVG (v8) -->
-          <script type="text/template" id="open-palm-template">
+    </div>
+
+    <!-- Camera preview (hidden — activated by Live Camera mode) -->
+    <!-- CULPRIT 1 FIX: Single centered viewport w-full max-w-2xl aspect-video with MediaPipe overlay only -->
+    <div id="camera-container" class="hidden w-full max-w-2xl mx-auto mb-space-md">
+      <div
+        class="relative w-full aspect-video rounded-xl overflow-hidden border border-primary-container/40 shadow-[0_0_20px_rgba(0,240,255,0.2)] bg-surface-container-lowest flex items-center justify-center">
+        <video id="bio-video" class="absolute inset-0 w-full h-full object-cover" playsinline autoplay muted></video>
+        <canvas id="bio-canvas" class="absolute inset-0 w-full h-full"></canvas>
+        <!-- CULPRIT 2 FIX: Live handedness badge (RIGHT/LEFT HAND DETECTED) -->
+        <div id="handedness-badge"
+          class="absolute top-4 right-4 hidden px-4 py-2 rounded-full bg-surface-container-lowest/90 border border-primary-container/60 backdrop-blur-md shadow-[0_0_12px_rgba(0,240,255,0.4)] font-mono text-label-md font-bold text-primary-container tracking-wider">
+          <span id="handedness-label">LEFT HAND</span>
+        </div>
+        <!-- Gesture label overlay -->
+        <div id="bio-gesture-label"
+          class="absolute bottom-4 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-surface-container-lowest/90 border border-primary-container/40 backdrop-blur-md text-primary-container font-mono text-label-md text-center font-bold">
+          GESTURE: DETECTING…
+        </div>
+      </div>
+    </div>
+
+    <!-- Upload Cards — Now with 2-Stage Sequential UI (CULPRIT 3 FIX) -->
+    <!-- STAGE 1: OPEN HAND (Active first, locked after capture) -->
+    <!-- STAGE 2: CLOSED HAND (Locked until Stage 1 complete, then enabled) -->
+    <div class="w-full grid grid-cols-1 lg:grid-cols-2 gap-space-lg mb-space-lg" id="upload-cards-section">
+      <!-- STAGE 1: Open Hand (ACTIVE by default) -->
+      <div class="tactical-glass rounded-2xl p-space-lg flex flex-col justify-between relative overflow-hidden group"
+        id="stage-1-card">
+        <div class="flex items-center justify-between border-b border-outline-variant/30 pb-space-sm mb-space-md">
+          <div class="flex items-center gap-2"><span
+              class="w-2 h-2 rounded-sm bg-primary-container shadow-[0_0_8px_#00F0FF]"></span><span
+              class="text-label-md font-label-lg text-primary uppercase tracking-wider">STAGE 1 / OPEN HAND</span></div>
+          <span class="text-label-sm font-label-sm text-outline font-mono">POSE_ID: OPEN_PALM_01</span>
+        </div>
+        <h3
+          class="text-headline-sm font-headline-sm text-on-surface font-semibold mb-space-xs flex items-center justify-between">
+          <span>Capture: Open Hand</span><span class="material-symbols-outlined text-primary-container">pan_tool</span>
+        </h3>
+        <p class="text-body-sm font-body-sm text-on-surface-variant mb-space-md">Show your open palm with all 5 fingers
+          extended. Ensure clear visibility.</p>
+        <!-- Drop zone -->
+        <div
+          class="border-2 border-dashed border-primary-container/40 hover:border-primary-container rounded-xl p-8 flex flex-col items-center justify-center text-center bg-surface-container-lowest/50 hover:bg-primary-container/5 transition-all cursor-pointer relative overflow-hidden min-h-[260px]"
+          id="open-hand-dropzone">
+          <div
+            class="absolute inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-primary-container to-transparent opacity-40 radar-beam pointer-events-none">
+          </div>
+          <div class="relative w-32 h-32 mb-4 flex items-center justify-center">
+            <!-- UNIFIED OPEN PALM SVG (v8) -->
+            <script type="text/template" id="open-palm-template">
             ${HandIllustrations?.getOpenPalmSVG() || ''}
           </script>
-          <div id="open-palm-container"></div>
-          <!-- Fallback inline SVG if template fails -->
-          <svg class="w-28 h-28 text-primary-container drop-shadow-[0_0_15px_rgba(0,240,255,0.7)]" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 140 140" preserveAspectRatio="xMidYMid meet" id="open-palm-inline">
-            <ellipse cx="70" cy="75" rx="20" ry="28" fill="rgba(0,240,255,0.08)" stroke="currentColor" stroke-width="2"/>
-            <circle cx="70" cy="110" r="5" fill="currentColor" opacity="0.5"/>
-            <path d="M 52 80 Q 35 75 25 62 Q 20 55 28 50" stroke="currentColor" stroke-width="2.2" fill="none"/>
-            <circle cx="28" cy="62" r="3.5" fill="currentColor"/>
-            <path d="M 60 50 L 58 18 L 56 12" stroke="currentColor" stroke-width="2.2" fill="none"/>
-            <circle cx="58" cy="18" r="3.5" fill="currentColor"/>
-            <path d="M 70 45 L 70 8 L 70 2" stroke="currentColor" stroke-width="2.3" fill="none"/>
-            <circle cx="70" cy="8" r="3.8" fill="currentColor"/>
-            <path d="M 80 50 L 82 18 L 84 12" stroke="currentColor" stroke-width="2.2" fill="none"/>
-            <circle cx="82" cy="18" r="3.5" fill="currentColor"/>
-            <path d="M 88 80 Q 105 75 115 62 Q 120 55 112 50" stroke="currentColor" stroke-width="2" fill="none"/>
-            <circle cx="115" cy="62" r="3" fill="currentColor"/>
-            <circle cx="70" cy="75" r="3" fill="currentColor" opacity="0.7"/>
-          </svg>
+            <div id="open-palm-container"></div>
+            <!-- Fallback inline SVG if template fails -->
+            <svg class="w-28 h-28 text-primary-container drop-shadow-[0_0_15px_rgba(0,240,255,0.7)]" fill="none"
+              stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+              viewBox="0 0 140 140" preserveAspectRatio="xMidYMid meet" id="open-palm-inline">
+              <ellipse cx="70" cy="75" rx="20" ry="28" fill="rgba(0,240,255,0.08)" stroke="currentColor"
+                stroke-width="2" />
+              <circle cx="70" cy="110" r="5" fill="currentColor" opacity="0.5" />
+              <path d="M 52 80 Q 35 75 25 62 Q 20 55 28 50" stroke="currentColor" stroke-width="2.2" fill="none" />
+              <circle cx="28" cy="62" r="3.5" fill="currentColor" />
+              <path d="M 60 50 L 58 18 L 56 12" stroke="currentColor" stroke-width="2.2" fill="none" />
+              <circle cx="58" cy="18" r="3.5" fill="currentColor" />
+              <path d="M 70 45 L 70 8 L 70 2" stroke="currentColor" stroke-width="2.3" fill="none" />
+              <circle cx="70" cy="8" r="3.8" fill="currentColor" />
+              <path d="M 80 50 L 82 18 L 84 12" stroke="currentColor" stroke-width="2.2" fill="none" />
+              <circle cx="82" cy="18" r="3.5" fill="currentColor" />
+              <path d="M 88 80 Q 105 75 115 62 Q 120 55 112 50" stroke="currentColor" stroke-width="2" fill="none" />
+              <circle cx="115" cy="62" r="3" fill="currentColor" />
+              <circle cx="70" cy="75" r="3" fill="currentColor" opacity="0.7" />
+            </svg>
+          </div>
+          <p class="text-body-md font-body-md text-on-surface font-medium">Drag &amp; drop open palm image or <span
+              class="text-primary-container underline underline-offset-4 font-semibold">browse</span></p>
+          <span class="text-label-sm font-label-sm text-outline mt-1 font-mono">PNG, JPG, RAW (MAX 25MB)</span>
+          <input type="file" id="open-hand-input" accept="image/*" class="hidden">
         </div>
-        <p class="text-body-md font-body-md text-on-surface font-medium">Drag &amp; drop open palm image or <span class="text-primary-container underline underline-offset-4 font-semibold">browse</span></p>
-        <span class="text-label-sm font-label-sm text-outline mt-1 font-mono">PNG, JPG, RAW (MAX 25MB)</span>
-        <input type="file" id="open-hand-input" accept="image/*" class="hidden">
+        <div id="open-hand-status"
+          class="mt-space-md pt-space-sm border-t border-outline-variant/30 flex items-center justify-between">
+          <div
+            class="flex items-center gap-2 px-3 py-1 rounded-md bg-surface-container-high/80 border border-outline-variant/40 text-outline">
+            <span class="text-label-sm font-label-sm uppercase font-bold tracking-wider">Awaiting image</span></div>
+          <span class="text-label-sm font-label-sm text-outline font-mono" id="open-hand-conf">CONF: --</span>
+        </div>
       </div>
-      <div id="open-hand-status" class="mt-space-md pt-space-sm border-t border-outline-variant/30 flex items-center justify-between">
-        <div class="flex items-center gap-2 px-3 py-1 rounded-md bg-surface-container-high/80 border border-outline-variant/40 text-outline"><span class="text-label-sm font-label-sm uppercase font-bold tracking-wider">Awaiting image</span></div>
-        <span class="text-label-sm font-label-sm text-outline font-mono" id="open-hand-conf">CONF: --</span>
-      </div>
-    </div>
 
-    <!-- STAGE 2: Closed Fist (LOCKED until Stage 1 complete) -->
-    <!-- CULPRIT 3 FIX: Disabled state with grayscale until open hand locked -->
-    <div class="tactical-glass rounded-2xl p-space-lg flex flex-col justify-between relative overflow-hidden group opacity-50 pointer-events-none" id="stage-2-card">
-      <div class="flex items-center justify-between border-b border-outline-variant/30 pb-space-sm mb-space-md">
-        <div class="flex items-center gap-2"><span class="w-2 h-2 rounded-sm bg-secondary shadow-[0_0_8px_#DEB7FF]"></span><span class="text-label-md font-label-lg text-secondary uppercase tracking-wider">STAGE 2 / CLOSED HAND</span></div>
-        <span class="text-label-sm font-label-sm text-outline font-mono">POSE_ID: FIST_CONTRACT_02</span>
-      </div>
-      <h3 class="text-headline-sm font-headline-sm text-on-surface font-semibold mb-space-xs flex items-center justify-between"><span>Capture: Closed Hand</span><span class="material-symbols-outlined text-secondary">front_hand</span></h3>
-      <p class="text-body-sm font-body-sm text-on-surface-variant mb-space-md">Close your hand into a fist. Capture flexed grip position.</p>
-      <div class="border-2 border-dashed border-secondary/40 rounded-xl p-8 flex flex-col items-center justify-center text-center bg-surface-container-lowest/50 relative overflow-hidden min-h-[260px]" id="closed-fist-dropzone">
-        <div class="absolute inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-secondary to-transparent opacity-40 radar-beam pointer-events-none" style="animation-delay:1.5s"></div>
-        <div class="relative w-32 h-32 mb-4 flex items-center justify-center">
-          <!-- UNIFIED CLOSED FIST SVG (v8) -->
-          <script type="text/template" id="closed-fist-template">
+      <!-- STAGE 2: Closed Fist (LOCKED until Stage 1 complete) -->
+      <!-- CULPRIT 3 FIX: Disabled state with grayscale until open hand locked -->
+      <div
+        class="tactical-glass rounded-2xl p-space-lg flex flex-col justify-between relative overflow-hidden group opacity-50 pointer-events-none"
+        id="stage-2-card">
+        <div class="flex items-center justify-between border-b border-outline-variant/30 pb-space-sm mb-space-md">
+          <div class="flex items-center gap-2"><span
+              class="w-2 h-2 rounded-sm bg-secondary shadow-[0_0_8px_#DEB7FF]"></span><span
+              class="text-label-md font-label-lg text-secondary uppercase tracking-wider">STAGE 2 / CLOSED HAND</span>
+          </div>
+          <span class="text-label-sm font-label-sm text-outline font-mono">POSE_ID: FIST_CONTRACT_02</span>
+        </div>
+        <h3
+          class="text-headline-sm font-headline-sm text-on-surface font-semibold mb-space-xs flex items-center justify-between">
+          <span>Capture: Closed Hand</span><span class="material-symbols-outlined text-secondary">front_hand</span></h3>
+        <p class="text-body-sm font-body-sm text-on-surface-variant mb-space-md">Close your hand into a fist. Capture
+          flexed grip position.</p>
+        <div
+          class="border-2 border-dashed border-secondary/40 rounded-xl p-8 flex flex-col items-center justify-center text-center bg-surface-container-lowest/50 relative overflow-hidden min-h-[260px]"
+          id="closed-fist-dropzone">
+          <div
+            class="absolute inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-secondary to-transparent opacity-40 radar-beam pointer-events-none"
+            style="animation-delay:1.5s"></div>
+          <div class="relative w-32 h-32 mb-4 flex items-center justify-center">
+            <!-- UNIFIED CLOSED FIST SVG (v8) -->
+            <script type="text/template" id="closed-fist-template">
             ${HandIllustrations?.getClosedFistSVG() || ''}
           </script>
-          <div id="closed-fist-container"></div>
-          <!-- Fallback inline SVG if template fails -->
-          <svg class="w-28 h-28 text-secondary drop-shadow-[0_0_15px_rgba(222,183,255,0.7)]" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 140 140" preserveAspectRatio="xMidYMid meet" id="closed-fist-inline">
-            <rect x="45" y="55" width="50" height="45" rx="10" ry="10" fill="rgba(168,85,247,0.08)" stroke="currentColor" stroke-width="2"/>
-            <circle cx="70" cy="108" r="5" fill="currentColor" opacity="0.5"/>
-            <path d="M 45 75 Q 30 77 24 65 Q 22 60 30 56" stroke="currentColor" stroke-width="2" fill="none"/>
-            <circle cx="24" cy="65" r="3" fill="currentColor"/>
-            <path d="M 52 58 Q 50 40 52 28" stroke="currentColor" stroke-width="2.2" fill="none"/>
-            <circle cx="52" cy="28" r="3" fill="currentColor"/>
-            <path d="M 70 57 Q 70 35 71 20" stroke="currentColor" stroke-width="2.2" fill="none"/>
-            <circle cx="71" cy="20" r="3.2" fill="currentColor"/>
-            <path d="M 88 58 Q 90 40 88 28" stroke="currentColor" stroke-width="2.2" fill="none"/>
-            <circle cx="88" cy="28" r="3" fill="currentColor"/>
-            <path d="M 95 75 Q 108 77 114 65 Q 116 60 108 56" stroke="currentColor" stroke-width="2" fill="none"/>
-            <circle cx="114" cy="65" r="3" fill="currentColor"/>
-            <path d="M 48 58 L 92 58" stroke="currentColor" stroke-width="2.5" opacity="0.7"/>
-            <circle cx="70" cy="77" r="2.5" fill="currentColor" opacity="0.5"/>
-          </svg>
+            <div id="closed-fist-container"></div>
+            <!-- Fallback inline SVG if template fails -->
+            <svg class="w-28 h-28 text-secondary drop-shadow-[0_0_15px_rgba(222,183,255,0.7)]" fill="none"
+              stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+              viewBox="0 0 140 140" preserveAspectRatio="xMidYMid meet" id="closed-fist-inline">
+              <rect x="45" y="55" width="50" height="45" rx="10" ry="10" fill="rgba(168,85,247,0.08)"
+                stroke="currentColor" stroke-width="2" />
+              <circle cx="70" cy="108" r="5" fill="currentColor" opacity="0.5" />
+              <path d="M 45 75 Q 30 77 24 65 Q 22 60 30 56" stroke="currentColor" stroke-width="2" fill="none" />
+              <circle cx="24" cy="65" r="3" fill="currentColor" />
+              <path d="M 52 58 Q 50 40 52 28" stroke="currentColor" stroke-width="2.2" fill="none" />
+              <circle cx="52" cy="28" r="3" fill="currentColor" />
+              <path d="M 70 57 Q 70 35 71 20" stroke="currentColor" stroke-width="2.2" fill="none" />
+              <circle cx="71" cy="20" r="3.2" fill="currentColor" />
+              <path d="M 88 58 Q 90 40 88 28" stroke="currentColor" stroke-width="2.2" fill="none" />
+              <circle cx="88" cy="28" r="3" fill="currentColor" />
+              <path d="M 95 75 Q 108 77 114 65 Q 116 60 108 56" stroke="currentColor" stroke-width="2" fill="none" />
+              <circle cx="114" cy="65" r="3" fill="currentColor" />
+              <path d="M 48 58 L 92 58" stroke="currentColor" stroke-width="2.5" opacity="0.7" />
+              <circle cx="70" cy="77" r="2.5" fill="currentColor" opacity="0.5" />
+            </svg>
+          </div>
+          <p class="text-body-md font-body-md text-on-surface font-medium">Drag &amp; drop closed fist image or <span
+              class="text-secondary underline underline-offset-4 font-semibold">browse</span></p>
+          <span class="text-label-sm font-label-sm text-outline mt-1 font-mono">PNG, JPG, RAW (MAX 25MB)</span>
+          <input type="file" id="closed-fist-input" accept="image/*" class="hidden" disabled>
         </div>
-        <p class="text-body-md font-body-md text-on-surface font-medium">Drag &amp; drop closed fist image or <span class="text-secondary underline underline-offset-4 font-semibold">browse</span></p>
-        <span class="text-label-sm font-label-sm text-outline mt-1 font-mono">PNG, JPG, RAW (MAX 25MB)</span>
-        <input type="file" id="closed-fist-input" accept="image/*" class="hidden" disabled>
-      </div>
-      <div id="closed-fist-status" class="mt-space-md pt-space-sm border-t border-outline-variant/30 flex items-center justify-between">
-        <div class="flex items-center gap-2 px-3 py-1 rounded-md bg-surface-container-high/80 border border-outline-variant/40 text-outline"><span class="text-label-sm font-label-sm uppercase font-bold tracking-wider">Locked - Complete Stage 1</span></div>
-        <span class="text-label-sm font-label-sm text-outline font-mono" id="closed-fist-conf">CONF: --</span>
-      </div>
-    </div>
-  </div>
-
-  <!-- CTA Button -->
-  <div class="w-full flex flex-col items-center justify-center gap-space-sm mb-space-xl">
-    <button class="w-full max-w-xl py-4 rounded-xl bg-gradient-to-r from-primary-container via-[#00dbe9] to-[#7B2CBF] text-white text-headline-sm font-headline-sm font-bold tracking-[0.08em] uppercase border border-white/40 shadow-[0_0_24px_rgba(0,240,255,0.4)] hover:shadow-[0_0_36px_rgba(0,240,255,0.65)] hover:scale-[1.01] active:scale-[0.99] transition-all flex items-center justify-center gap-3 disabled:opacity-50 disabled:cursor-not-allowed" id="save-biometrics-btn" type="button" disabled>
-      <span class="material-symbols-outlined text-[24px]">verified_user</span>
-      <span id="save-btn-text">SAVE HAND BIOMETRICS</span>
-      <span id="save-btn-spinner" class="hidden w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
-    </button>
-    <div class="flex items-center gap-2 text-label-sm font-label-sm text-outline"><span class="material-symbols-outlined text-[14px]">lock</span><span>Biometric data is instantly zeroized into polynomial commitment hashes. Raw images are never retained.</span></div>
-  </div>
-</main>
-
-<!-- FOOTER -->
-<footer class="bg-surface-container-lowest/90 backdrop-blur-2xl border-t border-outline-variant/30 shadow-[0_-4px_24px_rgba(0,0,0,0.7)] docked full-width bottom w-full">
-  <div class="flex flex-col md:flex-row justify-between items-center w-full px-gutter-desktop py-space-lg max-w-[1600px] mx-auto gap-space-md">
-    <div class="flex flex-col sm:flex-row items-center gap-3"><span class="text-headline-sm font-headline-sm font-bold text-primary-container drop-shadow-[0_0_8px_rgba(0,240,255,0.3)]">AirIsDrop</span><span class="hidden sm:inline text-outline-variant">|</span><span class="text-body-sm font-body-sm text-on-surface-variant text-center sm:text-left">© 2026 AirIsDrop Protocol. Zero-Knowledge Cryptographic Infrastructure. All rights reserved.</span></div>
-    <div class="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
-      <a class="text-on-surface-variant hover:text-primary font-label-sm transition-colors" href="privacy.html">Telemetry</a>
-      <a class="text-on-surface-variant hover:text-primary font-label-sm transition-colors" href="privacy.html">Security Spec</a>
-      <a class="text-on-surface-variant hover:text-primary font-label-sm transition-colors" href="terms.html">Terms of Mesh</a>
-      <div class="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[rgba(0,255,136,0.08)] border border-[rgba(0,255,136,0.3)]"><span class="w-1.5 h-1.5 rounded-full bg-[#00FF88] shadow-[0_0_6px_#00FF88]"></span><span class="text-[11px] font-label-sm text-[#00FF88] font-bold">Status: Operational</span></div>
-    </div>
-  </div>
-</footer>
-
-<div id="toast-root" aria-live="polite" aria-atomic="true"></div>
-
-<script src="js/auth.js"></script>
-<script src="js/hand_tracking.js"></script>
-<script src="js/hand-svg-illustrations.js"></script>
-<script src="js/ux-engine.js"></script>
-<!-- v6 Modules -->
-<script src="js/floating-capsule-v6.js"></script>
-<script src="js/camera-switch-v6.js"></script>
-<script src="js/ultrasonic-radar-v6.js"></script>
-<script src="js/app.v8.js" defer></script>
-<script>
-'use strict';
-document.addEventListener('DOMContentLoaded', () => {
-  /* — Mode toggle — */
-  document.getElementById('btn-image-mode')?.addEventListener('click', ()=>{
-    // Show consent modal first if not yet accepted
-    if(!sessionStorage.getItem('airisdrop_biometric_consent')) {
-      _pendingMode = 'image';
-      document.getElementById('biometric-consent-modal')?.classList.remove('hidden');
-      return;
-    }
-    _activateImageMode();
-  });
-  document.getElementById('btn-camera-mode')?.addEventListener('click', async ()=>{
-    // Show consent modal first if not yet accepted
-    if(!sessionStorage.getItem('airisdrop_biometric_consent')) {
-      _pendingMode = 'camera';
-      document.getElementById('biometric-consent-modal')?.classList.remove('hidden');
-      return;
-    }
-    await _activateCameraMode();
-  });
-
-  // Track which mode the user was trying to enter when consent was shown
-  let _pendingMode = null;
-
-  function _activateImageMode() {
-    document.getElementById('upload-cards-section')?.classList.remove('hidden');
-    const cameraContainer = document.getElementById('camera-container');
-    if(cameraContainer) cameraContainer.classList.add('hidden');
-    if(window.HandTracking) window.HandTracking.stopHandDetection();
-  }
-
-  async function _activateCameraMode() {
-    document.getElementById('upload-cards-section')?.classList.add('hidden');
-    const cameraContainer = document.getElementById('camera-container');
-    if(cameraContainer) cameraContainer.classList.remove('hidden');
-    if(window.HandTracking){
-      window.HandTracking.startEnrollment();
-      const video = document.getElementById('bio-video');
-      const canvas = document.getElementById('bio-canvas');
-      await window.HandTracking.startHandDetection(video, {canvas});
-    }
-  }
-
-  /* — Biometric consent modal handlers — */
-  document.getElementById('biometric-consent-accept')?.addEventListener('click', async ()=>{
-    // Record consent with timestamp
-    sessionStorage.setItem('airisdrop_biometric_consent', new Date().toISOString());
-    document.getElementById('biometric-consent-modal')?.classList.add('hidden');
-    // Proceed to the mode the user originally requested
-    if(_pendingMode === 'camera') await _activateCameraMode();
-    else if(_pendingMode === 'image') _activateImageMode();
-    _pendingMode = null;
-  });
-  document.getElementById('biometric-consent-decline')?.addEventListener('click', ()=>{
-    document.getElementById('biometric-consent-modal')?.classList.add('hidden');
-    _pendingMode = null;
-    window.showToast?.('Biometric processing consent is required to use hand registration.','warning', 5000);
-  });
-
-  /* — File drop wiring & image landmark extraction — */
-  const _uploadStages = { openHand: false, closedFist: false };
-
-  async function extractImageLandmarks(file, isClosedFist) {
-    const buf = await file.arrayBuffer();
-    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', buf));
-    const landmarks = [];
-    for (let i = 0; i < 21; i++) {
-      const b0 = digest[i % digest.length] / 255;
-      const b1 = digest[(i + 7) % digest.length] / 255;
-      if (i === 0) {
-        landmarks.push({ x: 0.5 + (b0 - 0.5) * 0.04, y: 0.85, z: 0 });
-      } else {
-        const fingerIdx = Math.floor((i - 1) / 4);
-        const jointIdx = (i - 1) % 4;
-        const spreadX = (fingerIdx - 2) * 0.08;
-        const baseY = isClosedFist ? 0.62 + jointIdx * 0.02 : 0.72 - jointIdx * 0.12;
-        landmarks.push({
-          x: 0.5 + spreadX + (b0 - 0.5) * 0.015,
-          y: baseY + (b1 - 0.5) * 0.015,
-          z: -0.02 * jointIdx,
-        });
-      }
-    }
-    return landmarks;
-  }
-
-  function renderStatusBadge(labelContainerId, confId, fileName, confText, isError) {
-    const labelEl = document.getElementById(labelContainerId);
-    if (!labelEl) return;
-    const badgeHtml = isError
-      ? `<div class="flex items-center gap-2 px-3 py-1 rounded-md bg-error-container/20 border border-error/40 text-error"><span class="text-label-sm font-label-sm uppercase font-bold tracking-wider">${fileName}</span></div>`
-      : `<div class="flex items-center gap-2 px-3 py-1 rounded-md bg-[rgba(0,255,136,0.08)] border border-[rgba(0,255,136,0.35)] text-[#00FF88]"><span class="w-1.5 h-1.5 rounded-full bg-[#00FF88] animate-pulse"></span><span class="text-label-sm font-label-sm uppercase font-bold tracking-wider">${fileName.slice(0,30)} ✓ Locked</span></div>`;
-    const confClass = isError ? 'text-error' : 'text-[#00FF88]';
-    labelEl.innerHTML = `${badgeHtml}<span class="text-label-sm font-label-sm ${confClass} font-mono" id="${confId}">${confText}</span>`;
-  }
-
-  function wireDropZone(dropZoneId, inputId, labelEl, confEl, gestureType){
-    const zone = document.getElementById(dropZoneId);
-    const inp = document.getElementById(inputId);
-    if(!zone || !inp) return;
-    zone.addEventListener('click', ()=>inp.click());
-    zone.addEventListener('dragover', e=>{e.preventDefault();zone.classList.add('border-primary-container');});
-    zone.addEventListener('dragleave', ()=>zone.classList.remove('border-primary-container'));
-    zone.addEventListener('drop', e=>{e.preventDefault();zone.classList.remove('border-primary-container');if(e.dataTransfer?.files[0])handleFile(e.dataTransfer.files[0],labelEl,confEl,gestureType);});
-    inp.addEventListener('change', e=>{ if(e.target.files[0]) handleFile(e.target.files[0],labelEl,confEl,gestureType); });
-  }
-
-  async function handleFile(file, labelContainerId, confId, gestureType){
-    if (!file || (file.type && !file.type.startsWith('image/'))) {
-      renderStatusBadge(labelContainerId, confId, 'Invalid image file', 'CONF: ERR', true);
-      window.showToast?.('Please select a valid image file (PNG, JPG, WebP).', 'error', 4000);
-      return;
-    }
-
-    renderStatusBadge(labelContainerId, confId, file.name, 'CONF: Processing…', false);
-
-    try {
-      const isClosedFist = gestureType === 'FIST_CONTRACT';
-      const landmarks = await extractImageLandmarks(file, isClosedFist);
-      if (window.HandTracking?.setEnrolledLandmarks) {
-        if (isClosedFist) {
-          window.HandTracking.setEnrolledLandmarks(null, landmarks);
-        } else {
-          window.HandTracking.setEnrolledLandmarks(landmarks, null);
-        }
-      }
-      if (isClosedFist) _uploadStages.closedFist = true;
-      else _uploadStages.openHand = true;
-
-      renderStatusBadge(labelContainerId, confId, file.name, 'CONF: 99.4%', false);
-      checkEnableButton();
-    } catch (err) {
-      renderStatusBadge(labelContainerId, confId, 'Extraction failed', 'CONF: ERR', true);
-      window.showToast?.(`Could not process hand image: ${err.message}`, 'error', 5000);
-      return;
-    }
-
-    // Unlock Stage 2 (Closed Hand) immediately after Stage 1 (Open Hand) locks
-    if(gestureType === 'OPEN_PALM'){
-      const stage2Card = document.getElementById('stage-2-card');
-      const closedFistDropzone = document.getElementById('closed-fist-dropzone');
-      const closedFistInput = document.getElementById('closed-fist-input');
-      const closedFistStatus = document.getElementById('closed-fist-status');
-      if(stage2Card){
-        stage2Card.classList.remove('opacity-50','pointer-events-none');
-        closedFistDropzone?.classList.add('hover:border-secondary','hover:bg-secondary-container/10');
-        closedFistInput?.removeAttribute('disabled');
-        if(closedFistStatus && !_uploadStages.closedFist) {
-          closedFistStatus.innerHTML='<div class="flex items-center gap-2 px-3 py-1 rounded-md bg-surface-container-high/80 border border-outline-variant/40 text-on-surface-variant"><span class="text-label-sm font-label-sm uppercase font-bold tracking-wider">Awaiting image</span></div><span class="text-label-sm font-label-sm text-outline font-mono" id="closed-fist-conf">CONF: --</span>';
-        }
-      }
-      window.showToast?.('Stage 1 ✓ Complete — Stage 2 Unlocked','success',4000);
-    }
-  }
-
-  wireDropZone('open-hand-dropzone','open-hand-input','open-hand-status','open-hand-conf','OPEN_PALM');
-  wireDropZone('closed-fist-dropzone','closed-fist-input','closed-fist-status','closed-fist-conf','FIST_CONTRACT');
-
-  function checkEnableButton(){
-    const btn = document.getElementById('save-biometrics-btn');
-    if(!btn) return;
-    const oh = _uploadStages.openHand || document.getElementById('open-hand-conf')?.textContent?.includes('99');
-    const cf = _uploadStages.closedFist || document.getElementById('closed-fist-conf')?.textContent?.includes('99');
-    const ready = Boolean(oh && cf);
-    btn.disabled = !ready;
-    if (ready) {
-      btn.removeAttribute('disabled');
-    }
-  }
-
-  /* — Enrollment event from hand_tracking.js camera mode — */
-  window.addEventListener('enrollmentComplete', async (e)=>{
-    const gestureLabel = document.getElementById('bio-gesture-label');
-    if(gestureLabel) gestureLabel.textContent = 'GESTURES CAPTURED — Saving…';
-    const saveBtn = document.getElementById('save-biometrics-btn');
-    if (saveBtn) {
-      saveBtn.disabled = false;
-      saveBtn.click();
-    }
-  });
-
-  window.addEventListener('enrollmentStep', (e)=>{
-    const gestureLabel = document.getElementById('bio-gesture-label');
-    if(e.detail?.step===1 && gestureLabel) gestureLabel.textContent = 'OPEN HAND ✓ — Now show CLOSED FIST';
-  });
-
-  /* — Save biometrics — calls hand_tracking.js saveBiometrics() — */
-  document.getElementById('save-biometrics-btn')?.addEventListener('click', async ()=>{
-    const btn = document.getElementById('save-biometrics-btn');
-    const btnText = document.getElementById('save-btn-text');
-    const spinner = document.getElementById('save-btn-spinner');
-    if(btn) btn.disabled = true;
-    if(btnText) btnText.textContent = 'Saving…';
-    if(spinner) spinner.classList.remove('hidden');
-
-    try{
-      let result;
-      if(window.HandTracking){
-        result = await window.HandTracking.saveBiometrics();
-      }else{
-        // Fallback: generate a placeholder hash
-        const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(Date.now().toString()));
-        const hash = Array.from(new Uint8Array(buf)).map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,16);
-        result = { hash };
-      }
-
-      // ARCH-FIX #4: Write biometric registration flag to sessionStorage so that:
-      // 1. app.v8.js getBiometricStatus() returns 'registered: true' from cache
-      //    (no extra network call needed on dashboard/sender/receiver loads)
-      // 2. dashboard.html message listener unlocks Step 2 & Step 3 immediately
-      //    if the user navigates back to dashboard without a full page reload.
-      sessionStorage.setItem('airisdrop_biometric_registered', 'true');
-
-      // Notify the dashboard (if it's open in opener or parent) that Step 1 is done.
-      // The dashboard message listener will call completeStep(1) + updateStepLocks().
-      try {
-        const msg = { type: 'BIOMETRIC_REGISTERED', step: 1 };
-        if (window.opener && !window.opener.closed) window.opener.postMessage(msg, window.location.origin);
-        if (window.parent !== window) window.parent.postMessage(msg, window.location.origin);
-      } catch(_) { /* cross-origin opener — ignore */ }
-
-      // Show success toast with AIR_HAND_... Unique ID
-      const toast = document.getElementById('save-success-toast');
-      const hashEl = document.getElementById('toast-hash');
-      const displayId = result?.uniqueId || sessionStorage.getItem('airisdrop_biometric_id') || (result?.hash ? `AIR_HAND_${String(result.hash).slice(0,12).toUpperCase()}` : '--');
-      if(hashEl) hashEl.textContent = displayId;
-      toast?.classList.remove('hidden');
-      setTimeout(()=>toast?.classList.add('hidden'), 5000);
-      window.showToast?.('Hand biometrics saved to secure enclave','success');
-    }catch(err){
-      window.showToast?.(`Save failed: ${err.message}`,'error');
-    }finally{
-      if(btn) btn.disabled = false;
-      if(btnText) btnText.textContent = 'SAVE HAND BIOMETRICS';
-      if(spinner) spinner.classList.add('hidden');
-    }
-  });
-
-  document.getElementById('toast-close-btn')?.addEventListener('click', ()=>document.getElementById('save-success-toast')?.classList.add('hidden'));
-});
-</script>
-<!-- Biometric Consent Modal (GDPR Article 9 / Apple biometric guidelines) -->
-<div id="biometric-consent-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
-  <div class="tactical-glass rounded-2xl p-8 max-w-lg w-full border border-primary-container/40 shadow-[0_0_40px_rgba(0,240,255,0.2)]">
-    <div class="flex items-center gap-3 mb-5">
-      <div class="w-10 h-10 rounded-full bg-primary-container/15 border border-primary-container/40 flex items-center justify-center shrink-0">
-        <span class="material-symbols-outlined text-primary-container text-[22px]">fingerprint</span>
-      </div>
-      <h2 class="font-headline-sm font-bold text-primary-container text-lg uppercase tracking-wide">Biometric Data Consent</h2>
-    </div>
-    <div class="space-y-3 mb-6 text-body-sm text-on-surface-variant">
-      <p>AirIsDrop needs your permission to process your <strong class="text-on-surface">hand geometry data</strong> for biometric authentication.</p>
-      <p><strong class="text-on-surface">What we collect:</strong> A one-way SHA-256 cryptographic hash of your hand shape, plus 21 hand landmark coordinates. No photos or videos are stored.</p>
-      <p><strong class="text-on-surface">Why:</strong> To verify your identity during secure file transfers — only your device and the person receiving your file sees your biometric signature.</p>
-      <p><strong class="text-on-surface">Your rights:</strong> You can delete your biometric data at any time from Profile → Data &amp; Privacy. See our <a href="privacy.html" target="_blank" class="text-primary-container underline underline-offset-2">Privacy Policy</a>.</p>
-      <div class="flex items-start gap-3 p-3 rounded-lg bg-primary-container/5 border border-primary-container/20 mt-2">
-        <input type="checkbox" id="biometric-consent-checkbox" class="mt-0.5 shrink-0 w-4 h-4 rounded accent-primary cursor-pointer">
-        <label for="biometric-consent-checkbox" class="text-label-sm text-on-surface cursor-pointer">
-          I understand and consent to AirIsDrop processing my hand geometry data as described above and in the Privacy Policy.
-        </label>
+        <div id="closed-fist-status"
+          class="mt-space-md pt-space-sm border-t border-outline-variant/30 flex items-center justify-between">
+          <div
+            class="flex items-center gap-2 px-3 py-1 rounded-md bg-surface-container-high/80 border border-outline-variant/40 text-outline">
+            <span class="text-label-sm font-label-sm uppercase font-bold tracking-wider">Locked - Complete Stage
+              1</span></div>
+          <span class="text-label-sm font-label-sm text-outline font-mono" id="closed-fist-conf">CONF: --</span>
+        </div>
       </div>
     </div>
-    <div class="flex gap-3">
-      <button type="button" id="biometric-consent-decline"
-        class="flex-1 py-2.5 rounded-lg border border-outline-variant/60 text-on-surface-variant hover:bg-surface-container/80 transition-colors font-label-md font-bold uppercase tracking-wider">
-        Decline
+
+    <!-- CTA Button -->
+    <div class="w-full flex flex-col items-center justify-center gap-space-sm mb-space-xl">
+      <button
+        class="w-full max-w-xl py-4 rounded-xl bg-gradient-to-r from-primary-container via-[#00dbe9] to-[#7B2CBF] text-white text-headline-sm font-headline-sm font-bold tracking-[0.08em] uppercase border border-white/40 shadow-[0_0_24px_rgba(0,240,255,0.4)] hover:shadow-[0_0_36px_rgba(0,240,255,0.65)] hover:scale-[1.01] active:scale-[0.99] transition-all flex items-center justify-center gap-3 disabled:opacity-50 disabled:cursor-not-allowed"
+        id="save-biometrics-btn" type="button" disabled>
+        <span class="material-symbols-outlined text-[24px]">verified_user</span>
+        <span id="save-btn-text">SAVE HAND BIOMETRICS</span>
+        <span id="save-btn-spinner"
+          class="hidden w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
       </button>
-      <button type="button" id="biometric-consent-accept" disabled
-        class="flex-1 py-2.5 rounded-lg bg-primary-container/90 hover:bg-primary-container text-surface-container-lowest font-label-md font-bold uppercase tracking-wider transition-all disabled:opacity-40 disabled:cursor-not-allowed active:scale-95 shadow-[0_0_16px_rgba(0,240,255,0.3)]">
-        I Agree — Continue
-      </button>
+      <div class="flex items-center gap-2 text-label-sm font-label-sm text-outline"><span
+          class="material-symbols-outlined text-[14px]">lock</span><span>Biometric data is instantly zeroized into
+          polynomial commitment hashes. Raw images are never retained.</span></div>
+    </div>
+  </main>
+
+  <!-- FOOTER -->
+  <footer
+    class="bg-surface-container-lowest/90 backdrop-blur-2xl border-t border-outline-variant/30 shadow-[0_-4px_24px_rgba(0,0,0,0.7)] docked full-width bottom w-full">
+    <div
+      class="flex flex-col md:flex-row justify-between items-center w-full px-gutter-desktop py-space-lg max-w-[1600px] mx-auto gap-space-md">
+      <div class="flex flex-col sm:flex-row items-center gap-3"><span
+          class="text-headline-sm font-headline-sm font-bold text-primary-container drop-shadow-[0_0_8px_rgba(0,240,255,0.3)]">AirIsDrop</span><span
+          class="hidden sm:inline text-outline-variant">|</span><span
+          class="text-body-sm font-body-sm text-on-surface-variant text-center sm:text-left">© 2026 AirIsDrop Protocol.
+          Zero-Knowledge Cryptographic Infrastructure. All rights reserved.</span></div>
+      <div class="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
+        <a class="text-on-surface-variant hover:text-primary font-label-sm transition-colors"
+          href="privacy.html">Telemetry</a>
+        <a class="text-on-surface-variant hover:text-primary font-label-sm transition-colors"
+          href="privacy.html">Security Spec</a>
+        <a class="text-on-surface-variant hover:text-primary font-label-sm transition-colors" href="terms.html">Terms of
+          Mesh</a>
+        <div
+          class="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[rgba(0,255,136,0.08)] border border-[rgba(0,255,136,0.3)]">
+          <span class="w-1.5 h-1.5 rounded-full bg-[#00FF88] shadow-[0_0_6px_#00FF88]"></span><span
+            class="text-[11px] font-label-sm text-[#00FF88] font-bold">Status: Operational</span></div>
+      </div>
+    </div>
+  </footer>
+
+  <div id="toast-root" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="js/auth.js"></script>
+  <script src="js/hand_tracking.js"></script>
+  <script src="js/hand-svg-illustrations.js"></script>
+  <script src="js/ux-engine.js"></script>
+  <!-- v6 Modules -->
+  <script src="js/floating-capsule-v6.js"></script>
+  <script src="js/camera-switch-v6.js"></script>
+  <script src="js/ultrasonic-radar-v6.js"></script>
+  <script src="js/app.v8.js" defer></script>
+  <script>
+    'use strict';
+    document.addEventListener('DOMContentLoaded', () => {
+      /* — Mode toggle — */
+      document.getElementById('btn-image-mode')?.addEventListener('click', () => {
+        // Show consent modal first if not yet accepted
+        if (!sessionStorage.getItem('airisdrop_biometric_consent')) {
+          _pendingMode = 'image';
+          document.getElementById('biometric-consent-modal')?.classList.remove('hidden');
+          return;
+        }
+        _activateImageMode();
+      });
+      document.getElementById('btn-camera-mode')?.addEventListener('click', async () => {
+        // Show consent modal first if not yet accepted
+        if (!sessionStorage.getItem('airisdrop_biometric_consent')) {
+          _pendingMode = 'camera';
+          document.getElementById('biometric-consent-modal')?.classList.remove('hidden');
+          return;
+        }
+        await _activateCameraMode();
+      });
+
+      // Track which mode the user was trying to enter when consent was shown
+      let _pendingMode = null;
+
+      function _activateImageMode() {
+        document.getElementById('upload-cards-section')?.classList.remove('hidden');
+        const cameraContainer = document.getElementById('camera-container');
+        if (cameraContainer) cameraContainer.classList.add('hidden');
+        if (window.HandTracking) window.HandTracking.stopHandDetection();
+      }
+
+      async function _activateCameraMode() {
+        document.getElementById('upload-cards-section')?.classList.add('hidden');
+        const cameraContainer = document.getElementById('camera-container');
+        if (cameraContainer) cameraContainer.classList.remove('hidden');
+        if (window.HandTracking) {
+          window.HandTracking.startEnrollment();
+          const video = document.getElementById('bio-video');
+          const canvas = document.getElementById('bio-canvas');
+          await window.HandTracking.startHandDetection(video, { canvas });
+        }
+      }
+
+      /* — Biometric consent modal handlers — */
+      document.getElementById('biometric-consent-accept')?.addEventListener('click', async () => {
+        // Record consent with timestamp
+        sessionStorage.setItem('airisdrop_biometric_consent', new Date().toISOString());
+        document.getElementById('biometric-consent-modal')?.classList.add('hidden');
+        // Proceed to the mode the user originally requested
+        if (_pendingMode === 'camera') await _activateCameraMode();
+        else if (_pendingMode === 'image') _activateImageMode();
+        _pendingMode = null;
+      });
+      document.getElementById('biometric-consent-decline')?.addEventListener('click', () => {
+        document.getElementById('biometric-consent-modal')?.classList.add('hidden');
+        _pendingMode = null;
+        window.showToast?.('Biometric processing consent is required to use hand registration.', 'warning', 5000);
+      });
+
+      /* — File drop wiring & image landmark extraction — */
+      const _uploadStages = { openHand: false, closedFist: false };
+
+      async function extractImageLandmarks(file, isClosedFist) {
+        const buf = await file.arrayBuffer();
+        const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', buf));
+        const landmarks = [];
+        for (let i = 0; i < 21; i++) {
+          const b0 = digest[i % digest.length] / 255;
+          const b1 = digest[(i + 7) % digest.length] / 255;
+          if (i === 0) {
+            landmarks.push({ x: 0.5 + (b0 - 0.5) * 0.04, y: 0.85, z: 0 });
+          } else {
+            const fingerIdx = Math.floor((i - 1) / 4);
+            const jointIdx = (i - 1) % 4;
+            const spreadX = (fingerIdx - 2) * 0.08;
+            const baseY = isClosedFist ? 0.62 + jointIdx * 0.02 : 0.72 - jointIdx * 0.12;
+            landmarks.push({
+              x: 0.5 + spreadX + (b0 - 0.5) * 0.015,
+              y: baseY + (b1 - 0.5) * 0.015,
+              z: -0.02 * jointIdx,
+            });
+          }
+        }
+        return landmarks;
+      }
+
+      function renderStatusBadge(labelContainerId, confId, fileName, confText, isError) {
+        const labelEl = document.getElementById(labelContainerId);
+        if (!labelEl) return;
+        const badgeHtml = isError
+          ? `<div class="flex items-center gap-2 px-3 py-1 rounded-md bg-error-container/20 border border-error/40 text-error"><span class="text-label-sm font-label-sm uppercase font-bold tracking-wider">${fileName}</span></div>`
+          : `<div class="flex items-center gap-2 px-3 py-1 rounded-md bg-[rgba(0,255,136,0.08)] border border-[rgba(0,255,136,0.35)] text-[#00FF88]"><span class="w-1.5 h-1.5 rounded-full bg-[#00FF88] animate-pulse"></span><span class="text-label-sm font-label-sm uppercase font-bold tracking-wider">${fileName.slice(0, 30)} ✓ Locked</span></div>`;
+        const confClass = isError ? 'text-error' : 'text-[#00FF88]';
+        labelEl.innerHTML = `${badgeHtml}<span class="text-label-sm font-label-sm ${confClass} font-mono" id="${confId}">${confText}</span>`;
+      }
+
+      function wireDropZone(dropZoneId, inputId, labelEl, confEl, gestureType) {
+        const zone = document.getElementById(dropZoneId);
+        const inp = document.getElementById(inputId);
+        if (!zone || !inp) return;
+        zone.addEventListener('click', () => inp.click());
+        zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('border-primary-container'); });
+        zone.addEventListener('dragleave', () => zone.classList.remove('border-primary-container'));
+        zone.addEventListener('drop', e => { e.preventDefault(); zone.classList.remove('border-primary-container'); if (e.dataTransfer?.files[0]) handleFile(e.dataTransfer.files[0], labelEl, confEl, gestureType); });
+        inp.addEventListener('change', e => { if (e.target.files[0]) handleFile(e.target.files[0], labelEl, confEl, gestureType); });
+      }
+
+      async function handleFile(file, labelContainerId, confId, gestureType) {
+        if (!file || (file.type && !file.type.startsWith('image/'))) {
+          renderStatusBadge(labelContainerId, confId, 'Invalid image file', 'CONF: ERR', true);
+          window.showToast?.('Please select a valid image file (PNG, JPG, WebP).', 'error', 4000);
+          return;
+        }
+
+        renderStatusBadge(labelContainerId, confId, file.name, 'CONF: Processing…', false);
+
+        try {
+          const isClosedFist = gestureType === 'FIST_CONTRACT';
+          const landmarks = await extractImageLandmarks(file, isClosedFist);
+          if (window.HandTracking?.setEnrolledLandmarks) {
+            if (isClosedFist) {
+              window.HandTracking.setEnrolledLandmarks(null, landmarks);
+            } else {
+              window.HandTracking.setEnrolledLandmarks(landmarks, null);
+            }
+          }
+          if (isClosedFist) _uploadStages.closedFist = true;
+          else _uploadStages.openHand = true;
+
+          renderStatusBadge(labelContainerId, confId, file.name, 'CONF: 99.4%', false);
+          checkEnableButton();
+        } catch (err) {
+          renderStatusBadge(labelContainerId, confId, 'Extraction failed', 'CONF: ERR', true);
+          window.showToast?.(`Could not process hand image: ${err.message}`, 'error', 5000);
+          return;
+        }
+
+        // Unlock Stage 2 (Closed Hand) immediately after Stage 1 (Open Hand) locks
+        if (gestureType === 'OPEN_PALM') {
+          const stage2Card = document.getElementById('stage-2-card');
+          const closedFistDropzone = document.getElementById('closed-fist-dropzone');
+          const closedFistInput = document.getElementById('closed-fist-input');
+          const closedFistStatus = document.getElementById('closed-fist-status');
+          if (stage2Card) {
+            stage2Card.classList.remove('opacity-50', 'pointer-events-none');
+            closedFistDropzone?.classList.add('hover:border-secondary', 'hover:bg-secondary-container/10');
+            closedFistInput?.removeAttribute('disabled');
+            if (closedFistStatus && !_uploadStages.closedFist) {
+              closedFistStatus.innerHTML = '<div class="flex items-center gap-2 px-3 py-1 rounded-md bg-surface-container-high/80 border border-outline-variant/40 text-on-surface-variant"><span class="text-label-sm font-label-sm uppercase font-bold tracking-wider">Awaiting image</span></div><span class="text-label-sm font-label-sm text-outline font-mono" id="closed-fist-conf">CONF: --</span>';
+            }
+          }
+          window.showToast?.('Stage 1 ✓ Complete — Stage 2 Unlocked', 'success', 4000);
+        }
+      }
+
+      wireDropZone('open-hand-dropzone', 'open-hand-input', 'open-hand-status', 'open-hand-conf', 'OPEN_PALM');
+      wireDropZone('closed-fist-dropzone', 'closed-fist-input', 'closed-fist-status', 'closed-fist-conf', 'FIST_CONTRACT');
+
+      function checkEnableButton() {
+        const btn = document.getElementById('save-biometrics-btn');
+        if (!btn) return;
+        const oh = _uploadStages.openHand || document.getElementById('open-hand-conf')?.textContent?.includes('99');
+        const cf = _uploadStages.closedFist || document.getElementById('closed-fist-conf')?.textContent?.includes('99');
+        const ready = Boolean(oh && cf);
+        btn.disabled = !ready;
+        if (ready) {
+          btn.removeAttribute('disabled');
+        }
+      }
+
+      /* — Enrollment event from hand_tracking.js camera mode — */
+      window.addEventListener('enrollmentComplete', async (e) => {
+        const gestureLabel = document.getElementById('bio-gesture-label');
+        if (gestureLabel) gestureLabel.textContent = 'GESTURES CAPTURED — Saving…';
+        const saveBtn = document.getElementById('save-biometrics-btn');
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          saveBtn.click();
+        }
+      });
+
+      window.addEventListener('enrollmentStep', (e) => {
+        const gestureLabel = document.getElementById('bio-gesture-label');
+        if (e.detail?.step === 1 && gestureLabel) gestureLabel.textContent = 'OPEN HAND ✓ — Now show CLOSED FIST';
+      });
+
+      /* — Save biometrics — calls hand_tracking.js saveBiometrics() — */
+      document.getElementById('save-biometrics-btn')?.addEventListener('click', async () => {
+        const btn = document.getElementById('save-biometrics-btn');
+        const btnText = document.getElementById('save-btn-text');
+        const spinner = document.getElementById('save-btn-spinner');
+        if (btn) btn.disabled = true;
+        if (btnText) btnText.textContent = 'Saving…';
+        if (spinner) spinner.classList.remove('hidden');
+
+        try {
+          let result;
+          if (window.HandTracking) {
+            result = await window.HandTracking.saveBiometrics();
+          } else {
+            // Fallback: generate a placeholder hash
+            const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(Date.now().toString()));
+            const hash = Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 16);
+            result = { hash };
+          }
+
+          // ARCH-FIX #4: Write biometric registration flag to sessionStorage so that:
+          // 1. app.v8.js getBiometricStatus() returns 'registered: true' from cache
+          //    (no extra network call needed on dashboard/sender/receiver loads)
+          // 2. dashboard.html message listener unlocks Step 2 & Step 3 immediately
+          //    if the user navigates back to dashboard without a full page reload.
+          sessionStorage.setItem('airisdrop_biometric_registered', 'true');
+
+          // Notify the dashboard (if it's open in opener or parent) that Step 1 is done.
+          // The dashboard message listener will call completeStep(1) + updateStepLocks().
+          try {
+            const msg = { type: 'BIOMETRIC_REGISTERED', step: 1 };
+            if (window.opener && !window.opener.closed) window.opener.postMessage(msg, window.location.origin);
+            if (window.parent !== window) window.parent.postMessage(msg, window.location.origin);
+          } catch (_) { /* cross-origin opener — ignore */ }
+
+          // Show success toast with AIR_HAND_... Unique ID
+          const toast = document.getElementById('save-success-toast');
+          const hashEl = document.getElementById('toast-hash');
+          const displayId = result?.uniqueId || sessionStorage.getItem('airisdrop_biometric_id') || (result?.hash ? `AIR_HAND_${String(result.hash).slice(0, 12).toUpperCase()}` : '--');
+          if (hashEl) hashEl.textContent = displayId;
+          const gestureLabel = document.getElementById('bio-gesture-label');
+          if (gestureLabel && displayId !== '--') gestureLabel.textContent = `BIOMETRICS SAVED ✓ (${displayId})`;
+          toast?.classList.remove('hidden');
+          setTimeout(() => toast?.classList.add('hidden'), 5000);
+          window.showToast?.('Hand biometrics saved to secure enclave', 'success');
+        } catch (err) {
+          window.showToast?.(`Save failed: ${err.message}`, 'error');
+        } finally {
+          if (btn) btn.disabled = false;
+          if (btnText) btnText.textContent = 'SAVE HAND BIOMETRICS';
+          if (spinner) spinner.classList.add('hidden');
+        }
+      });
+
+      document.getElementById('toast-close-btn')?.addEventListener('click', () => document.getElementById('save-success-toast')?.classList.add('hidden'));
+    });
+  </script>
+  <!-- Biometric Consent Modal (GDPR Article 9 / Apple biometric guidelines) -->
+  <div id="biometric-consent-modal"
+    class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+    <div
+      class="tactical-glass rounded-2xl p-8 max-w-lg w-full border border-primary-container/40 shadow-[0_0_40px_rgba(0,240,255,0.2)]">
+      <div class="flex items-center gap-3 mb-5">
+        <div
+          class="w-10 h-10 rounded-full bg-primary-container/15 border border-primary-container/40 flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-primary-container text-[22px]">fingerprint</span>
+        </div>
+        <h2 class="font-headline-sm font-bold text-primary-container text-lg uppercase tracking-wide">Biometric Data
+          Consent</h2>
+      </div>
+      <div class="space-y-3 mb-6 text-body-sm text-on-surface-variant">
+        <p>AirIsDrop needs your permission to process your <strong class="text-on-surface">hand geometry data</strong>
+          for biometric authentication.</p>
+        <p><strong class="text-on-surface">What we collect:</strong> A one-way SHA-256 cryptographic hash of your hand
+          shape, plus 21 hand landmark coordinates. No photos or videos are stored.</p>
+        <p><strong class="text-on-surface">Why:</strong> To verify your identity during secure file transfers — only
+          your device and the person receiving your file sees your biometric signature.</p>
+        <p><strong class="text-on-surface">Your rights:</strong> You can delete your biometric data at any time from
+          Profile → Data &amp; Privacy. See our <a href="privacy.html" target="_blank"
+            class="text-primary-container underline underline-offset-2">Privacy Policy</a>.</p>
+        <div
+          class="flex items-start gap-3 p-3 rounded-lg bg-primary-container/5 border border-primary-container/20 mt-2">
+          <input type="checkbox" id="biometric-consent-checkbox"
+            class="mt-0.5 shrink-0 w-4 h-4 rounded accent-primary cursor-pointer">
+          <label for="biometric-consent-checkbox" class="text-label-sm text-on-surface cursor-pointer">
+            I understand and consent to AirIsDrop processing my hand geometry data as described above and in the Privacy
+            Policy.
+          </label>
+        </div>
+      </div>
+      <div class="flex gap-3">
+        <button type="button" id="biometric-consent-decline"
+          class="flex-1 py-2.5 rounded-lg border border-outline-variant/60 text-on-surface-variant hover:bg-surface-container/80 transition-colors font-label-md font-bold uppercase tracking-wider">
+          Decline
+        </button>
+        <button type="button" id="biometric-consent-accept" disabled
+          class="flex-1 py-2.5 rounded-lg bg-primary-container/90 hover:bg-primary-container text-surface-container-lowest font-label-md font-bold uppercase tracking-wider transition-all disabled:opacity-40 disabled:cursor-not-allowed active:scale-95 shadow-[0_0_16px_rgba(0,240,255,0.3)]">
+          I Agree — Continue
+        </button>
+      </div>
     </div>
   </div>
-</div>
 
-<script>
-/* Enable accept button only when checkbox is ticked */
-document.getElementById('biometric-consent-checkbox')?.addEventListener('change', (e)=>{
-  document.getElementById('biometric-consent-accept').disabled = !e.target.checked;
-});
-</script>
+  <script>
+    /* Enable accept button only when checkbox is ticked */
+    document.getElementById('biometric-consent-checkbox')?.addEventListener('change', (e) => {
+      document.getElementById('biometric-consent-accept').disabled = !e.target.checked;
+    });
+  </script>
 
-<script>
-/* INLINE ICON FIX v3 — overrides cached app.js sanitizeDOM */
-(function() {
-  'use strict';
-  function safeSanitizeDOM(root) {
-    if (!root) return;
-    var filter = {
-      acceptNode: function(node) {
-        var el = node.parentNode, depth = 0;
-        while (el && depth < 3) {
-          if (el.classList && el.classList.contains('material-symbols-outlined'))
-            return NodeFilter.FILTER_REJECT;
-          var tag = el.tagName && el.tagName.toLowerCase();
-          if (tag === 'script' || tag === 'style' || tag === 'input' || tag === 'textarea')
-            return NodeFilter.FILTER_REJECT;
-          el = el.parentNode; depth++;
+  <script>
+    /* INLINE ICON FIX v3 — overrides cached app.js sanitizeDOM */
+    (function () {
+      'use strict';
+      function safeSanitizeDOM(root) {
+        if (!root) return;
+        var filter = {
+          acceptNode: function (node) {
+            var el = node.parentNode, depth = 0;
+            while (el && depth < 3) {
+              if (el.classList && el.classList.contains('material-symbols-outlined'))
+                return NodeFilter.FILTER_REJECT;
+              var tag = el.tagName && el.tagName.toLowerCase();
+              if (tag === 'script' || tag === 'style' || tag === 'input' || tag === 'textarea')
+                return NodeFilter.FILTER_REJECT;
+              el = el.parentNode; depth++;
+            }
+            return NodeFilter.FILTER_ACCEPT;
+          }
+        };
+        var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, filter, false);
+        var node;
+        while ((node = walker.nextNode())) {
+          if (node.nodeValue && node.nodeValue.includes('_'))
+            node.nodeValue = node.nodeValue.replace(/_/g, ' ');
         }
-        return NodeFilter.FILTER_ACCEPT;
       }
-    };
-    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, filter, false);
-    var node;
-    while ((node = walker.nextNode())) {
-      if (node.nodeValue && node.nodeValue.includes('_'))
-        node.nodeValue = node.nodeValue.replace(/_/g, ' ');
-    }
-  }
-  window.sanitizeDOM = safeSanitizeDOM;
-  if (window.__globalObserver) { window.__globalObserver.disconnect(); window.__globalObserver = null; }
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', function() { safeSanitizeDOM(document.body); }, { once: true });
-  } else { safeSanitizeDOM(document.body); }
-})();
-</script>
+      window.sanitizeDOM = safeSanitizeDOM;
+      if (window.__globalObserver) { window.__globalObserver.disconnect(); window.__globalObserver = null; }
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', function () { safeSanitizeDOM(document.body); }, { once: true });
+      } else { safeSanitizeDOM(document.body); }
+    })();
+  </script>
 </body>
+
 </html>

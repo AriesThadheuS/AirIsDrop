@@ -48,7 +48,7 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
       </div>
       <div class="flex items-center gap-space-sm">
         <button class="material-symbols-outlined text-on-surface-variant hover:text-primary-container transition-colors text-[20px] p-1.5">wifi_tethering</button>
-        <a class="text-label-md font-label-md text-on-surface-variant hover:text-primary-container transition-colors px-3 py-1.5" href="login.html" data-route="login">Login</a>
+        <a class="text-label-md font-label-md text-on-surface-variant hover:text-primary-container transition-colors px-3 py-1.5" href="login.html?switch=1" data-route="login">Login</a>
         <a href="home.html" data-route="home" class="text-label-md font-label-md font-bold text-on-primary bg-primary-container hover:bg-primary px-4 py-1.5 rounded transition-all duration-200 shadow-[0_0_12px_rgba(0,240,255,0.35)] active:scale-95">Launch Space</a>
       </div>
     </div>
@@ -148,7 +148,7 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
 
       <!-- Login link -->
       <div class="text-center pt-2">
-        <p class="text-body-sm font-body-sm text-on-surface-variant">Already have an account? <a class="text-primary-container font-semibold hover:underline decoration-primary-container/50 ml-1 transition-all" href="login.html" data-route="login">Login</a></p>
+        <p class="text-body-sm font-body-sm text-on-surface-variant">Already have an account? <a class="text-primary-container font-semibold hover:underline decoration-primary-container/50 ml-1 transition-all" href="login.html?switch=1" data-route="login">Login</a></p>
       </div>
 
       <!-- Disclaimer -->
