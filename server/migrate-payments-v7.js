@@ -175,7 +175,7 @@ async function migrate() {
         await conn.execute(`
           CREATE TABLE payment_transactions (
             id INT AUTO_INCREMENT,
-            user_id CHAR(36) COLLATE utf8mb4_0900_ai_ci NOT NULL,
+            user_id VARCHAR(128) NOT NULL,
             plan_name VARCHAR(100) NOT NULL,
             plan_tier VARCHAR(50) NOT NULL,
             payment_method VARCHAR(50) NOT NULL COMMENT 'razorpay|stripe',
@@ -198,10 +198,8 @@ async function migrate() {
             INDEX idx_status (status),
             INDEX idx_created_at (created_at),
             INDEX idx_verified_at (verified_at),
-            INDEX idx_plan_tier (plan_tier),
-            CONSTRAINT fk_user_id FOREIGN KEY (user_id) 
-              REFERENCES users(user_id) ON DELETE CASCADE
-          ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+            INDEX idx_plan_tier (plan_tier)
+          ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         `);
         console.log('   ✅ payment_transactions table created');
       } catch (err) {

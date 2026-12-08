@@ -29,10 +29,18 @@ const verifyToken = require('../middleware/verifyToken');
         expires_at DATETIME NULL DEFAULT NULL,
         signal_type VARCHAR(32) NOT NULL DEFAULT 'ULTRASONIC_FSK',
         encryption_key TEXT NULL,
+        initiated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         INDEX idx_p2p_status (session_id, status)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     `);
+    const [p2pCols] = await db.query(
+      'SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?',
+      ['p2p_sessions', 'initiated_at']
+    );
+    if (p2pCols.length === 0) {
+      await db.query('ALTER TABLE p2p_sessions ADD COLUMN initiated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP');
+    }
     await db.query(`
       CREATE TABLE IF NOT EXISTS transfer_logs (
         id BIGINT AUTO_INCREMENT PRIMARY KEY,
