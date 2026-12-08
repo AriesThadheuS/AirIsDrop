@@ -39,7 +39,7 @@ function getUnifiedPool() {
     host:              dbHost || '127.0.0.1',
     port:              parseInt(process.env.DB_PORT || '3306', 10),
     user:              dbUser || 'root',
-    password:          process.env.DB_PASSWORD,
+    password:          process.env.DB_PASSWORD ? process.env.DB_PASSWORD.trim() : process.env.DB_PASSWORD,
     database:          (process.env.DB_NAME || 'airisdrop').trim(),
     ...(useSSL ? { ssl: { rejectUnauthorized: false } } : {}),
     waitForConnections: true,

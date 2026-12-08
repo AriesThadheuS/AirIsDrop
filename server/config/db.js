@@ -30,12 +30,28 @@ const mysql = require('mysql2/promise');
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
+ * Trim accidental whitespace/newlines and matching outer quotes from pasted env values.
+ */
+function sanitizeEnvValue(raw) {
+  if (typeof raw !== 'string') return raw;
+  let trimmed = raw.trim();
+  if (
+    trimmed.length >= 2 &&
+    ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+      (trimmed.startsWith("'") && trimmed.endsWith("'")))
+  ) {
+    trimmed = trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
+/**
  * Validate that required environment variables are present and non-empty.
  * Fails fast at startup if security-critical variables are missing.
  */
 function getRequiredEnv(varName, description) {
-  const value = process.env[varName];
-  if (!value || value.trim() === '') {
+  const value = sanitizeEnvValue(process.env[varName]);
+  if (!value) {
     const error = new Error(
       `[db.js FATAL] Required environment variable missing: ${varName}\n` +
       `Description: ${description}\n` +
@@ -51,8 +67,8 @@ function getRequiredEnv(varName, description) {
  * Safely retrieve optional environment variables with defaults.
  */
 function getOptionalEnv(varName, defaultValue) {
-  const value = process.env[varName];
-  return value && value.trim() !== '' ? value : defaultValue;
+  const value = sanitizeEnvValue(process.env[varName]);
+  return value && value !== '' ? value : defaultValue;
 }
 
 // BOOTSTRAP VALIDATION: Fail fast if security-critical variables missing
