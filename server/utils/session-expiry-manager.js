@@ -260,9 +260,13 @@ async function purgeExpiredSessions() {
 
       for (const session of expiredSessions) {
         try {
-          // Mark as expired
+          // Mark as expired in both p2p_sessions and encrypted_sessions
           await connection.execute(
             `UPDATE p2p_sessions SET status = 'EXPIRED' WHERE session_id = ?`,
+            [session.session_id]
+          );
+          await connection.execute(
+            `UPDATE encrypted_sessions SET status = 'EXPIRED' WHERE session_id = ?`,
             [session.session_id]
           );
 

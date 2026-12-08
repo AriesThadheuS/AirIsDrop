@@ -817,6 +817,11 @@ router.get('/status', verifyToken, async (req, res) => {
        AND sender_id != ?
        AND created_at > DATE_SUB(NOW(), INTERVAL 5 MINUTE)
        AND (expires_at IS NULL OR expires_at > NOW())
+       AND NOT EXISTS (
+         SELECT 1 FROM p2p_sessions p
+         WHERE p.session_id = encrypted_sessions.session_id
+           AND p.status IN ('EXPIRED', 'COMPLETED', 'FAILED')
+       )
        ORDER BY created_at DESC
        LIMIT 1`,
       [userId]
