@@ -333,7 +333,7 @@ if (!authLimiter || !apiLimiter || !healthLimiter) {
     'Refusing to start without rate limiting — auth endpoints would be unprotected.');
 }
 
-app.use('/api/auth', authLimiter, authRoutes);  // Strict: 5 req/15min
+app.use('/api/auth', apiLimiter, authRoutes);  // /signup and /login enforce strict authLimiter inside authRoutes.js
 app.use('/api/p2p',  apiLimiter, require('./routes/p2pRoutes'));  // General: 100 req/min
 app.use('/api/user', apiLimiter, require('./routes/userBiometricRoutes'));  // User biometrics
 app.use('/api/transfer-logs', apiLimiter, auditRoutes);

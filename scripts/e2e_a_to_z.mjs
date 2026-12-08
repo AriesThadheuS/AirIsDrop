@@ -203,7 +203,7 @@ async function signupUser(page, label, user, testValidation, logs) {
   await page.fill('#signup-confirm', user.password);
 
   // Wait for Firebase SDK to initialize if present
-  await page.waitForTimeout(1500);
+  await page.waitForFunction(() => !!window.firebaseAuth, { timeout: 15000 }).catch(() => {});
   await page.screenshot({ path: path.join(ARTIFACT_DIR, `${label}-signup-filled.png`) });
 
   const [navResult] = await Promise.all([

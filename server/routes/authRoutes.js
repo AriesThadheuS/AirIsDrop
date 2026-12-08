@@ -20,7 +20,7 @@ const express        = require('express');
 const router         = express.Router();
 const authController = require('../controllers/authController');
 const verifyToken    = require('../middleware/verifyToken');
-const { authLimiterMiddleware: authLimiter } = require('../middleware/rateLimiter');
+const { authLimiterMiddleware: authLimiter, apiLimiterMiddleware: apiLimiter } = require('../middleware/rateLimiter');
 const { issueAccessToken, issueRefreshToken, setRefreshCookie } = require('../middleware/refreshToken');
 
 /* Optional Firebase token verification (non-blocking) */
@@ -93,7 +93,7 @@ router.post('/login', authLimiter, tryVerifyFirebase, authController.login);
  *   - Refresh token invalid/expired
  *   - Fingerprint mismatch (device change → full revocation)
  */
-router.post('/refresh', authLimiter, verifyToken.validateRefreshToken, async (req, res) => {
+router.post('/refresh', apiLimiter, verifyToken.validateRefreshToken, async (req, res) => {
   try {
     const { user, refreshToken } = req;
 
