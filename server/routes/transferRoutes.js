@@ -815,6 +815,7 @@ router.get('/status', verifyToken, async (req, res) => {
        FROM encrypted_sessions 
        WHERE status IN ('STAGED_FOR_TRANSFER', 'PENDING_HANDSHAKE', 'GRABBED')
        AND sender_id != ?
+       AND created_at > DATE_SUB(NOW(), INTERVAL 5 MINUTE)
        AND (expires_at IS NULL OR expires_at > NOW())
        ORDER BY created_at DESC
        LIMIT 1`,
