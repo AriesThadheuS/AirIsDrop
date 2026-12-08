@@ -362,13 +362,13 @@ class P2PTransferEngineEncrypted {
     // Fetch session + encryption key from signaling server.
     // Retry briefly on 404 in case Receiver accepts before Sender's /api/p2p/stage finishes.
     let res;
-    for (let attempt = 0; attempt < 8; attempt++) {
+    for (let attempt = 0; attempt < 20; attempt++) {
       res = await fetch(`${API_BASE_P2P}/api/p2p/session/${sessionId}`, {
         headers: { ...getAuthHeader() },
         signal: AbortSignal.timeout(10000),
       });
       if (res.status !== 404) break;
-      await new Promise(r => setTimeout(r, 700));
+      await new Promise(r => setTimeout(r, 750));
     }
     if (!res.ok) throw new Error(`Failed to fetch session: ${res.status}`);
 
