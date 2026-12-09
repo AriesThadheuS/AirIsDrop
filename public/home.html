@@ -250,14 +250,25 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
 document.addEventListener('DOMContentLoaded', () => {
   /* Populate dynamic user fields from AppState set by app.js */
   function populate(){
+    // ISSUE-2 FIX: check sessionStorage first (auth.js V10 primary store) so
+    // the real registered username appears without waiting for backend /verify.
+    let user = {};
     const st = window.AppState;
-    if(!st) return;
-    const user = st.user || {};
-    const name = user.username || user.displayName || (user.email ? user.email.split('@')[0] : null) || 'Operator';
-    const nameEl = document.getElementById('user-name');
-    if(nameEl) nameEl.textContent = name;
-    const navUser = document.getElementById('nav-username');
-    if(navUser) navUser.textContent = name;
+    if (st && st.user) {
+      user = st.user;
+    } else {
+      try {
+        const raw = sessionStorage.getItem('airisdrop_user') || localStorage.getItem('airisdrop_user');
+        if (raw) user = JSON.parse(raw);
+      } catch (_) {}
+    }
+    const name = user.username || user.displayName || (user.email ? user.email.split('@')[0] : null);
+    if (name) {
+      const nameEl = document.getElementById('user-name');
+      if(nameEl) nameEl.textContent = name;
+      const navUser = document.getElementById('nav-username');
+      if(navUser) navUser.textContent = name;
+    }
     // Live timestamps
     const now = new Date();
     const ts = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')} UTC`;
@@ -269,6 +280,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
   setTimeout(populate, 50); // small delay to let app.js run first
+  // Also re-run after app.v8.js hydrates (async verify call)
+  setTimeout(populate, 1500);
 
   // ══ PHASE 3 FIX: Biometric Onboarding (v8) ══
   setTimeout(() => {

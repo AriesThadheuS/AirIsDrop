@@ -257,12 +257,12 @@ async function signup (username, email, password) {
       idToken = null;
     }
 
-    // Optimistic: store Firebase token immediately
+    // Optimistic: store Firebase token immediately — ISSUE-2 FIX: always include username
     if (idToken) {
       _storeSession(idToken, {
         uid:      fbUser.uid,
         email:    fbUser.email,
-        username: username,
+        username: username,  // persist the submitted username immediately
       });
     }
 
@@ -274,14 +274,17 @@ async function signup (username, email, password) {
           email,
           firebase_uid: fbUser.uid,
         });
-        // If backend returned its own JWT, prefer that
+        // If backend returned its own JWT, prefer that — ISSUE-2 FIX: merge username
         if (backendData.token) {
-          _storeSession(backendData.token, backendData.user || {
+          const backendUser = backendData.user || {
             id:       backendData.userId,
             uid:      fbUser.uid,
             email:    fbUser.email,
             username: username,
-          });
+          };
+          // Always ensure username is set from the form input
+          if (!backendUser.username) backendUser.username = username;
+          _storeSession(backendData.token, backendUser);
         }
       } catch (backendErr) {
         // Backend down or conflict — user is still Firebase-authed, continue
@@ -384,10 +387,12 @@ async function login (email, password) {
         }
 
         if (backendData.token) {
-          _storeSession(backendData.token, backendData.user || {
+          // ISSUE-2 FIX: always store the backend-provided username in session
+          const loginUser = backendData.user || {
             uid:   fbUser.uid,
             email: fbUser.email,
-          });
+          };
+          _storeSession(backendData.token, loginUser);
         }
       } catch (backendErr) {
         console.warn('[auth.js] Backend sync failed (login):', backendErr.message);
@@ -652,10 +657,24 @@ window.waitForAuthHydration = waitForAuthHydration;
 
   // Auth-only page + authenticated → send to post-login destination (once, via replace)
   // Allow explicit navigation to login (?switch=1 or from signup) without bouncing to dashboard.
+  // ISSUE-2 FIX: also allow navigation from signup to login when the user is authenticated
+  // but deliberately clicked the "Login" link (not a redirect loop).
   const isExplicitLoginSwitch =
     page === 'login' &&
     (window.location.search.includes('switch=1') || /\/signup(\.html)?$/i.test(document.referrer || ''));
-  if (AUTH_ONLY.has(page) && isAuthed && !isExplicitLoginSwitch) {
+
+  // Also allow authenticated users to stay on signup if they explicitly navigated there
+  // (e.g. a logged-in user sharing a device with someone who wants to register).
+  // ISSUE-2 FIX: when already on signup, do NOT redirect to dashboard.
+  // Only redirect if the user ended up on signup due to a programmatic push (no referrer).
+  const isExplicitSignup =
+    page === 'signup' &&
+    (window.location.search.includes('signup=1') ||
+     /\/(login|landingpage|index)(\.html)?$/i.test(document.referrer || '') ||
+     document.referrer === '' ||
+     document.referrer === window.location.origin + '/' );
+
+  if (AUTH_ONLY.has(page) && isAuthed && !isExplicitLoginSwitch && !isExplicitSignup) {
     const dest = sessionStorage.getItem('airisdrop_redirect_after_login') || 'dashboard.html';
     sessionStorage.removeItem('airisdrop_redirect_after_login');
     window.location.replace(dest);

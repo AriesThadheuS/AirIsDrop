@@ -34,6 +34,31 @@ const admin = require('../config/firebaseAdmin');
 const { verifyRefreshToken, computeFingerprint } = require('./refreshToken');
 
 /**
+ * ISSUE-2 ROOT CAUSE FIX (auth 401s on valid backend-issued JWTs):
+ *
+ * The old flow ALWAYS tried Firebase Admin's verifyIdToken() first. A
+ * backend-issued access JWT is not a Firebase ID token, so Admin threw
+ * auth/argument-error and the catch block returned 401 immediately —
+ * the self-signed JWT path (Mode B) was never reached. Every authenticated
+ * page (/dashboard, /home, /profile) and every protected API
+ * (/api/user/hand-biometrics, /api/user/biometric-status, /api/auth/verify)
+ * returned 401 for users holding a valid backend JWT, which:
+ *   - bounced the dashboard/home back to the login page,
+ *   - left the UI showing dummy/placeholder user data,
+ *   - made every hand-biometric save fail with "not authenticated".
+ *
+ * Fix: classify the token BEFORE verifying. Firebase ID tokens carry
+ * iss = https://securetoken.google.com/<projectId>; backend access JWTs
+ * carry type = 'access' and our own iss. Route each token to the correct
+ * verifier, and only fall back to the legacy try-order when the preview
+ * cannot be decoded.
+ */
+function _tokenLooksFirebase(preview) {
+  return !!(preview && preview.iss && String(preview.iss).includes('securetoken.google.com'));
+}
+
+
+/**
  * Attempt Firebase ID token verification.
  * Returns decoded payload on success, null if Admin SDK is unavailable.
  * Throws if the token is structurally invalid / expired.
@@ -104,29 +129,66 @@ const verifyToken = async (req, res, next) => {
   }
 
   try {
-    // Mode A — Firebase Admin
-    const fbUser = await _verifyFirebase(token);
-    if (fbUser) {
-      // Check revocation list (Redis)
-      const tokenBlacklist = require('../services/tokenBlacklist');
-      const decoded = await _decodeWithoutVerify(token);
-      if (decoded && decoded.jti) {
-        const isRevoked = await tokenBlacklist.isTokenRevoked(decoded.jti);
-        if (isRevoked) {
-          return res.status(401).json({
-            error: 'Unauthorized',
-            detail: 'Token has been revoked. Please re-authenticate.',
-            code: 'TOKEN_REVOKED',
-          });
-        }
+    // ── Token classification (ISSUE-2 FIX) ─────────────────────────────────
+    const preview = _decodeWithoutVerify(token);
+    const isFirebaseIssued = _tokenLooksFirebase(preview);
+
+    if (isFirebaseIssued) {
+      // Mode A — Firebase ID token: must verify via Admin SDK
+      let fbUser = null;
+      try {
+        fbUser = await _verifyFirebase(token);
+      } catch (fbErr) {
+        // Admin SDK present but token rejected — genuine Firebase failure
+        console.warn('[verifyToken] Firebase token rejected:', fbErr.code || fbErr.message);
+        return res.status(401).json({
+          error: 'Unauthorized',
+          detail: 'Firebase ID token invalid or expired. Re-authenticate and retry.',
+          code:   fbErr.code || 'TOKEN_INVALID',
+        });
       }
-      req.user = fbUser;
-      return next();
+
+      if (fbUser) {
+        // Check revocation list (Redis)
+        const tokenBlacklist = require('../services/tokenBlacklist');
+        if (preview && preview.jti) {
+          const isRevoked = await tokenBlacklist.isTokenRevoked(preview.jti);
+          if (isRevoked) {
+            return res.status(401).json({
+              error: 'Unauthorized',
+              detail: 'Token has been revoked. Please re-authenticate.',
+              code: 'TOKEN_REVOKED',
+            });
+          }
+        }
+        req.user = fbUser;
+        return next();
+      }
+
+      // Admin SDK unavailable (apps.length === 0) — local dev mode.
+      // Production never reaches here with a Firebase token.
+      if (process.env.NODE_ENV !== 'production' && preview && preview.sub) {
+        console.warn('[verifyToken] DEV-MODE: Firebase ID token decoded without verification — uid:', preview.sub);
+        req.user = {
+          id:       null,
+          uid:      preview.sub,
+          email:    preview.email || '',
+          firebase: true,
+          devMode:  true,
+        };
+        return next();
+      }
+
+      return res.status(401).json({
+        error: 'Unauthorized',
+        detail: 'Firebase token could not be verified (Admin SDK unavailable).',
+        code: 'TOKEN_UNVERIFIABLE',
+      });
     }
 
-    // Mode B — Self-signed JWT fallback
+    // Mode B — Backend-issued access JWT (the normal case after login/signup)
     req.user = _verifyJWT(token);
-    
+
     // Check revocation list for self-signed tokens too
     if (req.user && req.user.tokenId) {
       const tokenBlacklist = require('../services/tokenBlacklist');
@@ -139,7 +201,7 @@ const verifyToken = async (req, res, next) => {
         });
       }
     }
-    
+
     return next();
 
   } catch (err) {
@@ -203,8 +265,10 @@ const verifyTokenSoft = async (req, res, next) => {
   if (!token) return next();
 
   try {
-    const fbUser = await _verifyFirebase(token);
-    req.user = fbUser || _verifyJWT(token);
+    let fbUser = null;
+    try { fbUser = await _verifyFirebase(token); } catch (_) { /* not a valid Firebase token */ }
+    if (fbUser) { req.user = fbUser; return next(); }
+    try { req.user = _verifyJWT(token); } catch (_) { /* leave null */ }
   } catch { /* silent — leave req.user null */ }
 
   return next();

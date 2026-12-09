@@ -26,6 +26,10 @@
 
 const bcrypt     = require('bcryptjs');
 const jwt        = require('jsonwebtoken');
+const crypto     = require('crypto');  // ISSUE-2 FIX: was referenced (timingSafeEqual/randomUUID)
+                                        // but only required inside generateJTI() — every session-
+                                        // takeover / re-login branch crashed with
+                                        // "crypto.timingSafeEqual is not a function".
 const db         = require('../config/db');
 
 const JWT_SECRET  = process.env.JWT_SECRET;

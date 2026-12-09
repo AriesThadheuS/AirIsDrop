@@ -429,11 +429,37 @@
         document.getElementById('upload-cards-section')?.classList.add('hidden');
         const cameraContainer = document.getElementById('camera-container');
         if (cameraContainer) cameraContainer.classList.remove('hidden');
+
+        // ISSUE-1 FIX (stuck DETECTING label): update the gesture label immediately
+        // so the user sees progress feedback while MediaPipe loads its WASM files
+        // (which can take 3-8s on slow connections).
+        const gestureLabel = document.getElementById('bio-gesture-label');
+        if (gestureLabel) gestureLabel.textContent = 'LOADING CAMERA…';
+
+        // Ensure window.HandTracking is available (hand_tracking.js is non-deferred,
+        // but add a fallback wait in case of slow script parse).
+        let tries = 0;
+        while (!window.HandTracking && tries < 20) {
+          await new Promise(r => setTimeout(r, 200));
+          tries++;
+        }
+
         if (window.HandTracking) {
-          window.HandTracking.startEnrollment();
+          window.HandTracking.startEnrollment(); // sets label to "STEP 1: Show OPEN PALM ✋"
           const video = document.getElementById('bio-video');
           const canvas = document.getElementById('bio-canvas');
-          await window.HandTracking.startHandDetection(video, { canvas });
+          const ok = await window.HandTracking.startHandDetection(video, { canvas });
+          if (!ok) {
+            if (gestureLabel) gestureLabel.textContent = 'CAMERA ERROR — Check permissions';
+          } else {
+            // After camera starts, if label is still "LOADING CAMERA…" update it
+            if (gestureLabel && gestureLabel.textContent === 'LOADING CAMERA…') {
+              gestureLabel.textContent = 'STEP 1: Show OPEN PALM ✋';
+            }
+          }
+        } else {
+          if (gestureLabel) gestureLabel.textContent = 'MEDIAPIPE NOT LOADED — Reload page';
+          console.error('[hand-reg] window.HandTracking still undefined after 4s wait');
         }
       }
 

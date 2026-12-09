@@ -45,9 +45,9 @@ const AppState = {
 document.addEventListener('DOMContentLoaded', () => {
   AppState.currentPage = window.location.pathname.split('/').pop().replace('.html', '') || 'index';
 
-  // Restore auth from storage
-  const token = localStorage.getItem('airisdrop_token');
-  const raw   = localStorage.getItem('airisdrop_user');
+  // Restore auth from storage — ISSUE-2 FIX: also check sessionStorage (V10 auth.js primary store)
+  const token = sessionStorage.getItem('airisdrop_token') || localStorage.getItem('airisdrop_token');
+  const raw   = sessionStorage.getItem('airisdrop_user')  || localStorage.getItem('airisdrop_user');
   if (token && raw) {
     try {
       AppState.user = JSON.parse(raw);
@@ -131,13 +131,25 @@ function wireLogout() {
 }
 
 function populateUserName() {
+  // ISSUE-2 FIX: also look in sessionStorage (auth.js V10 stores user there).
+  // Falls through gracefully if no user data is available.
+  if (!AppState.user) {
+    const raw = sessionStorage.getItem('airisdrop_user') || localStorage.getItem('airisdrop_user');
+    if (raw) {
+      try { AppState.user = JSON.parse(raw); } catch (_) {}
+    }
+  }
   const nameEl = document.getElementById('user-name');
   if (!nameEl || !AppState.user) return;
-  nameEl.textContent =
-    AppState.user.username ||
+  const name = AppState.user.username ||
     AppState.user.displayName ||
-    AppState.user.email?.split('@')[0] ||
-    'Operator';
+    (AppState.user.email ? AppState.user.email.split('@')[0] : null);
+  if (name) nameEl.textContent = name;
+  // Also populate any other username slots on the page
+  ['nav-username', 'dashboard-nav-user', 'profile-nav-user', 'sender-nav-user', 'rx-nav-user'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el && name) el.textContent = name;
+  });
 }
 
 function checkProtectedRoute() {

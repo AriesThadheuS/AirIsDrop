@@ -266,11 +266,25 @@ let stepsCompleted = {
  */
 function initDashboard() {
   // Populate nav user
+  // ISSUE-2 FIX: also read from sessionStorage in case AppState not yet hydrated by app.v8.js
   const st = window.AppState;
+  let navName = null;
   if (st && st.user) {
-    const name = st.user.username || st.user.email?.split('@')[0] || 'Operator';
+    navName = st.user.username || st.user.email?.split('@')[0] || null;
+  }
+  if (!navName) {
+    // Fallback: read directly from sessionStorage / localStorage
+    try {
+      const raw = sessionStorage.getItem('airisdrop_user') || localStorage.getItem('airisdrop_user');
+      if (raw) {
+        const u = JSON.parse(raw);
+        navName = u.username || u.email?.split('@')[0] || null;
+      }
+    } catch (_) {}
+  }
+  if (navName) {
     const el = document.getElementById('dashboard-nav-user');
-    if (el) el.textContent = name;
+    if (el) el.textContent = navName;
   }
 
   // Check for completed steps from localStorage or backend

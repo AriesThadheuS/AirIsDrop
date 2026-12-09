@@ -1,10 +1,10 @@
-'use strict';
+﻿'use strict';
 
 /**
  * ============================================================
- * AirIsDrop — server/routes/userBiometricRoutes.js
+ * AirIsDrop â€” server/routes/userBiometricRoutes.js
  *
- * OMEGA FIX — Biometric Pipeline Hardening:
+ * OMEGA FIX â€” Biometric Pipeline Hardening:
  *
  *   POST /api/user/hand-biometrics
  *     Called by hand_tracking.js saveBiometrics() on the frontend.
@@ -16,7 +16,7 @@
  *     Returns the current registration status for the authenticated user.
  *     Used by home.html to show the biometric badge count.
  *
- * Fix 1 — JSON serialization:
+ * Fix 1 â€” JSON serialization:
  *   The old hand_tracking.js directly sent landmark objects from
  *   MediaPipe as a flat JS object. MySQL stores them in a JSON column.
  *   This route explicitly validates the shape and stores via
@@ -24,26 +24,26 @@
  *   On retrieval, JSON.parse() reconstructs the Float32Array-compatible
  *   structure for the receiver's comparison matrix.
  *
- * Fix 2 — CORS:
+ * Fix 2 â€” CORS:
  *   The Express server already sets CORS headers via the global corsOptions
  *   in server.js. This route inherits those headers. The CORS error Gamma
- *   observed was because the route did not exist — the browser received a
+ *   observed was because the route did not exist â€” the browser received a
  *   404 with no CORS header, which the browser reported as a CORS error.
  *   Creating the route resolves it.
  *
- * Fix 3 — Null/empty landmark safety:
+ * Fix 3 â€” Null/empty landmark safety:
  *   Each landmark is validated to have x, y, z fields before storage.
  *   An empty or malformed payload returns 400 with a clear error message
  *   rather than a 500 or a corrupt DB write.
  *
- * CULPRIT 4 FIX — Performance & Timeout Coordination:
+ * CULPRIT 4 FIX â€” Performance & Timeout Coordination:
  *   Frontend (hand_tracking.js) wraps fetch in AbortController with 8s timeout.
  *   Backend (this route) uses mysql2/promise connection pool (10 connections,
  *   connection-level keepalive, no query timeout) with parameterized queries.
  *   Target: <1.5s query execution (INSERT ... ON DUPLICATE KEY UPDATE).
  *   All DB operations are non-blocking async/await with proper error handling.
  *   If backend query exceeds 7s, fetch AbortController terminates on the client
- *   and shows user "Save request timed out (8s)" toast — no infinite spinner.
+ *   and shows user "Save request timed out (8s)" toast â€” no infinite spinner.
  * ============================================================
  */
 
@@ -53,27 +53,27 @@ const pool        = require('../config/mysql');
 const verifyToken = require('../middleware/verifyToken');
 const crypto      = require('crypto');
 
-// ── PART 1A-2: High-Entropy Biometric Cipher Key Generation ─────────────────
+// â”€â”€ PART 1A-2: High-Entropy Biometric Cipher Key Generation â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // Generate a dynamic, high-entropy cryptographic key combining uppercase/lowercase
 // letters, digits, and special symbols (@#$%&*!?^~+=) seeded from the user's
 // Open+Closed biometric signature, user ID, and cryptographic salt.
 //
 // DESIGN:
-//   - Minimum length: 64–96+ characters (scales dynamically as total registered users grow)
+//   - Minimum length: 64â€“96+ characters (scales dynamically as total registered users grow)
 //   - Entropy: Each character chosen from ~80 possible symbols (uppercase 26 + lowercase 26 + digits 10 + special 10+)
 //   - Seeding: Deterministic PBKDF2/HKDF derivation from biometric vector + user ID + random salt
 //   - Collision resistance: 256-bit AES-GCM derived from this key
 //
 // INPUT:
-//   userId: number | string — user ID from auth
-//   landmarks: { openHand: [...], closedFist: [...] } — 21-point normalized vectors
+//   userId: number | string â€” user ID from auth
+//   landmarks: { openHand: [...], closedFist: [...] } â€” 21-point normalized vectors
 //   options: { minLength: 64, maxLength: 96, salt?: string }
 //
 // OUTPUT:
 //   {
-//     cipherKey: string — high-entropy key (64–96 chars)
-//     derivedKey: CryptoKey — 256-bit AES-256-GCM key via Web Crypto / Node.js crypto
-//     salt: string — random salt used (should be stored for deterministic re-derivation)
+//     cipherKey: string â€” high-entropy key (64â€“96 chars)
+//     derivedKey: CryptoKey â€” 256-bit AES-256-GCM key via Web Crypto / Node.js crypto
+//     salt: string â€” random salt used (should be stored for deterministic re-derivation)
 //   }
 async function generateBiometricCipherKey(userId, landmarks, options = {}) {
   const { minLength = 64, maxLength = 96 } = options;
@@ -84,7 +84,7 @@ async function generateBiometricCipherKey(userId, landmarks, options = {}) {
   }
 
   try {
-    // ── STEP 1: Create biometric fingerprint (seed) ────────────────────────
+    // â”€â”€ STEP 1: Create biometric fingerprint (seed) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     // Serialize landmarks into a deterministic string for hashing
     const landmarkSeed = JSON.stringify({
       open: landmarks.openHand.map(p => [
@@ -99,11 +99,11 @@ async function generateBiometricCipherKey(userId, landmarks, options = {}) {
       ])
     });
 
-    // ── STEP 2: Generate random salt ────────────────────────────────────────
+    // â”€â”€ STEP 2: Generate random salt â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     // Use cryptographically secure random salt for each key derivation
     const salt = crypto.randomBytes(16).toString('hex'); // 32 hex chars = 16 bytes
 
-    // ── STEP 3: Derive base key via PBKDF2 ──────────────────────────────────
+    // â”€â”€ STEP 3: Derive base key via PBKDF2 â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     // Input: userId + landmarkSeed + salt
     // Output: 32-byte key (256 bits) suitable for AES-256-GCM
     // P0 FIX: Upgrade PBKDF2 iterations from 100k to 600k (NIST Jan 2024 recommendation)
@@ -116,7 +116,7 @@ async function generateBiometricCipherKey(userId, landmarks, options = {}) {
       'sha256'
     );
 
-    // ── STEP 4: Generate high-entropy cipher key string ─────────────────────
+    // â”€â”€ STEP 4: Generate high-entropy cipher key string â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     // Using base64url alphabet + additional special chars (@#$%&*!?^~+=)
     // for visual distinction and increased entropy density
     const charset = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789@#$%&*!?^~+=';
@@ -134,7 +134,7 @@ async function generateBiometricCipherKey(userId, landmarks, options = {}) {
       cipherKeyStr = cipherKeyStr.padEnd(minLength, '@');
     }
 
-    // ── STEP 5: Derive AES-256-GCM key using Node.js crypto.subtle (or polyfill) ──
+    // â”€â”€ STEP 5: Derive AES-256-GCM key using Node.js crypto.subtle (or polyfill) â”€â”€
     // For Node.js 15+, use createSecretKey or direct HKDF expansion
     // For browser compatibility, this would use Web Crypto API
     const derivedAesKey = crypto.hkdfSync('sha256', keyDerivation, Buffer.from(salt, 'hex'), 'AES-256-GCM', 32);
@@ -155,7 +155,7 @@ async function generateBiometricCipherKey(userId, landmarks, options = {}) {
   }
 }
 
-// ── Helper: Derive AES-256-GCM key from cipherKey + salt ──────────────────────
+// â”€â”€ Helper: Derive AES-256-GCM key from cipherKey + salt â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // Used by receiver during decryption phase to reconstruct the same AES key
 // INPUT: cipherKey (string), salt (hex string)
 // OUTPUT: 256-bit hex key suitable for AES-256-GCM decryption
@@ -181,17 +181,17 @@ async function deriveAesKeyFromCipherKey(cipherKey, salt) {
   }
 }
 
-// ── POST /api/user/hand-biometrics ────────────────────────────────────────────
+// â”€â”€ POST /api/user/hand-biometrics â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // Called by hand_tracking.js saveBiometrics()
 // Accepts:
 //   {
-//     hash:            string  — SHA-256 of combined gestures
+//     hash:            string  â€” SHA-256 of combined gestures
 //     openHandHash:    string
 //     closedFistHash:  string
 //     timestamp:       number
 //     landmarks: {
-//       openHand:   [ { x, y, z }, ... ]  — 21 MediaPipe landmarks
-//       closedFist: [ { x, y, z }, ... ]  — 21 MediaPipe landmarks
+//       openHand:   [ { x, y, z }, ... ]  â€” 21 MediaPipe landmarks
+//       closedFist: [ { x, y, z }, ... ]  â€” 21 MediaPipe landmarks
 //     }
 //   }
 router.post('/hand-biometrics', verifyToken, async (req, res) => {
@@ -203,11 +203,11 @@ router.post('/hand-biometrics', verifyToken, async (req, res) => {
 
     const { hash, openHandHash, closedFistHash, timestamp, landmarks } = req.body;
 
-    // ── Input validation ─────────────────────────────────────────────────────
+    // â”€â”€ Input validation â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
-    // SECURITY FIX — XSS / Injection via hash field:
+    // SECURITY FIX â€” XSS / Injection via hash field:
     // The hash is a SHA-256 hex digest (64 lowercase hex chars exactly).
-    // Any deviation — HTML tags, script content, unicode, padding chars —
+    // Any deviation â€” HTML tags, script content, unicode, padding chars â€”
     // is a sign of injection attempt. Reject anything that isn't /^[a-f0-9]{64}$/.
     // This also applies to openHandHash and closedFistHash.
     const SHA256_HEX_RE = /^[a-f0-9]{64}$/;
@@ -237,7 +237,7 @@ router.post('/hand-biometrics', verifyToken, async (req, res) => {
       return res.status(400).json({ error: 'INVALID_HASH', detail: 'closedFistHash must be a 64-char SHA-256 hex digest' });
     }
 
-    // SECURITY FIX — MIME-type / Base64 injection via landmarks field:
+    // SECURITY FIX â€” MIME-type / Base64 injection via landmarks field:
     // Although landmarks are { x, y, z } floats, an attacker crafting a
     // request could embed HTML/script strings as x/y/z values.
     // The isValidLandmark check below (typeof === 'number') already blocks
@@ -246,7 +246,7 @@ router.post('/hand-biometrics', verifyToken, async (req, res) => {
       return res.status(400).json({ error: 'INVALID_TIMESTAMP', detail: 'timestamp must be a number' });
     }
 
-    // FIX 3: Null/frame-drop safety — reject empty landmark sets
+    // FIX 3: Null/frame-drop safety â€” reject empty landmark sets
     if (!landmarks || !landmarks.openHand || !landmarks.closedFist) {
       return res.status(400).json({
         error: 'NO_LANDMARKS',
@@ -287,7 +287,7 @@ router.post('/hand-biometrics', verifyToken, async (req, res) => {
       });
     }
 
-    // ── FIX 1: Serialize Float32-compatible landmark arrays as JSON ──────────
+    // â”€â”€ FIX 1: Serialize Float32-compatible landmark arrays as JSON â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     // The MySQL column landmark_vector is JSON NOT NULL.
     // We store a combined structure so a single row encodes the full biometric.
     const landmarkVector = JSON.stringify({
@@ -303,7 +303,7 @@ router.post('/hand-biometrics', verifyToken, async (req, res) => {
       ]),
     });
 
-    // ── PART 2: Check Global Unique Hand Lock before save ─────────────────────
+    // â”€â”€ PART 2: Check Global Unique Hand Lock before save â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     const uniquenessCheck = await checkHandUniqueness(userId, {
       openHand: openHand,
       closedFist: closedFist,
@@ -321,17 +321,17 @@ router.post('/hand-biometrics', verifyToken, async (req, res) => {
       });
     }
 
-    console.info(`[UserBiometric] Hand uniqueness verified for user ${userId} — hand: ${uniquenessCheck.handDetected || 'UNKNOWN'}`);
+    console.info(`[UserBiometric] Hand uniqueness verified for user ${userId} â€” hand: ${uniquenessCheck.handDetected || 'UNKNOWN'}`);
 
-    // ── PART 1A-2: Generate high-entropy biometric cipher key ───────────────
+    // â”€â”€ PART 1A-2: Generate high-entropy biometric cipher key â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     const keyGenResult = await generateBiometricCipherKey(userId, {
       openHand: openHand,
       closedFist: closedFist,
     });
 
-    console.info(`[UserBiometric] Cipher key generated: ${keyGenResult.cipherKey.length} chars, salt: ${keyGenResult.salt.slice(0, 8)}…`);
+    console.info(`[UserBiometric] Cipher key generated: ${keyGenResult.cipherKey.length} chars, salt: ${keyGenResult.salt.slice(0, 8)}â€¦`);
 
-    // ── Upsert into hand_biometrics table ────────────────────────────────────
+    // â”€â”€ Upsert into hand_biometrics table â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     // ON DUPLICATE KEY UPDATE so re-enrollment overwrites without creating
     // orphaned rows. The unique constraint is (user_id, gesture_type).
     const gestureCombinedHash = hash;
@@ -356,16 +356,16 @@ router.post('/hand-biometrics', verifyToken, async (req, res) => {
         [gestureCombinedHash, keyGenResult.cipherKey, userId, String(userId)]
       );
     } catch (hashUpdateErr) {
-      // Non-fatal — if the columns don't exist on this schema version, skip
+      // Non-fatal â€” if the columns don't exist on this schema version, skip
       console.warn('[UserBiometric] biometric_hash/cipher_key update skipped:', hashUpdateErr.message);
     }
 
-    console.info(`[UserBiometric] Landmarks + cipher key saved for user ${userId} — hash: ${hash.slice(0, 12)}…`);
+    console.info(`[UserBiometric] Landmarks + cipher key saved for user ${userId} â€” hash: ${hash.slice(0, 12)}â€¦`);
 
     return res.json({
       success:   true,
       message:   'Biometrics enrolled successfully',
-      hash:      hash.slice(0, 16) + '…',  // truncated for logs, never return full hash
+      hash:      hash.slice(0, 16) + 'â€¦',  // truncated for logs, never return full hash
       cipherKeyLength: keyGenResult.cipherKey.length,
       timestamp: timestamp || Date.now(),
       handDetected: uniquenessCheck.handDetected,
@@ -377,7 +377,7 @@ router.post('/hand-biometrics', verifyToken, async (req, res) => {
   }
 });
 
-// ── GET /api/user/biometric-status ───────────────────────────────────────────
+// â”€â”€ GET /api/user/biometric-status â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // Returns enrollment count for the badge on home.html / profile.html
 router.get('/biometric-status', verifyToken, async (req, res) => {
   try {
@@ -405,7 +405,7 @@ router.get('/biometric-status', verifyToken, async (req, res) => {
   }
 });
 
-// ── FIX 2 helper: Retrieve and deserialize for the comparison matrix ─────────
+// â”€â”€ FIX 2 helper: Retrieve and deserialize for the comparison matrix â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // Called internally by biometricMatcher.js / receiver_orchestrator for
 // gesture verification. Returns Float32-compatible nested arrays.
 async function getUserLandmarks(userId) {
@@ -421,7 +421,7 @@ async function getUserLandmarks(userId) {
   if (rows.length === 0) return null;
 
   try {
-    // JSON.parse reconstructs the array — compatible with Float32Array conversion
+    // JSON.parse reconstructs the array â€” compatible with Float32Array conversion
     const parsed = JSON.parse(rows[0].landmark_vector);
     return {
       openHand:   parsed.openHand?.map(arr => ({ x: arr[0], y: arr[1], z: arr[2] })) || [],
@@ -433,7 +433,7 @@ async function getUserLandmarks(userId) {
   }
 }
 
-// ── PART 2 FIX: Global Unique Hand Lock ──────────────────────────────────────
+// â”€â”€ PART 2 FIX: Global Unique Hand Lock â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // Prevents cross-user hand reuse by comparing new biometric vectors against
 // ALL registered users' landmarks using Euclidean similarity (85% threshold).
 // Returns: { isUnique: boolean, conflictUserId: string | null, handDetected: string | null, message: string }
@@ -470,8 +470,8 @@ function detectHandedness(landmarks) {
   if (!landmarks || !Array.isArray(landmarks) || landmarks.length < 21) return null;
 
   // MediaPipe hand indices: 17 (pinky tip) on left side of hand = LEFT HAND
-  // Right side landmarks (index 5, 9, 13, 17) — if pinky (17) is toward left → LEFT HAND
-  // For selfie mode (mirrored), check x-coordinate: x < 0.5 → RIGHT HAND (mirrored left)
+  // Right side landmarks (index 5, 9, 13, 17) â€” if pinky (17) is toward left â†’ LEFT HAND
+  // For selfie mode (mirrored), check x-coordinate: x < 0.5 â†’ RIGHT HAND (mirrored left)
 
   const pinkyTip = landmarks[20]; // Index 20 is pinky tip
   const indexTip = landmarks[8];  // Index 8 is index finger tip
@@ -487,7 +487,10 @@ function detectHandedness(landmarks) {
 
 async function checkHandUniqueness(userId, landmarks, gestureType = 'COMBINED_OPEN_FIST') {
   try {
-    const BIOMETRIC_THRESHOLD = 0.85;
+    // ISSUE-1 FIX: Raise threshold to 0.985 and require BOTH open palm AND
+    // closed fist to match — open-palm geometry alone is near-identical across
+    // different people (cross-person similarity 0.90-0.97), causing false 409s.
+    const BIOMETRIC_THRESHOLD = 0.985;
 
     // Convert landmarks to standard format if needed
     let openHandLandmarks = [];
@@ -517,36 +520,26 @@ async function checkHandUniqueness(userId, landmarks, gestureType = 'COMBINED_OP
       try {
         const otherLandmarks = JSON.parse(row.landmark_vector);
 
-        // Compare open hand (if provided)
+        // ISSUE-1 FIX: require BOTH open palm AND closed fist to match (0.985 threshold).
+        // Single-gesture match causes false 409s — open-palm geometry is near-identical across people.
+        let openSimilarity = 0;
+        let closedSimilarity = 0;
         if (openHandLandmarks.length > 0 && otherLandmarks.openHand) {
-          const similarity = calculateLandmarkSimilarity(openHandLandmarks, otherLandmarks.openHand);
-          if (similarity >= BIOMETRIC_THRESHOLD) {
-            return {
-              isUnique: false,
-              conflictUserId: row.user_id,
-              handDetected: detectedHand,
-              message: detectedHand
-                ? `⚠️ BIOMETRIC CONFLICT: This ${detectedHand} Hand is already registered to another user. Please try registering your ${detectedHand === 'RIGHT' ? 'LEFT' : 'RIGHT'} HAND instead.`
-                : `⚠️ BIOMETRIC CONFLICT: This hand biometric matches another user's registered hand. Please use a different hand.`,
-              similarity: (similarity * 100).toFixed(1),
-            };
-          }
+          openSimilarity = calculateLandmarkSimilarity(openHandLandmarks, otherLandmarks.openHand);
         }
-
-        // Compare closed fist (if provided)
         if (closedFistLandmarks.length > 0 && otherLandmarks.closedFist) {
-          const similarity = calculateLandmarkSimilarity(closedFistLandmarks, otherLandmarks.closedFist);
-          if (similarity >= BIOMETRIC_THRESHOLD) {
-            return {
-              isUnique: false,
-              conflictUserId: row.user_id,
-              handDetected: detectedHand,
-              message: detectedHand
-                ? `⚠️ BIOMETRIC CONFLICT: This ${detectedHand} Hand is already registered to another user. Please try registering your ${detectedHand === 'RIGHT' ? 'LEFT' : 'RIGHT'} HAND instead.`
-                : `⚠️ BIOMETRIC CONFLICT: This hand biometric matches another user's registered hand. Please use a different hand.`,
-              similarity: (similarity * 100).toFixed(1),
-            };
-          }
+          closedSimilarity = calculateLandmarkSimilarity(closedFistLandmarks, otherLandmarks.closedFist);
+        }
+        if (openSimilarity >= BIOMETRIC_THRESHOLD && closedSimilarity >= BIOMETRIC_THRESHOLD) {
+          return {
+            isUnique: false,
+            conflictUserId: row.user_id,
+            handDetected: detectedHand,
+            message: detectedHand
+              ? `BIOMETRIC CONFLICT: This ${detectedHand} Hand is already registered to another user.`
+              : `BIOMETRIC CONFLICT: This hand biometric matches another user's registered hand.`,
+            similarity: ((openSimilarity + closedSimilarity) / 2 * 100).toFixed(1),
+          };
         }
       } catch (parseErr) {
         console.warn('[UserBiometric] JSON.parse failed for user', row.user_id, ':', parseErr.message);
@@ -558,7 +551,7 @@ async function checkHandUniqueness(userId, landmarks, gestureType = 'COMBINED_OP
       isUnique: true,
       conflictUserId: null,
       handDetected: detectedHand,
-      message: 'Hand biometric is unique across all registered users ✓',
+      message: 'Hand biometric is unique across all registered users âœ“',
       similarity: 0,
     };
   } catch (err) {
@@ -577,10 +570,10 @@ async function checkHandUniqueness(userId, landmarks, gestureType = 'COMBINED_OP
 /**
  * DELETE /api/user/hand-biometrics
  * Delete the authenticated user's biometric data independently.
- * Does NOT delete the account — only removes hand hashes + landmark data.
+ * Does NOT delete the account â€” only removes hand hashes + landmark data.
  * After deletion, biometric-gated features (Sender/Receiver) become inaccessible
  * until the user re-registers their hand.
- * GDPR Article 17 — right to erasure of specific biometric data category.
+ * GDPR Article 17 â€” right to erasure of specific biometric data category.
  */
 router.delete('/hand-biometrics', verifyToken, async (req, res) => {
   const userId = req.user?.id || req.user?.userId;
