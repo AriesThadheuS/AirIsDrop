@@ -1,4 +1,5 @@
 ﻿// Load .env from the directory this file lives in.
+// RENDER-DEPLOY-MARKER: 83a8d6fa — verifyToken JWT-classification fix (2026-12-09)
 // dotenv v18 (dotenvx) with `override: false` won't clobber env vars
 // that PM2 ecosystem.config.js already injected â€” this is the safest combination.
 require('dotenv').config({
