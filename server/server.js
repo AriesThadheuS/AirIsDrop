@@ -1,13 +1,13 @@
-// Load .env from the directory this file lives in.
+﻿// Load .env from the directory this file lives in.
 // dotenv v18 (dotenvx) with `override: false` won't clobber env vars
-// that PM2 ecosystem.config.js already injected — this is the safest combination.
+// that PM2 ecosystem.config.js already injected â€” this is the safest combination.
 require('dotenv').config({
   path:     require('path').join(__dirname, '.env'),
   override: false,   // never overwrite existing process.env values
-  quiet:    true,    // suppress ◇ verbose output
+  quiet:    true,    // suppress â—‡ verbose output
 });
 
-// P0-S2 FIX: Validate secrets at startup — exits in production if placeholders found
+// P0-S2 FIX: Validate secrets at startup â€” exits in production if placeholders found
 require('./config/env-validator').validateSecrets();
 
 const express = require('express');
@@ -21,7 +21,7 @@ const { createServer } = require('http');
 // Load and reset the pool singleton BEFORE loading any routes
 // This ensures routes that require('./config/db') get a fresh pool.
 // Use the unified master pool from db.js (200 connections) for all server.js queries
-// — eliminates the C3 fragmentation where mysql.js created a separate 50-connection pool.
+// â€” eliminates the C3 fragmentation where mysql.js created a separate 50-connection pool.
 const dbModule = require('./config/db');
 const pool = dbModule._masterPool || require('./config/mysql');
 
@@ -30,11 +30,11 @@ const auditRoutes = require('./routes/auditRoutes');
 
 // C1 FIX: Warn loudly at startup if Firebase Admin SDK is not configured.
 // When FIREBASE_SERVICE_ACCOUNT_BASE64 is missing, verifyToken falls back to
-// unverified mode — firebase_uid values in the POST body are trusted without
+// unverified mode â€” firebase_uid values in the POST body are trusted without
 // cryptographic proof. This is a security gap that must be fixed before launch.
 const admin = require('./config/firebaseAdmin');
 if (!admin || !admin.apps || admin.apps.length === 0) {
-  console.error('[SECURITY] ⛔  Firebase Admin SDK is NOT initialized.');
+  console.error('[SECURITY] â›”  Firebase Admin SDK is NOT initialized.');
   console.error('[SECURITY]     Firebase ID tokens will NOT be verified in production.');
   console.error('[SECURITY]     ACTION REQUIRED: Set FIREBASE_SERVICE_ACCOUNT_BASE64 in Render dashboard.');
   console.error('[SECURITY]     See render.yaml comments for instructions.');
@@ -42,7 +42,7 @@ if (!admin || !admin.apps || admin.apps.length === 0) {
     console.warn('[SECURITY]     Server will start but auth is in DEGRADED mode.');
   }
 } else {
-  console.log('[SECURITY] ✅ Firebase Admin SDK ready — token verification active.');
+  console.log('[SECURITY] âœ… Firebase Admin SDK ready â€” token verification active.');
 }
 const { authLimiter, apiLimiter, healthLimiter } = require('./middleware/rateLimiter');
 const { correlationMiddleware } = require('./middleware/correlation');
@@ -50,7 +50,7 @@ const { sanitizeRequestForLogging } = require('./middleware/telemetrySanitizer')
 const { extractRefreshToken } = require('./middleware/refreshToken');
 const { startSessionCleanup, stopSessionCleanup } = require('./utils/session-expiry-manager');
 
-// Socket.io Signaling — PR1: Redis Pub/Sub adapter for PM2 multi-worker support
+// Socket.io Signaling â€” PR1: Redis Pub/Sub adapter for PM2 multi-worker support
 // createSignalingServer accepts (httpServer, redisPub, redisSub) and attaches the
 // @socket.io/redis-adapter so ICE candidates are routed across ALL PM2 workers.
 const { createSignalingServer } = require('./routes/socketSignaling');
@@ -60,7 +60,7 @@ const Redis = require('ioredis');
  * PR1 FIX: Create two dedicated ioredis clients for Socket.io pub/sub.
  * Socket.io's Redis adapter requires separate publish + subscribe connections
  * because a Redis client in SUBSCRIBE mode cannot issue other commands.
- * We create them here — before the server starts — so they are ready when
+ * We create them here â€” before the server starts â€” so they are ready when
  * createSignalingServer() is called in the boot sequence below.
  *
  * Falls back gracefully: if Redis is unreachable, the server starts in
@@ -72,7 +72,7 @@ const skipRedisInProd = process.env.NODE_ENV === 'production' && !hasRedisConfig
 const _redisSignalingOpts = {
   host:                 process.env.REDIS_HOST || 'localhost',
   port:                 parseInt(process.env.REDIS_PORT, 10) || 6379,
-  db:                   2,          // DB 2 — isolated from rate-limiter (DB 1) and sessions (DB 0)
+  db:                   2,          // DB 2 â€” isolated from rate-limiter (DB 1) and sessions (DB 0)
   retryStrategy:        (times) => (times > 3 ? null : Math.min(times * 200, 2000)),
   enableOfflineQueue:   false,      // Don't queue commands while disconnected
   lazyConnect:          true,       // Don't connect until .connect() is called
@@ -82,7 +82,7 @@ const _redisPub = skipRedisInProd ? null : new Redis({ ..._redisSignalingOpts, c
 const _redisSub = skipRedisInProd ? null : new Redis({ ..._redisSignalingOpts, connectionName: 'sio-sub' });
 
 if (skipRedisInProd) {
-  console.info('[SocketIO/Redis] REDIS_HOST not configured in production — running in single-instance mode');
+  console.info('[SocketIO/Redis] REDIS_HOST not configured in production â€” running in single-instance mode');
 } else {
   // Log Redis adapter connection events for observability
   _redisPub.on('connect', () => console.log('[SocketIO/Redis] Publisher connected'));
@@ -97,7 +97,7 @@ const PORT = parseInt(process.env.PORT, 10) || 3000;
 // Create HTTP server for both Express and Socket.io
 const httpServer = createServer(app);
 
-// ── SECURITY HEADERS (Helmet) — Phase 1 Hardening ─────────────────────────
+// â”€â”€ SECURITY HEADERS (Helmet) â€” Phase 1 Hardening â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 app.use(helmet({
     contentSecurityPolicy: {
         directives: {
@@ -126,7 +126,7 @@ app.use(helmet({
                 'wss://*.firebaseio.com',                 // Firebase WebSocket
                 'https://*.cloudfunctions.net',           // Cloud Functions
                 'https://firestore.googleapis.com',       // Firestore
-                'https://*.onrender.com',                 // Render backend (Firebase → Render API calls)
+                'https://*.onrender.com',                 // Render backend (Firebase â†’ Render API calls)
                 'wss://*.onrender.com',                   // Render WebSocket / Socket.io over WSS
             ],
             mediaSrc:       ["'self'", 'blob:'],      // Camera/audio stream support
@@ -149,7 +149,7 @@ app.use(helmet({
     crossOriginEmbedderPolicy: false,  // Allow SharedArrayBuffer for WASM (MediaPipe)
 }));
 
-// ── CORS — explicit allowlist, no wildcard ────────────────────────────────
+// â”€â”€ CORS â€” explicit allowlist, no wildcard â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 const ALLOWED_ORIGINS = (process.env.CORS_ORIGIN || '')
     .split(',')
     .map(o => o.trim())
@@ -186,13 +186,13 @@ const corsOptions = {
     maxAge:      86400,  // preflight cache 24 h
 };
 app.use(cors(corsOptions));
-app.options('*', cors(corsOptions));  // handle preflight — Express 4 wildcard syntax
+app.options('*', cors(corsOptions));  // handle preflight â€” Express 4 wildcard syntax
 
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
-// ── Phase 1 Middleware: Request Correlation, Cookie Parsing, Refresh Token Extraction ─────
-// Order matters: cookies → correlation → telemetry → refresh token extraction
+// â”€â”€ Phase 1 Middleware: Request Correlation, Cookie Parsing, Refresh Token Extraction â”€â”€â”€â”€â”€
+// Order matters: cookies â†’ correlation â†’ telemetry â†’ refresh token extraction
 app.use(cookieParser());                               // Parse HTTP-Only cookies
 app.use(correlationMiddleware);                        // Attach correlation ID to all requests
 app.use((req, res, next) => {                         // Log sanitized requests (telemetry)
@@ -223,7 +223,7 @@ const healthHandler = async (req, res) => {
         dbUser = rows[0].db_user;
         dbStatus = `connected as ${dbUser}`;
     } catch (err) {
-        console.error('[❌ Health] DB query error:', {
+        console.error('[âŒ Health] DB query error:', {
           code: err.code,
           errno: err.errno,
           sqlState: err.sqlState,
@@ -258,7 +258,7 @@ app.get('/health', healthLimiter, healthHandler);
 app.get('/api/health', healthLimiter, healthHandler);
 
 // Runtime Environment Diagnostic (Development Only - Infrastructure Audit)
-// NOTE: Both `if` and `else` register the same route — only one fires at runtime
+// NOTE: Both `if` and `else` register the same route â€” only one fires at runtime
 // based on NODE_ENV. This is intentional: dev gets full info, prod gets auth-gated.
 if (process.env.NODE_ENV !== 'production') {
   app.get('/api/debug-env', (req, res) => {
@@ -326,11 +326,11 @@ app.get('/api/uat/status', apiLimiter, async (req, res) => {
     });
 });
 
-// API Routes — Rate-limited
-// BUG-043 guard: assert that rate limiters are properly imported — crash fast if undefined
+// API Routes â€” Rate-limited
+// BUG-043 guard: assert that rate limiters are properly imported â€” crash fast if undefined
 if (!authLimiter || !apiLimiter || !healthLimiter) {
   throw new Error('[server.js FATAL] Rate limiter middleware is undefined. Check rateLimiter.js exports. ' +
-    'Refusing to start without rate limiting — auth endpoints would be unprotected.');
+    'Refusing to start without rate limiting â€” auth endpoints would be unprotected.');
 }
 
 app.use('/api/auth', apiLimiter, authRoutes);  // /signup and /login enforce strict authLimiter inside authRoutes.js
@@ -340,7 +340,7 @@ app.use('/api/transfer-logs', apiLimiter, auditRoutes);
 app.use('/api/v1/transfer', apiLimiter, require('./routes/transferRoutes'));  // Transfer endpoints
 app.use('/api/v1/payments', apiLimiter, require('./routes/paymentRoutes'));  // v7 Payment system
 
-// MANDATE 4: Zombie session cleanup — expires stale sessions every 5 minutes.
+// MANDATE 4: Zombie session cleanup â€” expires stale sessions every 5 minutes.
 // Prevents zombie p2p_sessions rows from accumulating when users navigate away
 // mid-transfer without calling POST /complete. Also hard-deletes old rows
 // after 7 days to prevent unbounded table growth.
@@ -388,13 +388,13 @@ if (fs.existsSync(clientDist)) {
 }
 
 // BUG-028 FIX: Socket.io must be initialized BEFORE the server starts accepting connections.
-// Old code called listen() first, then initializeSocketIO() — WebSocket upgrade requests
+// Old code called listen() first, then initializeSocketIO() â€” WebSocket upgrade requests
 // arriving in the startup window received 404s. If initializeSocketIO() failed, the server
 // continued running with no signaling at all.
 //
-// New flow: init Socket.io → then listen → then log. Fail fast on init failure.
+// New flow: init Socket.io â†’ then listen â†’ then log. Fail fast on init failure.
 
-// ── Global process error handlers (BUG-028 follow-on) ────────────────────
+// â”€â”€ Global process error handlers (BUG-028 follow-on) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // Prevent silent crashes from unhandled promise rejections or exceptions.
 process.on('uncaughtException', (err) => {
   console.error('[AirIsDrop Server] FATAL uncaughtException:', err.message, err.stack);
@@ -410,29 +410,29 @@ process.on('unhandledRejection', (reason) => {
 
 // Graceful shutdown
 process.on('SIGTERM', () => {
-  console.log('[AirIsDrop Server] SIGTERM received — shutting down gracefully');
+  console.log('[AirIsDrop Server] SIGTERM received â€” shutting down gracefully');
   stopSessionCleanup();
   process.exit(0);
 });
 
 process.on('SIGINT', () => {
-  console.log('[AirIsDrop Server] SIGINT received — shutting down gracefully');
+  console.log('[AirIsDrop Server] SIGINT received â€” shutting down gracefully');
   stopSessionCleanup();
   process.exit(0);
 });
 
-// ── Boot sequence: Redis connect → Socket.io init → HTTP listen ──────────────
+// â”€â”€ Boot sequence: Redis connect â†’ Socket.io init â†’ HTTP listen â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // PR1 FIX: Connect Redis pub/sub clients FIRST, then create the signaling server
 // with the adapter already attached. This guarantees the adapter is ready before
 // the first WebSocket upgrade request arrives, eliminating the race that caused
 // signaling failures in the brief window between listen() and adapter attachment.
 Promise.all([
   _redisPub ? _redisPub.connect().catch((e) => {
-    console.warn('[SocketIO/Redis] Pub connect failed — single-instance mode:', e.message);
+    console.warn('[SocketIO/Redis] Pub connect failed â€” single-instance mode:', e.message);
     return null;
   }) : Promise.resolve(null),
   _redisSub ? _redisSub.connect().catch((e) => {
-    console.warn('[SocketIO/Redis] Sub connect failed — single-instance mode:', e.message);
+    console.warn('[SocketIO/Redis] Sub connect failed â€” single-instance mode:', e.message);
     return null;
   }) : Promise.resolve(null),
 ]).then((results) => {
@@ -461,9 +461,9 @@ Promise.all([
   process.once('SIGTERM', _shutdownSignaling);
   process.once('SIGINT',  _shutdownSignaling);
 
-  console.log('[AirIsDrop Server] Socket.io signaling initialized — Redis adapter:', !!(pubClient && pubClient.status === 'ready'));
+  console.log('[AirIsDrop Server] Socket.io signaling initialized â€” Redis adapter:', !!(pubClient && pubClient.status === 'ready'));
 
-  // ── PART 1A-3: Run v6 Biometric Cipher Key Migration (Idempotent) ─────────
+  // â”€â”€ PART 1A-3: Run v6 Biometric Cipher Key Migration (Idempotent) â”€â”€â”€â”€â”€â”€â”€â”€â”€
   // This migration adds biometric_cipher_key columns and transfer_audit_history table
   // It is safe to run on every startup (idempotent via INFORMATION_SCHEMA checks)
   (async () => {
@@ -476,22 +476,22 @@ Promise.all([
       await new Promise((resolve, reject) => {
         migration.on('close', (code) => {
           if (code === 0) {
-            console.log('[AirIsDrop Server] ✅ Migration completed successfully');
+            console.log('[AirIsDrop Server] âœ… Migration completed successfully');
             resolve();
           } else {
-            console.warn('[AirIsDrop Server] ⚠️  Migration exited with code', code, '(continuing startup)');
+            console.warn('[AirIsDrop Server] âš ï¸  Migration exited with code', code, '(continuing startup)');
             resolve();  // Don't block server startup on migration failure
           }
         });
         
         migration.on('error', (err) => {
-          console.warn('[AirIsDrop Server] ⚠️  Migration error:', err.message, '(continuing startup)');
+          console.warn('[AirIsDrop Server] âš ï¸  Migration error:', err.message, '(continuing startup)');
           resolve();  // Don't block server startup
         });
         
         // Timeout after 30s
         setTimeout(() => {
-          console.warn('[AirIsDrop Server] ⚠️  Migration timeout (30s) — proceeding with startup');
+          console.warn('[AirIsDrop Server] âš ï¸  Migration timeout (30s) â€” proceeding with startup');
           migration.kill();
           resolve();
         }, 30000);
@@ -499,12 +499,12 @@ Promise.all([
       
       // Start server after migration completes (or times out)
       httpServer.listen(PORT, () => {
-        console.log(`[AirIsDrop Server] Running on port ${PORT} — ready to accept connections`);
+        console.log(`[AirIsDrop Server] Running on port ${PORT} â€” ready to accept connections`);
         // Start 60-second session cleanup job (STEP 2A)
         startSessionCleanup();
       });
 
-      // ── PART 2A: Run v7 Payment System Migration (Idempotent) ──────────────
+      // â”€â”€ PART 2A: Run v7 Payment System Migration (Idempotent) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
       // This migration adds plan_tier, plan_expires_at to users table and creates payment_transactions table
       // It is safe to run on every startup (idempotent via INFORMATION_SCHEMA checks)
       console.log('\n[AirIsDrop Server] Running v7 payment system migration...');
@@ -513,21 +513,21 @@ Promise.all([
       await new Promise((resolve) => {
         migratePayments.on('close', (code) => {
           if (code === 0) {
-            console.log('[AirIsDrop Server] ✅ v7 Payment migration completed successfully');
+            console.log('[AirIsDrop Server] âœ… v7 Payment migration completed successfully');
           } else {
-            console.warn('[AirIsDrop Server] ⚠️  v7 Payment migration exited with code', code);
+            console.warn('[AirIsDrop Server] âš ï¸  v7 Payment migration exited with code', code);
           }
           resolve();  // Always continue even if migration fails
         });
         
         migratePayments.on('error', (err) => {
-          console.warn('[AirIsDrop Server] ⚠️  v7 Payment migration error:', err.message);
+          console.warn('[AirIsDrop Server] âš ï¸  v7 Payment migration error:', err.message);
           resolve();
         });
         
         // Timeout after 30s
         setTimeout(() => {
-          console.warn('[AirIsDrop Server] ⚠️  v7 Payment migration timeout (30s)');
+          console.warn('[AirIsDrop Server] âš ï¸  v7 Payment migration timeout (30s)');
           migratePayments.kill();
           resolve();
         }, 30000);
@@ -537,24 +537,24 @@ Promise.all([
       console.error('[AirIsDrop Server] Migration setup error:', err.message);
       // Fallback: start server anyway
       httpServer.listen(PORT, () => {
-        console.log(`[AirIsDrop Server] Running on port ${PORT} — ready to accept connections`);
+        console.log(`[AirIsDrop Server] Running on port ${PORT} â€” ready to accept connections`);
         // Start 60-second session cleanup job (STEP 2A)
         startSessionCleanup();
       });
     }
 
-    // ── BUG-1 FIX: Run hand_biometrics table migration (Idempotent) ──────────
+    // â”€â”€ BUG-1 FIX: Run hand_biometrics table migration (Idempotent) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     // Creates the missing hand_biometrics table that userBiometricRoutes.js requires.
     // Uses the module directly (not child_process spawn) for speed at startup.
     try {
       const { migrateHandBiometrics } = require('./migrate-hand-biometrics');
       await migrateHandBiometrics();
     } catch (migErr) {
-      console.warn('[AirIsDrop Server] ⚠️  hand_biometrics migration skipped:', migErr.message);
+      console.warn('[AirIsDrop Server] âš ï¸  hand_biometrics migration skipped:', migErr.message);
     }
   })();
 }).catch((err) => {
-  console.error('[AirIsDrop Server] FATAL: Signaling boot failed — refusing to start:', err.message);
+  console.error('[AirIsDrop Server] FATAL: Signaling boot failed â€” refusing to start:', err.message);
   process.exit(1);
 });
 
@@ -594,3 +594,4 @@ app.get('/api/health/full', healthLimiter, async (req, res) => {
   });
 });
 module.exports = app;
+// DEPLOY-MARKER: 482fa0e9-202612090933
