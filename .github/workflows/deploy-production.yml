@@ -167,20 +167,24 @@ jobs:
       - name: "Trigger Render redeploy"
         if: steps.key_check.outputs.has_key == 'true'
         run: |
-          HTTP=$(curl -sf -o /tmp/deploy_resp.json -w "%{http_code}" \
-            -X POST \
-            "https://api.render.com/v1/services/${{ env.RENDER_SERVICE_ID }}/deploys" \
-            -H "Authorization: Bearer $RENDER_API_KEY" \
-            -H "Content-Type: application/json" \
-            -d '{"clearCache":"clear"}' \
-            --max-time 30 || echo "000")
-          echo "Render POST /deploys: HTTP $HTTP"
-          if [ "$HTTP" = "201" ] || [ "$HTTP" = "200" ]; then
-            DEPLOY_ID=$(python3 -c "import json; d=json.load(open('/tmp/deploy_resp.json')); print(d.get('deploy',{}).get('id','?'))" 2>/dev/null || echo "?")
-            echo "OK: Redeploy triggered, deploy_id=$DEPLOY_ID"
-          else
-            echo "INFO: Deploy trigger HTTP $HTTP (may already be deploying from push)"
-          fi
+          # Try BOTH known service IDs — the live airisdrop-1.onrender.com service may be
+          # registered under either ID in the Render dashboard.
+          for SVC_ID in "${{ env.RENDER_SERVICE_ID }}" "srv-dc6fr497lnhs73f1e7hg"; do
+            HTTP=$(curl -sf -o /tmp/deploy_resp_${SVC_ID}.json -w "%{http_code}" \
+              -X POST \
+              "https://api.render.com/v1/services/${SVC_ID}/deploys" \
+              -H "Authorization: Bearer $RENDER_API_KEY" \
+              -H "Content-Type: application/json" \
+              -d '{"clearCache":"clear"}' \
+              --max-time 30 || echo "000")
+            echo "Render POST /deploys (${SVC_ID}): HTTP $HTTP"
+            if [ "$HTTP" = "201" ] || [ "$HTTP" = "200" ]; then
+              DEPLOY_ID=$(python3 -c "import json; d=json.load(open('/tmp/deploy_resp_${SVC_ID}.json')); print(d.get('deploy',{}).get('id','?'))" 2>/dev/null || echo "?")
+              echo "OK: Redeploy triggered for ${SVC_ID}, deploy_id=$DEPLOY_ID"
+            else
+              echo "INFO: HTTP $HTTP for ${SVC_ID} (may be wrong ID or already deploying)"
+            fi
+          done
 
   # ─────────────────────────────────────────────────────────────
   # JOB 3: Deploy Firebase Hosting
