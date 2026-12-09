@@ -172,7 +172,7 @@ jobs:
             "https://api.render.com/v1/services/${{ env.RENDER_SERVICE_ID }}/deploys" \
             -H "Authorization: Bearer $RENDER_API_KEY" \
             -H "Content-Type: application/json" \
-            -d '{"clearCache":false}' \
+            -d '{"clearCache":"clear"}' \
             --max-time 30 || echo "000")
           echo "Render POST /deploys: HTTP $HTTP"
           if [ "$HTTP" = "201" ] || [ "$HTTP" = "200" ]; then
