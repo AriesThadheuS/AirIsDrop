@@ -37,8 +37,62 @@ const err = (res, code, error_type, message) =>
   res.status(code).json({ status: 'error', code, error_type, message });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Multer Configuration for File Uploads
+// BUG-HIGH-6 FIX: In-memory staging store with size cap + TTL eviction.
+//
+// ROOT CAUSE: The original code stored file buffers in a plain object with no
+// eviction, no size limit, and no TTL.  1 GB max upload × N concurrent uploads
+// = OOM crash.  The store was also never referenced for retrieval — it was a
+// write-only dead-code accumulator.
+//
+// FIX STRATEGY:
+//   - Hard cap: MAX_STAGED_BYTES total across all files (default 256 MB).
+//   - TTL:  each entry expires after STAGING_TTL_MS (default 10 min).
+//   - LRU-like eviction: when cap is exceeded, oldest entries are removed first.
+//   - TODO: Replace with GCS/S3 presigned-URL upload for production scale.
+//     Until cloud storage is wired, this in-process store handles the current
+//     single-instance Render free-tier deployment safely.
 // ─────────────────────────────────────────────────────────────────────────────
+
+const MAX_STAGED_BYTES  = parseInt(process.env.MAX_STAGED_BYTES  || String(256 * 1024 * 1024), 10); // 256 MB
+const STAGING_TTL_MS    = parseInt(process.env.STAGING_TTL_MS    || String(10 * 60 * 1000),    10); // 10 min
+const _stagingStore     = new Map(); // sessionId → { buffer, expiresAt, sizeBytes }
+let   _totalStagedBytes = 0;
+
+function _stagingEvict() {
+  const now = Date.now();
+  for (const [id, entry] of _stagingStore.entries()) {
+    if (entry.expiresAt < now) {
+      _totalStagedBytes -= entry.sizeBytes;
+      _stagingStore.delete(id);
+    }
+  }
+}
+
+function _stagingPut(sessionId, buffer) {
+  _stagingEvict();
+  // If still over cap, evict oldest entries until we have room
+  if (_totalStagedBytes + buffer.length > MAX_STAGED_BYTES) {
+    const entries = [..._stagingStore.entries()].sort((a, b) => a[1].expiresAt - b[1].expiresAt);
+    for (const [id, entry] of entries) {
+      _totalStagedBytes -= entry.sizeBytes;
+      _stagingStore.delete(id);
+      if (_totalStagedBytes + buffer.length <= MAX_STAGED_BYTES) break;
+    }
+  }
+  if (_totalStagedBytes + buffer.length > MAX_STAGED_BYTES) {
+    throw new Error(`Staging store full (${MAX_STAGED_BYTES} bytes). Try again shortly.`);
+  }
+  _stagingStore.set(sessionId, { buffer, sizeBytes: buffer.length, expiresAt: Date.now() + STAGING_TTL_MS });
+  _totalStagedBytes += buffer.length;
+}
+
+function _stagingDelete(sessionId) {
+  const entry = _stagingStore.get(sessionId);
+  if (entry) {
+    _totalStagedBytes -= entry.sizeBytes;
+    _stagingStore.delete(sessionId);
+  }
+}
 
 const upload = multer({
   storage: multer.memoryStorage(),  // Store in memory for fast processing
@@ -124,20 +178,15 @@ router.post('/upload-staged', verifyToken, upload.single('file'), async (req, re
       return err(res, 500, 'DB_ERROR', 'Failed to create staging session');
     }
 
-    // TODO: Upload to Cloud Storage (GCS, S3, or local storage)
-    // For now, store in memory with session ID mapping
-    const stagingMetadata = {
-      stagingSessionId,
-      userId,
-      fileName,
-      mimeType,
-      fileSize: fileBuffer.length,
-      md5: computedMd5,
-      createdAt: new Date().toISOString(),
-      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
-      status: 'STAGED',
-      _buffer: fileBuffer,  // Store for later retrieval
-    };
+    // BUG-HIGH-6 FIX: Use the capped staging store (see _stagingPut above).
+    // Old code stored the buffer in a plain module-level object that accumulated
+    // indefinitely and was never evicted — OOM on sustained upload load.
+    try {
+      _stagingPut(stagingSessionId, fileBuffer);
+    } catch (storeErr) {
+      console.warn('[TransferAPI] Staging store full:', storeErr.message);
+      return err(res, 503, 'STAGING_FULL', storeErr.message);
+    }
 
     console.log(`[TransferAPI] ✓ File staged successfully: ${stagingSessionId}`);
 
@@ -290,7 +339,8 @@ router.post('/cancel-staging', verifyToken, async (req, res) => {
 
     console.log(`[TransferAPI] Staging cancelled: ${stagingSessionId} by user ${userId}`);
 
-    // TODO: Delete from Cloud Storage
+    // BUG-HIGH-6 FIX: evict from in-memory staging store to free memory immediately
+    _stagingDelete(stagingSessionId);
 
     return ok(res, {
       stagingSessionId,
@@ -587,25 +637,41 @@ function calculateLandmarkSimilarity(current, registered) {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Helper: Schedule session purge after timeout (CULPRIT 8)
+// BUG-MED-7 FIX: purgeTimers Map now has a hard cap (MAX_PURGE_TIMERS) to
+// prevent unbounded growth on high transfer volume.  Entries are always deleted
+// on completion OR error so the Map stays bounded in normal operation.
 // ─────────────────────────────────────────────────────────────────────────────
 
 const purgeTimers = new Map();
+const MAX_PURGE_TIMERS = 2000; // Safety cap: ~2000 concurrent in-flight purge timers
 
 function scheduleSessionPurge(sessionId, delayMs) {
   // Clear any existing timer for this session
   if (purgeTimers.has(sessionId)) {
     clearTimeout(purgeTimers.get(sessionId));
+    purgeTimers.delete(sessionId);
+  }
+
+  // BUG-MED-7 FIX: refuse to register new timer if map is at capacity
+  if (purgeTimers.size >= MAX_PURGE_TIMERS) {
+    console.warn(`[TransferAPI] purgeTimers at cap (${MAX_PURGE_TIMERS}) — skipping purge timer for ${sessionId}`);
+    return;
   }
 
   const timerId = setTimeout(async () => {
+    // Always delete from map first (before async DB call that might throw)
+    purgeTimers.delete(sessionId);
+    // BUG-HIGH-6 FIX: evict from staging store when session TTL fires
+    _stagingDelete(sessionId);
     try {
       const [result] = await pool.execute(
         `DELETE FROM encrypted_sessions 
          WHERE session_id = ? AND status = 'TRANSFERRED' AND transferred_at < DATE_SUB(NOW(), INTERVAL 1 MINUTE)`,
         [sessionId]
       );
-      console.log(`[TransferAPI] Purged session ${sessionId} after 60s timeout (${result.affectedRows} rows deleted)`);
-      purgeTimers.delete(sessionId);
+      if (result.affectedRows > 0) {
+        console.log(`[TransferAPI] Purged session ${sessionId} after timeout (${result.affectedRows} rows deleted)`);
+      }
     } catch (purgeErr) {
       console.error(`[TransferAPI] Purge error for session ${sessionId}:`, purgeErr.message);
     }
@@ -629,14 +695,18 @@ router.post('/initiate', verifyToken, async (req, res) => {
     } = req.body;
 
     // SECURITY FIX: Extract userIds from authenticated user and request validation
+    // BUG-CRIT-1 FIX: `receiverUserId` was used further down (UPDATE + INSERT) but was
+    // never declared in this scope — only `receiverUserIdFromBody` was declared.
+    // Every call to /initiate crashed with ReferenceError → 500, silently breaking all
+    // file-transfer initiations. Rename to the canonical variable used throughout.
     const senderUserId = req.user?.id || req.user?.uid;
-    const receiverUserIdFromBody = req.body.receiverUserId;
+    const receiverUserId = req.body.receiverUserId;   // BUG-CRIT-1 FIX: was `receiverUserIdFromBody`
 
     if (!senderUserId) {
       return err(res, 401, 'UNAUTHORIZED', 'Authentication required');
     }
 
-    if (!stagingSessionId || !receiverUserIdFromBody) {
+    if (!stagingSessionId || !receiverUserId) {
       return err(res, 400, 'MISSING_PARAMS', 'stagingSessionId and receiverUserId required');
     }
 
@@ -648,10 +718,6 @@ router.post('/initiate', verifyToken, async (req, res) => {
 
     if (ownershipCheck.length === 0 || ownershipCheck[0].sender_id !== senderUserId) {
       return err(res, 403, 'FORBIDDEN', 'You do not own this staging session');
-    }
-
-    if (!stagingSessionId || !senderUserId || !receiverUserIdFromBody) {
-      return err(res, 400, 'MISSING_PARAMS', 'Required parameters missing');
     }
 
     // Verify handshake first

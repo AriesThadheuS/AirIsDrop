@@ -66,7 +66,10 @@ function stopSessionCleanup() {
 async function isSessionWithinWindow(sessionId) {
   try {
     const [rows] = await pool.execute(
-      `SELECT session_id, initiated_at, status
+      // BUG-HIGH-3 FIX: include sender_uid so logTransferExpiry() gets a real value
+      // instead of always passing null (session.sender_id was undefined because the
+      // SELECT only fetched session_id, initiated_at, status).
+      `SELECT session_id, sender_uid, initiated_at, status
        FROM p2p_sessions
        WHERE session_id = ?`,
       [sessionId]
@@ -92,8 +95,8 @@ async function isSessionWithinWindow(sessionId) {
       // Window expired — mark session as EXPIRED
       console.log(`[SessionExpiry] Window expired for session ${sessionId} (${elapsedSeconds}s elapsed)`);
       
-      // Audit log this expiry
-      await logTransferExpiry(sessionId, session.sender_id || null, 'EXPIRED', 'Session window exceeded 60 seconds');
+      // BUG-HIGH-3 FIX: use sender_uid (fetched above) — not session.sender_id which was undefined
+      await logTransferExpiry(sessionId, session.sender_uid || null, 'EXPIRED', 'Session window exceeded 60 seconds');
       
       // Update session status
       try {
@@ -139,9 +142,13 @@ async function isSessionWithinWindow(sessionId) {
  */
 async function registerReceiverAcceptance(sessionId, receiverId) {
   try {
+    // BUG-HIGH-4 FIX: p2p_sessions schema uses `receiver_uid` not `receiver_id`.
+    // The old UPDATE silently affected 0 rows on every call because the column
+    // `receiver_id` does not exist — no error was thrown but the receiver was
+    // never recorded, breaking session pairing for multi-share scenarios.
     const [result] = await pool.execute(
       `UPDATE p2p_sessions 
-       SET receiver_id = ?, receiver_accepted_at = NOW(), status = 'ACTIVE'
+       SET receiver_uid = ?, receiver_accepted_at = NOW(), status = 'ACTIVE'
        WHERE session_id = ? AND initiated_at > DATE_SUB(NOW(), INTERVAL ? SECOND)`,
       [receiverId, sessionId, SESSION_WINDOW_SECONDS]
     );
@@ -247,7 +254,8 @@ async function purgeExpiredSessions() {
 
     // ── PHASE 1: Mark expired sessions ───────────────────────────────────────
     const [expiredSessions] = await connection.execute(
-      `SELECT session_id, status
+      // BUG-HIGH-3 FIX: include sender_uid so logTransferExpiry() gets a real value
+      `SELECT session_id, sender_uid, status
        FROM p2p_sessions 
        WHERE status IN ('INITIATED', 'PAIRING', 'ACTIVE')
        AND initiated_at < DATE_SUB(NOW(), INTERVAL ? SECOND)
@@ -270,8 +278,8 @@ async function purgeExpiredSessions() {
             [session.session_id]
           );
 
-          // Audit log
-          await logTransferExpiry(session.session_id, session.sender_id || null, 'EXPIRED', 'Auto-purge: 60s window exceeded');
+          // BUG-HIGH-3 FIX: use session.sender_uid (now fetched in SELECT above)
+          await logTransferExpiry(session.session_id, session.sender_uid || null, 'EXPIRED', 'Auto-purge: 60s window exceeded');
 
           console.log(`[SessionExpiry] ✓ Marked expired: ${session.session_id}`);
         } catch (expireErr) {

@@ -320,7 +320,7 @@ function createReplicaPool() {
     database,
     waitForConnections:    true,
     connectionLimit:       Math.max(dbPoolMinSize, Math.floor(dbPoolMaxSize * 0.7)),
-    minConnections:        Math.max(10, Math.floor(dbPoolMinSize * 0.5)),
+    // minConnections: not a valid mysql2/promise pool option — removed (BUG-CRIT-2 FIX)
     queueLimit:            0,
     enableKeepAlive:       true,
     keepAliveInitialDelay: dbKeepAliveInterval,
@@ -356,7 +356,7 @@ function createDirectMasterPool() {
     ...baseConfig,
     waitForConnections:    true,
     connectionLimit:       50,  // Smaller pool for direct master access
-    minConnections:        5,
+    // minConnections: not a valid mysql2/promise pool option — removed (BUG-CRIT-2 FIX)
     queueLimit:            0,
     enableKeepAlive:       true,
     keepAliveInitialDelay: dbKeepAliveInterval,

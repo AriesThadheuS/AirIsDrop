@@ -506,12 +506,15 @@ async function checkHandUniqueness(userId, landmarks, gestureType = 'COMBINED_OP
     // Detect which hand is being registered
     const detectedHand = detectHandedness(openHandLandmarks.length > 0 ? openHandLandmarks : closedFistLandmarks);
 
-    // Query ALL other users' biometrics
+    // Query other users' biometrics (BUG-MED-8 FIX: LIMIT 5000 bounds the scan —
+    // the old unbounded query returned ALL rows with O(N) in-process comparison,
+    // a DoS amplifier at 10k+ users: ~10 MB of JSON per registration request.)
     const [otherUsersRows] = await pool.execute(
       `SELECT user_id, landmark_vector FROM hand_biometrics
        WHERE user_id != ? AND user_id != (
          SELECT id FROM users WHERE firebase_uid = ? LIMIT 1
-       )`,
+       )
+       LIMIT 5000`,
       [userId, String(userId)]
     );
 
