@@ -18,6 +18,7 @@ const crypto = require('crypto');
 const path = require('path');
 const fs = require('fs').promises;
 const pool = require('../config/mysql');
+const db   = require('../config/db');   // PART1-2: withTransaction for atomic multi-table writes
 const { normalizeHandLandmarks } = require('../utils/hand-normalization');
 const {
   isSessionWithinWindow,
@@ -106,6 +107,28 @@ const upload = multer({
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
+// PART1-1: Runtime schema ensure — add file_md5 to encrypted_sessions if the
+// live Aiven schema predates the column (idempotent, INFORMATION_SCHEMA-guarded).
+// The /complete integrity check previously SELECTed a column that did not exist
+// on fresh deployments, making checksum verification a silent no-op.
+(async function ensureFileMd5Column() {
+  try {
+    const [cols] = await pool.execute(
+      `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'encrypted_sessions'
+         AND COLUMN_NAME = 'file_md5'`
+    );
+    if (cols.length === 0) {
+      await pool.execute(
+        `ALTER TABLE encrypted_sessions ADD COLUMN file_md5 VARCHAR(32) NULL`
+      );
+      console.log('[TransferAPI] Schema ensure: added encrypted_sessions.file_md5');
+    }
+  } catch (err) {
+    console.warn('[TransferAPI] Schema ensure (file_md5) skipped:', err.message);
+  }
+})();
+
 // POST /api/v1/transfer/upload-staged
 // Stage file to cloud storage with instant metadata entry
 // SECURITY: Requires authentication via verifyToken middleware
@@ -156,8 +179,8 @@ router.post('/upload-staged', verifyToken, upload.single('file'), async (req, re
       await pool.execute(
         `INSERT INTO encrypted_sessions 
          (session_id, sender_id, file_name, file_path, file_size_bytes, 
-          mime_type, status, subject, created_at, expires_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?)`,
+          mime_type, status, subject, file_md5, created_at, expires_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?)`,
         [
           stagingSessionId,
           userId,
@@ -167,6 +190,7 @@ router.post('/upload-staged', verifyToken, upload.single('file'), async (req, re
           mimeType,
           'STAGED_FOR_TRANSFER',
           description || 'Spatial transfer',
+          computedMd5,   // PART1-1: persist checksum so /complete can verify
           expiresAt,
         ]
       );
@@ -197,7 +221,7 @@ router.post('/upload-staged', verifyToken, upload.single('file'), async (req, re
       mimeType,
       md5Checksum: computedMd5,
       createdAt: new Date().toISOString(),
-      expiresAt: stagingMetadata.expiresAt,
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
       status: 'STAGED',
       message: 'File staged successfully',
     }, 200);
@@ -563,20 +587,24 @@ router.post('/ungrab', verifyToken, async (req, res) => {
 
       const session = sessions[0];
 
-      // Update session to TRANSFERRED status with receiver verified
+      // PART1-2: Atomic multi-table transition — encrypted_sessions status
+      // change + p2p_sessions receiver binding now commit or roll back together.
+      // A partial failure between the two statements previously left divergent
+      // state (encrypted_sessions=TRANSFERRED but p2p_sessions without receiver).
       const transferredAt = new Date();
-      const [updateResult] = await pool.execute(
-        `UPDATE encrypted_sessions 
-         SET status = 'TRANSFERRED', receiver_id = ?, receiver_verified = TRUE, transferred_at = ?, updated_at = NOW()
-         WHERE session_id = ?`,
-        [receiverUserId, transferredAt, stagingSessionId]
-      );
-
-      // Also bind receiver_uid in p2p_sessions if a P2P signaling session already exists
-      await pool.execute(
-        `UPDATE p2p_sessions SET receiver_uid = ? WHERE session_id = ? AND receiver_uid IS NULL`,
-        [String(receiverUserId), stagingSessionId]
-      ).catch(() => {});
+      const [updateResult] = await db.withTransaction(async (conn) => {
+        const [res1] = await conn.execute(
+          `UPDATE encrypted_sessions 
+           SET status = 'TRANSFERRED', receiver_id = ?, receiver_verified = TRUE, transferred_at = ?, updated_at = NOW()
+           WHERE session_id = ? AND status = 'GRABBED'`,
+          [receiverUserId, transferredAt, stagingSessionId]
+        );
+        const [res2] = await conn.execute(
+          `UPDATE p2p_sessions SET receiver_uid = ? WHERE session_id = ? AND receiver_uid IS NULL`,
+          [String(receiverUserId), stagingSessionId]
+        );
+        return [res1, res2];
+      });
 
       // CULPRIT 8 FIX: Schedule 60-second auto-purge (will be implemented in Node.js timer below)
       // Mark for cleanup after 60s
@@ -681,8 +709,33 @@ function scheduleSessionPurge(sessionId, delayMs) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// PART1-3: Idempotency-Key store for /initiate (single-instance in-memory).
+// A retried /initiate with the same Idempotency-Key within 24h returns the
+// original response instead of inserting a duplicate transfer_verification_pair.
+const IDEMPOTENCY_TTL_MS   = 24 * 60 * 60 * 1000;
+const IDEMPOTENCY_MAX_KEYS = 1000;
+const _initiateIdempotency = new Map();
+
+function _idempotencyEvict() {
+  const now = Date.now();
+  for (const [k, v] of _initiateIdempotency.entries()) {
+    if (v.expiresAt < now) _initiateIdempotency.delete(k);
+  }
+  while (_initiateIdempotency.size >= IDEMPOTENCY_MAX_KEYS) {
+    _initiateIdempotency.delete(_initiateIdempotency.keys().next().value);
+  }
+}
+
+function _idempotencyGet(storeKey) {
+  const hit = _initiateIdempotency.get(storeKey);
+  if (hit && hit.expiresAt > Date.now()) return hit.response;
+  if (hit) _initiateIdempotency.delete(storeKey);
+  return null;
+}
+
 // POST /api/v1/transfer/initiate
 // Initiate transfer after handshake verification
+// Supports Idempotency-Key header for retry safety
 // ─────────────────────────────────────────────────────────────────────────────
 
 router.post('/initiate', verifyToken, async (req, res) => {
@@ -693,6 +746,18 @@ router.post('/initiate', verifyToken, async (req, res) => {
       ultrasonicToken,
       biometricSha256,
     } = req.body;
+
+    // PART1-3: idempotency replay check
+    const idemKey = (req.headers['idempotency-key'] || '').trim();
+    const storeKey = idemKey ? `${req.user?.id || req.user?.uid}:${idemKey}` : null;
+    if (storeKey) {
+      _idempotencyEvict();
+      const cached = _idempotencyGet(storeKey);
+      if (cached) {
+        console.log(`[TransferAPI] /initiate idempotent replay for key ${idemKey.slice(0, 8)}…`);
+        return res.status(cached.status).json(cached.body);
+      }
+    }
 
     // SECURITY FIX: Extract userIds from authenticated user and request validation
     // BUG-CRIT-1 FIX: `receiverUserId` was used further down (UPDATE + INSERT) but was
@@ -760,13 +825,19 @@ router.post('/initiate', verifyToken, async (req, res) => {
       `(distance ${distance}m, file: ${session.file_name})`
     );
 
-    return ok(res, {
+    // PART1-3: build the response once; cache under idempotency key if present
+    const status = 200;
+    const body = { status: 'ok', data: {
       stagingSessionId,
       transferStatus: 'TRANSFER_IN_PROGRESS',
       fileName: session.file_name,
       fileSizeBytes: session.file_size_bytes,
       message: 'Transfer initiated',
-    });
+    }};
+    if (storeKey) {
+      _initiateIdempotency.set(storeKey, { response: { status, body }, expiresAt: Date.now() + IDEMPOTENCY_TTL_MS });
+    }
+    return res.status(status).json(body);
 
   } catch (e) {
     console.error('[TransferAPI] Initiate transfer error:', e.message);
@@ -804,6 +875,9 @@ router.post('/complete', verifyToken, async (req, res) => {
     }
 
     // Verify checksum matches (integrity check)
+    // PART1-1: enforcement now REAL — file_md5 is written at upload-staged and
+    // compared here. Previously the column did not exist, so sessions[0].file_md5
+    // was always undefined and every checksum "passed" silently.
     const [sessions] = await pool.execute(
       `SELECT file_md5 FROM encrypted_sessions WHERE session_id = ?`,
       [stagingSessionId]
@@ -811,6 +885,14 @@ router.post('/complete', verifyToken, async (req, res) => {
 
     if (sessions.length === 0) {
       return err(res, 404, 'SESSION_NOT_FOUND', 'Transfer session not found');
+    }
+
+    const storedMd5 = sessions[0].file_md5;
+    if (storedMd5 && deliveryChecksum && storedMd5 !== deliveryChecksum) {
+      console.warn(
+        `[TransferAPI] Delivery checksum mismatch: expected ${storedMd5}, got ${deliveryChecksum}`
+      );
+      return err(res, 400, 'CHECKSUM_MISMATCH', 'Delivery integrity check failed — file corrupted in transit');
     }
 
     // Mark transfer as complete
@@ -1380,12 +1462,13 @@ router.post('/session/handshake-complete', verifyToken, async (req, res) => {
         `receiver ${receiverId}, gestures: ${gestureSequence.join(' → ')}`
       );
 
-      // Update session status
+      // PART1 fix: p2p_sessions uses receiver_uid, not receiver_id — the old
+      // UPDATE silently affected 0 rows (column does not exist in canonical schema).
       await pool.execute(
         `UPDATE p2p_sessions 
-         SET status = 'COMPLETED', receiver_id = ?, receiver_accepted_at = NOW()
+         SET status = 'COMPLETED', receiver_uid = ?, receiver_accepted_at = NOW()
          WHERE session_id = ?`,
-        [receiverId, sessionId]
+        [String(receiverId), sessionId]
       );
 
       // Log to audit

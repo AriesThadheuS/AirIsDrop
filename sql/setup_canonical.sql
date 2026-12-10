@@ -1,5 +1,5 @@
--- =============================================================================
--- AirIsDrop — sql/setup_canonical.sql
+﻿-- =============================================================================
+-- AirIsDrop â€” sql/setup_canonical.sql
 -- Canonical Single-Command Idempotent Database Setup (V10)
 -- =============================================================================
 -- Consolidates:
@@ -62,6 +62,7 @@ CREATE TABLE IF NOT EXISTS `encrypted_sessions` (
   `file_size_bytes`  BIGINT        NOT NULL DEFAULT 0,
   `file_path`        VARCHAR(512)  NOT NULL DEFAULT '',
   `mime_type`        VARCHAR(128)  NULL,
+  `file_md5`          VARCHAR(32)   NULL COMMENT 'MD5 hex of staged file; enforced by /complete integrity check',
   `subject`          VARCHAR(255)  NOT NULL DEFAULT 'Untitled Transfer',
   `pin_hash`         VARCHAR(255)  NOT NULL DEFAULT '',
   `pin_edit_count`   INT           NOT NULL DEFAULT 0,
@@ -85,7 +86,7 @@ CREATE TABLE IF NOT EXISTS `encrypted_sessions` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- ---------------------------------------------------------------------------
--- TABLE: p2p_sessions  (WebRTC signaling — matches p2pRoutes.js)
+-- TABLE: p2p_sessions  (WebRTC signaling â€” matches p2pRoutes.js)
 -- ---------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `p2p_sessions` (
   `session_id`           VARCHAR(64)   NOT NULL,
@@ -268,5 +269,5 @@ CREATE TABLE IF NOT EXISTS `transfer_verification_pairs` (
 -- =============================================================================
 -- VERIFICATION
 -- =============================================================================
-SELECT CONCAT('setup_canonical.sql complete — tables: ',
+SELECT CONCAT('setup_canonical.sql complete â€” tables: ',
   (SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE())) AS status;
