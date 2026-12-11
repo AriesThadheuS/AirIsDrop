@@ -288,6 +288,7 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
 <script src="js/e2e-crypto.js"></script>
 <script src="js/signaling-init.js"></script>
 <script src="js/p2p-encrypted.js"></script>
+<script src="js/file-decrypt.js"></script>
 <script src="js/ultrasonic.js"></script>
 <script src="js/ux-engine.js"></script>
 <script src="js/hand_tracking.js"></script>
@@ -612,11 +613,46 @@ document.addEventListener('DOMContentLoaded', () => {
       const panel2 = document.getElementById('incoming-request-panel');
       if (panel2) panel2.querySelector('.relative')?.appendChild(confirmBanner);
 
-      // Trigger accept after short delay so user sees the confirmed details
-      setTimeout(() => {
-        if (panel2) panel2.classList.add('hidden');
-        document.getElementById('accept-transfer-btn')?.click();
-      }, 1200);
+      // ── Decrypt-to-download: try encrypted link first, fall back to P2P ─
+      // The session key was sent by the sender via the WebRTC METADATA frame
+      // and stored at window._receivedSessionKey by p2p-encrypted.js.
+      const sessionKeyB64 = window._receivedSessionKey || null;
+      let usedEncryptedLink = false;
+
+      if (window.AirIsDropFileDecrypt && sessionKeyB64) {
+        try {
+          const dlResult = await window.AirIsDropFileDecrypt.downloadFromLink(
+            sessionId, sessionKeyB64, { token }
+          );
+          if (dlResult.ok) {
+            usedEncryptedLink = true;
+            if (statusEl2) statusEl2.textContent = `DOWNLOAD COMPLETE ✓ — ${dlResult.fileName}`;
+            window.showToast?.(`File downloaded: ${dlResult.fileName} (${(dlResult.bytes / 1024).toFixed(1)} KB via encrypted link)`, 'success', 5000);
+            // Dispatch event so P2P engine can skip DataChannel transfer if present
+            window.dispatchEvent(new CustomEvent('encryptedLinkDownloadComplete', { detail: { sessionId } }));
+          } else if (!dlResult.fallbackToP2P) {
+            // Hard failure (wrong key, tampered file, expired) — do not fall back
+            window.showToast?.(`Download failed: ${dlResult.reason}`, 'error', 8000);
+            if (statusEl2) statusEl2.textContent = 'DOWNLOAD FAILED';
+            if (panel2) panel2.classList.add('hidden');
+            return;
+          }
+          // If fallbackToP2P === true, continue to P2P path below
+        } catch (dlErr) {
+          console.warn('[Receiver] Encrypted link download error (falling back to P2P):', dlErr.message);
+        }
+      }
+
+      // Fall back to P2P WebRTC DataChannel path (always works for large files
+      // or when session key wasn't received via METADATA yet)
+      if (!usedEncryptedLink) {
+        setTimeout(() => {
+          if (panel2) panel2.classList.add('hidden');
+          document.getElementById('accept-transfer-btn')?.click();
+        }, 1200);
+      } else {
+        setTimeout(() => { if (panel2) panel2.classList.add('hidden'); }, 1200);
+      }
     } catch (err) {
       window.showToast?.("UNGRAB Error: " + err.message, "error", 6000);
       console.error("[Receiver] UNGRAB error:", err.message);

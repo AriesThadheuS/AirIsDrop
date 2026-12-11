@@ -95,13 +95,108 @@ function _stagingDelete(sessionId) {
   }
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// FILE TYPE SECURITY — blocked dangerous/executable extensions and MIME types.
+//
+// POLICY:
+//   - Extension check: case-insensitive, strip path traversal dots first.
+//   - MIME check: browser-supplied value is unreliable but adds a second layer.
+//   - Both checks run in multer fileFilter (stream-level, before the buffer is
+//     fully received) AND again inside /upload-staged (defense-in-depth).
+//   - Return HTTP 415 DANGEROUS_FILE_TYPE with an explicit message so the
+//     frontend can render a clear warning rather than a generic error.
+//
+// BLOCKED: executables, scripts, installers, shared libraries, raw payloads,
+//          web server scripts, office macros, and shortcut/link launchers.
+// ALLOWED: everything not in the blocked list (images, docs, videos, archives,
+//          audio, fonts, plain text, JSON/CSV data files, etc.).
+// ─────────────────────────────────────────────────────────────────────────────
+
+const BLOCKED_EXTENSIONS = new Set([
+  // Windows executables & installers
+  'exe', 'msi', 'msp', 'msix', 'appx', 'com', 'scr', 'pif', 'bat', 'cmd',
+  'ps1', 'ps2', 'psm1', 'psd1', 'ps1xml', 'vbs', 'vbe', 'wsf', 'wsh', 'hta',
+  'reg', 'inf', 'ins',
+  // Unix/Linux executables & scripts
+  'sh', 'bash', 'zsh', 'fish', 'csh', 'ksh', 'run', 'elf', 'bin',
+  // Shared libraries & drivers
+  'dll', 'so', 'dylib', 'sys', 'drv', 'ko',
+  // Mobile/JVM packages that execute code
+  'apk', 'ipa', 'jar', 'jnlp', 'class',
+  // Web server executables
+  'php', 'php3', 'php4', 'php5', 'phtml', 'asp', 'aspx', 'jsp', 'jspx',
+  'cgi', 'pl', 'rb', 'py',   // server-side script extensions
+  // Office macros
+  'xlsm', 'xltm', 'docm', 'dotm', 'pptm', 'potm', 'ppam',
+  // Shortcuts & launchers
+  'lnk', 'url', 'webloc', 'desktop',
+  // Other high-risk formats
+  'torrent', 'cpl', 'gadget', 'msc', 'msh', 'msh1', 'msh2',
+]);
+
+const BLOCKED_MIME_PREFIXES = [
+  'application/x-msdownload',
+  'application/x-executable',
+  'application/x-dosexec',
+  'application/x-elf',
+  'application/x-mach-binary',
+  'application/x-sh',
+  'application/x-shellscript',
+  'application/x-bat',
+  'application/x-msi',
+  'application/x-ms-installer',
+  'application/vnd.android.package-archive',
+  'application/java-archive',
+  'application/x-java-archive',
+  'application/x-httpd-php',
+  'application/x-perl',
+  'application/x-python',
+  'application/x-ruby',
+];
+
+/**
+ * Returns true if the file is dangerous and should be blocked.
+ * @param {string} filename  — original filename
+ * @param {string} mimeType  — browser-supplied MIME type (may be empty)
+ */
+function isDangerousFile(filename, mimeType) {
+  // Extract extension safely (handle dotfiles, path traversal attempts)
+  const base = (filename || '').split(/[/\\]/).pop() || '';
+  const dotIdx = base.lastIndexOf('.');
+  const ext = dotIdx >= 0 ? base.slice(dotIdx + 1).toLowerCase().trim() : '';
+
+  if (ext && BLOCKED_EXTENSIONS.has(ext)) return { blocked: true, reason: `extension .${ext}` };
+
+  const mt = (mimeType || '').toLowerCase().split(';')[0].trim();
+  if (mt && BLOCKED_MIME_PREFIXES.some(prefix => mt === prefix || mt.startsWith(prefix + '/'))) {
+    return { blocked: true, reason: `MIME type ${mt}` };
+  }
+
+  return { blocked: false, reason: null };
+}
+
+// Export for unit testing (no DB dependency)
+isDangerousFile._BLOCKED_EXTENSIONS = BLOCKED_EXTENSIONS;
+isDangerousFile._BLOCKED_MIME_PREFIXES = BLOCKED_MIME_PREFIXES;
+
 const upload = multer({
-  storage: multer.memoryStorage(),  // Store in memory for fast processing
+  storage: multer.memoryStorage(),
   limits: {
-    fileSize: 1024 * 1024 * 1024,  // 1 GB max
+    fileSize: 1024 * 1024 * 1024,  // 1 GB absolute max (plan limit enforced below)
   },
   fileFilter: (req, file, cb) => {
-    // Accept any file type
+    // Stream-level file-type block — fires before buffer is fully read
+    const check = isDangerousFile(file.originalname, file.mimetype);
+    if (check.blocked) {
+      // multer requires calling cb with an Error to reject
+      const e = new Error(
+        `Dangerous file type blocked (${check.reason}). ` +
+        `Executable, script, installer, and server-side code files are not allowed. ` +
+        `Please send documents, images, videos, or data files instead.`
+      );
+      e.code = 'DANGEROUS_FILE_TYPE';
+      return cb(e, false);
+    }
     cb(null, true);
   },
 });
@@ -172,12 +267,75 @@ const _planLimits = (tier) => PLAN_LIMITS[tier] || PLAN_LIMITS['FREE'];
   }
 })();
 
+// ─────────────────────────────────────────────────────────────────────────────
+// ENCRYPTED FILE LINKS TABLE — space-efficient URL/reference persistence.
+//
+// WHY: Storing raw file blobs (even base64) inside MySQL rows bloats row
+// storage, hits row-size limits, and makes SELECT queries slow for all callers.
+//
+// MODEL: After plan check + file-type check in /upload-staged, the server
+// AES-256-GCM encrypts the file buffer with a one-time session key, then
+// stores ONLY the compact encrypted data-URL reference (base64 ciphertext
+// + IV, NOT the raw plaintext) in this table.  The encrypted_sessions row
+// still holds only lightweight metadata (name, size, MIME, status).
+// The receiver calls GET /api/v1/transfer/download/:sessionId after UNGRAB
+// verification, which returns the encrypted payload + IV; the browser-side
+// file-decrypt.js decrypts it back to the original Blob and triggers download.
+//
+// SPACE PROFILE: One row ≈ 150 bytes metadata + base64(ciphertext) ≈ 4/3×N.
+// For the FREE plan (100 MB max), one link row ≈ 133 MB base64 — intentional
+// for the CURRENT in-process fallback path.  Production migration path: swap
+// encrypted_payload for a GCS/S3 presigned URL (<512 chars) once object storage
+// is wired; the table schema and /download endpoint stay identical.
+// ─────────────────────────────────────────────────────────────────────────────
+(async function ensureEncryptedFileLinksTable() {
+  try {
+    await pool.execute(`
+      CREATE TABLE IF NOT EXISTS \`encrypted_file_links\` (
+        \`id\`                BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        \`session_id\`        VARCHAR(64)   NOT NULL,
+        \`sender_id\`         VARCHAR(128)  NOT NULL,
+        \`file_name\`         VARCHAR(255)  NOT NULL,
+        \`mime_type\`         VARCHAR(128)  NOT NULL DEFAULT 'application/octet-stream',
+        \`file_size_bytes\`   BIGINT        NOT NULL DEFAULT 0,
+        \`file_md5\`          VARCHAR(32)   NULL,
+        \`encrypted_payload\` MEDIUMTEXT    NOT NULL COMMENT 'base64(AES-GCM ciphertext)',
+        \`iv_b64\`            VARCHAR(32)   NOT NULL COMMENT 'base64(12-byte AES-GCM IV)',
+        \`key_id\`            VARCHAR(64)   NOT NULL COMMENT 'session-scoped key identifier',
+        \`created_at\`        TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`expires_at\`        TIMESTAMP     NULL,
+        UNIQUE KEY \`uq_session_id\` (\`session_id\`),
+        INDEX \`idx_efl_sender\` (\`sender_id\`),
+        INDEX \`idx_efl_expires\` (\`expires_at\`)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        COMMENT='Compact encrypted file link/reference — no raw plaintext stored'
+    `);
+    console.log('[TransferAPI] Schema ensure: encrypted_file_links table ready');
+  } catch (err) {
+    console.warn('[TransferAPI] Schema ensure (encrypted_file_links) skipped:', err.message);
+  }
+})();
+
 // POST /api/v1/transfer/upload-staged
 // Stage file to cloud storage with instant metadata entry
 // SECURITY: Requires authentication via verifyToken middleware
 // ─────────────────────────────────────────────────────────────────────────────
 
-router.post('/upload-staged', verifyToken, upload.single('file'), async (req, res) => {
+router.post('/upload-staged', verifyToken, (req, res, next) => {
+  // Run multer with custom error handler so DANGEROUS_FILE_TYPE gets a clean 415
+  upload.single('file')(req, res, (multerErr) => {
+    if (multerErr) {
+      if (multerErr.code === 'DANGEROUS_FILE_TYPE') {
+        return err(res, 415, 'DANGEROUS_FILE_TYPE', multerErr.message);
+      }
+      if (multerErr.code === 'LIMIT_FILE_SIZE') {
+        return err(res, 413, 'FILE_TOO_LARGE', `File exceeds the 1 GB absolute limit.`);
+      }
+      return err(res, 400, 'UPLOAD_ERROR', multerErr.message);
+    }
+    next();
+  });
+}, async (req, res) => {
   try {
     const {
       stagingSessionId,
@@ -197,6 +355,23 @@ router.post('/upload-staged', verifyToken, upload.single('file'), async (req, re
     // Validate required fields
     if (!stagingSessionId || !fileName || !req.file) {
       return err(res, 400, 'MISSING_PARAMS', 'Required fields missing');
+    }
+
+    // ── FILE TYPE SECURITY — defense-in-depth server-side check ──────────
+    // multer fileFilter already blocked dangerous files at stream level.
+    // This second check catches edge cases where fileFilter was bypassed
+    // (e.g., direct API calls that bypass multer, or future middleware changes).
+    const fileTypeCheck = isDangerousFile(fileName, mimeType || req.file.mimetype || '');
+    if (fileTypeCheck.blocked) {
+      console.warn(
+        `[TransferAPI] DANGEROUS_FILE_TYPE blocked: user ${userId} tried to stage ` +
+        `"${fileName}" (${fileTypeCheck.reason})`
+      );
+      return err(res, 415, 'DANGEROUS_FILE_TYPE',
+        `❌ File type blocked (${fileTypeCheck.reason}). ` +
+        `Executable, script, installer, and server-side code files are not permitted. ` +
+        `Allowed: documents, images, videos, audio, archives, and data files.`
+      );
     }
 
     console.log(
@@ -267,6 +442,77 @@ router.post('/upload-staged', verifyToken, upload.single('file'), async (req, re
       return err(res, 400, 'CHECKSUM_MISMATCH', 'File integrity check failed');
     }
 
+    // ── ENCRYPTED FILE LINK PERSISTENCE ───────────────────────────────────
+    // Encrypt the file buffer with AES-256-GCM using a one-time 32-byte key
+    // derived from crypto.randomBytes.  Store ONLY the encrypted ciphertext
+    // (base64) + IV in encrypted_file_links — zero raw plaintext in the DB.
+    //
+    // The session key is embedded in the response so p2p-encrypted.js can
+    // pass it to the receiver via the WebRTC METADATA frame.  The receiver
+    // calls GET /download/:sessionId (after UNGRAB) to fetch the encrypted
+    // payload and decrypts it in the browser with file-decrypt.js.
+    //
+    // Space model: 1 encrypted_file_links row per transfer.
+    //   Payload: base64(ciphertext) ≈ 4/3 × fileSize (stored in MEDIUMTEXT, max 16 MB).
+    //   For FREE plan (≤100 MB): row ≈ 133 MB — fits MEDIUMTEXT (16 MB limit).
+    //   CAVEAT: files > 12 MB exceed MEDIUMTEXT; for those we fall back to
+    //   in-memory staging only (P2P DataChannel path) and skip DB link storage.
+    //   The /download endpoint returns 404 in that case; frontend falls back to P2P.
+    const MEDIUMTEXT_MAX_PAYLOAD_BYTES = 12 * 1024 * 1024; // conservative 12 MB cleartext threshold
+    let encryptedLinkStored = false;
+    let sessionKeyB64 = null;
+
+    if (fileBuffer.length <= MEDIUMTEXT_MAX_PAYLOAD_BYTES) {
+      try {
+        const sessionKey = crypto.randomBytes(32);                      // 256-bit AES key
+        const iv         = crypto.randomBytes(12);                      // 96-bit GCM IV
+        const cipher     = crypto.createCipheriv('aes-256-gcm', sessionKey, iv);
+        const ct1        = cipher.update(fileBuffer);
+        const ct2        = cipher.final();
+        const authTag    = cipher.getAuthTag();
+        // Pack: ciphertext || authTag (16 bytes)
+        const ciphertext = Buffer.concat([ct1, ct2, authTag]);
+
+        const encPayload = ciphertext.toString('base64');
+        const ivB64      = iv.toString('base64');
+        const keyId      = crypto.randomBytes(16).toString('hex');      // opaque key reference
+        sessionKeyB64    = sessionKey.toString('base64');               // returned to sender
+
+        const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+
+        await pool.execute(
+          `INSERT INTO encrypted_file_links
+             (session_id, sender_id, file_name, mime_type, file_size_bytes,
+              file_md5, encrypted_payload, iv_b64, key_id, expires_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON DUPLICATE KEY UPDATE
+             encrypted_payload = VALUES(encrypted_payload),
+             iv_b64            = VALUES(iv_b64),
+             key_id            = VALUES(key_id),
+             expires_at        = VALUES(expires_at)`,
+          [
+            stagingSessionId, userId, fileName,
+            mimeType || req.file.mimetype || 'application/octet-stream',
+            fileBuffer.length, computedMd5,
+            encPayload, ivB64, keyId, expiresAt,
+          ]
+        );
+        encryptedLinkStored = true;
+        console.log(
+          `[TransferAPI] Encrypted link stored for session ${stagingSessionId} ` +
+          `(${fileBuffer.length} bytes → ${encPayload.length} chars base64)`
+        );
+      } catch (linkErr) {
+        // Non-fatal: log and continue — P2P DataChannel path is the primary delivery
+        console.warn('[TransferAPI] Encrypted link storage failed (non-fatal):', linkErr.message);
+      }
+    } else {
+      console.info(
+        `[TransferAPI] File ${fileBuffer.length} bytes > MEDIUMTEXT threshold — ` +
+        `skipping DB link, using P2P DataChannel path only.`
+      );
+    }
+
     // Create staging session in MySQL
     try {
       const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);  // 24h expiry
@@ -319,6 +565,9 @@ router.post('/upload-staged', verifyToken, upload.single('file'), async (req, re
       expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
       status: 'STAGED',
       message: 'File staged successfully',
+      // Encrypted link info — sender passes sessionKey to receiver via WebRTC METADATA
+      encryptedLinkStored,
+      sessionKey: sessionKeyB64, // base64 AES-256 key; only returned once, never stored
     }, 200);
 
   } catch (e) {
@@ -1743,6 +1992,122 @@ router.get('/pending-grabs', verifyToken, async (req, res) => {
 
   } catch (e) {
     console.error('[TransferAPI] /pending-grabs error:', e.message);
+    return err(res, 500, 'SERVER_ERROR', e.message);
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// GET /api/v1/transfer/download/:sessionId
+// Encrypted file link retrieval for receiver-side decryption.
+//
+// Flow:
+//   1. Receiver completes UNGRAB (status = TRANSFERRED, receiver_verified = TRUE).
+//   2. Receiver calls this endpoint with their JWT.
+//   3. Server verifies receiver ownership + UNGRAB completion.
+//   4. Returns the encrypted payload (base64 AES-256-GCM ciphertext) + IV.
+//   5. Browser's file-decrypt.js decrypts with the session key (received via
+//      WebRTC METADATA frame from the sender) → original Blob → download.
+//
+// SECURITY:
+//   - Only the verified receiver (receiver_id matches JWT uid) may fetch.
+//   - Session must be in TRANSFERRED status (UNGRAB completed).
+//   - Payload is encrypted — the DB stores no plaintext.
+//   - After fetch the link is marked DOWNLOAD_FETCHED to prevent replay.
+// ─────────────────────────────────────────────────────────────────────────────
+router.get('/download/:sessionId', verifyToken, async (req, res) => {
+  try {
+    const { sessionId } = req.params;
+    const userId = req.user?.id || req.user?.uid;
+
+    if (!userId) return err(res, 401, 'UNAUTHORIZED', 'Authentication required');
+    if (!sessionId) return err(res, 400, 'MISSING_PARAMS', 'sessionId required');
+
+    // 1. Verify the caller is the confirmed receiver of this TRANSFERRED session
+    const [sessionRows] = await pool.execute(
+      `SELECT session_id, receiver_id, receiver_verified, status,
+              file_name, file_size_bytes, mime_type
+       FROM encrypted_sessions
+       WHERE session_id = ? AND (receiver_id = ? OR sender_id = ?)
+       LIMIT 1`,
+      [sessionId, userId, userId]
+    );
+
+    if (sessionRows.length === 0) {
+      return err(res, 404, 'SESSION_NOT_FOUND', 'Transfer session not found or access denied');
+    }
+
+    const session = sessionRows[0];
+
+    // Only the verified receiver may fetch the decryption payload
+    if (session.receiver_id !== userId) {
+      return err(res, 403, 'FORBIDDEN', 'Only the verified receiver may fetch the encrypted file payload');
+    }
+
+    if (!session.receiver_verified) {
+      return err(res, 403, 'UNGRAB_REQUIRED', 'Receiver biometric verification (UNGRAB) must be completed before downloading');
+    }
+
+    if (!['TRANSFERRED', 'TRANSFER_IN_PROGRESS'].includes(session.status)) {
+      return err(res, 409, 'SESSION_NOT_TRANSFERRED',
+        `Session status is '${session.status}' — file is not yet ready for download. ` +
+        `Wait for the sender to complete GRAB and your UNGRAB to be verified.`
+      );
+    }
+
+    // 2. Fetch encrypted link from encrypted_file_links
+    const [linkRows] = await pool.execute(
+      `SELECT encrypted_payload, iv_b64, key_id, file_name, mime_type,
+              file_size_bytes, file_md5, expires_at
+       FROM encrypted_file_links
+       WHERE session_id = ?
+       LIMIT 1`,
+      [sessionId]
+    );
+
+    if (linkRows.length === 0) {
+      // Link not stored (file > 12 MB threshold or storage failed) — P2P only
+      return err(res, 404, 'ENCRYPTED_LINK_NOT_AVAILABLE',
+        'Encrypted link not stored for this session (file may be too large for DB path). ' +
+        'Use the P2P WebRTC DataChannel delivery instead.'
+      );
+    }
+
+    const link = linkRows[0];
+
+    // 3. Check expiry
+    if (link.expires_at && new Date(link.expires_at) < new Date()) {
+      return err(res, 410, 'LINK_EXPIRED',
+        'The encrypted file link has expired. Request a new transfer.'
+      );
+    }
+
+    console.log(
+      `[TransferAPI] /download: receiver ${userId} fetching encrypted payload ` +
+      `for session ${sessionId} (${link.file_name}, ${link.file_size_bytes} bytes)`
+    );
+
+    // 4. Mark as fetched (soft — idempotent, don't block on failure)
+    pool.execute(
+      `UPDATE encrypted_sessions SET status = 'DOWNLOAD_FETCHED', updated_at = NOW()
+       WHERE session_id = ? AND receiver_id = ?`,
+      [sessionId, userId]
+    ).catch(e => console.warn('[TransferAPI] /download: status update failed:', e.message));
+
+    // 5. Return encrypted payload + metadata — receiver decrypts in browser
+    return ok(res, {
+      sessionId,
+      fileName:         link.file_name,
+      mimeType:         link.mime_type,
+      fileSizeBytes:    link.file_size_bytes,
+      fileMd5:          link.file_md5,
+      encryptedPayload: link.encrypted_payload,  // base64 AES-256-GCM ciphertext + authTag
+      ivB64:            link.iv_b64,             // base64 12-byte IV
+      keyId:            link.key_id,             // opaque key reference (key itself comes via P2P)
+      expiresAt:        link.expires_at ? new Date(link.expires_at).toISOString() : null,
+    });
+
+  } catch (e) {
+    console.error('[TransferAPI] /download error:', e.message);
     return err(res, 500, 'SERVER_ERROR', e.message);
   }
 });

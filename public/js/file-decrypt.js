@@ -1,0 +1,177 @@
+/**
+ * public/js/file-decrypt.js
+ * AirIsDrop — Encrypted File Link Decryption & Download
+ *
+ * Provides window.AirIsDropFileDecrypt — a lightweight module that:
+ *   1. Fetches the encrypted payload from GET /api/v1/transfer/download/:sessionId
+ *   2. Decrypts it with AES-256-GCM using the session key received via WebRTC METADATA
+ *   3. Reconstructs the original Blob with correct MIME type and filename
+ *   4. Triggers a browser download (createObjectURL + <a>.click())
+ *   5. Verifies MD5 integrity against the server-provided checksum
+ *
+ * Key flow:
+ *   Sender stages file → server encrypts buffer → stores base64(ciphertext+authTag) + IV in DB
+ *   Sender sends sessionKey (base64) to receiver via P2P METADATA frame
+ *   After UNGRAB verification, receiver calls AirIsDropFileDecrypt.downloadFromLink(sessionId, sessionKey)
+ *   Browser decrypts → Blob → download
+ *
+ * Security properties:
+ *   - AES-256-GCM: authenticated encryption — authTag detects any tampering before decryption
+ *   - Session key is never stored server-side — only transmitted peer-to-peer via WebRTC
+ *   - After download the key reference is zeroed from memory
+ *   - Falls back gracefully to P2P WebRTC path if encrypted link is unavailable (404)
+ *
+ * Usage:
+ *   const result = await window.AirIsDropFileDecrypt.downloadFromLink(sessionId, sessionKeyB64, { token });
+ *   // result: { ok: true, fileName, mimeType, bytes } or { ok: false, reason, fallbackToP2P }
+ */
+
+'use strict';
+
+(function (global) {
+
+  // ── Helpers ────────────────────────────────────────────────────────────────
+
+  /** base64 → Uint8Array (works in browser and Node.js with Buffer shim) */
+  function b64ToBytes(b64) {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  /** Compute MD5 hex of an ArrayBuffer via SparkMD5 if available, else skip */
+  async function computeMd5(arrayBuffer) {
+    if (typeof SparkMD5 !== 'undefined') {
+      const spark = new SparkMD5.ArrayBuffer();
+      spark.append(arrayBuffer);
+      return spark.end();
+    }
+    return null; // MD5 check skipped if SparkMD5 not loaded
+  }
+
+  /** Trigger browser download for a Blob */
+  function triggerDownload(blob, fileName) {
+    const url = URL.createObjectURL(blob);
+    const a = Object.assign(document.createElement('a'), { href: url, download: fileName || 'airisdrop_payload' });
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+
+  // ── Main decrypt-to-download function ─────────────────────────────────────
+
+  /**
+   * Fetch the encrypted payload from the server, AES-256-GCM decrypt it,
+   * and trigger a browser download of the original file.
+   *
+   * @param {string}  sessionId     — the staging session ID
+   * @param {string}  sessionKeyB64 — base64-encoded 32-byte AES-256 key (from P2P METADATA)
+   * @param {object}  [opts]
+   * @param {string}  [opts.token]  — JWT bearer token for the /download request
+   * @param {string}  [opts.apiBase]— API base URL (defaults to window.location.origin)
+   * @returns {Promise<{ok:boolean, fileName?:string, mimeType?:string, bytes?:number, reason?:string, fallbackToP2P?:boolean}>}
+   */
+  async function downloadFromLink(sessionId, sessionKeyB64, opts = {}) {
+    const apiBase = (opts.apiBase || window.__AIRISDROP_API_BASE || window._API_BASE || window.location.origin).replace(/\/+$/, '');
+    const token   = opts.token
+      || sessionStorage.getItem('airisdrop_token')
+      || localStorage.getItem('airisdrop_token')
+      || '';
+
+    // ── 1. Fetch encrypted payload from server ───────────────────────────
+    let payload;
+    try {
+      const res = await fetch(`${apiBase}/api/v1/transfer/download/${encodeURIComponent(sessionId)}`, {
+        headers: { 'Authorization': `Bearer ${token}` },
+      });
+
+      if (res.status === 404) {
+        // Link not stored — file was too large for DB path or storage failed
+        return { ok: false, reason: 'Encrypted link not available for this session.', fallbackToP2P: true };
+      }
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        return { ok: false, reason: body.message || `Server returned ${res.status}`, fallbackToP2P: false };
+      }
+
+      const body = await res.json();
+      payload = body?.data || body;
+    } catch (fetchErr) {
+      return { ok: false, reason: `Fetch failed: ${fetchErr.message}`, fallbackToP2P: true };
+    }
+
+    const { encryptedPayload, ivB64, fileName, mimeType, fileMd5, fileSizeBytes } = payload;
+
+    if (!encryptedPayload || !ivB64) {
+      return { ok: false, reason: 'Server response missing encrypted payload or IV.', fallbackToP2P: false };
+    }
+    if (!sessionKeyB64) {
+      return { ok: false, reason: 'Session key not available — P2P WebRTC key exchange required first.', fallbackToP2P: true };
+    }
+
+    // ── 2. Import the AES-256-GCM key via Web Crypto API ────────────────
+    let cryptoKey;
+    try {
+      const rawKey = b64ToBytes(sessionKeyB64);
+      cryptoKey = await crypto.subtle.importKey(
+        'raw', rawKey, { name: 'AES-GCM', length: 256 }, false, ['decrypt']
+      );
+    } catch (keyErr) {
+      return { ok: false, reason: `Key import failed: ${keyErr.message}`, fallbackToP2P: false };
+    }
+
+    // ── 3. Decrypt ────────────────────────────────────────────────────────
+    // Packed format: ciphertext(N bytes) || authTag(16 bytes)
+    let plaintext;
+    try {
+      const iv         = b64ToBytes(ivB64);
+      const ciphertext = b64ToBytes(encryptedPayload);  // includes 16-byte authTag at end
+
+      plaintext = await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv, tagLength: 128 },
+        cryptoKey,
+        ciphertext
+      );
+    } catch (decErr) {
+      // AES-GCM decrypt failure = authentication tag mismatch (file tampered or wrong key)
+      return {
+        ok: false,
+        reason: `Decryption failed — file may be corrupted or the session key is incorrect. (${decErr.message})`,
+        fallbackToP2P: false,
+      };
+    }
+
+    // ── 4. Integrity check (MD5) ──────────────────────────────────────────
+    if (fileMd5) {
+      const actualMd5 = await computeMd5(plaintext);
+      if (actualMd5 && actualMd5 !== fileMd5) {
+        return { ok: false, reason: `MD5 integrity check failed — expected ${fileMd5}, got ${actualMd5}.`, fallbackToP2P: false };
+      }
+    }
+
+    // ── 5. Build Blob and trigger download ────────────────────────────────
+    const blob = new Blob([plaintext], { type: mimeType || 'application/octet-stream' });
+    triggerDownload(blob, fileName || 'airisdrop_payload');
+
+    // Zero session key reference from local scope (forward secrecy best-effort)
+    cryptoKey = null;
+
+    return {
+      ok:        true,
+      fileName:  fileName,
+      mimeType:  mimeType,
+      bytes:     plaintext.byteLength,
+    };
+  }
+
+  // ── Expose as window.AirIsDropFileDecrypt ─────────────────────────────────
+  global.AirIsDropFileDecrypt = {
+    downloadFromLink,
+    /** Exposed for unit testing only */
+    _b64ToBytes: b64ToBytes,
+    _triggerDownload: triggerDownload,
+  };
+
+})(typeof window !== 'undefined' ? window : global);

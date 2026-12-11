@@ -261,8 +261,63 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function addFiles(files){
-    for(const f of files) stagedFiles.push(f);
-    renderQueue();
+    // ── CLIENT-SIDE FILE TYPE GUARD ───────────────────────────────────────
+    // Mirrors the server-side BLOCKED_EXTENSIONS list. Catches dangerous files
+    // before they ever reach the network, giving immediate feedback to the user.
+    const BLOCKED_EXTS = new Set([
+      'exe','msi','msp','msix','appx','com','scr','pif','bat','cmd',
+      'ps1','ps2','psm1','psd1','ps1xml','vbs','vbe','wsf','wsh','hta',
+      'reg','inf','ins',
+      'sh','bash','zsh','fish','csh','ksh','run','elf','bin',
+      'dll','so','dylib','sys','drv','ko',
+      'apk','ipa','jar','jnlp','class',
+      'php','php3','php4','php5','phtml','asp','aspx','jsp','jspx',
+      'cgi','pl','rb','py',
+      'xlsm','xltm','docm','dotm','pptm','potm','ppam',
+      'lnk','url','webloc','desktop',
+      'torrent','cpl','gadget','msc','msh','msh1','msh2',
+    ]);
+    const blocked = [], allowed = [];
+    for (const f of files) {
+      const ext = (f.name.lastIndexOf('.') >= 0
+        ? f.name.slice(f.name.lastIndexOf('.') + 1)
+        : '').toLowerCase().trim();
+      if (ext && BLOCKED_EXTS.has(ext)) {
+        blocked.push(f.name);
+      } else {
+        allowed.push(f);
+      }
+    }
+    if (blocked.length > 0) {
+      window.showToast?.(
+        `❌ Blocked file type: ${blocked.join(', ')}. ` +
+        `Executable, script, and installer files are not allowed. ` +
+        `Send documents, images, videos, or data files instead.`,
+        'error', 8000
+      );
+      // Show persistent blocked-file banner above queue
+      let banner = document.getElementById('blocked-file-banner');
+      if (!banner) {
+        banner = document.createElement('div');
+        banner.id = 'blocked-file-banner';
+        banner.className = 'flex items-start gap-3 px-4 py-3 rounded-xl border border-red-500/60 bg-red-500/10 text-red-300 text-sm w-full mb-2';
+        banner.setAttribute('role', 'alert');
+        const queuePanel = document.getElementById('file-queue-panel');
+        queuePanel?.parentNode?.insertBefore(banner, queuePanel);
+      }
+      banner.innerHTML = `<span class="material-symbols-outlined text-[20px] flex-shrink-0 mt-0.5">block</span>
+        <div class="flex-1">
+          <p class="font-bold">Dangerous file type blocked</p>
+          <p class="text-xs opacity-90 mt-0.5">${blocked.map(n => `<code class="font-mono">${n}</code>`).join(', ')}</p>
+          <p class="text-xs opacity-70 mt-1">Allowed: documents, images, video, audio, archives, data files.</p>
+        </div>
+        <button class="flex-shrink-0 opacity-70 hover:opacity-100" onclick="document.getElementById('blocked-file-banner')?.remove()">
+          <span class="material-symbols-outlined text-[18px]">close</span>
+        </button>`;
+      setTimeout(() => document.getElementById('blocked-file-banner')?.remove(), 10000);
+    }
+    for (const f of allowed) stagedFiles.push(f);
+    if (allowed.length > 0) renderQueue();
   }
 
   dropZone.addEventListener('click',()=>fileInput.click());
@@ -342,7 +397,21 @@ document.addEventListener('DOMContentLoaded', () => {
           if (statusEl) statusEl.textContent = "PLAN LIMIT — UPGRADE REQUIRED";
           return;
         }
+        // 415 = dangerous file type blocked server-side
+        if (stageRes.status === 415) {
+          const errData2 = await stageRes.json().catch(() => ({}));
+          const msg = errData2.message || errData.message || 'File type not allowed by server.';
+          window.showToast?.(msg, 'error', 10000);
+          if (statusEl) statusEl.textContent = "FILE TYPE BLOCKED";
+          return;
+        }
         throw new Error(errData.message || ("Stage failed (" + stageRes.status + ")"));
+      }
+      const stageData = await stageRes.json().catch(() => ({}));
+      // Store session key for passing to receiver via WebRTC METADATA frame
+      if (stageData?.data?.sessionKey) {
+        window._activeSessionKey = stageData.data.sessionKey;
+        window._activeSessionId  = sessionId;
       }
 
       window.showToast?.("Verifying GRAB biometric…", "info");
@@ -444,7 +513,11 @@ document.addEventListener('DOMContentLoaded', () => {
           window.showToast?.("P2P Error: " + err.message, "error", 5000);
         };
 
-        await engine.initSender(fileToSend, sessionId);
+        await engine.initSender(fileToSend, sessionId, {
+          // Pass session key to receiver via WebRTC METADATA so it can use
+          // GET /download/:sessionId for encrypted-link fallback decryption
+          sessionKey: window._activeSessionKey || null,
+        });
 
         const emitOffer = async () => {
           const sock = window._signalingSocket;
