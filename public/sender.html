@@ -532,7 +532,17 @@ document.addEventListener('DOMContentLoaded', () => {
             await senderUlt.init().catch(() => {});
             senderUlt.transmitBeacon(sessionId).catch(() => {});
             _fskTimer = setInterval(() => senderUlt.transmitBeacon(sessionId).catch(() => {}), 2000);
-            window.addEventListener('pagehide', () => clearInterval(_fskTimer), { once: true });
+            window.addEventListener('pagehide', () => {
+              clearInterval(_fskTimer);
+              // FIX: Stop the UltrasonicFSK instance and close its AudioContext on page unload.
+              // Old code only cleared the timer — the AudioContext stayed open and the
+              // oscillator kept running until the tab was closed.
+              if (window._senderUlt) {
+                try { window._senderUlt.stop(); } catch (_) {}
+                window._senderUlt = null;
+              }
+              window.UltrasonicRadar?.stopUltrasonicBeacon?.();
+            }, { once: true });
           } catch (_) {}
         })();
       }
@@ -583,6 +593,9 @@ document.addEventListener('DOMContentLoaded', () => {
       window.showToast?.("GRAB Error: " + err.message, "error", 6000);
       console.error("[Sender] GRAB error:", err.message);
       if (statusEl) statusEl.textContent = "GRAB ERROR";
+      // Stop all audio on error so users don't hear stuck beacon tone
+      if (window._senderUlt) { try { window._senderUlt.stop(); } catch (_) {} window._senderUlt = null; }
+      window.UltrasonicRadar?.stopUltrasonicBeacon?.();
     }
   }
 

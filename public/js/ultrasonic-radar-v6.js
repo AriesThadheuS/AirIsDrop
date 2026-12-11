@@ -73,28 +73,17 @@ async function initializeSenderBeacon() {
       return;
     }
 
-    // Create audio context
+    // FIX: Create AudioContext but do NOT create a persistent running oscillator.
+    // Old code created an oscillator, started it, and left it running at gain=0
+    // indefinitely. Even at gain=0 the oscillator CPU usage and AudioContext
+    // keep-alive caused the browser to hold the audio session open, and on some
+    // devices (Chrome/Android) the gain=0 "silence" was still audible as a faint
+    // tone on certain speakers. We now create oscillators on-demand per burst.
     senderBeaconState.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    senderBeaconState.oscillator   = null; // created per-burst in sendBeaconBurst()
+    senderBeaconState.gainNode     = null;
 
-    // Create nodes
-    senderBeaconState.oscillator = senderBeaconState.audioContext.createOscillator();
-    senderBeaconState.gainNode = senderBeaconState.audioContext.createGain();
-
-    // Configure oscillator
-    senderBeaconState.oscillator.type = 'sine';
-    senderBeaconState.oscillator.frequency.value = ULTRASONIC_FREQ_CENTER;
-
-    // Configure gain (quiet to avoid audible range)
-    senderBeaconState.gainNode.gain.value = 0; // Start silent
-
-    // Connect: Oscillator → Gain → Destination
-    senderBeaconState.oscillator.connect(senderBeaconState.gainNode);
-    senderBeaconState.gainNode.connect(senderBeaconState.audioContext.destination);
-
-    // Start oscillator
-    senderBeaconState.oscillator.start();
-
-    console.log('[UltrasonicBeacon] ✓ Initialized (freq: 19.25 kHz, silent mode)');
+    console.log('[UltrasonicBeacon] ✓ Initialized (on-demand oscillator mode, freq: 18-20.5 kHz)');
   } catch (err) {
     console.error('[UltrasonicBeacon] Initialization error:', err.message);
     throw err;
@@ -141,7 +130,9 @@ async function startUltrasonicBeacon() {
 }
 
 /**
- * Stop sending ultrasonic beacon
+ * Stop sending ultrasonic beacon and release AudioContext.
+ * FIX: Old code set gain=0 but left AudioContext open and oscillator running.
+ * Now properly stops the interval, disconnects nodes, and closes the context.
  */
 function stopUltrasonicBeacon() {
   if (senderBeaconState.beaconTimer) {
@@ -149,68 +140,74 @@ function stopUltrasonicBeacon() {
     senderBeaconState.beaconTimer = null;
   }
 
-  // Set gain to 0 (silent)
-  if (senderBeaconState.gainNode && senderBeaconState.audioContext) {
-    senderBeaconState.gainNode.gain.setTargetAtTime(0, senderBeaconState.audioContext.currentTime, 0.01);
+  // Stop current burst oscillator if still alive
+  if (senderBeaconState.oscillator) {
+    try { senderBeaconState.oscillator.stop(); } catch (_) {}
+    senderBeaconState.oscillator = null;
+  }
+  senderBeaconState.gainNode = null;
+
+  // Close AudioContext — releases the audio hardware session completely
+  if (senderBeaconState.audioContext && senderBeaconState.audioContext.state !== 'closed') {
+    senderBeaconState.audioContext.close().catch(() => {});
+    senderBeaconState.audioContext = null;
   }
 
   senderBeaconState.isBeaming = false;
-  console.log('[UltrasonicBeacon] ✓ Beacon stopped');
+  console.log('[UltrasonicBeacon] ✓ Beacon stopped and AudioContext closed');
 }
 
 /**
- * Send single beacon burst (500ms tone at 18.0-20.5 kHz)
+ * Send single beacon burst (500ms near-ultrasonic sweep, fully inaudible)
+ * FIX: Creates a fresh OscillatorNode per burst (auto-stops at end of burst).
+ * Old code reused a single persistent oscillator and just changed gain, which
+ * left the oscillator running forever and sometimes leaked audio.
  */
 function sendBeaconBurst() {
-  if (!senderBeaconState.audioContext || !senderBeaconState.gainNode) {
-    return;
-  }
+  const ctx = senderBeaconState.audioContext;
+  if (!ctx || ctx.state === 'closed') return;
 
-  const now = senderBeaconState.audioContext.currentTime;
-
-  // Frequency sweep (FSK): 18.0 kHz → 20.5 kHz → 18.0 kHz
-  senderBeaconState.oscillator.frequency.setValueAtTime(ULTRASONIC_FREQ_MIN, now);
-  senderBeaconState.oscillator.frequency.linearRampToValueAtTime(
-    ULTRASONIC_FREQ_MAX,
-    now + BEACON_DURATION_MS / 2 / 1000
-  );
-  senderBeaconState.oscillator.frequency.linearRampToValueAtTime(
-    ULTRASONIC_FREQ_MIN,
-    now + BEACON_DURATION_MS / 1000
-  );
-
-  // Gain envelope: quick attack, slow decay
-  senderBeaconState.gainNode.gain.setValueAtTime(0.8, now); // Attack to 0.8
-  senderBeaconState.gainNode.gain.setTargetAtTime(0, now + 0.05, 0.1); // Decay
-}
-
-/**
- * Play brief audible confirmation chime (optional UI feedback)
- */
-function playConfirmationChime() {
   try {
-    const ctx = senderBeaconState.audioContext;
-    if (!ctx) return;
-
-    const osc = ctx.createOscillator();
+    const now = ctx.currentTime;
+    const osc  = ctx.createOscillator();
     const gain = ctx.createGain();
 
-    osc.frequency.value = 3000; // Audible frequency
     osc.type = 'sine';
 
-    gain.gain.setValueAtTime(0.1, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.1);
+    // Frequency sweep: 18 kHz → 20.5 kHz → 18 kHz (stays above human hearing)
+    osc.frequency.setValueAtTime(ULTRASONIC_FREQ_MIN, now);
+    osc.frequency.linearRampToValueAtTime(ULTRASONIC_FREQ_MAX, now + BEACON_DURATION_MS / 2 / 1000);
+    osc.frequency.linearRampToValueAtTime(ULTRASONIC_FREQ_MIN, now + BEACON_DURATION_MS / 1000);
+
+    // Smooth gain envelope: quick attack, fast decay to zero within burst window
+    // Max gain 0.6 — loud enough for Goertzel detection at ≤3m but inaudible above 18kHz
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(0.6, now + 0.01);  // 10ms attack
+    gain.gain.setTargetAtTime(0, now + 0.05, 0.08);      // decay to 0 by end of burst
 
     osc.connect(gain);
     gain.connect(ctx.destination);
 
-    osc.start(ctx.currentTime);
-    osc.stop(ctx.currentTime + 0.1);
+    osc.start(now);
+    osc.stop(now + BEACON_DURATION_MS / 1000); // auto-stop — no dangling oscillator
 
-    console.log('[UltrasonicBeacon] Confirmation chime played');
+    // Store for potential early stop reference (not critical since osc auto-stops)
+    senderBeaconState.oscillator = osc;
+    senderBeaconState.gainNode   = gain;
   } catch (err) {
-    console.warn('[UltrasonicBeacon] Chime error (non-critical):', err.message);
+    console.warn('[UltrasonicBeacon] Burst error:', err.message);
   }
+}
+
+/**
+ * playConfirmationChime — DISABLED.
+ * Old code played a 3000 Hz (audible) tone as "feedback" every time the sender
+ * started a beacon. This was the continuous beep users reported on the PC.
+ * The function is kept as a no-op for API compatibility with any callers.
+ */
+function playConfirmationChime() {
+  // Intentionally silent — audible 3kHz chime removed (user-reported noise bug)
+  console.info('[UltrasonicBeacon] Confirmation chime suppressed (silent mode)');
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -283,10 +280,12 @@ async function initializeReceiverScanner() {
     receiverRadarState.analyser = receiverRadarState.audioContext.createAnalyser();
     receiverRadarState.analyser.fftSize = FFT_SIZE;
 
-    // Connect: Microphone → Analyser → Destination
+    // Connect: Microphone → Analyser ONLY (NOT to destination — that routes mic to speakers)
+    // FIX: Old code connected analyser → destination, which is a loopback that plays
+    // the microphone audio through the speakers, causing the continuous audible noise.
     const source = receiverRadarState.audioContext.createMediaStreamSource(receiverRadarState.mediaStream);
     source.connect(receiverRadarState.analyser);
-    receiverRadarState.analyser.connect(receiverRadarState.audioContext.destination);
+    // DO NOT: receiverRadarState.analyser.connect(receiverRadarState.audioContext.destination);
 
     // RANGE NOTE: Consumer speaker/mic hardware reliably operates up to ~3m. 10m is achievable only with directional transducers.
     console.log('[UltrasonicRadar] ✓ Initialized (FFT size: 4096, 18-20.5 kHz scanning, range: ≤3m consumer hardware)');
@@ -343,7 +342,9 @@ async function startUltrasonicScanner() {
 }
 
 /**
- * Stop scanning
+ * Stop scanning and release all audio resources.
+ * FIX: Added AudioContext.close() so the browser releases the microphone
+ * hardware handle fully (old code stopped tracks but left AudioContext open).
  */
 function stopUltrasonicScanner() {
   if (receiverRadarState.scanTimer) {
@@ -353,11 +354,18 @@ function stopUltrasonicScanner() {
 
   if (receiverRadarState.mediaStream) {
     receiverRadarState.mediaStream.getTracks().forEach((track) => track.stop());
+    receiverRadarState.mediaStream = null;
+  }
+
+  if (receiverRadarState.audioContext && receiverRadarState.audioContext.state !== 'closed') {
+    receiverRadarState.audioContext.close().catch(() => {});
+    receiverRadarState.audioContext = null;
+    receiverRadarState.analyser = null;
   }
 
   receiverRadarState.isScanning = false;
   receiverRadarState.nearestSenders = [];
-  console.log('[UltrasonicRadar] ✓ Scanner stopped');
+  console.log('[UltrasonicRadar] ✓ Scanner stopped and AudioContext closed');
 }
 
 /**

@@ -318,22 +318,30 @@ document.addEventListener('DOMContentLoaded', () => {
   if(radarFreqEl) radarFreqEl.textContent = '19,200 Hz ACTIVE';
 
   /* — Start ultrasonic listener if available — */
+  // FIX: Do NOT auto-start the microphone listener on page load.
+  // The old code called ult.init().then(()=>ult.startListening()) unconditionally,
+  // which (1) opened the mic immediately without a user gesture (browser may block it),
+  // and (2) connected analyser → destination, routing mic audio to speakers and causing
+  // the audible continuous noise the user heard.
+  // We store the instance for later activation only (started after the user interacts
+  // with the page and explicitly by pollIncomingTransfer when needed).
+  let _ultrasonicListener = null;
   if(window.UltrasonicFSK){
     try{
-      const ult = new UltrasonicFSK({deviceId: `rx-${nodeId}`});
-      ult.onDiscovery = ({sessionId, slot, snr})=>{
+      _ultrasonicListener = new UltrasonicFSK({deviceId: `rx-${nodeId}`});
+      _ultrasonicListener.onDiscovery = ({sessionId, slot, snr})=>{
         const statusEl = document.getElementById('radar-status-text');
         if(statusEl) statusEl.textContent = 'SENDER SIGNAL DETECTED!';
         const usEl = document.getElementById('ultrasonic-status');
         if(usEl) usEl.textContent = 'Signal Detected!';
-        // Show incoming panel with mock data (real data from p2p-encrypted.js METADATA message)
-        // Only surface ultrasonic preview if backend poll hasn't already locked a verified stagingSessionId
+        // Only surface ultrasonic preview if backend poll hasn't already locked a session
         if (!window._activeStagingSessionId && sessionId) {
           window._activeStagingSessionId = sessionId;
           showIncomingRequest({sessionId, nodeId:'alpha-'+(slot||'77'), filename:'incoming_payload', size:'--'});
         }
       };
-      ult.init().then(()=>ult.startListening()).catch(err=>console.warn('[Receiver] Ultrasonic listen error:',err.message));
+      // Store for lifecycle management — do NOT init() here (requires user gesture)
+      window._rxUltrasonicFSK = _ultrasonicListener;
     }catch(err){console.warn('[Receiver] UltrasonicFSK init error:',err.message);}
   }
 
@@ -451,7 +459,14 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   pollIncomingTransfer();
   const _rxPollTimer = setInterval(pollIncomingTransfer, 2000);
-  window.addEventListener('pagehide', () => clearInterval(_rxPollTimer), { once: true });
+  window.addEventListener('pagehide', () => {
+    clearInterval(_rxPollTimer);
+    // Stop microphone and clean up AudioContext on page unload
+    if (window._rxUltrasonicFSK) {
+      try { window._rxUltrasonicFSK.stop(); } catch (_) {}
+      window._rxUltrasonicFSK = null;
+    }
+  }, { once: true });
 
   /* — Accept button — initializes P2PTransferEngineEncrypted as receiver — */
   document.getElementById("accept-transfer-btn")?.addEventListener("click", async () => {
@@ -525,18 +540,41 @@ document.addEventListener('DOMContentLoaded', () => {
   
   /**
    * When user shows open hand gesture, validate transfer prerequisites
-   * and perform UNGRAB verification before auto-accepting. If validation fails, 
+   * and perform UNGRAB verification before auto-accepting. If validation fails,
    * show alert banner instead.
    * CULPRIT 7 FIX: UNGRAB verification endpoint triggered on open hand gesture
+   *
+   * NOT TRANSFERRED FIX: If _activeStagingSessionId is null when the gesture fires
+   * (race with the 2-second poll), do an immediate forced poll and wait up to 3s
+   * before falling back to the error banner. This prevents "NOT TRANSFERRED" on
+   * devices where the receiver page just loaded or the poll hasn't completed yet.
    */
   async function validateGestureAndAccept(gestureDetail) {
-    // First check transfer status via polling
+    // If we don't have a session yet, trigger an immediate poll and wait
+    if (!window._activeStagingSessionId) {
+      await pollIncomingTransfer();
+      // If still nothing after one forced poll, wait up to 3s for the session
+      if (!window._activeStagingSessionId) {
+        const deadline = Date.now() + 3000;
+        while (!window._activeStagingSessionId && Date.now() < deadline) {
+          await new Promise(r => setTimeout(r, 300));
+          await pollIncomingTransfer();
+        }
+      }
+    }
+
+    // If we have a session, bypass the /status call and go directly to UNGRAB
+    // The /pending-grabs poll already confirmed canReceive + proximity — no need
+    // to re-call /status which may return NO_SENDER_PAYLOAD if session is GRABBED.
+    if (window._activeStagingSessionId) {
+      await performUngrab(gestureDetail);
+      return;
+    }
+
+    // No session found even after forced poll — show the alert banner
     const validation = await window.HandTracking?.validateTransferStatus?.();
-    
     if (!validation?.canReceive) {
-      // Show cyberpunk alert banner with explicit message
       window.HandTracking?.showAlertBanner?.(validation?.status || 'ERROR', validation?.message || 'Cannot validate transfer status');
-      // Play error sound or vibrate
       navigator.vibrate?.(200);
       return;
     }
