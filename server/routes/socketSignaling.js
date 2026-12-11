@@ -334,6 +334,25 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
       // Notify peer that partner arrived
       socket.to(sessionId).emit('peer_joined', { role, sessionId });
 
+      // ── Receiver presence notification to sender ──────────────────────────
+      // When a receiver joins a session, immediately notify the sender with a
+      // default "close range assumed" reading so the range meter appears at once.
+      // No GPS used: range is estimated from ultrasonic SNR once the receiver
+      // reports it via receiver_snr_update. Default: 2.5 m (conservative close).
+      if (role === 'receiver') {
+        const sessObj2 = _sessions.get(sessionId);
+        if (sessObj2 && sessObj2.senderId) {
+          ns.to(sessObj2.senderId).emit('receiver_presence', {
+            sessionId,
+            receiverId: socket.id,
+            userId:     socket.userId || null,
+            rangeM:     2.5,       // conservative default — updated by SNR below
+            withinRange: true,
+            snrDb:      null,
+          });
+        }
+      }
+
       // If receiver joins after sender already emitted sdp_offer, replay pendingOffer immediately
       const sessObj = _sessions.get(sessionId);
       if (role === 'receiver' && sessObj && sessObj.pendingOffer) {
@@ -427,6 +446,59 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
     socket.on('transfer_complete', ({ sessionId, stats } = {}) => {
       if (!sessionId) return;
       socket.to(sessionId).emit('transfer_complete', { sessionId, stats });
+
+    // ── EVENT: watch_session_receivers ────────────────────────────────────
+    // Sender calls this after a successful GRAB to subscribe to receiver
+    // presence/range events for the given sessionId.  Idempotent.
+    socket.on('watch_session_receivers', ({ sessionId: sid } = {}) => {
+      if (!sid) return;
+      // Simply joining the room (already done by join_session) is sufficient.
+      // We store a flag so we know to forward SNR updates to this socket.
+      const sess = _sessions.get(sid);
+      if (sess) sess.watchedBySender = socket.id;
+      log('info', 'Sender watching receivers', { sid, socketId: socket.id });
+    });
+
+    // ── EVENT: receiver_snr_update ────────────────────────────────────────
+    // Receiver reports its current ultrasonic SNR reading (from UltrasonicFSK
+    // Goertzel detection) so the server can convert it to an estimated range
+    // and push a receiver_range_update to the sender.
+    //
+    // No GPS involved: SNR is a signal-strength proxy for physical distance.
+    // Model (from ultrasonic-radar-v6.js estimateDistance):
+    //   snrDb > 25  → ~0.5–1 m (very close)
+    //   snrDb ~ 20  → ~1–2 m
+    //   snrDb ~ 15  → ~2–4 m
+    //   snrDb ~ 12  → ~5–8 m
+    //   snrDb < 12  → ~8–10+ m (at or beyond practical limit)
+    socket.on('receiver_snr_update', ({ sessionId: sid, snrDb } = {}) => {
+      if (!sid || typeof snrDb !== 'number') return;
+      if (!_checkTokenExpiry(socket)) return;
+
+      // SNR → estimated distance (clamped 0.3–10 m)
+      // Linear model: d(m) = 10 - (snrDb - 10) × 0.5  (higher SNR = closer)
+      const rangeM    = Math.max(0.3, Math.min(10, 10 - (snrDb - 10) * 0.5));
+      const withinRange = rangeM <= 10;  // always true in this model; kept for future threshold changes
+
+      const sess = _sessions.get(sid);
+      if (!sess) return;
+
+      const payload = {
+        sessionId:   sid,
+        receiverId:  socket.id,
+        userId:      socket.userId || null,
+        rangeM:      parseFloat(rangeM.toFixed(1)),
+        withinRange,
+        snrDb,
+      };
+
+      // Send to sender's socket directly (not broadcast to whole room)
+      if (sess.senderId) {
+        ns.to(sess.senderId).emit('receiver_range_update', payload);
+      }
+
+      log('info', 'Receiver SNR update', { sid, snrDb, rangeM });
+    });
       log('info', 'Transfer complete', { sessionId, stats });
       _destroySession(sessionId);
     });

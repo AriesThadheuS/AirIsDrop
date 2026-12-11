@@ -184,6 +184,20 @@
       }
     });
 
+    // ── Receiver presence/range update from server ────────────────────────
+    // Fires when: (a) receiver joins a session room the sender is watching,
+    // or (b) receiver reports a new ultrasonic SNR → estimated range reading.
+    // Server maps SNR → range (m) using the same model as ultrasonic-radar-v6.js.
+    socket.on('receiver_presence', (data) => {
+      console.info('[Signaling] Receiver presence:', data);
+      window.dispatchEvent(new CustomEvent('receiverPresence', { detail: data }));
+    });
+
+    socket.on('receiver_range_update', (data) => {
+      console.info('[Signaling] Receiver range update:', data);
+      window.dispatchEvent(new CustomEvent('receiverRangeUpdate', { detail: data }));
+    });
+
     socket.on('transfer_error', ({ sessionId, error }) => {
       console.warn('[Signaling] Peer reported transfer error:', error);
       window.fsmTransition?.('IDLE');

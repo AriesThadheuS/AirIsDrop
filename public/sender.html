@@ -143,6 +143,49 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
           <div class="flex flex-col"><span class="text-label-md font-label-md text-on-surface-variant uppercase tracking-wider">PEER STATUS</span><p class="text-body-md font-body-md text-tertiary font-medium" id="peer-status-text">Ready to Pair (Ultrasonic Beacon Armed)</p><span class="text-body-sm font-body-sm text-outline mt-0.5">Emitting acoustic signature for nearby device handshakes</span></div>
         </div>
         <!-- CULPRIT 5 FIX: PIN section removed — 100% biometric-only Grab/Ungrab pipeline -->
+
+        <!-- ── GRAB STATUS + 0–10m RANGE METER ──────────────────────────── -->
+        <!-- Hidden until grab succeeds; shown by _showGrabPanel() in JS     -->
+        <div id="grab-status-panel" class="hidden flex-col gap-space-sm rounded-xl p-space-md bg-green-500/5 border border-green-400/40">
+          <!-- GRABBED ✓ / OK row -->
+          <div class="flex items-center gap-2">
+            <span class="material-symbols-outlined text-[20px] text-green-400">verified</span>
+            <span class="font-bold text-sm text-green-300 tracking-wide" id="grab-ok-label">GRABBED ✓ OK</span>
+            <span class="ml-auto text-[10px] font-mono text-outline" id="grab-session-label">—</span>
+          </div>
+          <!-- 0m–10m visual meter -->
+          <div>
+            <div class="flex justify-between text-[10px] font-mono text-outline mb-1">
+              <span>0 m</span><span>5 m</span><span>10 m</span>
+            </div>
+            <div class="relative h-2.5 rounded-full bg-surface-container-lowest border border-outline-variant/40 overflow-hidden">
+              <!-- Green zone 0–10m -->
+              <div class="absolute inset-y-0 left-0 w-full bg-gradient-to-r from-green-500/40 to-green-500/10 rounded-full"></div>
+              <!-- Receiver position indicator (moves 0–100%) -->
+              <div id="range-meter-indicator"
+                   class="absolute top-0 bottom-0 w-3 rounded-full bg-green-400 shadow-[0_0_6px_rgba(0,255,100,0.9)] transition-all duration-500"
+                   style="left: 0%; transform: translateX(-50%)"></div>
+            </div>
+            <div class="mt-1 text-[10px] font-mono text-green-300 text-center" id="range-meter-label">
+              Waiting for Receiver…
+            </div>
+          </div>
+        </div>
+
+        <!-- ── ACTIVE RECEIVERS PANEL ──────────────────────────────────────── -->
+        <!-- Updated via peer_joined / receiver_range_update socket events    -->
+        <div id="active-receivers-panel" class="hidden flex-col gap-space-xs">
+          <div class="flex items-center justify-between text-label-sm font-label-sm">
+            <span class="text-on-surface-variant uppercase tracking-wider flex items-center gap-1">
+              <span class="material-symbols-outlined text-[14px] text-primary-container">nearby_error</span>
+              ACTIVE RECEIVERS
+            </span>
+            <span class="text-primary-container font-mono" id="active-receiver-count">0</span>
+          </div>
+          <div id="active-receivers-list" class="space-y-1">
+            <div class="text-outline text-xs font-mono italic px-2">No receivers connected yet</div>
+          </div>
+        </div>
         <!-- Transfer Pipeline -->
         <div class="flex flex-col gap-space-xs">
           <div class="flex items-center justify-between text-label-sm font-label-sm"><span class="text-on-surface-variant uppercase tracking-wider">TRANSFER PIPELINE</span><span class="text-primary font-mono" id="transfer-status-text">Standby (0% Chunked)</span></div>
@@ -496,28 +539,89 @@ document.addEventListener('DOMContentLoaded', () => {
 
       // ── Surface "HAND GRAB LOCKED / GRANT GRAB" state clearly ─────────────
       if (statusEl) statusEl.textContent = "🤜 HAND GRAB LOCKED — GRANT GRAB ACTIVE";
-      // Show a persistent grab-state badge on the page
-      (function _showGrabBadge() {
-        let badge = document.getElementById('grab-state-badge');
-        if (!badge) {
-          badge = document.createElement('div');
-          badge.id = 'grab-state-badge';
-          badge.setAttribute('role', 'status');
-          badge.className = 'fixed top-20 right-6 z-50 max-w-xs w-full pointer-events-none';
-          document.body.appendChild(badge);
+
+      // ── Show Grab OK panel + 0–10m meter in STATUS COCKPIT ───────────────
+      (function _showGrabPanel() {
+        // Show the cockpit panels
+        const grabPanel = document.getElementById('grab-status-panel');
+        const rxPanel   = document.getElementById('active-receivers-panel');
+        if (grabPanel) { grabPanel.classList.remove('hidden'); grabPanel.classList.add('flex'); }
+        if (rxPanel)   { rxPanel.classList.remove('hidden');   rxPanel.classList.add('flex'); }
+
+        // Session label
+        const sessLabel = document.getElementById('grab-session-label');
+        if (sessLabel) sessLabel.textContent = 'Session: ' + sessionId.slice(-8);
+
+        const grabLabel = document.getElementById('grab-ok-label');
+        if (grabLabel) grabLabel.textContent = 'GRABBED ✓ OK  —  ' + data.similarity + '% biometric';
+
+        // ── Wire peer_joined / receiver_range_update socket events ──────────
+        // These arrive via signaling-init.js which re-emits them on window
+        function _updateRangeUI(receiverInfo) {
+          // receiverInfo: { receiverId, userId, rangeM, withinRange, snrDb }
+          const rangeM   = receiverInfo.rangeM;
+          const inRange  = receiverInfo.withinRange !== false;
+          const pct      = Math.min(100, Math.max(0, (rangeM / 10) * 100));
+
+          const indicator = document.getElementById('range-meter-indicator');
+          const label     = document.getElementById('range-meter-label');
+          if (indicator) {
+            indicator.style.left = pct + '%';
+            indicator.className = indicator.className.replace(/bg-\w+-\d+/, inRange ? 'bg-green-400' : 'bg-yellow-400');
+          }
+          if (label) {
+            label.textContent = inRange
+              ? `~${rangeM.toFixed(1)} m · Within 10 m ✓`
+              : `~${rangeM.toFixed(1)} m · Outside 10 m ⚠`;
+            label.className = `mt-1 text-[10px] font-mono text-center ${inRange ? 'text-green-300' : 'text-yellow-400'}`;
+          }
+
+          // Update active receivers list
+          const listEl    = document.getElementById('active-receivers-list');
+          const countEl   = document.getElementById('active-receiver-count');
+          if (!listEl) return;
+          const id        = receiverInfo.receiverId || 'unknown';
+          let   row       = document.getElementById('rx-row-' + id);
+          if (!row) {
+            row           = document.createElement('div');
+            row.id        = 'rx-row-' + id;
+            row.className = 'flex items-center gap-2 px-2 py-1.5 rounded-lg bg-surface-container-lowest/80 border border-outline-variant/40 text-xs font-mono';
+            // Remove the "No receivers" placeholder on first insert
+            const placeholder = listEl.querySelector('.italic');
+            if (placeholder) placeholder.remove();
+            listEl.appendChild(row);
+          }
+          const color = inRange ? 'text-green-300' : 'text-yellow-400';
+          const icon  = inRange ? 'wifi'          : 'wifi_off';
+          row.innerHTML = `
+            <span class="material-symbols-outlined text-[14px] ${color}">${icon}</span>
+            <span class="flex-1 text-on-surface-variant">${(receiverInfo.userId || id).slice(0, 14)}</span>
+            <span class="${color} font-semibold">~${rangeM.toFixed(1)} m</span>
+            <span class="${inRange ? 'text-green-400' : 'text-yellow-400'}">${inRange ? '✓ IN RANGE' : '⚠ OUT OF RANGE'}</span>`;
+          if (countEl) countEl.textContent = String(listEl.children.length);
         }
-        badge.innerHTML = `
-          <div class="flex items-center gap-3 px-4 py-3 rounded-xl border border-green-400/60 bg-green-400/10
-                      text-green-300 backdrop-blur-xl shadow-[0_0_20px_rgba(0,255,100,0.2)]">
-            <span class="material-symbols-outlined text-[22px] text-green-400">pan_tool</span>
-            <div>
-              <p class="font-bold text-sm tracking-wide">HAND GRAB LOCKED</p>
-              <p class="text-xs opacity-80">Grant Grab active — awaiting receiver open palm</p>
-              <p class="text-[10px] font-mono opacity-60 mt-0.5">Session: ${sessionId.slice(-8)} · ${data.similarity}% match</p>
-            </div>
-          </div>`;
-        // Auto-remove when transfer completes
-        window.addEventListener('transferComplete', () => badge?.remove(), { once: true });
+
+        // Listen for receiver range updates broadcast by the server via signaling-init.js
+        window.addEventListener('receiverRangeUpdate', (e) => _updateRangeUI(e.detail || {}));
+
+        // Also handle immediate peer_joined (receiver just joined the room)
+        window.addEventListener('receiverPresence', (e) => {
+          const d = e.detail || {};
+          // Default to "close range" if no SNR yet (they just arrived)
+          _updateRangeUI({ receiverId: d.receiverId, userId: d.userId, rangeM: d.rangeM ?? 2.5, withinRange: d.withinRange ?? true });
+        });
+
+        // Notify signaling to start watching this session for receiver presence
+        const sock = window._signalingSocket;
+        if (sock && sock.connected) {
+          sock.emit('watch_session_receivers', { sessionId });
+        }
+
+        // Auto-remove panels when transfer completes
+        window.addEventListener('transferComplete', () => {
+          grabPanel?.remove();
+          rxPanel?.remove();
+        }, { once: true });
       })();
 
       if (window.UltrasonicRadar?.startUltrasonicBeacon) {
