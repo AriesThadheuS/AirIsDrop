@@ -333,6 +333,15 @@ document.addEventListener('DOMContentLoaded', () => {
       });
       if (!stageRes.ok) {
         const errData = await stageRes.json().catch(() => ({}));
+        // 402 = monthly quota exceeded, 413 = file too large for plan tier
+        if (stageRes.status === 402 || stageRes.status === 413) {
+          const upgradeMsg = errData.message || (stageRes.status === 413
+            ? 'This file exceeds your plan\'s size limit. Upgrade to send larger files.'
+            : 'You have reached your monthly transfer limit. Upgrade for more.');
+          window.showPlanUpgradeModal?.(upgradeMsg);
+          if (statusEl) statusEl.textContent = "PLAN LIMIT — UPGRADE REQUIRED";
+          return;
+        }
         throw new Error(errData.message || ("Stage failed (" + stageRes.status + ")"));
       }
 
@@ -493,5 +502,58 @@ document.addEventListener('DOMContentLoaded', () => {
 })();
 </script>
 <div id="transfer-countdown-warning" style="display:none" class="fixed bottom-20 left-1/2 -translate-x-1/2 z-[300] px-4 py-2 rounded-lg bg-error-container/90 text-on-error-container text-label-lg font-bold backdrop-blur-sm border border-error/40 shadow-[0_0_20px_rgba(255,180,171,0.4)]"></div>
+
+<!-- ── PLAN UPGRADE MODAL ─────────────────────────────────────────────────
+     Shown when the backend returns 402 (quota exceeded) or 413 (file too large).
+     Populated dynamically by showPlanUpgradeModal(message).
+  ── -->
+<div id="plan-upgrade-modal"
+     role="dialog" aria-modal="true" aria-labelledby="plan-upgrade-title"
+     class="hidden fixed inset-0 z-[500] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+  <div class="relative w-full max-w-md tactical-glass-elevated rounded-2xl p-8 flex flex-col gap-5 shadow-[0_0_60px_rgba(0,240,255,0.18)]">
+    <button id="plan-upgrade-close"
+            class="absolute top-4 right-4 p-1.5 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container/60 transition-colors"
+            aria-label="Close">
+      <span class="material-symbols-outlined text-xl">close</span>
+    </button>
+    <div class="flex items-center gap-3">
+      <span class="material-symbols-outlined text-3xl text-yellow-400">workspace_premium</span>
+      <h2 id="plan-upgrade-title" class="text-title-lg font-title-lg font-bold text-on-surface">Plan Limit Reached</h2>
+    </div>
+    <p id="plan-upgrade-message" class="text-body-md text-on-surface-variant leading-relaxed"></p>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-1">
+      <a href="landingpage.html#pricing"
+         class="flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-primary-container text-on-primary font-semibold text-label-lg hover:bg-primary-container/80 transition-colors shadow-[0_0_16px_rgba(0,240,255,0.3)]">
+        <span class="material-symbols-outlined text-[18px]">arrow_upward</span>Upgrade Plan
+      </a>
+      <button id="plan-upgrade-dismiss"
+              class="flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-outline-variant/60 text-on-surface-variant hover:text-on-surface hover:bg-surface-container/40 font-semibold text-label-lg transition-colors">
+        Not now
+      </button>
+    </div>
+    <p class="text-label-sm text-outline text-center">
+      <a href="landingpage.html#pricing" class="underline hover:text-on-surface-variant transition-colors">View all plans →</a>
+    </p>
+  </div>
+</div>
+<script>
+(function () {
+  'use strict';
+  // Show the plan upgrade modal with a custom server message.
+  window.showPlanUpgradeModal = function (message) {
+    const modal   = document.getElementById('plan-upgrade-modal');
+    const msgEl   = document.getElementById('plan-upgrade-message');
+    if (!modal) return;
+    if (msgEl) msgEl.textContent = message || 'You have reached your plan limit. Upgrade to continue sending.';
+    modal.classList.remove('hidden');
+    document.getElementById('plan-upgrade-close')?.addEventListener('click',  _closeUpgradeModal, { once: true });
+    document.getElementById('plan-upgrade-dismiss')?.addEventListener('click', _closeUpgradeModal, { once: true });
+    modal.addEventListener('click', (e) => { if (e.target === modal) _closeUpgradeModal(); }, { once: true });
+  };
+  function _closeUpgradeModal() {
+    document.getElementById('plan-upgrade-modal')?.classList.add('hidden');
+  }
+})();
+</script>
 </body>
 </html>

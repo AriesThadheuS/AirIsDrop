@@ -77,9 +77,10 @@ CREATE TABLE IF NOT EXISTS `encrypted_sessions` (
   `updated_at`       TIMESTAMP     NULL ON UPDATE CURRENT_TIMESTAMP,
   `created_at`       TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`session_id`),
-  INDEX `idx_sender_uid`  (`sender_uid`),
-  INDEX `idx_status`      (`status`),
-  INDEX `idx_created_at`  (`created_at`),
+  INDEX `idx_sender_uid`          (`sender_uid`),
+  INDEX `idx_status`              (`status`),
+  INDEX `idx_created_at`          (`created_at`),
+  INDEX `idx_enc_sender_status`   (`sender_uid`, `status`),  -- ROADMAP: composite for expiry manager + plan quota query
   CONSTRAINT `fk_enc_sessions_sender`
     FOREIGN KEY (`sender_uid`) REFERENCES `users`(`uid`)
     ON DELETE CASCADE ON UPDATE CASCADE

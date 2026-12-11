@@ -107,6 +107,24 @@ const upload = multer({
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────────────────────
+// PLAN LIMITS — keyed by users.plan_tier
+//   fileSizeBytes : maximum single-file upload size (bytes)
+//   monthlyCount  : maximum completed transfers per calendar month
+//                   (null = unlimited)
+// These match the landing page pricing table exactly:
+//   FREE       $0        100 MB / 5 transfers per month
+//   PRO        $9.99     5 GB  / 100 transfers per month
+//   ENTERPRISE $29.99    50 GB / unlimited
+// ─────────────────────────────────────────────────────────────────────────────
+const PLAN_LIMITS = {
+  FREE:       { fileSizeBytes: 100  * 1024 * 1024, monthlyCount:  5   },
+  PRO:        { fileSizeBytes: 5120 * 1024 * 1024, monthlyCount: 100  },
+  ENTERPRISE: { fileSizeBytes: 51200* 1024 * 1024, monthlyCount: null },
+};
+// Default to FREE if plan_tier is unrecognised / null
+const _planLimits = (tier) => PLAN_LIMITS[tier] || PLAN_LIMITS['FREE'];
+
 // PART1-1: Runtime schema ensure — add file_md5 to encrypted_sessions if the
 // live Aiven schema predates the column (idempotent, INFORMATION_SCHEMA-guarded).
 // The /complete integrity check previously SELECTed a column that did not exist
@@ -126,6 +144,31 @@ const upload = multer({
     }
   } catch (err) {
     console.warn('[TransferAPI] Schema ensure (file_md5) skipped:', err.message);
+  }
+})();
+
+// ROADMAP: Runtime ensure — composite index idx_enc_sender_status on
+// (sender_uid, status) for the O(N) biometric scan query and expiry manager.
+// Guards against deployments that ran setup_canonical.sql before this index
+// was added to the DDL.
+(async function ensureEncSenderStatusIndex() {
+  try {
+    const [idxRows] = await pool.execute(
+      `SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS
+       WHERE TABLE_SCHEMA = DATABASE()
+         AND TABLE_NAME = 'encrypted_sessions'
+         AND INDEX_NAME = 'idx_enc_sender_status'
+       LIMIT 1`
+    );
+    if (idxRows.length === 0) {
+      await pool.execute(
+        `ALTER TABLE encrypted_sessions
+         ADD INDEX idx_enc_sender_status (sender_uid, status)`
+      );
+      console.log('[TransferAPI] Schema ensure: added idx_enc_sender_status on encrypted_sessions(sender_uid, status)');
+    }
+  } catch (err) {
+    console.warn('[TransferAPI] Schema ensure (idx_enc_sender_status) skipped:', err.message);
   }
 })();
 
@@ -160,6 +203,58 @@ router.post('/upload-staged', verifyToken, upload.single('file'), async (req, re
       `[TransferAPI] Staging file: ${fileName} (${req.file.size} bytes) ` +
       `from user ${userId}`
     );
+
+    // ── PLAN QUOTA ENFORCEMENT ─────────────────────────────────────────────
+    // 1. Fetch the user's current plan_tier and check per-file size limit.
+    // 2. Count completed/in-progress transfers this calendar month and check
+    //    the monthly transfer limit.
+    // Returns 413 (file too large) or 402 (quota exceeded) with a structured
+    // upgrade prompt so the frontend can show the right modal.
+    try {
+      const [userRows] = await pool.execute(
+        `SELECT plan_tier, plan_expires_at FROM users WHERE uid = ? LIMIT 1`,
+        [userId]
+      );
+      const rawTier = userRows[0]?.plan_tier || 'FREE';
+      // Treat expired paid plans as FREE
+      const planExpiry = userRows[0]?.plan_expires_at ? new Date(userRows[0].plan_expires_at) : null;
+      const effectiveTier = (planExpiry && planExpiry < new Date()) ? 'FREE' : rawTier;
+      const limits = _planLimits(effectiveTier);
+
+      // 1. Per-file size check
+      if (req.file.size > limits.fileSizeBytes) {
+        const limitMB = Math.round(limits.fileSizeBytes / (1024 * 1024));
+        return err(res, 413, 'FILE_TOO_LARGE',
+          `Your ${effectiveTier} plan allows files up to ${limitMB} MB. ` +
+          `This file is ${Math.round(req.file.size / (1024 * 1024))} MB. ` +
+          `Upgrade to Pro to send up to 5 GB.`
+        );
+      }
+
+      // 2. Monthly transfer count check
+      if (limits.monthlyCount !== null) {
+        const [countRows] = await pool.execute(
+          `SELECT COUNT(*) AS cnt FROM encrypted_sessions
+           WHERE sender_id = ?
+             AND status IN ('STAGED_FOR_TRANSFER','GRABBED','TRANSFER_IN_PROGRESS','TRANSFERRED')
+             AND YEAR(created_at)  = YEAR(NOW())
+             AND MONTH(created_at) = MONTH(NOW())`,
+          [userId]
+        );
+        const used = countRows[0]?.cnt || 0;
+        if (used >= limits.monthlyCount) {
+          return err(res, 402, 'PLAN_QUOTA_EXCEEDED',
+            `Your ${effectiveTier} plan allows ${limits.monthlyCount} transfers per month. ` +
+            `You have used ${used}/${limits.monthlyCount} this month. ` +
+            `Upgrade to Pro for 100 transfers/month or Enterprise for unlimited.`
+          );
+        }
+      }
+    } catch (quotaErr) {
+      // Non-fatal: log and continue rather than blocking legitimate users on DB hiccup
+      console.warn('[TransferAPI] Plan quota check failed (non-fatal):', quotaErr.message);
+    }
+    // ── END PLAN QUOTA ENFORCEMENT ─────────────────────────────────────────
 
     // Verify MD5 checksum
     const fileBuffer = req.file.buffer;

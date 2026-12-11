@@ -422,6 +422,36 @@
         document.getElementById('upload-cards-section')?.classList.remove('hidden');
         const cameraContainer = document.getElementById('camera-container');
         if (cameraContainer) cameraContainer.classList.add('hidden');
+        // ── DEMO / SECURITY WARNING ─────────────────────────────────────
+        // Image-upload mode derives "landmark coordinates" from a SHA-256
+        // hash of the image file, NOT from real 21-point MediaPipe geometry.
+        // This means registration silently accepts ANY image of a hand and
+        // creates a deterministic hash that an attacker can replay from the
+        // same image file.  It is provided ONLY for offline/demo use and
+        // must NOT be used for real biometric security.
+        const existing = document.getElementById('image-mode-demo-banner');
+        if (!existing) {
+          const banner = document.createElement('div');
+          banner.id = 'image-mode-demo-banner';
+          banner.setAttribute('role', 'alert');
+          banner.innerHTML = `
+            <div class="flex items-start gap-3 p-4 rounded-xl border border-yellow-400/60 bg-yellow-400/10 text-yellow-300 mb-space-md w-full max-w-2xl mx-auto">
+              <span class="material-symbols-outlined text-yellow-400 mt-0.5 flex-shrink-0">warning</span>
+              <div class="flex-1 text-sm leading-relaxed">
+                <p class="font-bold text-yellow-200 mb-1">⚠️ DEMO MODE — No Real Biometric Security</p>
+                <p>Image Upload mode does <strong>not</strong> capture your actual hand geometry.
+                   It uses a SHA-256 hash of the image file as a stand-in for landmark coordinates.
+                   Any copy of the same image will produce an identical "biometric" — there is
+                   <strong>no spoofing resistance</strong>.</p>
+                <p class="mt-1">For production use, switch to <strong>Live Camera</strong> mode
+                   which uses real MediaPipe 21-point skeletal tracking.</p>
+              </div>
+            </div>`;
+          const uploadSection = document.getElementById('upload-cards-section');
+          uploadSection?.parentNode?.insertBefore(banner, uploadSection);
+        } else {
+          existing.classList.remove('hidden');
+        }
         if (window.HandTracking) window.HandTracking.stopHandDetection();
       }
 
@@ -429,6 +459,8 @@
         document.getElementById('upload-cards-section')?.classList.add('hidden');
         const cameraContainer = document.getElementById('camera-container');
         if (cameraContainer) cameraContainer.classList.remove('hidden');
+        // Hide demo banner when switching away from image mode
+        document.getElementById('image-mode-demo-banner')?.classList.add('hidden');
 
         // ISSUE-1 FIX (stuck DETECTING label): update the gesture label immediately
         // so the user sees progress feedback while MediaPipe loads its WASM files
