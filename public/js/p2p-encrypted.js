@@ -273,11 +273,15 @@ class P2PTransferEngineEncrypted {
    * Initialize sender side: build ICE config (with TURN), generate ephemeral key.
    * @param {File} file
    * @param {string} sessionId — from ultrasonic beacon
+   * @param {object} [opts]
+   * @param {string} [opts.sessionKey] — base64 AES-256 key for encrypted-link fallback
    */
-  async initSender(file, sessionId) {
+  async initSender(file, sessionId, opts = {}) {
     this._file = file;
     this._sessionId = sessionId;
     this._totalChunks = Math.ceil(file.size / P2PTransferEngineEncrypted.CHUNK_SIZE);
+    // Store session key for relay to receiver via METADATA frame
+    this._sessionKeyB64 = (opts && opts.sessionKey) || null;
 
     this._setStatus('initializing');
 
@@ -426,6 +430,10 @@ class P2PTransferEngineEncrypted {
       size: file.size,
       mimeType: file.type || 'application/octet-stream',
       totalChunks,
+      // Relay encrypted-link session key so receiver can use GET /download/:sessionId
+      // as a fallback decryption path (for files ≤ 12 MB stored in encrypted_file_links).
+      // The key is base64-encoded AES-256 — receiver stores it as window._receivedSessionKey.
+      sessionKey: this._sessionKeyB64 || null,
     });
 
     // MANDATE 2: Sender-side OOM mitigation.
@@ -534,6 +542,13 @@ class P2PTransferEngineEncrypted {
           type: msg.mimeType,
           totalChunks: msg.totalChunks,
         };
+        // Store encrypted-link session key for file-decrypt.js fallback decryption.
+        // The sender includes this in the METADATA frame when the file was encrypted
+        // and stored in encrypted_file_links during /upload-staged.
+        if (msg.sessionKey) {
+          window._receivedSessionKey = msg.sessionKey;
+          console.info('[P2P] Received session key for encrypted-link fallback');
+        }
         this._setStatus('receiving');
         break;
 
@@ -660,6 +675,31 @@ class P2PTransferEngineEncrypted {
 
     this._setStatus('complete');
     if (this.onComplete) this.onComplete();
+
+    // ── Signal download completion back to Sender over Socket.io ──────────
+    // This triggers the sender's 'transfer_complete' socket listener which
+    // updates beacon-status-top to "DOWNLOAD SUCCESSFUL ✓" — confirming the
+    // receiver actually downloaded and reconstructed the original file.
+    try {
+      const sock = window._signalingSocket;
+      if (sock && sock.connected && this._sessionId) {
+        sock.emit('transfer_complete', {
+          sessionId: this._sessionId,
+          stats: {
+            fileName:   this._fileMetadata.name,
+            fileSize:   this._fileMetadata.size,
+            totalChunks: this._fileMetadata.totalChunks,
+            receivedAt: new Date().toISOString(),
+          },
+        });
+        console.info('[P2P] Emitted transfer_complete to signaling server for session', this._sessionId);
+      }
+    } catch (emitErr) {
+      console.warn('[P2P] transfer_complete emit failed (non-fatal):', emitErr.message);
+    }
+
+    // Mark transfer complete on the backend (retry-safe — see _markComplete)
+    this._markComplete().catch(e => console.warn('[P2P] _markComplete failed (non-fatal):', e.message));
   }
 
   // ── WebRTC SDP / ICE helpers ──────────────────────────────────────────────

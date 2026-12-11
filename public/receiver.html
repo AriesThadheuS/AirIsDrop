@@ -473,7 +473,17 @@ document.addEventListener('DOMContentLoaded', () => {
         if (barEl) barEl.style.width = pct + "%";
         if (statusEl) statusEl.textContent = "INGESTING — " + pct + "% COMPLETE";
       };
-      engine.onComplete = () => { if (statusEl) statusEl.textContent = "TRANSFER COMPLETE ✓"; window.showToast?.("File received and saved successfully", "success"); };
+      engine.onComplete = () => {
+        if (statusEl) statusEl.textContent = "TRANSFER COMPLETE ✓";
+        window.showToast?.("File received and saved successfully", "success");
+        // The transfer_complete socket emit is handled inside p2p-encrypted.js
+        // _assembleAndDownload. This onComplete fires AFTER that emit, so the
+        // sender already has the confirmation. We also dispatch a window event
+        // for any listener that cares about receiver-side completion.
+        window.dispatchEvent(new CustomEvent('receiverDownloadComplete', {
+          detail: { sessionId }
+        }));
+      };
       engine.onError = (err) => { window.showToast?.("Transfer error: " + err.message, "error"); };
       try {
         await engine.initReceiver(sessionId);
@@ -628,6 +638,16 @@ document.addEventListener('DOMContentLoaded', () => {
             usedEncryptedLink = true;
             if (statusEl2) statusEl2.textContent = `DOWNLOAD COMPLETE ✓ — ${dlResult.fileName}`;
             window.showToast?.(`File downloaded: ${dlResult.fileName} (${(dlResult.bytes / 1024).toFixed(1)} KB via encrypted link)`, 'success', 5000);
+            // Emit transfer_complete over socket so sender sees "DOWNLOAD SUCCESSFUL"
+            try {
+              const sock = window._signalingSocket;
+              if (sock && sock.connected) {
+                sock.emit('transfer_complete', {
+                  sessionId,
+                  stats: { fileName: dlResult.fileName, fileSize: dlResult.bytes, receivedAt: new Date().toISOString() }
+                });
+              }
+            } catch (_) {}
             // Dispatch event so P2P engine can skip DataChannel transfer if present
             window.dispatchEvent(new CustomEvent('encryptedLinkDownloadComplete', { detail: { sessionId } }));
           } else if (!dlResult.fallbackToP2P) {

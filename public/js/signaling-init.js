@@ -194,6 +194,38 @@
       }
     });
 
+    // ── EVENT: transfer_complete (receiver → server → sender) ─────────────
+    // Fires when the receiver has fully reassembled and downloaded the original
+    // file. This is the definitive "DOWNLOAD SUCCESSFUL" signal for the sender —
+    // it confirms the receiver actually reconstructed the file, not just that the
+    // sender finished sending DataChannel chunks.
+    socket.on('transfer_complete', ({ sessionId, stats } = {}) => {
+      console.info('[Signaling] Receiver confirmed download complete:', sessionId, stats);
+
+      // Update sender beacon-status with explicit "DOWNLOAD SUCCESSFUL" confirmation
+      const beaconEl = document.getElementById('beacon-status-top');
+      if (beaconEl) {
+        const fileName = stats?.fileName ? `"${stats.fileName}" ` : '';
+        beaconEl.textContent = `✅ DOWNLOAD SUCCESSFUL — ${fileName}Receiver confirmed`;
+      }
+
+      // Show success toast on the sender side
+      const fileName = stats?.fileName || 'file';
+      window.showToast?.(
+        `✅ Receiver downloaded "${fileName}" successfully — transfer confirmed`,
+        'success', 7000
+      );
+
+      // Dispatch a custom event so sender.html can remove the grab badge and
+      // update any additional UI (plan usage counter, transfer history, etc.)
+      window.dispatchEvent(new CustomEvent('transferComplete', {
+        detail: { sessionId, stats },
+      }));
+
+      // FSM reset
+      window.fsmTransition?.('IDLE');
+    });
+
     // ── Emit helper: queues if not connected, sends if connected ──
     // Prevents the ICE candidate race without any caller-side logic.
     window._signalingEmit = function(event, data) {

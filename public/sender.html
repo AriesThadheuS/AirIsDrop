@@ -343,6 +343,48 @@ document.addEventListener('DOMContentLoaded', () => {
     window.HandTracking.startHandDetection(senderVideo, { canvas: senderCanvas }).catch(() => {});
   }
 
+  // ── Biometric enrollment guard on page load ────────────────────────────
+  // If the user arrives at sender.html without having registered their hand,
+  // show a persistent warning banner and disable the HAND GRAB button so they
+  // can't trigger a /grab call that will fail with 403 BIOMETRIC_NOT_REGISTERED.
+  // The check reads the sessionStorage flag written by hand_tracking.js saveBiometrics().
+  (function checkBiometricOnLoad() {
+    const isRegistered = sessionStorage.getItem('airisdrop_biometric_registered') === 'true'
+      || localStorage.getItem('airisdrop_biometric_registered') === 'true';
+    const grabBtn = document.getElementById('hand-grab-btn');
+    if (!isRegistered) {
+      if (grabBtn) {
+        grabBtn.setAttribute('disabled', '');
+        grabBtn.classList.add('opacity-50', 'cursor-not-allowed');
+        grabBtn.title = 'Register your hand biometrics first';
+      }
+      // Show inline warning banner
+      const banner = document.createElement('div');
+      banner.id = 'biometric-unregistered-banner';
+      banner.setAttribute('role', 'alert');
+      banner.className = 'flex items-start gap-3 px-4 py-3 rounded-xl border border-yellow-400/60 bg-yellow-400/10 text-yellow-300 text-sm w-full mb-3';
+      banner.innerHTML = `
+        <span class="material-symbols-outlined text-[20px] flex-shrink-0 mt-0.5">warning</span>
+        <div class="flex-1">
+          <p class="font-bold">Hand Biometrics Not Registered</p>
+          <p class="text-xs opacity-90 mt-0.5">You must register your hand before you can grab and send files.
+            <a href="hand-registration.html" class="underline font-semibold hover:text-yellow-200 ml-1">Register now →</a>
+          </p>
+        </div>`;
+      // Insert above the file drop zone
+      const dropZoneEl = document.getElementById('file-drop-zone');
+      dropZoneEl?.parentNode?.insertBefore(banner, dropZoneEl);
+      window.showToast?.('Register your hand biometrics before sending files', 'warning', 8000);
+    } else {
+      // Already registered — show the stored Unique ID
+      const bioId = sessionStorage.getItem('airisdrop_biometric_id') || localStorage.getItem('airisdrop_biometric_id');
+      if (bioId) {
+        const statusEl = document.getElementById('beacon-status-top');
+        if (statusEl) statusEl.textContent = 'BIOMETRIC ACTIVE: ' + bioId;
+      }
+    }
+  })();
+
   /* — Hand Grab Button — */
   document.getElementById("hand-grab-btn")?.addEventListener("click", async () => {
     if (stagedFiles.length === 0 && (!textArea?.value.trim())) {
@@ -445,6 +487,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       if (!response.ok) {
         window.showToast?.("GRAB Error: " + (data.message || raw.message), "error", 6000);
+        if (statusEl) statusEl.textContent = "GRAB ERROR — RETRY";
         return;
       }
 
@@ -505,8 +548,8 @@ document.addEventListener('DOMContentLoaded', () => {
         engine.onComplete = () => {
           if (_fskTimer) clearInterval(_fskTimer);
           window.UltrasonicRadar?.stopUltrasonicBeacon?.();
-          window.showToast?.("File transferred & encrypted stream complete ✓", "success", 5000);
-          if (statusEl) statusEl.textContent = "TRANSFER COMPLETE ✓";
+          window.showToast?.("File sent ✓ — awaiting receiver download confirmation…", "info", 5000);
+          if (statusEl) statusEl.textContent = "PAYLOAD SENT ✓ — AWAITING RECEIVER CONFIRMATION";
         };
         engine.onError = (err) => {
           console.error("[Sender P2P] Error:", err.message);
