@@ -337,7 +337,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   /* — Incoming request display — */
-  function showIncomingRequest({sessionId, nodeId: senderNodeId, filename, size}){
+  function showIncomingRequest({sessionId, nodeId: senderNodeId, filename, size, mimeType, withinProximity, distanceMeters}){
     const panel = document.getElementById('incoming-request-panel');
     if(!panel) return;
     panel.classList.remove('hidden');
@@ -347,6 +347,31 @@ document.addEventListener('DOMContentLoaded', () => {
     if(fileEl) fileEl.textContent = filename || 'incoming_payload';
     const sizeEl = document.getElementById('incoming-filesize');
     if(sizeEl) sizeEl.textContent = size || '--';
+
+    // Proximity indicator
+    const distEl = document.getElementById('incoming-distance');
+    if (distEl) {
+      if (distanceMeters !== null && distanceMeters !== undefined) {
+        distEl.textContent = `${distanceMeters.toFixed(1)} m away`;
+        distEl.className = withinProximity
+          ? 'text-tertiary-container font-semibold'
+          : 'text-yellow-400 font-semibold';
+      } else {
+        distEl.textContent = '< 10 m (proximity unverified)';
+        distEl.className = 'text-outline font-semibold';
+      }
+    }
+
+    // File detail panel — update mime type display
+    const hashEl = document.getElementById('transfer-hash');
+    if (hashEl && mimeType) hashEl.textContent = mimeType;
+
+    // Proximity warning if outside 10 m
+    if (withinProximity === false) {
+      const statusEl = document.getElementById('transfer-status-label');
+      if (statusEl) statusEl.textContent = '⚠️ SENDER OUT OF RANGE (> 10 m)';
+      window.showToast?.('Sender is more than 10 m away — move closer to receive', 'warning', 6000);
+    }
   }
 
   /* — Start receiver camera in listening mode — */
@@ -363,27 +388,69 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   /* — Continuous background polling for active GRABBED/STAGED sender payloads — */
+  // Uses /pending-grabs endpoint (proximity-aware) rather than /status.
   window._activeStagingSessionId = null;
+  window._activeGrabWithinProximity = true; // updated per grab
+
+  // Try to get receiver's geolocation for proximity gate (non-blocking, best-effort)
+  let _rxLat = null, _rxLon = null;
+  if (navigator.geolocation) {
+    navigator.geolocation.getCurrentPosition(
+      (pos) => { _rxLat = pos.coords.latitude; _rxLon = pos.coords.longitude; },
+      () => { /* denied or unavailable — proximity gate will be lenient */ },
+      { timeout: 5000, maximumAge: 30000 }
+    );
+  }
+
   async function pollIncomingTransfer() {
     if (window._activeStagingSessionId) return;
-    const validation = await window.HandTracking?.validateTransferStatus?.();
-    if (validation?.canReceive && validation.details?.stagingSessionId) {
-      window._activeStagingSessionId = validation.details.stagingSessionId;
-      const bytes = Number(validation.details.fileSizeBytes || 0);
-      const sizeStr = bytes >= 1048576 ? (bytes / 1048576).toFixed(2) + " MB" : Math.max(1, Math.round(bytes / 1024)) + " KB";
-      showIncomingRequest({
-        sessionId: validation.details.stagingSessionId,
-        nodeId: String(validation.details.senderId || "SENDER").slice(0, 10),
-        filename: validation.details.fileName || "incoming_payload",
-        size: sizeStr
+    const token = sessionStorage.getItem("airisdrop_token") || localStorage.getItem("airisdrop_token");
+    if (!token) return;
+
+    try {
+      const apiBase = (window.__AIRISDROP_API_BASE || window._API_BASE || window.location.origin).replace(/\/+$/, '');
+      const params = new URLSearchParams();
+      if (_rxLat !== null) params.set('lat', _rxLat);
+      if (_rxLon !== null) params.set('lon', _rxLon);
+
+      const res = await fetch(`${apiBase}/api/v1/transfer/pending-grabs?${params}`, {
+        headers: { 'Authorization': 'Bearer ' + token }
       });
-      const statusEl = document.getElementById("radar-status-text");
-      if (statusEl) statusEl.textContent = "INCOMING BIOMETRIC PAYLOAD DETECTED!";
-    }
+      if (!res.ok) return;
+      const body = await res.json();
+      const grabs = body?.data?.grabs || [];
+
+      // Pick the first grab that is within proximity (or any grab if location unavailable)
+      const best = grabs.find(g => g.withinProximity !== false && g.status === 'GRABBED')
+                 || grabs.find(g => g.withinProximity !== false)
+                 || null;
+
+      if (best) {
+        window._activeStagingSessionId = best.stagingSessionId;
+        window._activeGrabWithinProximity = best.withinProximity !== false;
+        const bytes = Number(best.fileSizeBytes || 0);
+        const sizeStr = bytes >= 1048576
+          ? (bytes / 1048576).toFixed(2) + ' MB'
+          : Math.max(1, Math.round(bytes / 1024)) + ' KB';
+        showIncomingRequest({
+          sessionId:       best.stagingSessionId,
+          nodeId:          String(best.senderId || 'SENDER').slice(0, 10),
+          filename:        best.fileName || 'incoming_payload',
+          size:            sizeStr,
+          mimeType:        best.mimeType,
+          withinProximity: best.withinProximity,
+          distanceMeters:  best.distanceMeters,
+        });
+        const statusEl = document.getElementById('radar-status-text');
+        if (statusEl) statusEl.textContent = best.status === 'GRABBED'
+          ? 'SENDER GRAB LOCKED — SHOW OPEN PALM'
+          : 'INCOMING BIOMETRIC PAYLOAD DETECTED!';
+      }
+    } catch (_) { /* poll errors are non-fatal */ }
   }
   pollIncomingTransfer();
   const _rxPollTimer = setInterval(pollIncomingTransfer, 2000);
-  window.addEventListener("pagehide", () => clearInterval(_rxPollTimer), { once: true });
+  window.addEventListener('pagehide', () => clearInterval(_rxPollTimer), { once: true });
 
   /* — Accept button — initializes P2PTransferEngineEncrypted as receiver — */
   document.getElementById("accept-transfer-btn")?.addEventListener("click", async () => {
@@ -498,22 +565,58 @@ document.addEventListener('DOMContentLoaded', () => {
       const data = raw.data || raw;
 
       if (response.status === 403) {
-        window.showToast?.("UNGRAB Rejected: " + (data.message || raw.message), "error", 6000);
-        console.warn("[Receiver] UNGRAB biometric verification failed:", data.message || raw.message);
+        const errType = data.error_type || raw.error_type || '';
+        const isWrongUser = errType === 'WRONG_USER_HAND';
+        const displayMsg = isWrongUser
+          ? '⚠️ WRONG HAND: This hand does not match the registered biometric for your account. Only your enrolled hand can receive files.'
+          : ('UNGRAB Rejected: ' + (data.message || raw.message));
+        window.showToast?.(displayMsg, 'error', 8000);
+        console.warn('[Receiver] UNGRAB biometric verification failed:', data.message || raw.message);
+        // Keep the panel visible so the user can retry with the correct hand
+        const statusEl = document.getElementById('transfer-status-label');
+        if (statusEl) statusEl.textContent = isWrongUser ? '⚠️ WRONG USER HAND — RETRY' : '⚠️ BIOMETRIC MISMATCH — RETRY';
         return;
       }
 
       if (!response.ok) {
-        window.showToast?.("UNGRAB Error: " + (data.message || raw.message), "error", 6000);
+        window.showToast?.('UNGRAB Error: ' + (data.message || raw.message), 'error', 6000);
         return;
       }
 
-      window.showToast?.("UNGRAB Verified ✓ — Transfer initiated (" + data.similarity + "% biometric match)", "success", 5000);
-      console.log("[Receiver] UNGRAB successful:", data);
+      window.showToast?.('UNGRAB Verified ✓ — Transfer initiated (' + data.similarity + '% biometric match)', 'success', 5000);
+      console.log('[Receiver] UNGRAB successful:', data);
 
-      const panel = document.getElementById("incoming-request-panel");
-      if (panel) panel.classList.add("hidden");
-      document.getElementById("accept-transfer-btn")?.click();
+      // ── Show file details before triggering download ────────────────────
+      const statusEl2 = document.getElementById('transfer-status-label');
+      if (statusEl2) statusEl2.textContent = 'VERIFIED ✓ — DOWNLOADING…';
+
+      // Populate confirmed file details in the panel
+      if (data.fileName) {
+        const fileEl = document.getElementById('incoming-filename');
+        if (fileEl) fileEl.textContent = data.fileName;
+      }
+      if (data.fileSizeBytes) {
+        const bytes = Number(data.fileSizeBytes);
+        const sizeStr = bytes >= 1048576
+          ? (bytes / 1048576).toFixed(2) + ' MB'
+          : Math.max(1, Math.round(bytes / 1024)) + ' KB';
+        const sizeEl = document.getElementById('incoming-filesize');
+        if (sizeEl) sizeEl.textContent = sizeStr;
+      }
+
+      // Show confirmed transfer details section
+      const confirmBanner = document.createElement('div');
+      confirmBanner.className = 'flex items-center gap-2 px-3 py-2 rounded-lg bg-green-500/10 border border-green-400/40 text-green-300 text-sm font-mono mt-2 mx-4 mb-2';
+      confirmBanner.innerHTML = `<span class="material-symbols-outlined text-[18px]">verified</span>
+        <span>Receiver verified · ${data.similarity}% biometric match · Downloading…</span>`;
+      const panel2 = document.getElementById('incoming-request-panel');
+      if (panel2) panel2.querySelector('.relative')?.appendChild(confirmBanner);
+
+      // Trigger accept after short delay so user sees the confirmed details
+      setTimeout(() => {
+        if (panel2) panel2.classList.add('hidden');
+        document.getElementById('accept-transfer-btn')?.click();
+      }, 1200);
     } catch (err) {
       window.showToast?.("UNGRAB Error: " + err.message, "error", 6000);
       console.error("[Receiver] UNGRAB error:", err.message);

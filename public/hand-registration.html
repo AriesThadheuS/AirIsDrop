@@ -673,18 +673,31 @@
             if (window.parent !== window) window.parent.postMessage(msg, window.location.origin);
           } catch (_) { /* cross-origin opener — ignore */ }
 
-          // Show success toast with AIR_HAND_... Unique ID
+          // ── ✅ APPROVED banner ───────────────────────────────────────────
           const toast = document.getElementById('save-success-toast');
           const hashEl = document.getElementById('toast-hash');
           const displayId = result?.uniqueId || sessionStorage.getItem('airisdrop_biometric_id') || (result?.hash ? `AIR_HAND_${String(result.hash).slice(0, 12).toUpperCase()}` : '--');
           if (hashEl) hashEl.textContent = displayId;
           const gestureLabel = document.getElementById('bio-gesture-label');
           if (gestureLabel && displayId !== '--') gestureLabel.textContent = `BIOMETRICS SAVED ✓ (${displayId})`;
+          // Show inline Approved banner
+          _showEnrollmentResult('approved', `✅ Hand Registered — ${displayId}`, `Your ${result?.handDetected || ''} hand has been enrolled successfully. Unique ID: ${displayId}`);
           toast?.classList.remove('hidden');
           setTimeout(() => toast?.classList.add('hidden'), 5000);
           window.showToast?.('Hand biometrics saved to secure enclave', 'success');
         } catch (err) {
-          window.showToast?.(`Save failed: ${err.message}`, 'error');
+          // ── Distinguish 409 BIOMETRIC_ALREADY_REGISTERED from generic errors ──
+          const isConflict = err?.status === 409 || err?.code === 'BIOMETRIC_ALREADY_REGISTERED'
+            || (err?.message && (err.message.includes('BIOMETRIC_ALREADY_REGISTERED') || err.message.includes('BIOMETRIC_CONFLICT')));
+          if (isConflict) {
+            _showEnrollmentResult('conflict',
+              '⚠️ Hand Already Registered',
+              err.message || 'This hand is already enrolled in the system under a different account. Each hand can only be registered once.'
+            );
+          } else {
+            _showEnrollmentResult('error', '❌ Registration Failed', err.message || 'An unexpected error occurred. Please retry.');
+          }
+          window.showToast?.(`Save failed: ${err.message}`, isConflict ? 'warning' : 'error');
         } finally {
           if (btn) btn.disabled = false;
           if (btnText) btnText.textContent = 'SAVE HAND BIOMETRICS';
@@ -693,6 +706,49 @@
       });
 
       document.getElementById('toast-close-btn')?.addEventListener('click', () => document.getElementById('save-success-toast')?.classList.add('hidden'));
+
+      // ── Enrollment result banner helper ───────────────────────────────────
+      // type: 'approved' | 'conflict' | 'error'
+      // Shows a persistent banner above the save button describing the outcome.
+      // Dismissed automatically after 10s or on close-button click.
+      function _showEnrollmentResult(type, title, detail) {
+        const existing = document.getElementById('enrollment-result-banner');
+        if (existing) existing.remove();
+
+        const colorMap = {
+          approved: 'border-green-500/60 bg-green-500/10 text-green-300',
+          conflict: 'border-yellow-400/60 bg-yellow-400/10 text-yellow-300',
+          error:    'border-red-500/60    bg-red-500/10    text-red-300',
+        };
+        const iconMap = {
+          approved: 'verified_user',
+          conflict: 'warning',
+          error:    'error',
+        };
+        const bannerClass = colorMap[type] || colorMap.error;
+        const icon        = iconMap[type]  || 'error';
+
+        const banner = document.createElement('div');
+        banner.id = 'enrollment-result-banner';
+        banner.setAttribute('role', 'alert');
+        banner.className = `flex items-start gap-3 p-4 rounded-xl border ${bannerClass} w-full max-w-2xl mx-auto mb-space-md`;
+        banner.innerHTML = `
+          <span class="material-symbols-outlined text-[22px] flex-shrink-0 mt-0.5">${icon}</span>
+          <div class="flex-1">
+            <p class="font-bold text-sm leading-tight mb-1">${title}</p>
+            <p class="text-xs leading-relaxed opacity-90">${detail}</p>
+          </div>
+          <button class="flex-shrink-0 p-1 rounded opacity-70 hover:opacity-100 transition-opacity"
+                  aria-label="Dismiss" onclick="this.closest('#enrollment-result-banner')?.remove()">
+            <span class="material-symbols-outlined text-[18px]">close</span>
+          </button>`;
+
+        // Insert above the save button
+        const saveBtn = document.getElementById('save-biometrics-btn');
+        saveBtn?.parentNode?.insertBefore(banner, saveBtn);
+        // Auto-dismiss after 10 s
+        setTimeout(() => banner?.remove(), 10000);
+      }
     });
   </script>
   <!-- Biometric Consent Modal (GDPR Article 9 / Apple biometric guidelines) -->

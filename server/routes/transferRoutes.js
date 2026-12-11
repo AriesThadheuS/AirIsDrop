@@ -560,14 +560,14 @@ router.post('/grab', verifyToken, async (req, res) => {
       // ── PART 1B-5: Ownership verification — strict check ────────────────
       if (similarity < BIOMETRIC_THRESHOLD) {
         console.warn(
-          `[TransferAPI] GRAB DENIED: Unauthorized hand for user ${senderUserId}. ` +
+          `[TransferAPI] GRAB DENIED: Wrong hand for user ${senderUserId}. ` +
           `Similarity ${(similarity * 100).toFixed(1)}% < threshold ${(BIOMETRIC_THRESHOLD * 100).toFixed(0)}%`
         );
         
-        // Return 403 with clear alert for UI
-        return err(res, 403, 'UNAUTHORIZED_HAND', 
-          `⚠️ UNAUTHORIZED HAND: This hand does not belong to User ${senderUserId}. ` +
-          `Transfer blocked. (Similarity: ${(similarity * 100).toFixed(1)}%)`
+        // Return 403 WRONG_USER_HAND — covers both "wrong person's hand" and "below threshold"
+        return err(res, 403, 'WRONG_USER_HAND', 
+          `⚠️ WRONG HAND: This hand does not match the registered biometric for this account. ` +
+          `Transfer blocked. (Similarity: ${(similarity * 100).toFixed(1)}%, required ≥${(BIOMETRIC_THRESHOLD * 100).toFixed(0)}%)`
         );
       }
 
@@ -665,8 +665,11 @@ router.post('/ungrab', verifyToken, async (req, res) => {
       const BIOMETRIC_THRESHOLD = 0.85;
 
       if (similarity < BIOMETRIC_THRESHOLD) {
-        console.warn(`[TransferAPI] UNGRAB: Biometric similarity ${similarity} below threshold ${BIOMETRIC_THRESHOLD} for user ${receiverUserId}`);
-        return err(res, 403, 'BIOMETRIC_MISMATCH', `Biometric similarity ${(similarity * 100).toFixed(1)}% below required ${(BIOMETRIC_THRESHOLD * 100).toFixed(0)}%`);
+        console.warn(`[TransferAPI] UNGRAB: Wrong hand for user ${receiverUserId}, similarity ${similarity} < threshold ${BIOMETRIC_THRESHOLD}`);
+        return err(res, 403, 'WRONG_USER_HAND',
+          `⚠️ WRONG HAND: This hand does not match the registered biometric for receiver account. ` +
+          `(Similarity: ${(similarity * 100).toFixed(1)}%, required ≥${(BIOMETRIC_THRESHOLD * 100).toFixed(0)}%)`
+        );
       }
 
       // Similarity passed — fetch session and initiate transfer
@@ -1631,5 +1634,117 @@ async function fetchEncryptedPayloadFromStorage(sessionId) {
     throw err;
   }
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// GET /api/v1/transfer/pending-grabs
+// Receiver signal-wait endpoint: returns all GRABBED sessions from other users
+// that are within the optional proximity gate (senderLat/senderLon ≤ 10 m).
+//
+// Query params (all optional):
+//   lat        — receiver latitude  (float, WGS-84)
+//   lon        — receiver longitude (float, WGS-84)
+//   maxAge     — max session age in seconds (default 300 = 5 min)
+//
+// Response: { grabs: [{ stagingSessionId, fileName, fileSizeBytes, mimeType,
+//                       senderId, status, withinProximity, distanceMeters,
+//                       createdAt }] }
+//
+// withinProximity is true when:
+//   (a) sender stored lat/lon AND receiver provided lat/lon AND distance ≤ 10 m, OR
+//   (b) either side has no location data (proximity enforcement requires both sides)
+//
+// SECURITY: Requires authentication via verifyToken middleware.
+// ─────────────────────────────────────────────────────────────────────────────
+router.get('/pending-grabs', verifyToken, async (req, res) => {
+  try {
+    const userId  = req.user?.id || req.user?.uid;
+    if (!userId) return err(res, 401, 'UNAUTHORIZED', 'Authentication required');
+
+    const rxLat  = parseFloat(req.query.lat)  || null;
+    const rxLon  = parseFloat(req.query.lon)  || null;
+    const maxAge = Math.min(parseInt(req.query.maxAge || '300', 10), 1800); // cap at 30 min
+
+    // Fetch all GRABBED or STAGED sessions from other users, fresh enough to be relevant
+    const [rows] = await pool.execute(
+      `SELECT
+         es.session_id,
+         es.sender_id,
+         es.file_name,
+         es.file_size_bytes,
+         es.mime_type,
+         es.status,
+         es.sender_lat,
+         es.sender_lon,
+         es.created_at,
+         es.expires_at
+       FROM encrypted_sessions es
+       WHERE es.status IN ('GRABBED', 'STAGED_FOR_TRANSFER', 'PENDING_HANDSHAKE')
+         AND es.sender_id != ?
+         AND es.created_at > DATE_SUB(NOW(), INTERVAL ? SECOND)
+         AND (es.expires_at IS NULL OR es.expires_at > NOW())
+         AND NOT EXISTS (
+           SELECT 1 FROM p2p_sessions p
+           WHERE p.session_id = es.session_id
+             AND p.status IN ('EXPIRED', 'COMPLETED', 'FAILED')
+         )
+       ORDER BY
+         es.status = 'GRABBED' DESC,   -- GRABBED sessions first
+         es.created_at DESC
+       LIMIT 20`,
+      [userId, maxAge]
+    );
+
+    // ── Haversine distance helper (metres) ──────────────────────────────────
+    function haversineMetres(lat1, lon1, lat2, lon2) {
+      const R = 6371000; // Earth radius metres
+      const φ1 = lat1 * Math.PI / 180, φ2 = lat2 * Math.PI / 180;
+      const Δφ = (lat2 - lat1) * Math.PI / 180;
+      const Δλ = (lon2 - lon1) * Math.PI / 180;
+      const a = Math.sin(Δφ / 2) ** 2 +
+                Math.cos(φ1) * Math.cos(φ2) * Math.sin(Δλ / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    const PROXIMITY_METRES = 10; // 10-metre gate
+
+    const grabs = rows.map(row => {
+      const sLat = row.sender_lat != null ? parseFloat(row.sender_lat) : null;
+      const sLon = row.sender_lon != null ? parseFloat(row.sender_lon) : null;
+
+      let distanceMetres = null;
+      let withinProximity = true; // default: allow when location unavailable on either side
+
+      if (sLat !== null && sLon !== null && rxLat !== null && rxLon !== null) {
+        distanceMetres = parseFloat(haversineMetres(rxLat, rxLon, sLat, sLon).toFixed(2));
+        withinProximity = distanceMetres <= PROXIMITY_METRES;
+      }
+
+      return {
+        stagingSessionId: row.session_id,
+        senderId:         row.sender_id,
+        fileName:         row.file_name,
+        fileSizeBytes:    row.file_size_bytes,
+        mimeType:         row.mime_type || 'application/octet-stream',
+        status:           row.status,
+        withinProximity,
+        distanceMetres,
+        createdAt:        row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
+        expiresAt:        row.expires_at instanceof Date ? row.expires_at.toISOString() : (row.expires_at || null),
+      };
+    });
+
+    // Log summary (no PII)
+    console.log(
+      `[TransferAPI] /pending-grabs for receiver ${userId}: ` +
+      `${rows.length} total, ${grabs.filter(g => g.withinProximity).length} within ${PROXIMITY_METRES}m`
+    );
+
+    return ok(res, { grabs });
+
+  } catch (e) {
+    console.error('[TransferAPI] /pending-grabs error:', e.message);
+    return err(res, 500, 'SERVER_ERROR', e.message);
+  }
+});
 
 module.exports = router;
