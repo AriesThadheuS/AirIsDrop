@@ -118,7 +118,7 @@
 
   <!-- TOP NAV -->
   <header
-    class="bg-surface-container-lowest/80 backdrop-blur-xl border-b border-outline-variant/40 shadow-[0_0_25px_rgba(0,240,255,0.08)] docked full-width top-0 sticky z-40">
+    class="bg-surface-container-lowest/80 backdrop-blur-xl border-b border-outline-variant/40 shadow-[0_0_25px_rgba(0,240,255,0.08)] docked full-width top-0 sticky z-40 relative">
     <div class="flex justify-between items-center w-full px-gutter-desktop py-space-sm max-w-[1600px] mx-auto">
       <div class="flex items-center gap-space-md">
         <div
@@ -127,8 +127,8 @@
             class="w-1.5 h-1.5 rounded-full bg-[#00FF88] animate-pulse-dot shadow-[0_0_8px_#00FF88]"></span><span>SYSTEM
             LIVE</span></div>
       </div>
-      <button class="md:hidden p-2 rounded-lg text-primary-container hover:bg-surface-container/60 transition-colors"
-        onclick="var n=document.getElementById('mobile-nav-menu');if(n){n.classList.toggle('hidden');n.classList.toggle('flex-col');n.classList.toggle('absolute');n.classList.toggle('top-full');n.classList.toggle('left-0');n.classList.toggle('right-0');n.classList.toggle('bg-surface-container-lowest');n.classList.toggle('py-4');n.classList.toggle('px-gutter-desktop');n.classList.toggle('border-b');n.classList.toggle('border-outline-variant/40');n.classList.toggle('shadow-xl');n.classList.toggle('z-50');}"
+      <button class="md:hidden p-2 rounded-lg text-primary-container hover:bg-surface-container/60  min-w-[44px] min-h-[44px]transition-colors"
+        onclick="var n=document.getElementById('mobile-nav-menu');if(n){n.classList.toggle('hidden');n.classList.toggle('flex');n.classList.toggle('flex-col');n.classList.toggle('w-full');n.classList.toggle('absolute');n.classList.toggle('top-full');n.classList.toggle('left-0');n.classList.toggle('right-0');n.classList.toggle('bg-surface-container-lowest');n.classList.toggle('py-4');n.classList.toggle('px-gutter-desktop');n.classList.toggle('border-b');n.classList.toggle('border-outline-variant/40');n.classList.toggle('shadow-xl');n.classList.toggle('z-50');}"
         aria-label="Toggle navigation"><span class="material-symbols-outlined text-2xl">menu</span></button>
       <nav id="mobile-nav-menu" class="hidden md:flex items-center gap-6">
         <a class="text-on-surface-variant hover:text-primary transition-colors text-label-md font-label-md"
@@ -153,12 +153,16 @@
         </div>
         <a href="home.html" data-route="home"
           class="text-headline-md font-headline-md font-bold tracking-tight text-primary-container drop-shadow-[0_0_12px_rgba(0,240,255,0.4)]">AirIsDrop</a>
+        <div class="flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-surface-container-lowest/80 border border-primary-container/30 shadow-[0_0_15px_rgba(0,240,255,0.15)]">
+          <div class="w-7 h-7 rounded-full bg-surface-container-high border border-primary-container/40 flex items-center justify-center text-primary-container"><span class="material-symbols-outlined text-[16px]">person</span></div>
+          <div class="text-left hidden md:block"><div class="text-xs font-bold text-on-surface" id="hand-reg-nav-user"></div><div class="text-[10px] text-primary-container font-mono tracking-wider">ZK-Active</div></div>
+        </div>
       </div>
     </div>
   </header>
 
   <!-- MAIN -->
-  <main class="w-full max-w-[1440px] mx-auto px-gutter-desktop py-space-xl flex-1 flex flex-col items-center">
+  <main class="w-full max-w-[1440px] mx-auto px-4 md:px-gutter-desktop py-space-xl flex-1 flex flex-col items-center">
     <!-- Header -->
     <div class="text-center max-w-3xl mb-space-lg">
       <div
@@ -360,7 +364,7 @@
   <footer
     class="bg-surface-container-lowest/90 backdrop-blur-2xl border-t border-outline-variant/30 shadow-[0_-4px_24px_rgba(0,0,0,0.7)] docked full-width bottom w-full">
     <div
-      class="flex flex-col md:flex-row justify-between items-center w-full px-gutter-desktop py-space-lg max-w-[1600px] mx-auto gap-space-md">
+      class="flex flex-col md:flex-row justify-between items-center w-full px-4 md:px-gutter-desktop py-space-lg max-w-[1600px] mx-auto gap-space-md">
       <div class="flex flex-col sm:flex-row items-center gap-3"><span
           class="text-headline-sm font-headline-sm font-bold text-primary-container drop-shadow-[0_0_8px_rgba(0,240,255,0.3)]">AirIsDrop</span><span
           class="hidden sm:inline text-outline-variant">|</span><span
@@ -384,7 +388,7 @@
   <div id="toast-root" aria-live="polite" aria-atomic="true"></div>
 
   <script src="js/auth.js"></script>
-  <script src="js/hand_tracking.js"></script>
+  <script src="js/hand-tracking.js"></script>
   <script src="js/hand-svg-illustrations.js"></script>
   <script src="js/ux-engine.js"></script>
   <!-- v6 Modules -->
@@ -392,7 +396,7 @@
   <script src="js/camera-switch-v6.js"></script>
   <script src="js/ultrasonic-radar-v6.js"></script>
   <script src="js/app.v8.js" defer></script>
-  <script>
+<script src="js/user-profile.js" defer></script>  <script>
     'use strict';
     document.addEventListener('DOMContentLoaded', () => {
       /* — Mode toggle — */
@@ -468,7 +472,7 @@
         const gestureLabel = document.getElementById('bio-gesture-label');
         if (gestureLabel) gestureLabel.textContent = 'LOADING CAMERA…';
 
-        // Ensure window.HandTracking is available (hand_tracking.js is non-deferred,
+        // Ensure window.HandTracking is available (hand-tracking.js is non-deferred,
         // but add a fallback wait in case of slow script parse).
         let tries = 0;
         while (!window.HandTracking && tries < 20) {
@@ -622,7 +626,7 @@
         }
       }
 
-      /* — Enrollment event from hand_tracking.js camera mode — */
+      /* — Enrollment event from hand-tracking.js camera mode — */
       window.addEventListener('enrollmentComplete', async (e) => {
         const gestureLabel = document.getElementById('bio-gesture-label');
         if (gestureLabel) gestureLabel.textContent = 'GESTURES CAPTURED — Saving…';
@@ -638,7 +642,7 @@
         if (e.detail?.step === 1 && gestureLabel) gestureLabel.textContent = 'OPEN HAND ✓ — Now show CLOSED FIST';
       });
 
-      /* — Save biometrics — calls hand_tracking.js saveBiometrics() — */
+      /* — Save biometrics — calls hand-tracking.js saveBiometrics() — */
       document.getElementById('save-biometrics-btn')?.addEventListener('click', async () => {
         const btn = document.getElementById('save-biometrics-btn');
         const btnText = document.getElementById('save-btn-text');

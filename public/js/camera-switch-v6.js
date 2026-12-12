@@ -248,7 +248,7 @@ function shouldMirrorCanvas() {
 
 /**
  * Apply proper canvas mirroring based on camera mode
- * Call this in onHandResults() from hand_tracking.js
+ * Call this in onHandResults() from hand-tracking.js
  */
 function applyCanvasMirroring(canvas, ctx, results) {
   if (!canvas || !ctx) return;

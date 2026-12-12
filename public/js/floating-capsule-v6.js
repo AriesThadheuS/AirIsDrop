@@ -268,7 +268,7 @@ async function triggerTransferFromCapsule() {
 // ── GESTURE EVENT LISTENERS ──────────────────────────────────────────────────
 
 /**
- * Listen for hand gesture events from hand_tracking.js
+ * Listen for hand gesture events from hand-tracking.js
  */
 window.addEventListener('handGesture', (event) => {
   const { gesture, landmarks, handedness } = event.detail;

@@ -43,7 +43,7 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
 <body class="neon-mesh-bg text-on-surface min-h-screen flex flex-col font-body-md overflow-x-hidden selection:bg-primary-container selection:text-on-primary-fixed">
 
 <!-- TOP NAV -->
-<header class="bg-surface-container-lowest/80 backdrop-blur-xl docked full-width top-0 sticky z-50 shadow-[0_0_25px_rgba(0,240,255,0.08)]">
+<header class="bg-surface-container-lowest/80 backdrop-blur-xl docked full-width top-0 sticky z-50 shadow-[0_0_25px_rgba(0,240,255,0.08)] relative">
   <div class="flex justify-between items-center w-full px-gutter-desktop py-space-sm max-w-[1600px] mx-auto">
     <div class="flex items-center gap-space-md">
       <a class="flex items-center gap-space-sm group" href="dashboard.html" data-route="home">
@@ -58,14 +58,14 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
     <div class="flex items-center gap-space-md">
       <div class="flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-surface-container-lowest/80 border border-primary-container/30 shadow-[0_0_15px_rgba(0,240,255,0.15)]">
         <div class="w-7 h-7 rounded-full bg-surface-container-high border border-primary-container/40 flex items-center justify-center text-primary-container"><span class="material-symbols-outlined text-[16px]">person</span></div>
-        <div class="text-left hidden md:block"><div class="text-xs font-bold text-on-surface" id="dashboard-nav-user">Operator</div><div class="text-[10px] text-primary-container font-mono tracking-wider">Active</div></div>
+        <div class="text-left hidden md:block"><div class="text-xs font-bold text-on-surface" id="dashboard-nav-user"></div><div class="text-[10px] text-primary-container font-mono tracking-wider">Active</div></div>
       </div>
     </div>
   </div>
 </header>
 
 <!-- MAIN -->
-<main class="flex-1 w-full max-w-[1400px] mx-auto px-gutter-desktop py-space-xl flex flex-col justify-between gap-space-lg">
+<main class="flex-1 w-full max-w-[1400px] mx-auto px-4 md:px-gutter-desktop py-space-xl flex flex-col justify-between gap-space-lg">
   <!-- Hero Section -->
   <div class="text-center animate-fade-in mb-space-xl">
     <h1 class="font-headline-lg text-headline-lg font-bold text-primary-container drop-shadow-[0_0_12px_rgba(0,240,255,0.4)] mb-space-md tracking-tight">Welcome to AirIsDrop</h1>
@@ -224,7 +224,7 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
 
 <!-- FOOTER -->
 <footer class="bg-surface-container-lowest/90 backdrop-blur-2xl docked full-width bottom w-full border-t border-outline-variant/30 shadow-[0_-4px_24px_rgba(0,0,0,0.7)] mt-space-lg">
-  <div class="flex flex-col md:flex-row justify-between items-center w-full px-gutter-desktop py-space-lg max-w-[1600px] mx-auto gap-space-md">
+  <div class="flex flex-col md:flex-row justify-between items-center w-full px-4 md:px-gutter-desktop py-space-lg max-w-[1600px] mx-auto gap-space-md">
     <div class="flex flex-col md:flex-row items-center gap-space-md text-center md:text-left"><span class="text-headline-sm font-headline-sm font-bold text-primary-container">AirIsDrop</span><span class="text-body-sm font-body-sm text-on-surface-variant">© 2026 Guided Onboarding. Zero-Knowledge Hand Biometrics. All rights reserved.</span></div>
     <div class="flex flex-wrap items-center justify-center gap-space-md text-label-sm font-label-sm">
       <span class="px-2.5 py-0.5 rounded-full bg-tertiary-container/10 border border-tertiary-container/30 text-tertiary-container font-semibold">Mandatory Flow</span>
@@ -240,7 +240,7 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
 <script src="js/payment-checkout-v7.js" defer></script>
 <script src="js/plan-badge-display.js" defer></script>
 <script src="js/app.v8.js" defer></script>
-<script src="js/app.v7.js" defer></script>
+<script src="js/user-profile.js" defer></script><script src="js/app.v7.js" defer></script>
 <script>
 'use strict';
 /**

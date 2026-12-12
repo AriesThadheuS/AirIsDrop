@@ -270,10 +270,19 @@ class PaymentCheckoutManager {
             signature: response.razorpay_signature
           });
         },
-        prefill: {
-          name: 'AirIsDrop User',
-          email: 'user@airisdrop.app'
-        },
+        prefill: (function() {
+          // Pull real user data from session — never use hardcoded placeholders
+          let _u = {};
+          try {
+            const _raw = sessionStorage.getItem('airisdrop_user') || localStorage.getItem('airisdrop_user');
+            if (_raw) _u = JSON.parse(_raw);
+            if (!_u.username && window.AppState && window.AppState.user) _u = window.AppState.user;
+          } catch (_) {}
+          return {
+            name:  _u.username || _u.displayName || '',
+            email: _u.email    || '',
+          };
+        })(),
         theme: { color: '#00F0FF' }
       };
 

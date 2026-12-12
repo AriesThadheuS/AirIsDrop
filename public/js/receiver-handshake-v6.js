@@ -310,7 +310,7 @@ function setGestureTimeout() {
 /**
  * Process detected gesture in handshake sequence
  *
- * Called from hand_tracking.js when gesture is classified
+ * Called from hand-tracking.js when gesture is classified
  */
 function onHandshakeGestureDetected(gesture, landmarks) {
   if (!handshakeState.isActive) {
@@ -692,7 +692,7 @@ window.ReceiverHandshakeV6 = {
 // ── GESTURE EVENT LISTENER ───────────────────────────────────────────────────
 
 /**
- * Listen for hand gesture events from hand_tracking.js
+ * Listen for hand gesture events from hand-tracking.js
  * Integrate detected gestures into handshake sequence
  */
 window.addEventListener('handGesture', (event) => {
