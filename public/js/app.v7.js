@@ -124,7 +124,16 @@ async function fetchPlanStatus() {
     const response = await fetch('/api/v1/payments/status', {
       method: 'GET',
       credentials: 'include',
-      headers: { 'Content-Type': 'application/json' }
+      headers: {
+        'Content-Type': 'application/json',
+        // G6 FIX: app.v7.js was not sending the Bearer token, so the endpoint
+        // returned 401 on Render (cookie-based auth not configured) and
+        // plan tier silently stayed 'FREE' even for PRO users.
+        ...(function() {
+          const t = sessionStorage.getItem('airisdrop_token') || localStorage.getItem('airisdrop_token');
+          return t ? { 'Authorization': `Bearer ${t}` } : {};
+        })()
+      }
     });
 
     if (response.status === 401) {

@@ -384,6 +384,23 @@ document.addEventListener('DOMContentLoaded', () => {
     const hashEl = document.getElementById('transfer-hash');
     if (hashEl && mimeType) hashEl.textContent = mimeType;
 
+    // G3 FIX: Show PRO badge when sender is on PRO with an active window
+    const isProWin = !!(window._activeIsProWindow);
+    let proBadge = document.getElementById('incoming-pro-badge');
+    if (isProWin) {
+      if (!proBadge) {
+        proBadge = document.createElement('div');
+        proBadge.id = 'incoming-pro-badge';
+        proBadge.className = 'flex items-center gap-1.5 px-2 py-1 rounded-full bg-purple-500/15 border border-purple-400/50 text-purple-200 text-xs font-bold tracking-wide';
+        proBadge.innerHTML = '<span class="material-symbols-outlined text-[13px] text-purple-400">workspace_premium</span>PRO — Multi-Receiver Window Active';
+        const panel = document.getElementById('incoming-request-panel');
+        const actionsDiv = panel?.querySelector('.flex.flex-col.sm\\:flex-row.gap-3');
+        if (actionsDiv) actionsDiv.parentNode.insertBefore(proBadge, actionsDiv);
+      }
+    } else if (proBadge) {
+      proBadge.remove();
+    }
+
     // Proximity warning if outside 10 m
     if (withinProximity === false) {
       const statusEl = document.getElementById('transfer-status-label');
@@ -447,6 +464,10 @@ document.addEventListener('DOMContentLoaded', () => {
         window._activeStagingSessionId = best.stagingSessionId;
         window._activeGrabWithinProximity = best.withinProximity !== false;
         window._lastKnownGrabDistanceM = best.distanceMeters ?? null;
+        // G3 FIX: Store PRO window metadata so validateGestureAndAccept can skip 10m gate
+        window._activeSenderPlanTier    = best.senderPlanTier    || 'FREE';
+        window._activeProWindowExpiresAt = best.proWindowExpiresAt || null;
+        window._activeIsProWindow       = !!(best.isProWindow && best.proWindowExpiresAt && new Date(best.proWindowExpiresAt) > new Date());
         const bytes = Number(best.fileSizeBytes || 0);
         const sizeStr = bytes >= 1048576
           ? (bytes / 1048576).toFixed(2) + ' MB'
@@ -584,14 +605,24 @@ document.addEventListener('DOMContentLoaded', () => {
     // The /pending-grabs poll already confirmed canReceive + proximity — no need
     // to re-call /status which may return NO_SENDER_PAYLOAD if session is GRABBED.
     if (window._activeStagingSessionId) {
-      // Gate: block transfer if receiver is explicitly out of 10m range
-      if (window._activeGrabWithinProximity === false) {
-        window.HandTracking?.showAlertBanner?.('OUT_OF_RANGE',
-          '⚠️ You are more than 10 m from the Sender. Move closer and try again.');
-        navigator.vibrate?.(300);
-        const statusEl = document.getElementById('radar-status-text');
-        if (statusEl) statusEl.textContent = '⚠️ OUT OF RANGE — Move within 10 m';
-        return;
+      // G3 FIX: Skip 10m gate entirely when sender has an active PRO window.
+      // PRO multi-receiver allows downloads regardless of proximity.
+      const isActiveProWindow = !!(
+        window._activeIsProWindow &&
+        window._activeProWindowExpiresAt &&
+        new Date(window._activeProWindowExpiresAt) > new Date()
+      );
+
+      if (!isActiveProWindow) {
+        // FREE gate: block transfer if receiver is explicitly out of 10m range
+        if (window._activeGrabWithinProximity === false) {
+          window.HandTracking?.showAlertBanner?.('OUT_OF_RANGE',
+            '⚠️ You are more than 10 m from the Sender. Move closer and try again.');
+          navigator.vibrate?.(300);
+          const statusEl = document.getElementById('radar-status-text');
+          if (statusEl) statusEl.textContent = '⚠️ OUT OF RANGE — Move within 10 m';
+          return;
+        }
       }
       await performUngrab(gestureDetail);
       return;
@@ -754,6 +785,19 @@ document.addEventListener('DOMContentLoaded', () => {
       _ungrabInProgress = true;
       try { await validateGestureAndAccept(e.detail); } finally { _ungrabInProgress = false; }
     }
+  });
+
+  // G5 FIX: When PRO window expires, clear session state so next gesture
+  // triggers a forced poll and shows the "no active session" banner.
+  window.addEventListener('proWindowExpired', () => {
+    window._activeStagingSessionId   = null;
+    window._activeIsProWindow         = false;
+    window._activeProWindowExpiresAt  = null;
+    window._activeGrabWithinProximity = true;
+    // Show alert so receiver knows to wait for a new grab
+    const statusEl = document.getElementById('radar-status-text');
+    if (statusEl) statusEl.textContent = '⏱ PRO WINDOW EXPIRED — Waiting for Sender to grab again';
+    window.showToast?.('PRO transfer window expired. Ask the Sender to grab again.', 'warning', 7000);
   });
 });
 </script>

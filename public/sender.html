@@ -170,6 +170,26 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
               Waiting for Receiver…
             </div>
           </div>
+
+          <!-- ── PRO 60s countdown (hidden on FREE, shown on PRO) ─────── -->
+          <div id="pro-countdown-panel" class="hidden flex-col gap-1 mt-1 rounded-lg p-2 bg-purple-500/10 border border-purple-400/40">
+            <div class="flex items-center justify-between">
+              <span class="flex items-center gap-1 text-xs font-bold text-purple-300">
+                <span class="material-symbols-outlined text-[14px]">workspace_premium</span>
+                PRO Multi-Receiver Window
+              </span>
+              <span class="text-xs font-mono font-bold text-purple-200" id="pro-countdown-label">60s</span>
+            </div>
+            <!-- Progress bar: drains left to right as time passes -->
+            <div class="relative h-1.5 rounded-full bg-surface-container-lowest border border-outline-variant/30 overflow-hidden">
+              <div id="pro-countdown-bar"
+                   class="absolute inset-y-0 left-0 rounded-full bg-purple-400 transition-all duration-1000"
+                   style="width: 100%"></div>
+            </div>
+            <p class="text-[10px] font-mono text-purple-300/70 text-center" id="pro-countdown-sub">
+              All receivers can download within this window
+            </p>
+          </div>
         </div>
 
         <!-- ── ACTIVE RECEIVERS PANEL ──────────────────────────────────────── -->
@@ -537,6 +557,12 @@ document.addEventListener('DOMContentLoaded', () => {
       window.showToast?.("GRAB Locked ✓ — Biometric similarity " + data.similarity + "%", "success", 5000);
       console.log("[Sender] GRAB successful:", data);
 
+      // ── Start PRO 60s countdown if the grab opened a PRO window ─────────
+      if (data.isProWindow && data.proWindowExpiresAt) {
+        // Defer until _showGrabPanel() has been called (which defines _startProCountdown)
+        setTimeout(() => window._startProCountdown?.(data.proWindowExpiresAt), 100);
+      }
+
       // ── Surface "HAND GRAB LOCKED / GRANT GRAB" state clearly ─────────────
       if (statusEl) statusEl.textContent = "🤜 HAND GRAB LOCKED — GRANT GRAB ACTIVE";
 
@@ -616,6 +642,68 @@ document.addEventListener('DOMContentLoaded', () => {
         if (sock && sock.connected) {
           sock.emit('watch_session_receivers', { sessionId });
         }
+
+        // ── PRO 60s countdown ─────────────────────────────────────────────
+        // Activated when /grab returns isProWindow=true + proWindowExpiresAt.
+        window._startProCountdown = function(proWindowExpiresAtISO) {
+          const expiresAt  = new Date(proWindowExpiresAtISO);
+          const totalMs    = 60000;
+          const panel      = document.getElementById('pro-countdown-panel');
+          const label      = document.getElementById('pro-countdown-label');
+          const bar        = document.getElementById('pro-countdown-bar');
+          const sub        = document.getElementById('pro-countdown-sub');
+          const statusElPro = document.getElementById('beacon-status-top');
+
+          if (!panel) return;
+          panel.classList.remove('hidden');
+          panel.classList.add('flex');
+
+          let _warned50 = false;
+          const _tick = setInterval(() => {
+            const msLeft = expiresAt - Date.now();
+            if (msLeft <= 0) {
+              clearInterval(_tick);
+              if (label)  label.textContent  = '0s';
+              if (bar)    bar.style.width    = '0%';
+              if (sub)    sub.textContent    = '⏱ Window expired — Grab again to send to more receivers';
+              if (statusElPro) statusElPro.textContent = '⏱ PRO WINDOW EXPIRED — Grab again from Sender page';
+              panel.classList.remove('bg-purple-500/10', 'border-purple-400/40');
+              panel.classList.add('bg-red-500/10', 'border-red-400/40');
+              window.showToast?.('⏱ PRO window expired. Grab again from the Sender page to open a new window.', 'warning', 8000);
+              window.dispatchEvent(new CustomEvent('proWindowExpired', { detail: { sessionId } }));
+              return;
+            }
+            const secLeft = Math.ceil(msLeft / 1000);
+            const pct     = Math.max(0, (msLeft / totalMs) * 100);
+            if (label) label.textContent  = secLeft + 's';
+            if (bar)   bar.style.width    = pct + '%';
+
+            // 50s elapsed = 10s remaining
+            if (secLeft <= 10 && !_warned50) {
+              _warned50 = true;
+              if (sub) sub.textContent = '⚠ 10 seconds remaining — downloads in progress will complete';
+              window.showToast?.('⚠ Only 10 seconds remaining in PRO window!', 'warning', 5000);
+              if (statusElPro) statusElPro.textContent = '⚠ PRO WINDOW: 10 SECONDS LEFT';
+              // Change bar colour to orange
+              if (bar) { bar.classList.remove('bg-purple-400'); bar.classList.add('bg-orange-400'); }
+              // Emit socket event for signaling relay
+              window._signalingEmit?.('pro_window_tick', {
+                sessionId,
+                secondsLeft: secLeft,
+                isWarning:   true,
+              });
+            } else if (secLeft > 10) {
+              // Regular ticks — emit every 5s to avoid flooding
+              if (secLeft % 5 === 0) {
+                window._signalingEmit?.('pro_window_tick', { sessionId, secondsLeft: secLeft, isWarning: false });
+              }
+            }
+          }, 1000);
+
+          // Auto-remove panels when transfer completes
+          window.addEventListener('transferComplete',    () => { clearInterval(_tick); }, { once: true });
+          window.addEventListener('proWindowExpired',    () => { clearInterval(_tick); }, { once: true });
+        };
 
         // Auto-remove panels when transfer completes
         window.addEventListener('transferComplete', () => {

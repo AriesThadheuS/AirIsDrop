@@ -268,6 +268,97 @@ const _planLimits = (tier) => PLAN_LIMITS[tier] || PLAN_LIMITS['FREE'];
 })();
 
 // ─────────────────────────────────────────────────────────────────────────────
+// G2 FIX: Pro 60-second multi-receiver window columns.
+// pro_window_started_at  — when the PRO grab was confirmed
+// pro_window_expires_at  — started_at + 60 s (window closes after 60 s)
+// sender_plan_tier       — plan tier of the sender at grab time (cached for
+//                          /pending-grabs and /ungrab without extra DB lookups)
+//
+// Idempotent: guarded by INFORMATION_SCHEMA before ALTER.
+// ─────────────────────────────────────────────────────────────────────────────
+(async function ensureProWindowColumns() {
+  const columnsNeeded = [
+    { col: 'pro_window_started_at', ddl: 'TIMESTAMP NULL COMMENT "PRO multi-receiver window start (NULL = FREE transfer)"' },
+    { col: 'pro_window_expires_at', ddl: 'TIMESTAMP NULL COMMENT "PRO multi-receiver window expiry (started_at + 60s)"' },
+    { col: 'sender_plan_tier',      ddl: 'VARCHAR(32) NULL COMMENT "Sender plan tier at grab time (FREE/PRO/ENTERPRISE)"' },
+  ];
+  for (const { col, ddl } of columnsNeeded) {
+    try {
+      const [cols] = await pool.execute(
+        `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'encrypted_sessions'
+           AND COLUMN_NAME = ?`,
+        [col]
+      );
+      if (cols.length === 0) {
+        await pool.execute(`ALTER TABLE encrypted_sessions ADD COLUMN \`${col}\` ${ddl}`);
+        console.log(`[TransferAPI] Schema ensure: added encrypted_sessions.${col}`);
+      }
+    } catch (err) {
+      console.warn(`[TransferAPI] Schema ensure (${col}) skipped:`, err.message);
+    }
+  }
+})();
+
+// ─────────────────────────────────────────────────────────────────────────────
+// G2 FIX: transfer_downloads table — per-receiver download tracking for PRO.
+// On FREE the existing encrypted_sessions.receiver_id / status = TRANSFERRED
+// is sufficient. On PRO, multiple receivers can download concurrently within
+// the 60s window; we track each one here without locking the session.
+// ─────────────────────────────────────────────────────────────────────────────
+(async function ensureTransferDownloadsTable() {
+  try {
+    await pool.execute(`
+      CREATE TABLE IF NOT EXISTS \`transfer_downloads\` (
+        \`id\`             BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        \`session_id\`     VARCHAR(64)   NOT NULL,
+        \`receiver_id\`    VARCHAR(128)  NOT NULL,
+        \`similarity\`     DECIMAL(5,2)  NULL,
+        \`downloaded_at\`  TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        \`file_name\`      VARCHAR(255)  NULL,
+        \`file_size_bytes\`BIGINT        NULL,
+        UNIQUE KEY \`uq_session_receiver\` (\`session_id\`, \`receiver_id\`),
+        INDEX \`idx_td_session\` (\`session_id\`),
+        INDEX \`idx_td_receiver\` (\`receiver_id\`)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        COMMENT='Per-receiver download log — supports PRO multi-receiver window'
+    `);
+    console.log('[TransferAPI] Schema ensure: transfer_downloads table ready');
+  } catch (err) {
+    console.warn('[TransferAPI] Schema ensure (transfer_downloads) skipped:', err.message);
+  }
+})();
+
+// ─────────────────────────────────────────────────────────────────────────────
+// G2 FIX: In-process PRO window registry.
+// Key  : stagingSessionId
+// Value: { expiresAt: Date, senderPlanTier: string, warningEmitted: boolean }
+// Used by /ungrab (gate check), /pending-grabs (exposure), and the countdown
+// ticker in socketSignaling.js.
+// Bounded by the same 60s TTL — entries are deleted by the expiry setTimeout.
+// ─────────────────────────────────────────────────────────────────────────────
+const _proWindows = new Map(); // sessionId → { expiresAt, senderPlanTier, warningEmitted }
+
+/** Register a new PRO window and schedule its expiry cleanup. */
+function _registerProWindow(sessionId, senderPlanTier, windowMs = 60000) {
+  const expiresAt = new Date(Date.now() + windowMs);
+  _proWindows.set(sessionId, { expiresAt, senderPlanTier, warningEmitted: false });
+  setTimeout(() => _proWindows.delete(sessionId), windowMs + 5000); // +5s grace
+  console.info(`[TransferAPI] PRO window registered: session ${sessionId} expires ${expiresAt.toISOString()}`);
+  return expiresAt;
+}
+
+/** Returns true if a valid (non-expired) PRO window exists for this session. */
+function _isProWindowActive(sessionId) {
+  const w = _proWindows.get(sessionId);
+  if (!w) return false;
+  return w.expiresAt > new Date();
+}
+
+/** Expose the registry read-only for socketSignaling.js (see countdown ticker). */
+module.exports._proWindows = _proWindows;
+
+// ─────────────────────────────────────────────────────────────────────────────
 // ENCRYPTED FILE LINKS TABLE — space-efficient URL/reference persistence.
 //
 // WHY: Storing raw file blobs (even base64) inside MySQL rows bloats row
@@ -821,27 +912,76 @@ router.post('/grab', verifyToken, async (req, res) => {
       }
 
       // ── PART 1B-6: Ownership verified — lock file to sender ─────────────
-      const [updateResult] = await pool.execute(
-        `UPDATE encrypted_sessions 
-         SET status = 'GRABBED', sender_verified = TRUE, updated_at = NOW()
-         WHERE session_id = ? AND sender_id = ?`,
-        [stagingSessionId, senderUserId]
+      // For PRO/ENTERPRISE: register a 60s multi-receiver window and persist
+      // pro_window_expires_at + sender_plan_tier to the DB row.
+      // For FREE: single-receiver flow, no window.
+      const grabSenderUserId = senderUserId; // already validated above
+      const [userPlanRows] = await pool.execute(
+        `SELECT plan_tier, plan_expires_at FROM users WHERE uid = ? LIMIT 1`,
+        [grabSenderUserId]
       );
+      const rawGrabTier = userPlanRows[0]?.plan_tier || 'FREE';
+      const grabPlanExpiry = userPlanRows[0]?.plan_expires_at ? new Date(userPlanRows[0].plan_expires_at) : null;
+      const effectiveGrabTier = (grabPlanExpiry && grabPlanExpiry < new Date()) ? 'FREE' : rawGrabTier;
+      const isProGrab = effectiveGrabTier === 'PRO' || effectiveGrabTier === 'ENTERPRISE';
 
-      if (updateResult.affectedRows === 0) {
-        return err(res, 404, 'SESSION_NOT_FOUND', 'Staging session not found or not owned by sender');
+      const PRO_WINDOW_MS = 60000; // 60 seconds
+      let proWindowExpiresAt = null;
+
+      if (isProGrab) {
+        proWindowExpiresAt = _registerProWindow(stagingSessionId, effectiveGrabTier, PRO_WINDOW_MS);
+        // Persist to DB so other server processes and /pending-grabs can read it
+        await pool.execute(
+          `UPDATE encrypted_sessions
+           SET status = 'GRABBED', sender_verified = TRUE,
+               sender_plan_tier = ?,
+               pro_window_started_at = NOW(),
+               pro_window_expires_at = DATE_ADD(NOW(), INTERVAL 60 SECOND),
+               updated_at = NOW()
+           WHERE session_id = ? AND sender_id = ?`,
+          [effectiveGrabTier, stagingSessionId, senderUserId]
+        );
+      } else {
+        const [updateResult] = await pool.execute(
+          `UPDATE encrypted_sessions
+           SET status = 'GRABBED', sender_verified = TRUE,
+               sender_plan_tier = ?,
+               updated_at = NOW()
+           WHERE session_id = ? AND sender_id = ?`,
+          [effectiveGrabTier, stagingSessionId, senderUserId]
+        );
+        if (updateResult.affectedRows === 0) {
+          return err(res, 404, 'SESSION_NOT_FOUND', 'Staging session not found or not owned by sender');
+        }
+      }
+
+      // Verify update succeeded for PRO path
+      if (isProGrab) {
+        const [proUpdateCheck] = await pool.execute(
+          `SELECT session_id FROM encrypted_sessions WHERE session_id = ? AND sender_id = ? AND status = 'GRABBED'`,
+          [stagingSessionId, senderUserId]
+        );
+        if (proUpdateCheck.length === 0) {
+          return err(res, 404, 'SESSION_NOT_FOUND', 'Staging session not found or not owned by sender');
+        }
       }
 
       console.info(
         `[TransferAPI] GRAB verified: session ${stagingSessionId}, ` +
-        `user ${senderUserId}, similarity ${(similarity * 100).toFixed(1)}%`
+        `user ${senderUserId}, similarity ${(similarity * 100).toFixed(1)}%, tier ${effectiveGrabTier}`
       );
 
       return ok(res, {
         status: 'GRABBED',
         similarity: parseFloat((similarity * 100).toFixed(1)),
         senderVerified: true,
-        message: '✅ Sender biometric verified — file locked for transfer',
+        senderPlanTier: effectiveGrabTier,
+        isProWindow: isProGrab,
+        proWindowExpiresAt: proWindowExpiresAt ? proWindowExpiresAt.toISOString() : null,
+        proWindowSeconds: isProGrab ? 60 : null,
+        message: isProGrab
+          ? `✅ PRO: Sender biometric verified — 60s multi-receiver window open`
+          : `✅ Sender biometric verified — file locked for transfer`,
       }, 200);
 
     } catch (bioErr) {
@@ -923,7 +1063,8 @@ router.post('/ungrab', verifyToken, async (req, res) => {
 
       // Similarity passed — fetch session and initiate transfer
       const [sessions] = await pool.execute(
-        `SELECT session_id, sender_id, file_name, file_size_bytes, status 
+        `SELECT session_id, sender_id, file_name, file_size_bytes, status,
+                sender_plan_tier, pro_window_expires_at
          FROM encrypted_sessions WHERE session_id = ? AND status = 'GRABBED'`,
         [stagingSessionId]
       );
@@ -934,38 +1075,97 @@ router.post('/ungrab', verifyToken, async (req, res) => {
 
       const session = sessions[0];
 
-      // PART1-2: Atomic multi-table transition — encrypted_sessions status
-      // change + p2p_sessions receiver binding now commit or roll back together.
-      // A partial failure between the two statements previously left divergent
-      // state (encrypted_sessions=TRANSFERRED but p2p_sessions without receiver).
-      const transferredAt = new Date();
-      const [updateResult] = await db.withTransaction(async (conn) => {
-        const [res1] = await conn.execute(
-          `UPDATE encrypted_sessions 
-           SET status = 'TRANSFERRED', receiver_id = ?, receiver_verified = TRUE, transferred_at = ?, updated_at = NOW()
-           WHERE session_id = ? AND status = 'GRABBED'`,
-          [receiverUserId, transferredAt, stagingSessionId]
-        );
-        const [res2] = await conn.execute(
+      // ── G1 FIX: PRO multi-receiver vs FREE single-receiver ───────────────
+      // FREE: atomic TRANSFERRED transition (original behaviour, one receiver locks it)
+      // PRO:  keep status = GRABBED during the 60s window so multiple receivers can
+      //       each verify and download; track each receiver in transfer_downloads.
+      const dbPlanTier    = session.sender_plan_tier || 'FREE';
+      const dbWindowExpiry = session.pro_window_expires_at ? new Date(session.pro_window_expires_at) : null;
+      const isActiveProWindow = (dbPlanTier === 'PRO' || dbPlanTier === 'ENTERPRISE')
+        && (_isProWindowActive(stagingSessionId) || (dbWindowExpiry && dbWindowExpiry > new Date()));
+
+      if (isActiveProWindow) {
+        // ── PRO path: register this receiver's download without locking the session ──
+        // Upsert into transfer_downloads (idempotent — same receiver can't double-count)
+        const transferredAt = new Date();
+        try {
+          await pool.execute(
+            `INSERT INTO transfer_downloads
+               (session_id, receiver_id, similarity, downloaded_at, file_name, file_size_bytes)
+             VALUES (?, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE
+               similarity      = VALUES(similarity),
+               downloaded_at   = VALUES(downloaded_at)`,
+            [stagingSessionId, receiverUserId, parseFloat((similarity * 100).toFixed(1)),
+             transferredAt, session.file_name, session.file_size_bytes]
+          );
+        } catch (tdErr) {
+          // Non-fatal — log and continue; download should still proceed
+          console.warn('[TransferAPI] transfer_downloads insert failed (non-fatal):', tdErr.message);
+        }
+
+        // Also update p2p_sessions receiver_uid if not yet set (first receiver claims it)
+        await pool.execute(
           `UPDATE p2p_sessions SET receiver_uid = ? WHERE session_id = ? AND receiver_uid IS NULL`,
           [String(receiverUserId), stagingSessionId]
+        ).catch(() => {});
+
+        // Schedule purge timer only on the first receiver (others share the existing timer)
+        if (!purgeTimers.has(stagingSessionId)) {
+          const msLeft = dbWindowExpiry ? Math.max(0, dbWindowExpiry - Date.now()) + 5000 : 65000;
+          scheduleSessionPurge(stagingSessionId, msLeft);
+        }
+
+        console.info(
+          `[TransferAPI] PRO UNGRAB: session ${stagingSessionId}, receiver ${receiverUserId}, ` +
+          `similarity ${(similarity * 100).toFixed(1)}%, window active until ${dbWindowExpiry?.toISOString()}`
         );
-        return [res1, res2];
-      });
 
-      // CULPRIT 8 FIX: Schedule 60-second auto-purge (will be implemented in Node.js timer below)
-      // Mark for cleanup after 60s
-      scheduleSessionPurge(stagingSessionId, 60000);
+        return ok(res, {
+          status: 'PRO_DOWNLOAD',
+          senderPlanTier:     dbPlanTier,
+          isProWindow:        true,
+          proWindowExpiresAt: dbWindowExpiry ? dbWindowExpiry.toISOString() : null,
+          similarity:         parseFloat((similarity * 100).toFixed(1)),
+          fileName:           session.file_name,
+          fileSizeBytes:      session.file_size_bytes,
+          message:            `✅ PRO: Receiver verified — download granted (window open for all receivers)`,
+        }, 200);
 
-      console.info(`[TransferAPI] UNGRAB verified: session ${stagingSessionId}, receiver ${receiverUserId}, similarity ${(similarity * 100).toFixed(1)}%`);
+      } else {
+        // ── FREE path: single-receiver atomic TRANSFERRED transition ─────────
+        const transferredAt = new Date();
+        await db.withTransaction(async (conn) => {
+          await conn.execute(
+            `UPDATE encrypted_sessions
+             SET status = 'TRANSFERRED', receiver_id = ?, receiver_verified = TRUE,
+                 transferred_at = ?, updated_at = NOW()
+             WHERE session_id = ? AND status = 'GRABBED'`,
+            [receiverUserId, transferredAt, stagingSessionId]
+          );
+          await conn.execute(
+            `UPDATE p2p_sessions SET receiver_uid = ? WHERE session_id = ? AND receiver_uid IS NULL`,
+            [String(receiverUserId), stagingSessionId]
+          );
+        });
 
-      return ok(res, {
-        status: 'TRANSFERRED',
-        similarity: (similarity * 100).toFixed(1),
-        fileName: session.file_name,
-        fileSizeBytes: session.file_size_bytes,
-        message: 'Receiver biometric verified — transfer initiated',
-      }, 200);
+        scheduleSessionPurge(stagingSessionId, 60000);
+
+        console.info(
+          `[TransferAPI] FREE UNGRAB: session ${stagingSessionId}, receiver ${receiverUserId}, ` +
+          `similarity ${(similarity * 100).toFixed(1)}%`
+        );
+
+        return ok(res, {
+          status:        'TRANSFERRED',
+          senderPlanTier: dbPlanTier,
+          isProWindow:   false,
+          similarity:    (similarity * 100).toFixed(1),
+          fileName:      session.file_name,
+          fileSizeBytes: session.file_size_bytes,
+          message:       'Receiver biometric verified — transfer initiated',
+        }, 200);
+      }
 
     } catch (bioErr) {
       console.error('[TransferAPI] UNGRAB biometric verification error:', bioErr.message);
@@ -1925,7 +2125,9 @@ router.get('/pending-grabs', verifyToken, async (req, res) => {
          es.sender_lat,
          es.sender_lon,
          es.created_at,
-         es.expires_at
+         es.expires_at,
+         es.sender_plan_tier,
+         es.pro_window_expires_at
        FROM encrypted_sessions es
        WHERE es.status IN ('GRABBED', 'STAGED_FOR_TRANSFER', 'PENDING_HANDSHAKE')
          AND es.sender_id != ?
@@ -1979,6 +2181,12 @@ router.get('/pending-grabs', verifyToken, async (req, res) => {
         distanceMetres,
         createdAt:        row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
         expiresAt:        row.expires_at instanceof Date ? row.expires_at.toISOString() : (row.expires_at || null),
+        // G3/G7: PRO window metadata — receiver uses these to bypass 10m gate on PRO
+        senderPlanTier:      row.sender_plan_tier || 'FREE',
+        proWindowExpiresAt:  row.pro_window_expires_at instanceof Date
+          ? row.pro_window_expires_at.toISOString()
+          : (row.pro_window_expires_at || null),
+        isProWindow:         !!(row.pro_window_expires_at && new Date(row.pro_window_expires_at) > new Date()),
       };
     });
 
@@ -2113,3 +2321,4 @@ router.get('/download/:sessionId', verifyToken, async (req, res) => {
 });
 
 module.exports = router;
+module.exports._proWindows = _proWindows;

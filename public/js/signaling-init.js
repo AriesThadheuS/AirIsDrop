@@ -198,6 +198,19 @@
       window.dispatchEvent(new CustomEvent('receiverRangeUpdate', { detail: data }));
     });
 
+    // ── G5 FIX: PRO window countdown tick / expiry events ─────────────────
+    // Server relays these from the sender to all session members.
+    // The sender receives its own ticks back (confirms server saw them);
+    // receivers use them to show a live countdown on their UI too.
+    socket.on('pro_window_tick', (data) => {
+      window.dispatchEvent(new CustomEvent('proWindowTick', { detail: data }));
+    });
+
+    socket.on('pro_window_expired', (data) => {
+      console.info('[Signaling] PRO window expired:', data);
+      window.dispatchEvent(new CustomEvent('proWindowExpired', { detail: data }));
+    });
+
     socket.on('transfer_error', ({ sessionId, error }) => {
       console.warn('[Signaling] Peer reported transfer error:', error);
       window.fsmTransition?.('IDLE');

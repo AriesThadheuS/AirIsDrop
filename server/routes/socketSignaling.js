@@ -499,6 +499,22 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
 
       log('info', 'Receiver SNR update', { sid, snrDb, rangeM });
     });
+
+    // ── G5 FIX: EVENT: pro_window_tick ────────────────────────────────────
+    // Sender emits every second during the PRO countdown.
+    // Server relays to the entire session room (including receivers) so they
+    // can display a live countdown without polling.
+    socket.on('pro_window_tick', ({ sessionId: sid, secondsLeft, isWarning } = {}) => {
+      if (!sid) return;
+      // Relay to room (all receivers get the tick too)
+      socket.to(sid).emit('pro_window_tick', { sessionId: sid, secondsLeft, isWarning });
+
+      // If expired, also emit pro_window_expired to the room
+      if (secondsLeft <= 0) {
+        ns.to(sid).emit('pro_window_expired', { sessionId: sid });
+        log('info', 'PRO window expired broadcast', { sid });
+      }
+    });
       log('info', 'Transfer complete', { sessionId, stats });
       _destroySession(sessionId);
     });
