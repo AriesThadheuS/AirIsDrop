@@ -31,6 +31,8 @@ const crypto     = require('crypto');  // ISSUE-2 FIX: was referenced (timingSaf
                                         // takeover / re-login branch crashed with
                                         // "crypto.timingSafeEqual is not a function".
 const db         = require('../config/db');
+// Super-user resolver — reads from .env, never hardcodes credentials
+const superUser  = require('../middleware/superUser');
 
 const JWT_SECRET  = process.env.JWT_SECRET;
 const JWT_EXPIRES = process.env.JWT_EXPIRES || '15m';
@@ -55,14 +57,16 @@ function generateJTI() {
 
 function issueJWT (user) {
   const jti = generateJTI();
+  const isSU = superUser.isSuperUser(user);
   return jwt.sign(
     { 
       id: user.id, 
       username: user.username, 
       email: user.email, 
       uid: user.firebase_uid || null,
-      jti: jti,  // JWT ID for revocation tracking
-      type: 'access'  // Token type (access vs refresh)
+      jti: jti,          // JWT ID for revocation tracking
+      type: 'access',    // Token type (access vs refresh)
+      isSuperUser: isSU, // Super-user entitlement flag — resolved server-side from .env
     },
     JWT_SECRET,
     { expiresIn: JWT_EXPIRES }
@@ -70,7 +74,16 @@ function issueJWT (user) {
 }
 
 function userPayload (user) {
-  return { id: user.id, username: user.username, email: user.email };
+  const isSU = superUser.isSuperUser(user);
+  return {
+    id:          user.id,
+    username:    user.username,
+    email:       user.email,
+    isSuperUser: isSU,
+    // Effective tier is returned so the client can render the correct plan badge
+    // without an extra /payments/status call immediately after login.
+    effectiveTier: superUser.effectiveTier(user, user.plan_tier || 'FREE'),
+  };
 }
 
 /** Safely create users table if missing and add firebase_uid column if it doesn't exist yet (idempotent). */
@@ -252,7 +265,7 @@ exports.login = async (req, res) => {
 
   try {
     const [rows] = await db.query(
-      'SELECT id, username, email, password_hash, firebase_uid, status, active_session_token, last_active_at FROM users WHERE email = ?',
+      'SELECT id, username, email, password_hash, firebase_uid, status, active_session_token, last_active_at, plan_tier FROM users WHERE email = ?',
       [effectiveEmail]
     );
 

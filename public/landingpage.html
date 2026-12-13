@@ -1,7 +1,8 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html class="dark overflow-x-hidden" lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <meta content="width=device-width, initial-scale=1.0" name="viewport">
 <meta name="description" content="AirIsDrop — Autonomous Zero-Knowledge Mesh P2P AirGap Transfer">
 <title>AirIsDrop Protocol — Autonomous Zero-Knowledge Mesh</title>
@@ -103,7 +104,7 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
     <!-- Logo & Status -->
     <div class="flex items-center gap-space-md">
       <a class="flex items-center gap-space-xs group" href="landingpage.html">
-        <span class="text-headline-md font-headline-md font-bold tracking-tight text-primary-container drop-shadow-[0_0_12px_rgba(0,240,255,0.4)]">AirIsDrop</span>
+        <span data-brand-logo data-brand-size="md"></span>
       </a>
       <div class="hidden sm:flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border border-[rgba(0,255,136,0.35)] bg-[rgba(0,255,136,0.06)] shadow-[0_0_10px_rgba(0,255,136,0.15)]">
         <span class="relative flex h-2 w-2">
@@ -629,6 +630,7 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
   }
 })();
 </script>
+<script src="js/brand-logo.js" defer></script>
 </body>
 </html>
 <!-- v2 -->

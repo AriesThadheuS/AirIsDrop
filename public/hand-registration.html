@@ -1,8 +1,9 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html class="dark" lang="en">
 
 <head>
   <meta charset="utf-8">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <meta content="width=device-width, initial-scale=1.0" name="viewport">
   <title>AirIsDrop — Hand Biometric Registration</title>
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
@@ -152,7 +153,7 @@
               class="material-symbols-outlined text-[18px]">wifi_tethering</span></button>
         </div>
         <a href="home.html" data-route="home"
-          class="text-headline-md font-headline-md font-bold tracking-tight text-primary-container drop-shadow-[0_0_12px_rgba(0,240,255,0.4)]">AirIsDrop</a>
+          class="text-headline-md font-headline-md font-bold tracking-tight text-primary-container drop-shadow-[0_0_12px_rgba(0,240,255,0.4)]"><span data-brand-logo data-brand-size="md"></span></a>
         <div class="flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-surface-container-lowest/80 border border-primary-container/30 shadow-[0_0_15px_rgba(0,240,255,0.15)]">
           <div class="w-7 h-7 rounded-full bg-surface-container-high border border-primary-container/40 flex items-center justify-center text-primary-container"><span class="material-symbols-outlined text-[16px]">person</span></div>
           <div class="text-left hidden md:block"><div class="text-xs font-bold text-on-surface" id="hand-reg-nav-user"></div><div class="text-[10px] text-primary-container font-mono tracking-wider">ZK-Active</div></div>
@@ -387,7 +388,8 @@
 
   <div id="toast-root" aria-live="polite" aria-atomic="true"></div>
 
-  <script src="js/auth.js"></script>
+  <script src="js/brand-logo.js" defer></script>
+<script src="js/auth.js"></script>
   <script src="js/hand-tracking.js"></script>
   <script src="js/hand-svg-illustrations.js"></script>
   <script src="js/ux-engine.js"></script>

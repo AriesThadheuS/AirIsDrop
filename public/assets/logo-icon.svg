@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="AirIsDrop App Icon">
+  <title>AirIsDrop App Icon</title>
+  <!-- Dark rounded square background -->
+  <rect width="64" height="64" rx="14" fill="#0B0D14"/>
+  <!-- Fingerprint loops -->
+  <circle cx="32" cy="38" r="10.5" fill="none" stroke="#FFFFFF" stroke-width="3.0"/>
+  <circle cx="32" cy="38" r="15.5" fill="none" stroke="#3B82F6" stroke-width="2.7"/>
+  <circle cx="32" cy="38" r="20.0" fill="none" stroke="#00D2FF" stroke-width="2.4"/>
+  <!-- Signal arcs above -->
+  <path d="M 25.4 17.5 A 6.6 6.6 0 0 1 38.6 17.5" fill="none" stroke="#FFFFFF" stroke-width="3.0" stroke-linecap="round"/>
+  <path d="M 20.8 20.4 A 11.2 11.2 0 0 1 43.2 20.4" fill="none" stroke="#3B82F6" stroke-width="2.7" stroke-linecap="round"/>
+  <path d="M 16.6 23.8 A 15.4 15.4 0 0 1 47.4 23.8" fill="none" stroke="#00D2FF" stroke-width="2.4" stroke-linecap="round"/>
+</svg>

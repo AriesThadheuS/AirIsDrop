@@ -1,3 +1,5 @@
+'use strict';
+
 /**
  * ============================================================
  * AirIsDrop v7 Payment Routes
@@ -28,6 +30,7 @@
 const express = require('express');
 const router = express.Router();
 const verifyToken = require('../middleware/verifyToken');
+const superUser   = require('../middleware/superUser');
 const { issueAccessToken } = require('../middleware/refreshToken');
 const crypto = require('crypto');
 // V10 P0 FIX: Use shared singleton pool — eliminates dual-pool connection leak
@@ -482,10 +485,12 @@ router.get('/status', verifyToken, async (req, res) => {
       );
 
       res.json({
-        plan_tier: user.plan_tier || 'FREE',
+        plan_tier:    user.plan_tier || 'FREE',
+        effectiveTier: superUser.effectiveTier(req.user, user.plan_tier || 'FREE'),
+        isSuperUser:   superUser.isSuperUser(req.user),
         plan_expires_at: user.plan_expires_at,
-        is_expired: isExpired,
-        is_active: user.plan_tier !== 'FREE' && !isExpired,
+        is_expired:    isExpired,
+        is_active:     user.plan_tier !== 'FREE' && !isExpired,
         recent_transactions: transactions || []
       });
     } finally {

@@ -16,6 +16,7 @@ const express     = require('express');
 const router      = express.Router();
 const db          = require('../config/db');
 const verifyToken = require('../middleware/verifyToken');
+const superUser   = require('../middleware/superUser');
 
 // Ensure P2P tables exist on fresh cloud DBs
 (async function ensureP2PTables() {

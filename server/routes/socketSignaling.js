@@ -36,6 +36,7 @@
 const { Server: SocketIOServer } = require('socket.io');
 const { createAdapter }          = require('@socket.io/redis-adapter');
 const crypto                     = require('crypto');
+const superUser                  = require('../middleware/superUser');
 
 // ── Configuration ─────────────────────────────────────────────────────────
 
@@ -301,8 +302,9 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
         return socket.emit('error', { code: 'INVALID_SESSION_ID', message: 'Invalid session ID format' });
       }
 
-      // Guard max concurrent sessions
-      if (_sessions.size >= MAX_CONCURRENT_SESSIONS && !_sessions.has(sessionId)) {
+      // Guard max concurrent sessions — super-users bypass this cap
+      const socketIsSuperUser = socket.tokenDecoded && superUser.isSuperUser({ email: socket.tokenDecoded.email });
+      if (!socketIsSuperUser && _sessions.size >= MAX_CONCURRENT_SESSIONS && !_sessions.has(sessionId)) {
         return socket.emit('error', { code: 'SERVER_FULL', message: `Max sessions (${MAX_CONCURRENT_SESSIONS}) reached` });
       }
 

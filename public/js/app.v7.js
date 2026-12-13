@@ -144,8 +144,30 @@ async function fetchPlanStatus() {
     if (response.ok) {
       const status = await response.json();
       AppState.planStatus = status;
-      AppState.planTier = status.plan_tier || 'FREE';
-      AppState.planLimits = PLAN_LIMITS[AppState.planTier] || PLAN_LIMITS.FREE;
+
+      // ── SUPER-USER: resolve effectiveTier from server response ─────────
+      // The server now returns isSuperUser and effectiveTier in GET /status.
+      // Super-users get a synthetic 'SUPER_USER' tier with unlimited quotas.
+      AppState.isSuperUser  = status.isSuperUser || false;
+      AppState.effectiveTier = status.effectiveTier || status.plan_tier || 'FREE';
+      AppState.planTier     = AppState.effectiveTier;
+
+      if (AppState.isSuperUser) {
+        // Super-user synthetic plan limits — unlimited everything
+        AppState.planLimits = {
+          max_transfers_per_month: Infinity,
+          max_file_size_mb:        Infinity,
+          max_storage_mb:          Infinity,
+          description:             'Super-User — Full Access',
+        };
+        // Show a subtle super-user badge on the plan badge element if present
+        const badge = document.getElementById('plan-badge');
+        if (badge && window.PlanBadge) {
+          window.PlanBadge.render({ plan_tier: 'SUPER_USER', isSuperUser: true });
+        }
+      } else {
+        AppState.planLimits = PLAN_LIMITS[AppState.planTier] || PLAN_LIMITS.FREE;
+      }
       AppState.planExpiresAt = status.plan_expires_at;
 
       console.log(`✓ Plan status fetched: ${AppState.planTier} tier`);

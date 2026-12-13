@@ -29,6 +29,7 @@ const {
   getAuditHistory,
 } = require('../utils/session-expiry-manager');
 const verifyToken = require('../middleware/verifyToken');
+const superUser   = require('../middleware/superUser');
 
 const router = express.Router();
 
@@ -476,6 +477,13 @@ router.post('/upload-staged', verifyToken, (req, res, next) => {
     //    the monthly transfer limit.
     // Returns 413 (file too large) or 402 (quota exceeded) with a structured
     // upgrade prompt so the frontend can show the right modal.
+    //
+    // SUPER-USER BYPASS: authenticated super-users (resolved server-side from
+    // SUPER_USER_EMAILS env var) skip all quota gates entirely.
+    if (superUser.isSuperUser(req.user)) {
+      // Super-users proceed directly to staging — no quota checks applied.
+      console.info(`[transfer] super-user bypass: userId=${userId}`);
+    } else
     try {
       const [userRows] = await pool.execute(
         `SELECT plan_tier, plan_expires_at FROM users WHERE uid = ? LIMIT 1`,
@@ -922,7 +930,10 @@ router.post('/grab', verifyToken, async (req, res) => {
       );
       const rawGrabTier = userPlanRows[0]?.plan_tier || 'FREE';
       const grabPlanExpiry = userPlanRows[0]?.plan_expires_at ? new Date(userPlanRows[0].plan_expires_at) : null;
-      const effectiveGrabTier = (grabPlanExpiry && grabPlanExpiry < new Date()) ? 'FREE' : rawGrabTier;
+      // Super-users always get the full PRO/60s multi-receiver window regardless of DB tier
+      const effectiveGrabTier = superUser.isSuperUser(req.user)
+        ? 'PRO'
+        : (grabPlanExpiry && grabPlanExpiry < new Date()) ? 'FREE' : rawGrabTier;
       const isProGrab = effectiveGrabTier === 'PRO' || effectiveGrabTier === 'ENTERPRISE';
 
       const PRO_WINDOW_MS = 60000; // 60 seconds

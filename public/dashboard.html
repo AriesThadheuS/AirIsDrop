@@ -1,7 +1,8 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html class="dark" lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <meta content="width=device-width, initial-scale=1.0" name="viewport">
 <title>AirIsDrop — Guided Onboarding Dashboard</title>
 <link href="https://fonts.googleapis.com" rel="preconnect">
@@ -48,7 +49,7 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
     <div class="flex items-center gap-space-md">
       <a class="flex items-center gap-space-sm group" href="dashboard.html" data-route="home">
         <div class="w-8 h-8 rounded-lg bg-surface-container-high border border-primary-container/40 flex items-center justify-center shadow-[0_0_12px_rgba(0,240,255,0.35)] group-hover:border-primary-container transition-all"><span class="material-symbols-outlined text-primary-container">wifi_tethering</span></div>
-        <span class="text-headline-md font-headline-md font-bold tracking-tight text-primary-container drop-shadow-[0_0_12px_rgba(0,240,255,0.4)]">AirIsDrop</span>
+        <span data-brand-logo data-brand-size="md"></span>
       </a>
       <div class="hidden sm:flex items-center gap-2 px-3 py-1 rounded-full border border-tertiary-container/40 bg-tertiary-container/10">
         <span class="relative flex h-2 w-2"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-tertiary-container opacity-75"></span><span class="relative inline-flex rounded-full h-2 w-2 bg-tertiary-container"></span></span>
@@ -235,6 +236,7 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
 <div id="toast-root" aria-live="polite" aria-atomic="true"></div>
 
 <!-- Core JS -->
+<script src="js/brand-logo.js" defer></script>
 <script src="js/auth.js"></script>
 <script src="js/ux-engine.js"></script>
 <script src="js/payment-checkout-v7.js" defer></script>
