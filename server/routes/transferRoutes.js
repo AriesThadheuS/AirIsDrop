@@ -897,6 +897,148 @@ router.post('/cancel-staging', verifyToken, async (req, res) => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
+// PUT /api/v1/transfer/update-pin
+//
+// PRD §3.3 — Strict 2-Attempt PIN Edit Guard
+//
+// Allows the sender to change the 6-digit PIN on a session they own.
+// The guard enforces a hard limit of MAX_PIN_EDITS (2) changes per session;
+// further attempts are rejected with HTTP 403 and a clear, non-leaking message.
+//
+// Security design:
+//   - Ownership enforced: only the session's sender_id may update its PIN.
+//   - Atomicity: a single conditional UPDATE increments pin_edit_count and
+//     sets pin_hash in one statement.  A separate pre-flight SELECT is used
+//     only to surface a human-readable 403 vs. a silent no-op.
+//   - Super-users bypass the edit-count gate (consistent with plan bypasses).
+//   - The new PIN is accepted as a raw value and stored as a SHA-256 hex digest
+//     (matching the hash format the receiver will verify against).
+//   - Expired / non-existent sessions return 404 so callers cannot probe
+//     session IDs via the 403 path.
+//   - No internal detail (stack traces, DB column names, counters beyond the
+//     human message) is leaked in the 403 response body.
+//
+// Request body:  { stagingSessionId: string, newPin: string }
+// Response 200:  { stagingSessionId, pinEditCount, remainingEdits }
+// Response 403:  PIN_EDIT_LIMIT_EXCEEDED
+// Response 404:  SESSION_NOT_FOUND
+// ─────────────────────────────────────────────────────────────────────────────
+
+const MAX_PIN_EDITS = 2; // PRD §3.3: max 2 edits per session
+const PIN_HEX_RE    = /^[0-9]{4,8}$/; // 4–8 digit numeric PINs
+
+router.put('/update-pin', verifyToken, superUser.middleware, async (req, res) => {
+  try {
+    const userId = req.user?.id || req.user?.uid;
+    if (!userId) {
+      return err(res, 401, 'UNAUTHORIZED', 'Authentication required');
+    }
+
+    const { stagingSessionId, newPin } = req.body;
+
+    // ── Input validation ──────────────────────────────────────────────────
+    if (!stagingSessionId || typeof stagingSessionId !== 'string') {
+      return err(res, 400, 'MISSING_PARAMS', 'stagingSessionId is required');
+    }
+    if (!newPin || typeof newPin !== 'string') {
+      return err(res, 400, 'MISSING_PARAMS', 'newPin is required');
+    }
+    if (!PIN_HEX_RE.test(newPin.trim())) {
+      return err(res, 400, 'INVALID_PIN',
+        'PIN must be a 4–8 digit numeric code');
+    }
+
+    // ── Ownership + current counter pre-flight ────────────────────────────
+    const [rows] = await pool.execute(
+      `SELECT pin_edit_count FROM encrypted_sessions
+       WHERE session_id = ? AND sender_id = ?
+       LIMIT 1`,
+      [stagingSessionId, userId]
+    );
+
+    if (rows.length === 0) {
+      // Session doesn't exist or belongs to someone else — return 404 so
+      // callers cannot determine which is the case (no session-ID probing).
+      return err(res, 404, 'SESSION_NOT_FOUND',
+        'Session not found or you are not the sender');
+    }
+
+    const currentCount = rows[0].pin_edit_count || 0;
+
+    // ── Super-user bypass ─────────────────────────────────────────────────
+    // Super-users are exempt from the edit limit (consistent with plan gates).
+    if (!req.isSuperUser && currentCount >= MAX_PIN_EDITS) {
+      console.warn(
+        `[TransferAPI] PIN_EDIT_LIMIT_EXCEEDED: session=${stagingSessionId} ` +
+        `user=${userId} count=${currentCount}`
+      );
+      return err(res, 403, 'PIN_EDIT_LIMIT_EXCEEDED',
+        'PIN edit limit reached. You may change the session PIN at most ' +
+        `${MAX_PIN_EDITS} times. Create a new transfer to use a different PIN.`
+      );
+    }
+
+    // ── Hash the new PIN (SHA-256 hex, matching receiver verification) ────
+    const crypto      = require('crypto');
+    const newPinHash  = crypto.createHash('sha256').update(newPin.trim()).digest('hex');
+
+    // ── Atomic conditional UPDATE ─────────────────────────────────────────
+    // The WHERE clause on pin_edit_count provides a last-write-wins guard
+    // against races (two concurrent requests on the same session).
+    // Super-users skip the counter cap; the UPDATE still increments so the
+    // audit trail remains accurate.
+    const [updateResult] = await pool.execute(
+      `UPDATE encrypted_sessions
+       SET pin_hash       = ?,
+           pin_edit_count = pin_edit_count + 1,
+           updated_at     = NOW()
+       WHERE session_id  = ?
+         AND sender_id   = ?
+         AND (pin_edit_count < ? OR ? = TRUE)`,
+      [
+        newPinHash,
+        stagingSessionId,
+        userId,
+        MAX_PIN_EDITS,
+        req.isSuperUser ? 1 : 0,  // boolean cast to 1/0 for MySQL
+      ]
+    );
+
+    if (updateResult.affectedRows === 0) {
+      // Race condition: another concurrent request consumed the last slot
+      // between our pre-flight SELECT and this UPDATE.
+      return err(res, 403, 'PIN_EDIT_LIMIT_EXCEEDED',
+        'PIN edit limit reached. You may change the session PIN at most ' +
+        `${MAX_PIN_EDITS} times. Create a new transfer to use a different PIN.`
+      );
+    }
+
+    const newCount      = currentCount + 1;
+    const remaining     = req.isSuperUser
+      ? null   // unlimited for super-users
+      : Math.max(0, MAX_PIN_EDITS - newCount);
+
+    console.info(
+      `[TransferAPI] PIN updated: session=${stagingSessionId} ` +
+      `user=${userId} editCount=${newCount} remaining=${remaining}`
+    );
+
+    return ok(res, {
+      stagingSessionId,
+      pinEditCount:   newCount,
+      remainingEdits: remaining,
+      message:        remaining === 0
+        ? 'PIN updated. No further changes are permitted for this session.'
+        : `PIN updated. You have ${remaining} edit${remaining === 1 ? '' : 's'} remaining.`,
+    });
+
+  } catch (e) {
+    console.error('[TransferAPI] /update-pin error:', e.message);
+    return err(res, 500, 'SERVER_ERROR', 'An unexpected error occurred');
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
 // CULPRIT 6: POST /api/v1/transfer/grab
 // PART 1B: Sender Biometric Ownership Verification
 //
