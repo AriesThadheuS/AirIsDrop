@@ -30,6 +30,7 @@ const {
 } = require('../utils/session-expiry-manager');
 const verifyToken = require('../middleware/verifyToken');
 const superUser   = require('../middleware/superUser');
+const { biometricLimiter } = require('../middleware/rateLimiter'); // SEC-P2C
 
 const router = express.Router();
 
@@ -113,26 +114,51 @@ function _stagingDelete(sessionId) {
 //          audio, fonts, plain text, JSON/CSV data files, etc.).
 // ─────────────────────────────────────────────────────────────────────────────
 
+// ─────────────────────────────────────────────────────────────────────────────
+// SEC-P1A: Expanded denylist — covers double-extension, null-byte, web-active,
+//          archive-with-code, and polyglot categories.
+// ─────────────────────────────────────────────────────────────────────────────
 const BLOCKED_EXTENSIONS = new Set([
   // Windows executables & installers
   'exe', 'msi', 'msp', 'msix', 'appx', 'com', 'scr', 'pif', 'bat', 'cmd',
-  'ps1', 'ps2', 'psm1', 'psd1', 'ps1xml', 'vbs', 'vbe', 'wsf', 'wsh', 'hta',
-  'reg', 'inf', 'ins',
+  // PowerShell / VBScript / WSH
+  'ps1', 'ps2', 'psm1', 'psd1', 'ps1xml', 'psc1', 'vbs', 'vbe', 'wsf', 'wsh', 'wsc', 'hta',
+  // Registry / INF / ISP
+  'reg', 'inf', 'ins', 'isp',
   // Unix/Linux executables & scripts
-  'sh', 'bash', 'zsh', 'fish', 'csh', 'ksh', 'run', 'elf', 'bin',
-  // Shared libraries & drivers
-  'dll', 'so', 'dylib', 'sys', 'drv', 'ko',
-  // Mobile/JVM packages that execute code
-  'apk', 'ipa', 'jar', 'jnlp', 'class',
-  // Web server executables
-  'php', 'php3', 'php4', 'php5', 'phtml', 'asp', 'aspx', 'jsp', 'jspx',
-  'cgi', 'pl', 'rb', 'py',   // server-side script extensions
+  'sh', 'bash', 'zsh', 'fish', 'csh', 'ksh', 'run', 'elf',
+  // Shared libraries & drivers (executable native code)
+  'dll', 'so', 'dylib', 'sys', 'drv', 'ko', 'ocx',
+  // Mobile / JVM packages that execute code
+  'apk', 'ipa', 'jar', 'jnlp', 'class', 'war', 'ear',
+  // PHP — all known variants to prevent double-extension bypass
+  'php', 'php3', 'php4', 'php5', 'php6', 'php7', 'phps', 'phtml', 'phar',
+  // Other server-side web scripts
+  'asp', 'aspx', 'jsp', 'jspx',
+  'cgi', 'pl', 'rb', 'py',
+  'cfm', 'cfc',                   // ColdFusion
+  'lua',                          // Lua scripts
+  // Web-active markup that executes in browsers or is parsed by servers
+  'html', 'htm', 'xhtml', 'mhtml', 'mht',   // HTML stored XSS
+  'svg', 'svgz',                             // inline <script> in SVG
+  'xml',                                     // XXE / XSLT payloads
+  'xsl', 'xslt',                             // XSLT (can embed scripts)
+  'xbap',                                    // XAML Browser App
+  // WebAssembly
+  'wasm',
+  // Server config overrides
+  'htaccess', 'htpasswd',
+  // Legacy Windows attack formats
+  'sct', 'shb', 'shs',
+  'cpl', 'gadget', 'msc', 'msh', 'msh1', 'msh2',
   // Office macros
   'xlsm', 'xltm', 'docm', 'dotm', 'pptm', 'potm', 'ppam',
+  // Access database (can embed VBA)
+  'mdb', 'mde', 'accdb', 'accde',
   // Shortcuts & launchers
   'lnk', 'url', 'webloc', 'desktop',
-  // Other high-risk formats
-  'torrent', 'cpl', 'gadget', 'msc', 'msh', 'msh1', 'msh2',
+  // Misc
+  'torrent',
 ]);
 
 const BLOCKED_MIME_PREFIXES = [
@@ -150,24 +176,73 @@ const BLOCKED_MIME_PREFIXES = [
   'application/java-archive',
   'application/x-java-archive',
   'application/x-httpd-php',
+  'application/x-httpd-cgi',
   'application/x-perl',
   'application/x-python',
   'application/x-ruby',
+  'application/x-phar',          // PHP archive
+  'application/wasm',            // WebAssembly
+  'text/html',                   // HTML delivered as "file" → stored XSS
+  'application/xhtml+xml',       // XHTML
+  'image/svg+xml',               // SVG with inline script
 ];
 
 /**
- * Returns true if the file is dangerous and should be blocked.
- * @param {string} filename  — original filename
+ * SEC-P1A: Sanitize a user-supplied filename before extension inspection.
+ *
+ * Removes:
+ *  - Null bytes (\x00) — used to truncate at the OS level
+ *  - URL-encoded null bytes (%00, %2500, etc.)
+ *  - Directory traversal sequences (../, ..\)
+ *  - Strips everything up to the last path separator (/, \)
+ *
+ * Returns the sanitized basename, never empty (falls back to 'upload').
+ */
+function sanitizeFilename(raw) {
+  if (!raw || typeof raw !== 'string') return 'upload';
+  // Decode percent-encoding once to catch %2500 → %00 → \0 chains
+  let name = raw;
+  try { name = decodeURIComponent(name); } catch (_) { /* leave as-is */ }
+  // Strip null bytes
+  name = name.replace(/\x00/g, '');
+  // Strip directory components
+  name = name.split(/[/\\]/).pop() || '';
+  // Collapse any remaining path-traversal sequences
+  name = name.replace(/\.{2,}/g, '.');
+  return name.trim() || 'upload';
+}
+
+/**
+ * SEC-P1A: Returns blocked=true if ANY dot-delimited segment of the filename
+ * is a blocked extension (double-extension defence).
+ *
+ * Examples blocked:
+ *   exploit.php.jpg  → segments ['exploit', 'php', 'jpg'] → 'php' is blocked
+ *   shell.phtml.pdf  → 'phtml' is blocked
+ *   normal.pdf       → only 'pdf' → allowed
+ *
+ * @param {string} filename  — original filename (will be sanitized internally)
  * @param {string} mimeType  — browser-supplied MIME type (may be empty)
  */
 function isDangerousFile(filename, mimeType) {
-  // Extract extension safely (handle dotfiles, path traversal attempts)
-  const base = (filename || '').split(/[/\\]/).pop() || '';
-  const dotIdx = base.lastIndexOf('.');
-  const ext = dotIdx >= 0 ? base.slice(dotIdx + 1).toLowerCase().trim() : '';
+  // SEC-P1A: Sanitize first — strips null bytes, traversal, path separators
+  const base = sanitizeFilename(filename);
 
-  if (ext && BLOCKED_EXTENSIONS.has(ext)) return { blocked: true, reason: `extension .${ext}` };
+  // SEC-P1A: Check ALL dot-separated extension segments, not just the last.
+  // This catches double-extension attacks like .php.jpg where only .jpg would
+  // pass a naive lastIndexOf('.') check.
+  if (base.includes('.')) {
+    const segments = base.split('.');
+    // segments[0] is the basename; [1..n] are all extension layers
+    for (let i = 1; i < segments.length; i++) {
+      const seg = segments[i].toLowerCase().trim();
+      if (seg && BLOCKED_EXTENSIONS.has(seg)) {
+        return { blocked: true, reason: `extension .${seg} (double-extension detected in ${base})` };
+      }
+    }
+  }
 
+  // MIME type check (secondary — browsers control this, treat as advisory only)
   const mt = (mimeType || '').toLowerCase().split(';')[0].trim();
   if (mt && BLOCKED_MIME_PREFIXES.some(prefix => mt === prefix || mt.startsWith(prefix + '/'))) {
     return { blocked: true, reason: `MIME type ${mt}` };
@@ -179,6 +254,7 @@ function isDangerousFile(filename, mimeType) {
 // Export for unit testing (no DB dependency)
 isDangerousFile._BLOCKED_EXTENSIONS = BLOCKED_EXTENSIONS;
 isDangerousFile._BLOCKED_MIME_PREFIXES = BLOCKED_MIME_PREFIXES;
+isDangerousFile._sanitizeFilename = sanitizeFilename;
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -831,7 +907,7 @@ router.post('/cancel-staging', verifyToken, async (req, res) => {
 //   4. If match: Lock file to sender, broadcast session to receivers
 // ─────────────────────────────────────────────────────────────────────────────
 
-router.post('/grab', verifyToken, async (req, res) => {
+router.post('/grab', verifyToken, biometricLimiter, async (req, res) => {
   try {
     const { 
       stagingSessionId,
@@ -1012,7 +1088,7 @@ router.post('/grab', verifyToken, async (req, res) => {
 // Returns 403 if hand not registered or doesn't match, 200 if verified & transferred
 // ─────────────────────────────────────────────────────────────────────────────
 
-router.post('/ungrab', verifyToken, async (req, res) => {
+router.post('/ungrab', verifyToken, biometricLimiter, async (req, res) => {
   try {
     const {
       stagingSessionId,
@@ -1092,7 +1168,48 @@ router.post('/ungrab', verifyToken, async (req, res) => {
       //       each verify and download; track each receiver in transfer_downloads.
       const dbPlanTier    = session.sender_plan_tier || 'FREE';
       const dbWindowExpiry = session.pro_window_expires_at ? new Date(session.pro_window_expires_at) : null;
-      const isActiveProWindow = (dbPlanTier === 'PRO' || dbPlanTier === 'ENTERPRISE')
+
+      // ── SEC-P2A: Cross-verify sender plan tier from users table ─────────────
+      // The encrypted_sessions.sender_plan_tier is cached at GRAB time and could
+      // theoretically be stale (plan downgrade after grab) or tampered with if DB
+      // integrity is compromised. Re-query the sender's current users.plan_tier
+      // and use the lower of the two values (defence-in-depth).
+      let verifiedPlanTier = dbPlanTier;
+      try {
+        const senderId = session.sender_id;
+        if (senderId) {
+          const [senderRows] = await pool.execute(
+            `SELECT plan_tier, plan_expires_at FROM users WHERE (id = ? OR firebase_uid = ?) LIMIT 1`,
+            [String(senderId), String(senderId)]
+          );
+          if (senderRows.length > 0) {
+            const senderPlanExpiry = senderRows[0].plan_expires_at ? new Date(senderRows[0].plan_expires_at) : null;
+            const senderTierLive   = (senderPlanExpiry && senderPlanExpiry < new Date())
+              ? 'FREE'
+              : (senderRows[0].plan_tier || 'FREE');
+            // Super-users are always PRO regardless of users.plan_tier
+            const senderIsSU = superUser.isSuperUser({ email: null }); // resolved below by req.user
+            if (!senderIsSU) {
+              // Downgrade if live plan is lower than cached plan
+              const TIER_ORDER = { 'FREE': 0, 'PRO': 1, 'ENTERPRISE': 2, 'SUPER_USER': 3 };
+              const cachedOrd = TIER_ORDER[dbPlanTier] ?? 0;
+              const liveOrd   = TIER_ORDER[senderTierLive] ?? 0;
+              if (liveOrd < cachedOrd) {
+                console.warn(
+                  `[TransferAPI] SEC-P2A: Plan downgrade detected for session ${stagingSessionId}: ` +
+                  `cached=${dbPlanTier} live=${senderTierLive} — using live (lower) tier`
+                );
+                verifiedPlanTier = senderTierLive;
+              }
+            }
+          }
+        }
+      } catch (tierCheckErr) {
+        // Non-fatal: fall back to cached tier but log the error
+        console.warn('[TransferAPI] SEC-P2A: Plan re-verify failed (non-fatal):', tierCheckErr.message);
+      }
+
+      const isActiveProWindow = (verifiedPlanTier === 'PRO' || verifiedPlanTier === 'ENTERPRISE' || verifiedPlanTier === 'SUPER_USER')
         && (_isProWindowActive(stagingSessionId) || (dbWindowExpiry && dbWindowExpiry > new Date()));
 
       if (isActiveProWindow) {

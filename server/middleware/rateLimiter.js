@@ -35,6 +35,8 @@ let rateLimiterAuth = null;
 let rateLimiterApi = null;
 let rateLimiterHealth = null;
 let rateLimiterSession = null;
+// SEC-P2C: Dedicated biometric grab/ungrab limiter — prevents brute-force similarity attacks
+let rateLimiterBiometric = null;
 
 /**
  * Initialize Redis connection and rate limiters.
@@ -110,6 +112,18 @@ function initializeRateLimiters() {
       inmemoryBlockDurationMs: 30 * 1000,
     });
 
+    // SEC-P2C: Biometric grab/ungrab limiter — 10 req/min per authenticated user.
+    // Prevents brute-force similarity attacks against the 0.85 biometric threshold.
+    // Keyed by userId (not just IP) so a user rotating IPs/proxies is still rate-limited.
+    rateLimiterBiometric = new RateLimiterRedis({
+      storeClient: redisClient,
+      points: 10,
+      duration: 60,
+      keyPrefix: 'rate_limit:biometric:',
+      inmemoryBlockOnConsumed: 10,
+      inmemoryBlockDurationMs: 60 * 1000,
+    });
+
     console.log('[RateLimiter] Redis-backed distributed rate limiters initialized');
   } catch (err) {
     console.warn(`[RateLimiter] Redis init failed: ${err.message} — using in-memory limiters`);
@@ -138,6 +152,12 @@ function initializeInMemoryLimiters() {
 
   rateLimiterHealth = new RateLimiterMemory({
     points: 200,
+    duration: 60,
+  });
+
+  // SEC-P2C: Biometric limiter fallback
+  rateLimiterBiometric = new RateLimiterMemory({
+    points: 10,
     duration: 60,
   });
 
@@ -330,6 +350,51 @@ async function healthLimiterMiddleware(req, res, next) {
 }
 
 /**
+ * SEC-P2C Middleware: Rate limit biometric grab/ungrab endpoints.
+ *
+ * Keyed on the authenticated user's DB id (req.user.id) so a user rotating
+ * IPs or proxies is still counted against the same bucket.  Falls back to IP
+ * if the token was verified but the id field is absent (defensive coding).
+ *
+ * Limit: 10 requests per 60 seconds per user.
+ * On exceeded: 429 with Retry-After header; no internal detail leaked.
+ */
+async function biometricLimiterMiddleware(req, res, next) {
+  try {
+    if (shouldBypassRateLimit(req)) {
+      return next();
+    }
+
+    // Key on userId (not IP) so proxy rotation doesn't defeat the limit
+    const key = req.user?.id || req.user?.uid || req.ip || req.connection?.remoteAddress || 'unknown';
+
+    const res_rl = await rateLimiterBiometric.consume(key);
+
+    res.setHeader('RateLimit-Limit', 10);
+    res.setHeader('RateLimit-Remaining', res_rl.remainingPoints);
+    res.setHeader('RateLimit-Reset', new Date(Date.now() + res_rl.msBeforeNext));
+
+    next();
+  } catch (err) {
+    if (typeof err?.msBeforeNext === 'number') {
+      const retryAfter = Math.ceil(err.msBeforeNext / 1000);
+      res.setHeader('Retry-After', retryAfter);
+      console.warn(`[RateLimiter] Biometric limit exceeded user=${req.user?.id || req.user?.uid} ip=${req.ip} retryAfter=${retryAfter}s`);
+      return res.status(429).json({
+        status: 'error',
+        code: 429,
+        error_type: 'RATE_LIMIT_EXCEEDED',
+        message: 'Too many requests. Please wait before retrying.',
+        retryAfter,
+      });
+    }
+    // Redis/store backend error — fail-open to avoid blocking legitimate users
+    console.warn('[RateLimiter] biometricLimiter backend error (fail-open):', err?.message || err);
+    next();
+  }
+}
+
+/**
  * Cleanup: Close Redis connection on shutdown.
  */
 function closeRateLimiters() {
@@ -347,11 +412,11 @@ module.exports = {
   closeRateLimiters,
   initializeRateLimiters,
   // BUG-043 FIX: Alias exports matching the destructuring in server.js
-  // server.js uses: const { authLimiter, apiLimiter, healthLimiter } = require('./middleware/rateLimiter')
-  // Without these aliases those bindings were undefined — rate limiting was completely inactive.
   authLimiter:    authLimiterMiddleware,
   apiLimiter:     apiLimiterMiddleware,
   healthLimiter:  healthLimiterMiddleware,
   sessionLimiter: sessionLimiterMiddleware,
+  // SEC-P2C: Dedicated biometric grab/ungrab limiter
+  biometricLimiter: biometricLimiterMiddleware,
 };
 

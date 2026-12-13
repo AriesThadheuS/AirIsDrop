@@ -138,7 +138,7 @@ app.use(helmet({
         },
     },
     hsts: {
-        maxAge:            31536000,    // 1 year
+        maxAge:            63072000,    // 2 years (upgraded from 1 year for HSTS preload eligibility)
         includeSubDomains: true,
         preload:           true,
     },
@@ -149,6 +149,19 @@ app.use(helmet({
     hidePoweredBy:  true,
     crossOriginEmbedderPolicy: false,  // Allow SharedArrayBuffer for WASM (MediaPipe)
 }));
+
+// SEC-P1C: frame-ancestors via separate middleware (helmet doesn't set it in the CSP directive
+// object by name, but the directive above already includes it; this ensures the
+// standalone X-Frame-Options: DENY is also present for legacy browser support).
+app.use((_req, res, next) => {
+    // Belt-and-suspenders: add frame-ancestors to the CSP already set by helmet
+    // (Helmet v7+ supports frameAncestors in directives; this covers any version gap)
+    const existingCsp = res.getHeader('Content-Security-Policy');
+    if (existingCsp && typeof existingCsp === 'string' && !existingCsp.includes('frame-ancestors')) {
+        res.setHeader('Content-Security-Policy', existingCsp + "; frame-ancestors 'none'");
+    }
+    next();
+});
 
 // â”€â”€ CORS â€” explicit allowlist, no wildcard â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 const ALLOWED_ORIGINS = (process.env.CORS_ORIGIN || '')

@@ -308,6 +308,48 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
         return socket.emit('error', { code: 'SERVER_FULL', message: `Max sessions (${MAX_CONCURRENT_SESSIONS}) reached` });
       }
 
+      // ── SEC-P2B SS-1: DB ownership check ─────────────────────────────────
+      // Prevent any authenticated user from joining an arbitrary session they
+      // don't own. The session must exist in p2p_sessions and the socket's
+      // userId must match sender_uid or (for receivers) the row must still be
+      // open (receiver_uid IS NULL or already set to this user).
+      try {
+        const db = require('../config/db');
+        const [rows] = await db.query(
+          `SELECT sender_uid, receiver_uid, status FROM p2p_sessions WHERE session_id = ? LIMIT 1`,
+          [sessionId]
+        );
+        if (rows.length === 0) {
+          // Session doesn't exist in DB yet (may be created just-in-time by /stage).
+          // Allow join if the user is claiming the sender role and the session is new.
+          // Receivers must wait until the sender has staged.
+          if (role === 'receiver') {
+            log('warn', 'SEC-P2B: receiver tried to join non-existent session', { sessionId, userId: socket.userId });
+            return socket.emit('error', { code: 'SESSION_NOT_FOUND', message: 'Session not found. Wait for the sender to initialise the transfer.' });
+          }
+          // Sender creating a new session — allowed, will be created by /stage
+        } else {
+          const row = rows[0];
+          const senderMatch   = String(row.sender_uid)   === String(socket.userId);
+          const receiverMatch = !row.receiver_uid || String(row.receiver_uid) === String(socket.userId);
+          if (role === 'sender'   && !senderMatch) {
+            log('warn', 'SEC-P2B: unauthorized sender join attempt', { sessionId, userId: socket.userId, actual: row.sender_uid });
+            return socket.emit('error', { code: 'FORBIDDEN', message: 'Not authorised to join this session as sender.' });
+          }
+          if (role === 'receiver' && !receiverMatch) {
+            log('warn', 'SEC-P2B: unauthorized receiver join attempt', { sessionId, userId: socket.userId, actual: row.receiver_uid });
+            return socket.emit('error', { code: 'FORBIDDEN', message: 'Not authorised to join this session as receiver.' });
+          }
+        }
+      } catch (dbErr) {
+        // Non-fatal in development; block in production to prevent bypass
+        if (process.env.NODE_ENV === 'production') {
+          log('warn', 'SEC-P2B: DB ownership check failed — blocking join in production', { sessionId, error: dbErr.message });
+          return socket.emit('error', { code: 'SERVER_ERROR', message: 'Session verification failed. Please retry.' });
+        }
+        log('warn', 'SEC-P2B: DB ownership check failed (non-fatal in dev)', { sessionId, error: dbErr.message });
+      }
+
       // Join Socket.io room for this session
       await socket.join(sessionId);
 
@@ -445,9 +487,27 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
     });
 
     // ── EVENT: transfer_complete ──────────────────────────────────────────
+    // SEC-P2B SS-3: transfer_complete — require sender ownership before destroying session
     socket.on('transfer_complete', ({ sessionId, stats } = {}) => {
       if (!sessionId) return;
+      if (!_checkTokenExpiry(socket)) return;
+
+      // Only the sender of this session may declare it complete.
+      const sess = _sessions.get(sessionId);
+      if (!sess) {
+        return socket.emit('error', { code: 'SESSION_NOT_FOUND', message: `Session ${sessionId} not found` });
+      }
+      if (sess.senderId && sess.senderId !== socket.id) {
+        log('warn', 'SEC-P2B SS-3: unauthorized transfer_complete attempt', {
+          sessionId, attemptSocketId: socket.id, authorizedSenderId: sess.senderId,
+        });
+        return socket.emit('error', { code: 'FORBIDDEN', message: 'Only the session sender may complete the transfer.' });
+      }
+
       socket.to(sessionId).emit('transfer_complete', { sessionId, stats });
+      log('info', 'Transfer complete', { sessionId, stats });
+      _destroySession(sessionId);
+    });
 
     // ── EVENT: watch_session_receivers ────────────────────────────────────
     // Sender calls this after a successful GRAB to subscribe to receiver
@@ -477,13 +537,26 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
       if (!sid || typeof snrDb !== 'number') return;
       if (!_checkTokenExpiry(socket)) return;
 
+      // SEC-P2B SS-2: Verify this socket is the registered receiver for the session
+      const sessSnr = _sessions.get(sid);
+      if (!sessSnr) return;
+      if (sessSnr.receiverId && sessSnr.receiverId !== socket.id) {
+        log('warn', 'SEC-P2B SS-2: SNR spoofing attempt — socket is not registered receiver', {
+          sid, attemptSocketId: socket.id, authorizedReceiverId: sessSnr.receiverId,
+        });
+        return; // Silently drop — do not give attacker feedback
+      }
+
+      // Validate snrDb range (ultrasonic SNR physically bounded: 0–60 dB is realistic)
+      if (snrDb < 0 || snrDb > 100 || !isFinite(snrDb)) {
+        log('warn', 'SEC-P2B: Invalid snrDb value', { sid, snrDb });
+        return;
+      }
+
       // SNR → estimated distance (clamped 0.3–10 m)
       // Linear model: d(m) = 10 - (snrDb - 10) × 0.5  (higher SNR = closer)
       const rangeM    = Math.max(0.3, Math.min(10, 10 - (snrDb - 10) * 0.5));
       const withinRange = rangeM <= 10;  // always true in this model; kept for future threshold changes
-
-      const sess = _sessions.get(sid);
-      if (!sess) return;
 
       const payload = {
         sessionId:   sid,
@@ -495,8 +568,8 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
       };
 
       // Send to sender's socket directly (not broadcast to whole room)
-      if (sess.senderId) {
-        ns.to(sess.senderId).emit('receiver_range_update', payload);
+      if (sessSnr.senderId) {
+        ns.to(sessSnr.senderId).emit('receiver_range_update', payload);
       }
 
       log('info', 'Receiver SNR update', { sid, snrDb, rangeM });
@@ -508,17 +581,31 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
     // can display a live countdown without polling.
     socket.on('pro_window_tick', ({ sessionId: sid, secondsLeft, isWarning } = {}) => {
       if (!sid) return;
+      if (!_checkTokenExpiry(socket)) return;
+
+      // SEC-P2B SS-4: Only the registered sender may emit pro_window_tick.
+      // This prevents any socket from forging secondsLeft:0 to fake expiry.
+      const sessTick = _sessions.get(sid);
+      if (sessTick && sessTick.senderId && sessTick.senderId !== socket.id) {
+        log('warn', 'SEC-P2B SS-4: unauthorized pro_window_tick attempt', {
+          sid, attemptSocketId: socket.id, authorizedSenderId: sessTick.senderId,
+        });
+        return socket.emit('error', { code: 'FORBIDDEN', message: 'Only the session sender may emit window ticks.' });
+      }
+
+      // Clamp secondsLeft to valid range to prevent malformed payloads
+      const safeSecondsLeft = typeof secondsLeft === 'number' && isFinite(secondsLeft)
+        ? Math.max(-1, Math.min(60, Math.round(secondsLeft)))
+        : -1;
+
       // Relay to room (all receivers get the tick too)
-      socket.to(sid).emit('pro_window_tick', { sessionId: sid, secondsLeft, isWarning });
+      socket.to(sid).emit('pro_window_tick', { sessionId: sid, secondsLeft: safeSecondsLeft, isWarning: !!isWarning });
 
       // If expired, also emit pro_window_expired to the room
-      if (secondsLeft <= 0) {
+      if (safeSecondsLeft <= 0) {
         ns.to(sid).emit('pro_window_expired', { sessionId: sid });
         log('info', 'PRO window expired broadcast', { sid });
       }
-    });
-      log('info', 'Transfer complete', { sessionId, stats });
-      _destroySession(sessionId);
     });
 
     // ── EVENT: transfer_error ─────────────────────────────────────────────
