@@ -490,6 +490,7 @@ router.post('/upload-staged', verifyToken, (req, res, next) => {
       fileSizeBytes,
       md5Checksum,
       description,
+      initialPin,  // SEC-PIN: optional 4-8 digit PIN set at upload time
     } = req.body;
 
     // SECURITY FIX: Extract userId from authenticated user, not request body
@@ -515,6 +516,21 @@ router.post('/upload-staged', verifyToken, (req, res, next) => {
       console.warn(`[TransferAPI] Rejected malformed stagingSessionId from user ${userId}`);
       return err(res, 400, 'INVALID_SESSION_ID',
         'Session identifier must be 8–64 URL-safe characters (letters, digits, - or _)');
+    }
+
+    // ── SEC-PIN: Optional initial PIN hashing ─────────────────────────────
+    // If the sender includes an initialPin, validate it matches 4-8 digits
+    // and hash it to SHA-256 for storage.  An empty string '' is stored when
+    // no PIN is provided; /ungrab only enforces PIN if pin_hash is non-empty.
+    const PIN_HEX_RE_UPLOAD = /^[0-9]{4,8}$/;
+    let initialPinHash = '';
+    if (initialPin !== undefined && initialPin !== null && initialPin !== '') {
+      const pinStr = String(initialPin).trim();
+      if (!PIN_HEX_RE_UPLOAD.test(pinStr)) {
+        return err(res, 400, 'INVALID_PIN',
+          'initialPin must be a 4–8 digit numeric code');
+      }
+      initialPinHash = crypto.createHash('sha256').update(pinStr).digest('hex');
     }
 
     // ── FILE TYPE SECURITY — defense-in-depth server-side check ──────────
@@ -688,7 +704,7 @@ router.post('/upload-staged', verifyToken, (req, res, next) => {
         `INSERT INTO encrypted_sessions 
          (session_id, sender_id, file_name, file_path, file_size_bytes, 
           mime_type, status, subject, file_md5, pin_hash, pin_edit_count, created_at, expires_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', 0, NOW(), ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NOW(), ?)`,
         [
           stagingSessionId,
           userId,
@@ -698,7 +714,8 @@ router.post('/upload-staged', verifyToken, (req, res, next) => {
           mimeType,
           'STAGED_FOR_TRANSFER',
           description || 'Spatial transfer',
-          computedMd5,   // PART1-1: persist checksum so /complete can verify
+          computedMd5,
+          initialPinHash,  // SEC-PIN: '' when no PIN supplied; SHA-256 hex when PIN provided
           expiresAt,
         ]
       );
@@ -1232,7 +1249,8 @@ router.post('/ungrab', verifyToken, biometricLimiter, async (req, res) => {
     const {
       stagingSessionId,
       openHandHash,         // SHA-256 hash of open hand landmarks
-      openHandLandmarks     // 21-point MediaPipe landmarks for verification
+      openHandLandmarks,    // 21-point MediaPipe landmarks for verification
+      pin,                  // SEC-PIN: optional 4-8 digit PIN to verify against stored pin_hash
     } = req.body;
 
     // SECURITY FIX: Extract userId from authenticated user, not request body
@@ -1286,6 +1304,25 @@ router.post('/ungrab', verifyToken, biometricLimiter, async (req, res) => {
           `⚠️ WRONG HAND: This hand does not match the registered biometric for receiver account. ` +
           `(Similarity: ${(similarity * 100).toFixed(1)}%, required ≥${(BIOMETRIC_THRESHOLD * 100).toFixed(0)}%)`
         );
+      }
+
+      // ── SEC-PIN: Verify PIN if one was set on this session ────────────────────
+      if (!req.isSuperUser) {
+        const [pinRows] = await pool.execute(
+          `SELECT pin_hash FROM encrypted_sessions WHERE session_id = ? LIMIT 1`,
+          [stagingSessionId]
+        );
+        const storedPinHash = pinRows[0]?.pin_hash || '';
+        if (storedPinHash) {
+          if (!pin) {
+            return err(res, 403, 'PIN_REQUIRED', 'This transfer is PIN-protected. Please provide the PIN.');
+          }
+          const submittedHash = crypto.createHash('sha256').update(String(pin).trim()).digest('hex');
+          if (submittedHash !== storedPinHash) {
+            console.warn(`[TransferAPI] UNGRAB: Wrong PIN for session ${stagingSessionId}`);
+            return err(res, 403, 'WRONG_PIN', 'Incorrect PIN. Transfer blocked.');
+          }
+        }
       }
 
       // Similarity passed — fetch session and initiate transfer
@@ -2322,33 +2359,63 @@ router.post('/session/handshake-complete', verifyToken, async (req, res) => {
 // (STUB — implement based on your storage backend)
 // ─────────────────────────────────────────────────────────────────────────────
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Helper: Fetch encrypted payload from storage
+//
+// Resolution order (mirrors the /download endpoint):
+//   1. stagingAdapter (S3/GCS/memory) — present for P2P DataChannel path
+//   2. encrypted_file_links DB table  — present for the AES-256-GCM link path
+//
+// Returns a Buffer on success, null when genuinely not found, or throws on
+// unexpected storage errors (the caller maps null → 404, expiry → 410).
+// Never leaks internal path names, bucket URLs, or key material in errors.
+// ─────────────────────────────────────────────────────────────────────────────
+
 async function fetchEncryptedPayloadFromStorage(sessionId) {
+  // ── Path 1: in-process / S3 / GCS staging store (P2P DataChannel path) ──
   try {
-    // TODO: Replace with actual storage fetch (GCS, S3, local file, etc.)
-    // For now, return a mock encrypted binary (IV + ciphertext + tag)
-    // Format: 12 bytes IV + N bytes ciphertext + 16 bytes tag
+    const buf = await stagingAdapter.get(sessionId);
+    if (buf && buf.length > 0) {
+      return buf;
+    }
+    // null = expired/missing in adapter; fall through to DB path
+  } catch (adapterErr) {
+    // Non-fatal: log and try the DB path before giving up
+    console.warn(`[TransferAPI] stagingAdapter.get failed for ${sessionId}:`, adapterErr.message);
+  }
 
-    // Mock: Create a sample 256-byte encrypted blob
-    const mockIv = new Uint8Array(12);
-    const mockCiphertext = new Uint8Array(220);
-    const mockTag = new Uint8Array(16);
+  // ── Path 2: encrypted_file_links DB table (AES-256-GCM link path) ────────
+  try {
+    const [rows] = await pool.execute(
+      `SELECT encrypted_payload, file_size_bytes, expires_at
+       FROM encrypted_file_links
+       WHERE session_id = ?
+       LIMIT 1`,
+      [sessionId]
+    );
 
-    crypto.getRandomValues(mockIv);
-    crypto.getRandomValues(mockCiphertext);
-    crypto.getRandomValues(mockTag);
+    if (rows.length === 0) {
+      return null; // caller maps this to 404
+    }
 
-    const encrypted = new Uint8Array(mockIv.length + mockCiphertext.length + mockTag.length);
-    encrypted.set(mockIv, 0);
-    encrypted.set(mockCiphertext, mockIv.length);
-    encrypted.set(mockTag, mockIv.length + mockCiphertext.length);
+    const link = rows[0];
 
-    console.log(`[TransferAPI] Mock encrypted payload generated: ${encrypted.length} bytes`);
+    // Honour expiry: expired links are treated as gone (caller maps to 410)
+    if (link.expires_at && new Date(link.expires_at) < new Date()) {
+      console.info(`[TransferAPI] fetchEncryptedPayloadFromStorage: link expired for ${sessionId}`);
+      return null;
+    }
 
-    return encrypted;
+    if (!link.encrypted_payload) {
+      return null;
+    }
 
-  } catch (err) {
-    console.error('[TransferAPI] Error fetching encrypted payload:', err.message);
-    throw err;
+    // DB stores base64 ciphertext; convert to Buffer for uniform return type
+    return Buffer.from(link.encrypted_payload, 'base64');
+
+  } catch (dbErr) {
+    console.error('[TransferAPI] fetchEncryptedPayloadFromStorage DB error:', dbErr.message);
+    throw dbErr; // propagate; caller returns 500
   }
 }
 
@@ -2593,3 +2660,5 @@ router.get('/download/:sessionId', verifyToken, async (req, res) => {
 
 module.exports = router;
 module.exports._proWindows = _proWindows;
+module.exports.isDangerousFile = isDangerousFile;
+module.exports.sanitizeFilename = sanitizeFilename;

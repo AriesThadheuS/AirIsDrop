@@ -32,6 +32,8 @@ const fs       = require('fs');
 const pool     = require('../config/mysql');
 const admin    = require('../config/firebaseAdmin');
 
+const { isDangerousFile } = require('./transferRoutes');
+
 const router   = express.Router();
 
 // ── S3 SDK (AWS SDK v3 — optional peer dep) ────────────────────────────────
@@ -64,8 +66,7 @@ const upload = multer({
     storage: multer.memoryStorage(),
     limits:  { fileSize: parseInt(process.env.MAX_FILE_SIZE) || 1_073_741_824 },
     fileFilter: (_req, file, cb) => {
-        const blocked = /\.(exe|bat|sh|cmd|msi|ps1|vbs)$/i;
-        if (blocked.test(file.originalname)) {
+        if (isDangerousFile(file.originalname, file.mimetype)) {
             cb(new Error('Executable file types are not allowed'));
         } else {
             cb(null, true);
