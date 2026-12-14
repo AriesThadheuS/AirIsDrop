@@ -210,6 +210,15 @@
           class="absolute bottom-4 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-surface-container-lowest/90 border border-primary-container/40 backdrop-blur-md text-primary-container font-mono text-label-md text-center font-bold">
           GESTURE: DETECTING…
         </div>
+        <!-- HAND-VISIBILITY QUALITY CHIP — updated by handQuality events -->
+        <div id="hand-quality-chip"
+          class="absolute top-4 left-4 px-3 py-1 rounded-full bg-surface-container-lowest/90 border border-outline-variant/50 backdrop-blur-md font-mono text-[11px] text-outline tracking-wide">
+          👁 Waiting for hand…
+        </div>
+        <!-- Framing hint (pairs with the canvas reticle drawn by hand-tracking.js) -->
+        <div class="absolute bottom-16 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-surface-container-lowest/70 border border-outline-variant/30 backdrop-blur text-[10px] font-mono text-outline tracking-wider pointer-events-none">
+          Hold your hand inside the dashed guide — steady for auto-capture
+        </div>
       </div>
     </div>
 
@@ -267,7 +276,7 @@
           </div>
           <p class="text-body-md font-body-md text-on-surface font-medium">Drag &amp; drop open palm image or <span
               class="text-primary-container underline underline-offset-4 font-semibold">browse</span></p>
-          <span class="text-label-sm font-label-sm text-outline mt-1 font-mono">PNG, JPG, RAW (MAX 25MB)</span>
+          <span class="text-label-sm font-label-sm text-outline mt-1 font-mono">PNG · JPG · WEBP — up to 25 MB, 200–8192 px</span>
           <input type="file" id="open-hand-input" accept="image/*" class="hidden">
         </div>
         <div id="open-hand-status"
@@ -331,7 +340,7 @@
           </div>
           <p class="text-body-md font-body-md text-on-surface font-medium">Drag &amp; drop closed fist image or <span
               class="text-secondary underline underline-offset-4 font-semibold">browse</span></p>
-          <span class="text-label-sm font-label-sm text-outline mt-1 font-mono">PNG, JPG, RAW (MAX 25MB)</span>
+          <span class="text-label-sm font-label-sm text-outline mt-1 font-mono">PNG · JPG · WEBP — up to 25 MB, 200–8192 px</span>
           <input type="file" id="closed-fist-input" accept="image/*" class="hidden" disabled>
         </div>
         <div id="closed-fist-status"
@@ -547,11 +556,35 @@
       function renderStatusBadge(labelContainerId, confId, fileName, confText, isError) {
         const labelEl = document.getElementById(labelContainerId);
         if (!labelEl) return;
-        const badgeHtml = isError
-          ? `<div class="flex items-center gap-2 px-3 py-1 rounded-md bg-error-container/20 border border-error/40 text-error"><span class="text-label-sm font-label-sm uppercase font-bold tracking-wider">${fileName}</span></div>`
-          : `<div class="flex items-center gap-2 px-3 py-1 rounded-md bg-[rgba(0,255,136,0.08)] border border-[rgba(0,255,136,0.35)] text-[#00FF88]"><span class="w-1.5 h-1.5 rounded-full bg-[#00FF88] animate-pulse"></span><span class="text-label-sm font-label-sm uppercase font-bold tracking-wider">${fileName.slice(0, 30)} ✓ Locked</span></div>`;
-        const confClass = isError ? 'text-error' : 'text-[#00FF88]';
-        labelEl.innerHTML = `${badgeHtml}<span class="text-label-sm font-label-sm ${confClass} font-mono" id="${confId}">${confText}</span>`;
+        // XSS-SAFE: fileName may be attacker-controlled — build DOM with
+        // createElement + textContent. Never interpolate it into innerHTML.
+        labelEl.textContent = '';
+
+        const badge = document.createElement('div');
+        badge.className = isError
+          ? 'flex items-center gap-2 px-3 py-1 rounded-md bg-error-container/20 border border-error/40 text-error'
+          : 'flex items-center gap-2 px-3 py-1 rounded-md bg-[rgba(0,255,136,0.08)] border border-[rgba(0,255,136,0.35)] text-[#00FF88]';
+        if (!isError) {
+          const dot = document.createElement('span');
+          dot.className = 'w-1.5 h-1.5 rounded-full bg-[#00FF88] animate-pulse';
+          badge.appendChild(dot);
+        }
+        const badgeText = document.createElement('span');
+        badgeText.className = 'text-label-sm font-label-sm uppercase font-bold tracking-wider';
+        badgeText.textContent = isError
+          ? (fileName.length > 40 ? fileName.slice(0, 40) + '…' : fileName)
+          : (fileName.length > 30 ? fileName.slice(0, 30) + '… ✓' : fileName + ' ✓');
+        badge.appendChild(badgeText);
+
+        const conf = document.createElement('span');
+        conf.id = confId;
+        conf.className = isError
+          ? 'text-label-sm font-label-sm text-error font-mono'
+          : 'text-label-sm font-label-sm text-[#00FF88] font-mono';
+        conf.textContent = confText;
+
+        labelEl.appendChild(badge);
+        labelEl.appendChild(conf);
       }
 
       function wireDropZone(dropZoneId, inputId, labelEl, confEl, gestureType) {
@@ -566,17 +599,55 @@
       }
 
       async function handleFile(file, labelContainerId, confId, gestureType) {
-        if (!file || (file.type && !file.type.startsWith('image/'))) {
-          renderStatusBadge(labelContainerId, confId, 'Invalid image file', 'CONF: ERR', true);
-          window.showToast?.('Please select a valid image file (PNG, JPG, WebP).', 'error', 4000);
+        // ── UPLOAD HARDENING: whitelist, size cap, real decode + dimensions ──
+        const ALLOWED_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+        const MAX_BYTES = 25 * 1024 * 1024;
+        const MIN_DIM = 200, MAX_DIM = 8192;
+
+        const typeOk = !!(file && file.type && ALLOWED_TYPES.includes(file.type));
+        const extOk = /\.(png|jpe?g|webp)$/i.test(file?.name || '');
+        if (!file || (!typeOk && !extOk)) {
+          renderStatusBadge(labelContainerId, confId, 'Unsupported file type', 'CONF: ERR', true);
+          window.showToast?.('Please upload a PNG, JPG, or WebP image of a hand.', 'error', 4000);
+          return;
+        }
+        if (file.size > MAX_BYTES) {
+          renderStatusBadge(labelContainerId, confId, 'Image exceeds 25 MB', 'CONF: ERR', true);
+          window.showToast?.('Image is too large — please use a file under 25 MB.', 'error', 4000);
           return;
         }
 
-        renderStatusBadge(labelContainerId, confId, file.name, 'CONF: Processing…', false);
+        renderStatusBadge(labelContainerId, confId, file.name, 'CONF: Decoding…', false);
+
+        // Safe decode + dimension bounds. createImageBitmap rejects crafted
+        // polyglots that merely carry an image MIME, so only genuinely decodable
+        // images proceed to template extraction.
+        let bitmap = null;
+        try {
+          bitmap = await createImageBitmap(file);
+        } catch (_) {
+          renderStatusBadge(labelContainerId, confId, 'Corrupt or undecodable image', 'CONF: ERR', true);
+          window.showToast?.('That file could not be decoded as an image.', 'error', 4000);
+          return;
+        }
+        try {
+          if (bitmap.width < MIN_DIM || bitmap.height < MIN_DIM ||
+              bitmap.width > MAX_DIM || bitmap.height > MAX_DIM) {
+            renderStatusBadge(labelContainerId, confId,
+              `Image must be ${MIN_DIM}–${MAX_DIM}px per side`, 'CONF: ERR', true);
+            window.showToast?.(`Image resolution out of range (${bitmap.width}×${bitmap.height}). Use a photo between ${MIN_DIM} and ${MAX_DIM} pixels per side.`, 'error', 5000);
+            return;
+          }
+        } finally {
+          if (bitmap.close) bitmap.close();
+        }
 
         try {
           const isClosedFist = gestureType === 'FIST_CONTRACT';
           const landmarks = await extractImageLandmarks(file, isClosedFist);
+          if (!Array.isArray(landmarks) || landmarks.length !== 21) {
+            throw new Error('template extraction produced an invalid landmark set');
+          }
           if (window.HandTracking?.setEnrolledLandmarks) {
             if (isClosedFist) {
               window.HandTracking.setEnrolledLandmarks(null, landmarks);
@@ -587,7 +658,9 @@
           if (isClosedFist) _uploadStages.closedFist = true;
           else _uploadStages.openHand = true;
 
-          renderStatusBadge(labelContainerId, confId, file.name, 'CONF: 99.4%', false);
+          // Honest confidence readout: hashed template, deterministic,
+          // distinct from live-camera MediaPipe scoring.
+          renderStatusBadge(labelContainerId, confId, file.name, 'TPL: HASHED ✓', false);
           checkEnableButton();
         } catch (err) {
           renderStatusBadge(labelContainerId, confId, 'Extraction failed', 'CONF: ERR', true);
@@ -606,7 +679,20 @@
             closedFistDropzone?.classList.add('hover:border-secondary', 'hover:bg-secondary-container/10');
             closedFistInput?.removeAttribute('disabled');
             if (closedFistStatus && !_uploadStages.closedFist) {
-              closedFistStatus.innerHTML = '<div class="flex items-center gap-2 px-3 py-1 rounded-md bg-surface-container-high/80 border border-outline-variant/40 text-on-surface-variant"><span class="text-label-sm font-label-sm uppercase font-bold tracking-wider">Awaiting image</span></div><span class="text-label-sm font-label-sm text-outline font-mono" id="closed-fist-conf">CONF: --</span>';
+              // DOM-safe reset of the Stage-2 status row (no innerHTML filename risk)
+              closedFistStatus.textContent = '';
+              const pill = document.createElement('div');
+              pill.className = 'flex items-center gap-2 px-3 py-1 rounded-md bg-surface-container-high/80 border border-outline-variant/40 text-on-surface-variant';
+              const pillText = document.createElement('span');
+              pillText.className = 'text-label-sm font-label-sm uppercase font-bold tracking-wider';
+              pillText.textContent = 'Awaiting image';
+              pill.appendChild(pillText);
+              const conf = document.createElement('span');
+              conf.id = 'closed-fist-conf';
+              conf.className = 'text-label-sm font-label-sm text-outline font-mono';
+              conf.textContent = 'CONF: --';
+              closedFistStatus.appendChild(pill);
+              closedFistStatus.appendChild(conf);
             }
           }
           window.showToast?.('Stage 1 ✓ Complete — Stage 2 Unlocked', 'success', 4000);
@@ -619,9 +705,9 @@
       function checkEnableButton() {
         const btn = document.getElementById('save-biometrics-btn');
         if (!btn) return;
-        const oh = _uploadStages.openHand || document.getElementById('open-hand-conf')?.textContent?.includes('99');
-        const cf = _uploadStages.closedFist || document.getElementById('closed-fist-conf')?.textContent?.includes('99');
-        const ready = Boolean(oh && cf);
+        const imgReady = Boolean(_uploadStages.openHand && _uploadStages.closedFist);
+        const camReady = !!(window.HandTracking?.getState?.().enrolled);
+        const ready = imgReady || camReady;
         btn.disabled = !ready;
         if (ready) {
           btn.removeAttribute('disabled');
@@ -643,6 +729,34 @@
         const gestureLabel = document.getElementById('bio-gesture-label');
         if (e.detail?.step === 1 && gestureLabel) gestureLabel.textContent = 'OPEN HAND ✓ — Now show CLOSED FIST';
       });
+
+      // ── Camera-mode quality chip: mirror handQuality telemetry from
+      // hand-tracking.js so the user always knows whether their hand is
+      // visible/stable (no silent "DETECTING…" hang while MediaPipe loads
+      // or when lighting/positioning is poor).
+      window.addEventListener('handQuality', (e) => {
+        const chip = document.getElementById('hand-quality-chip');
+        if (!chip) return;
+        const d = e.detail || {};
+        if (d.detected && d.stable) {
+          chip.textContent = `👁 Hand visible · ${d.handedness ? d.handedness.toUpperCase() + ' · ' : ''}hold steady`;
+          chip.className = chip.className.replace(/text-\S+/, 'text-[#00FF88]');
+        } else if (d.detected) {
+          chip.textContent = '👁 Hand entering frame — hold steady…';
+          chip.className = chip.className.replace(/text-\S+/, 'text-yellow-400');
+        } else {
+          chip.textContent = '👁 No hand detected — move into the guide';
+          chip.className = chip.className.replace(/text-\S+/, 'text-outline');
+        }
+      });
+
+      // ── Camera teardown safety net (hand-tracking.js already stops tracks on
+      // pagehide/beforeunload): also release the stream when the user switches
+      // away from Live Camera mode mid-registration.
+      window.addEventListener('pagehide', () => {
+        try { window.HandTracking?.stopHandDetection?.(); } catch (_) {}
+        if (window._rxProCountdownInterval) { /* receiver page guard — noop here */ }
+      }, { once: true });
 
       /* — Save biometrics — calls hand-tracking.js saveBiometrics() — */
       document.getElementById('save-biometrics-btn')?.addEventListener('click', async () => {

@@ -69,12 +69,24 @@ async function initHandTracking(canvasElement) {
     HandTrackingState.canvas = canvasElement;
     HandTrackingState.ctx = canvasElement.getContext('2d');
     
-    // Load MediaPipe Hands
+    // Load MediaPipe Hands (resilient: retries + CDN fallback + timeout)
     if (typeof Hands === 'undefined') {
         await loadMediaPipeHands();
     }
-    
-    HandTrackingState.hands = new Hands(HANDS_CONFIG);
+
+    // MEDIAPIPE RESILIENCE: a CDN/constructor failure must never leave the UI
+    // silently hanging on "DETECTING…". Wrap the graph construction and surface
+    // a user-visible error state instead of throwing into an unhandled rejection.
+    try {
+        HandTrackingState.hands = new Hands(HANDS_CONFIG);
+    } catch (handsErr) {
+        console.error('[HandTracking] MediaPipe Hands construction failed:', handsErr.message);
+        updateBioGestureLabel('HAND TRACKING UNAVAILABLE — Reload page', false);
+        if (typeof window.showToast === 'function') {
+            window.showToast('Hand tracking failed to load. Please reload the page and retry.', 'error', 8000);
+        }
+        return false;
+    }
     
     HandTrackingState.hands.setOptions({
         ...HANDS_CONFIG,
@@ -88,18 +100,57 @@ async function initHandTracking(canvasElement) {
 }
 
 function loadMediaPipeHands() {
+    // RESILIENT LOADER (CDN failure must never silently hang registration):
+    //   - two CDN origins (primary jsDelivr, fallback unpkg)
+    //   - up to 2 attempts per origin
+    //   - 15s hard timeout per attempt
+    //   - rejects with a human-readable reason callers already surface as toast/label
+    const SOURCES = [
+        'https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js',
+        'https://unpkg.com/@mediapipe/hands/hands.js',
+    ];
+    const ATTEMPTS_PER_SOURCE = 2;
+    const TIMEOUT_MS = 15000;
+
     return new Promise((resolve, reject) => {
-        // Check if already loaded
-        if (typeof Hands !== 'undefined') {
-            resolve();
-            return;
-        }
-        
-        const script = document.createElement('script');
-        script.src = 'https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js';
-        script.onload = resolve;
-        script.onerror = reject;
-        document.head.appendChild(script);
+        if (typeof Hands !== 'undefined') { resolve(); return; }
+
+        let srcIdx = 0, attempt = 0;
+
+        const tryLoad = () => {
+            if (srcIdx >= SOURCES.length) {
+                reject(new Error('MediaPipe failed to load from all CDN sources'));
+                return;
+            }
+            const src = SOURCES[srcIdx];
+            const script = document.createElement('script');
+            script.src = src;
+            script.crossOrigin = 'anonymous';
+
+            const timer = setTimeout(() => {
+                script.onload = script.onerror = null;
+                script.remove();
+                advance(`timeout loading ${src}`);
+            }, TIMEOUT_MS);
+
+            const advance = (why) => {
+                clearTimeout(timer);
+                attempt += 1;
+                if (attempt >= ATTEMPTS_PER_SOURCE) { attempt = 0; srcIdx += 1; }
+                tryLoad();
+            };
+
+            script.onload = () => {
+                clearTimeout(timer);
+                if (typeof Hands !== 'undefined') resolve();
+                else advance(`loaded ${src} but Hands undefined`);
+            };
+            script.onerror = () => advance(`network error loading ${src}`);
+
+            document.head.appendChild(script);
+        };
+
+        tryLoad();
     });
 }
 
@@ -253,6 +304,55 @@ function onHandResults(results) {
     ctx.scale(-1, 1);
     ctx.drawImage(results.image, 0, 0, canvas.width, canvas.height);
     ctx.restore();
+
+    // ── ENROLLMENT FRAMING RETICLE ──────────────────────────────────────────
+    // During biometric registration, draw corner brackets + a center guide so
+    // the user knows exactly where to hold their hand ("framing guide").
+    if (HandTrackingState.enrollmentMode) {
+        const m = Math.round(Math.min(canvas.width, canvas.height) * 0.10); // inset margin
+        const L = Math.round(Math.min(canvas.width, canvas.height) * 0.12); // bracket arm length
+        ctx.save();
+        ctx.strokeStyle = 'rgba(0, 240, 255, 0.85)';
+        ctx.lineWidth = 3;
+        ctx.lineCap = 'round';
+        // Four corner brackets
+        [[m, m, 1, 1], [canvas.width - m, m, -1, 1],
+         [m, canvas.height - m, 1, -1], [canvas.width - m, canvas.height - m, -1, -1]]
+            .forEach(([x, y, sx, sy]) => {
+                ctx.beginPath();
+                ctx.moveTo(x, y + sy * L); ctx.lineTo(x, y); ctx.lineTo(x + sx * L, y);
+                ctx.stroke();
+            });
+        // Dashed center hint box (target zone)
+        ctx.setLineDash([8, 10]);
+        ctx.strokeStyle = 'rgba(0, 240, 255, 0.45)';
+        ctx.lineWidth = 2;
+        const bw = canvas.width  - m * 2.6;
+        const bh = canvas.height - m * 2.6;
+        ctx.strokeRect((canvas.width - bw) / 2, (canvas.height - bh) / 2, bw, bh);
+        ctx.restore();
+    }
+
+    // ── HAND-VISIBILITY QUALITY TELEMETRY ───────────────────────────────────
+    // Track consecutive detection streak so the registration UI can show
+    // "Hand visible ✓" vs "No hand detected — move into frame" instead of an
+    // eternally spinning DETECTING label. Dispatched (not polled) to keep
+    // sender/receiver pages untouched (they simply ignore the event).
+    HandTrackingState._detStreak =
+        (results.multiHandLandmarks && results.multiHandLandmarks.length > 0)
+            ? (HandTrackingState._detStreak || 0) + 1
+            : 0;
+    try {
+        window.dispatchEvent(new CustomEvent('handQuality', {
+            detail: {
+                detected: HandTrackingState._detStreak > 0,
+                stable:   HandTrackingState._detStreak >= 3,
+                streak:   HandTrackingState._detStreak,
+                handedness: HandTrackingState.handedness || null,
+                enrollmentMode: !!HandTrackingState.enrollmentMode,
+            }
+        }));
+    } catch (_) { /* telemetry only */ }
     
     if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
         const landmarks = results.multiHandLandmarks[0];

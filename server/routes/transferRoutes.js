@@ -525,6 +525,20 @@ router.post('/upload-staged', verifyToken, (req, res, next) => {
       return err(res, 400, 'MISSING_PARAMS', 'Required fields missing');
     }
 
+    // ── SESSION-ID INTEGRITY (SEC-SESS) ─────────────────────────────────────
+    // The server is the authority on session identifiers. A client-supplied
+    // stagingSessionId is accepted ONLY when it matches a strict, URL-safe,
+    // bounded charset. Anything else (traversal payloads, oversized strings,
+    // injection attempts) is rejected with 400. This prevents crafted IDs from
+    // colliding with or probing other users' sessions while keeping the
+    // existing client flow (sender.html performGrab) fully working.
+    const SESSION_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
+    if (typeof stagingSessionId !== 'string' || !SESSION_ID_RE.test(stagingSessionId)) {
+      console.warn(`[TransferAPI] Rejected malformed stagingSessionId from user ${userId}`);
+      return err(res, 400, 'INVALID_SESSION_ID',
+        'Session identifier must be 8–64 URL-safe characters (letters, digits, - or _)');
+    }
+
     // ── FILE TYPE SECURITY — defense-in-depth server-side check ──────────
     // multer fileFilter already blocked dangerous files at stream level.
     // This second check catches edge cases where fileFilter was bypassed
@@ -695,8 +709,8 @@ router.post('/upload-staged', verifyToken, (req, res, next) => {
       await pool.execute(
         `INSERT INTO encrypted_sessions 
          (session_id, sender_id, file_name, file_path, file_size_bytes, 
-          mime_type, status, subject, file_md5, created_at, expires_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?)`,
+          mime_type, status, subject, file_md5, pin_hash, pin_edit_count, created_at, expires_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', 0, NOW(), ?)`,
         [
           stagingSessionId,
           userId,
@@ -714,6 +728,12 @@ router.post('/upload-staged', verifyToken, (req, res, next) => {
       console.log(`[TransferAPI] Session created: ${stagingSessionId}`);
 
     } catch (dbErr) {
+      // Duplicate session_id (PK collision) → clean 409 instead of opaque 500
+      if (dbErr && (dbErr.code === 'ER_DUP_ENTRY' || /Duplicate entry/i.test(dbErr.message || ''))) {
+        console.warn(`[TransferAPI] Duplicate session_id on stage: ${stagingSessionId}`);
+        return err(res, 409, 'SESSION_ID_CONFLICT',
+          'A session with this ID already exists. Start a new transfer.');
+      }
       console.error('[TransferAPI] DB error creating session:', dbErr.message);
       return err(res, 500, 'DB_ERROR', 'Failed to create staging session');
     }
@@ -1094,7 +1114,8 @@ router.post('/grab', verifyToken, biometricLimiter, async (req, res) => {
 
       if (bioRows.length === 0) {
         console.warn(`[TransferAPI] GRAB: No registered biometric for user ${senderUserId}`);
-        return err(res, 403, 'BIOMETRIC_NOT_REGISTERED', 'Hand biometric not enrolled for this user');
+        return err(res, 403, 'BIOMETRIC_NOT_REGISTERED',
+          'Hand biometric not enrolled. Please visit the Hand Registration page to register your hand before sending files.');
       }
 
       // Parse registered landmarks (mysql2 auto-parses JSON columns into objects)
@@ -1261,7 +1282,8 @@ router.post('/ungrab', verifyToken, biometricLimiter, async (req, res) => {
 
       if (bioRows.length === 0) {
         console.warn(`[TransferAPI] UNGRAB: No registered biometric for user ${receiverUserId}`);
-        return err(res, 403, 'BIOMETRIC_NOT_REGISTERED', 'Hand biometric not enrolled for receiver');
+        return err(res, 403, 'BIOMETRIC_NOT_REGISTERED',
+          'Hand biometric not enrolled for this account. Please visit the Hand Registration page to register before receiving files.');
       }
 
       // Parse registered landmarks and compare with current UNGRAB gesture
@@ -2434,8 +2456,10 @@ router.get('/pending-grabs', verifyToken, async (req, res) => {
 
       let distanceMetres = null;
       let withinProximity = true; // default: allow when location unavailable on either side
+      // locationAvailable = true only when BOTH sides provided GPS — false means proximity is unverified
+      const locationAvailable = sLat !== null && sLon !== null && rxLat !== null && rxLon !== null;
 
-      if (sLat !== null && sLon !== null && rxLat !== null && rxLon !== null) {
+      if (locationAvailable) {
         distanceMetres = parseFloat(haversineMetres(rxLat, rxLon, sLat, sLon).toFixed(2));
         withinProximity = distanceMetres <= PROXIMITY_METRES;
       }
@@ -2448,6 +2472,7 @@ router.get('/pending-grabs', verifyToken, async (req, res) => {
         mimeType:         row.mime_type || 'application/octet-stream',
         status:           row.status,
         withinProximity,
+        locationAvailable, // NEW: false = GPS unavailable on sender or receiver; proximity is unverified
         distanceMetres,
         createdAt:        row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
         expiresAt:        row.expires_at instanceof Date ? row.expires_at.toISOString() : (row.expires_at || null),

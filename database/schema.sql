@@ -41,28 +41,90 @@ DROP PROCEDURE IF EXISTS add_users_role_col;
 -- ─────────────────────────────────────────────────────────────────────────────
 -- Table: encrypted_sessions
 -- 60-second ephemeral sessions for spatial hand-grab transfers
+-- ALIGNED with sql/setup_canonical.sql and transferRoutes.js column usage:
+--   sender_id / receiver_id (ownership), mime_type, file_md5,
+--   sender_verified / receiver_verified, transferred_at, initiated_at,
+--   updated_at, plus PRO-window columns and sender_plan_tier.
 -- ─────────────────────────────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS `encrypted_sessions` (
     `session_id`      VARCHAR(64)   NOT NULL,
     `sender_uid`      VARCHAR(128)  NOT NULL,
+    `sender_id`       VARCHAR(128)  NULL,
+    `receiver_id`     VARCHAR(128)  NULL,
     `file_name`       VARCHAR(255)  NOT NULL DEFAULT '',
     `file_size_bytes` BIGINT        NOT NULL DEFAULT 0,
     `file_path`       VARCHAR(512)  NOT NULL DEFAULT '',
+    `mime_type`       VARCHAR(128)  NULL,
+    `file_md5`        VARCHAR(32)   NULL COMMENT 'MD5 hex of staged file; enforced by /complete integrity check',
     `subject`         VARCHAR(255)  NOT NULL DEFAULT 'Untitled Transfer',
-    `pin_hash`        VARCHAR(255)  NOT NULL,
+    `pin_hash`        VARCHAR(255)  NOT NULL DEFAULT '',
     `pin_edit_count`  INT           NOT NULL DEFAULT 0,
     `sender_lat`      DOUBLE        DEFAULT NULL,
     `sender_lon`      DOUBLE        DEFAULT NULL,
-    `status`          ENUM('PENDING','DOWNLOADED','EXPIRED') NOT NULL DEFAULT 'PENDING',
+    `status`          VARCHAR(64)   NOT NULL DEFAULT 'PENDING',
+    `sender_verified`   TINYINT(1)  NOT NULL DEFAULT 0,
+    `receiver_verified`  TINYINT(1) NOT NULL DEFAULT 0,
+    `transferred_at`  DATETIME      NULL,
+    `expires_at`      DATETIME      NULL,
+    `initiated_at`    TIMESTAMP     NULL,
+    `updated_at`      TIMESTAMP     NULL ON UPDATE CURRENT_TIMESTAMP,
+    `transfer_completed_at` DATETIME NULL,
+    `pro_window_started_at`  DATETIME NULL,
+    `pro_window_expires_at`  DATETIME NULL,
+    `sender_plan_tier`      VARCHAR(32) NULL,
     `created_at`      TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (`session_id`),
-    INDEX `idx_sender_uid`  (`sender_uid`),
-    INDEX `idx_status`      (`status`),
-    INDEX `idx_created_at`  (`created_at`),
+    INDEX `idx_sender_uid`        (`sender_uid`),
+    INDEX `idx_status`           (`status`),
+    INDEX `idx_created_at`       (`created_at`),
+    INDEX `idx_enc_sender_status`(`sender_uid`, `status`),
     CONSTRAINT `fk_sessions_sender`
         FOREIGN KEY (`sender_uid`) REFERENCES `users`(`uid`)
         ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Idempotent column migration for PRE-EXISTING encrypted_sessions deployments.
+-- Safe to re-run: each ALTER fires only when the column is missing.
+-- (MySQL 8.0 lacks ADD COLUMN IF NOT EXISTS; MariaDB supports it natively.)
+-- ─────────────────────────────────────────────────────────────────────────────
+DROP PROCEDURE IF EXISTS `airisdrop_ensure_column`;
+DELIMITER $$
+CREATE PROCEDURE `airisdrop_ensure_column`(
+    IN p_table VARCHAR(64), IN p_column VARCHAR(64), IN p_ddl TEXT)
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME   = p_table
+          AND COLUMN_NAME  = p_column
+    ) THEN
+        SET @stmt = CONCAT('ALTER TABLE `', p_table, '` ADD COLUMN `', p_column, '` ', p_ddl);
+        PREPARE s FROM @stmt; EXECUTE s; DEALLOCATE PREPARE s;
+    END IF;
+END$$
+DELIMITER ;
+
+CALL airisdrop_ensure_column('encrypted_sessions', 'sender_id',            'VARCHAR(128) NULL');
+CALL airisdrop_ensure_column('encrypted_sessions', 'receiver_id',          'VARCHAR(128) NULL');
+CALL airisdrop_ensure_column('encrypted_sessions', 'mime_type',            'VARCHAR(128) NULL');
+CALL airisdrop_ensure_column('encrypted_sessions', 'file_md5',             'VARCHAR(32) NULL');
+CALL airisdrop_ensure_column('encrypted_sessions', 'sender_verified',       'TINYINT(1) NOT NULL DEFAULT 0');
+CALL airisdrop_ensure_column('encrypted_sessions', 'receiver_verified',    'TINYINT(1) NOT NULL DEFAULT 0');
+CALL airisdrop_ensure_column('encrypted_sessions', 'transferred_at',        'DATETIME NULL');
+CALL airisdrop_ensure_column('encrypted_sessions', 'expires_at',            'DATETIME NULL');
+CALL airisdrop_ensure_column('encrypted_sessions', 'initiated_at',          'TIMESTAMP NULL');
+CALL airisdrop_ensure_column('encrypted_sessions', 'updated_at',            'TIMESTAMP NULL ON UPDATE CURRENT_TIMESTAMP');
+CALL airisdrop_ensure_column('encrypted_sessions', 'transfer_completed_at', 'DATETIME NULL');
+CALL airisdrop_ensure_column('encrypted_sessions', 'pro_window_started_at', 'DATETIME NULL');
+CALL airisdrop_ensure_column('encrypted_sessions', 'pro_window_expires_at', 'DATETIME NULL');
+CALL airisdrop_ensure_column('encrypted_sessions', 'sender_plan_tier',      'VARCHAR(32) NULL');
+CALL airisdrop_ensure_column('encrypted_sessions', 'status',                "VARCHAR(64) NOT NULL DEFAULT 'PENDING' AFTER `pin_edit_count`");
+CALL airisdrop_ensure_column('encrypted_sessions', 'sender_lat',            'DOUBLE NULL');
+CALL airisdrop_ensure_column('encrypted_sessions', 'sender_lon',            'DOUBLE NULL');
+CALL airisdrop_ensure_column('encrypted_sessions', 'pin_hash',              "VARCHAR(255) NOT NULL DEFAULT ''");
+CALL airisdrop_ensure_column('encrypted_sessions', 'pin_edit_count',        'INT NOT NULL DEFAULT 0');
+DROP PROCEDURE IF EXISTS `airisdrop_ensure_column`;
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- Scheduled Event: Purge Expired Sessions
