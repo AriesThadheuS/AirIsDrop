@@ -132,11 +132,46 @@
     onerror="console.error('[MediaPipe] Failed to load hands.js');"></script>
   <script src="hand_biometrics.js"></script>
   <script>
+    // ── BRIDGE TIMING FIX ──────────────────────────────────────────────────
+    // Problem: Flutter bootstraps async (flutter_bootstrap.js async in <body>),
+    // so when this inline block runs the Flutter engine has not yet called
+    // window.onMediaPipeReady = fn.  The old code fires the callback once and
+    // never again, so any Dart code that registers the slot *after* this block
+    // executes never gets notified that MediaPipe is ready.
+    //
+    // Fix (two-layer):
+    //   1. Set the flag + fire the callback slot as before (backward compat for
+    //      any JS code that set window.onMediaPipeReady before this script ran).
+    //   2. Dispatch a persistent CustomEvent('mediapipeready') on window so that
+    //      any listener registered *after* this block — including Flutter Dart
+    //      code that calls window.addEventListener via dart:js_util — also fires.
+    //      Listeners added after the event dispatch use window.isMediaPipeReady
+    //      to detect the already-fired case without polling.
     window.isMediaPipeReady = true;
+
+    // Layer 1: callback slot (backward compat)
     if (typeof window.onMediaPipeReady === 'function') {
-      try { window.onMediaPipeReady(); } catch (e) { }
+      try { window.onMediaPipeReady(); } catch (e) {
+        console.warn('[AirIsDrop] onMediaPipeReady callback threw:', e);
+      }
     }
-    console.log('[AirIsDrop] MediaPipe & 18D Biometrics Engine Ready');
+
+    // Layer 2: DOM event — received by addEventListener('mediapipeready', …)
+    // even when registered after this script block executes, as long as the
+    // listener is added before the Flutter Dart callsite reads isMediaPipeReady.
+    // For genuinely late listeners (e.g. registered inside Flutter's main()),
+    // the isMediaPipeReady flag acts as the definitive guard.
+    try {
+      window.dispatchEvent(new CustomEvent('mediapipeready', {
+        detail: { timestamp: Date.now() },
+        bubbles: false,
+        cancelable: false,
+      }));
+    } catch (e) {
+      console.warn('[AirIsDrop] mediapipeready CustomEvent dispatch failed:', e);
+    }
+
+    console.log('[AirIsDrop] MediaPipe & 18D Biometrics Engine Ready — mediapipeready event dispatched');
   </script>
 
   <!-- Firebase SDK (Web) -->

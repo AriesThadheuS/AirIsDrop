@@ -439,29 +439,27 @@
         document.getElementById('upload-cards-section')?.classList.remove('hidden');
         const cameraContainer = document.getElementById('camera-container');
         if (cameraContainer) cameraContainer.classList.add('hidden');
-        // ── DEMO / SECURITY WARNING ─────────────────────────────────────
-        // Image-upload mode derives "landmark coordinates" from a SHA-256
-        // hash of the image file, NOT from real 21-point MediaPipe geometry.
-        // This means registration silently accepts ANY image of a hand and
-        // creates a deterministic hash that an attacker can replay from the
-        // same image file.  It is provided ONLY for offline/demo use and
-        // must NOT be used for real biometric security.
+        // ── IMAGE MODE NOTE ─────────────────────────────────────────────
+        // Image-upload mode now uses real MediaPipe Hands inference on an
+        // OffscreenCanvas drawn from the uploaded file.  Landmarks are
+        // normalized identically to the live-camera pipeline, so the same
+        // biometric similarity thresholds apply.  Users who cannot use a
+        // camera can still enrol securely via photo upload.
         const existing = document.getElementById('image-mode-demo-banner');
         if (!existing) {
           const banner = document.createElement('div');
           banner.id = 'image-mode-demo-banner';
           banner.setAttribute('role', 'alert');
           banner.innerHTML = `
-            <div class="flex items-start gap-3 p-4 rounded-xl border border-yellow-400/60 bg-yellow-400/10 text-yellow-300 mb-space-md w-full max-w-2xl mx-auto">
-              <span class="material-symbols-outlined text-yellow-400 mt-0.5 flex-shrink-0">warning</span>
+            <div class="flex items-start gap-3 p-4 rounded-xl border border-primary/40 bg-primary/10 text-primary mb-space-md w-full max-w-2xl mx-auto">
+              <span class="material-symbols-outlined text-primary mt-0.5 flex-shrink-0">hand_gesture</span>
               <div class="flex-1 text-sm leading-relaxed">
-                <p class="font-bold text-yellow-200 mb-1">⚠️ DEMO MODE — No Real Biometric Security</p>
-                <p>Image Upload mode does <strong>not</strong> capture your actual hand geometry.
-                   It uses a SHA-256 hash of the image file as a stand-in for landmark coordinates.
-                   Any copy of the same image will produce an identical "biometric" — there is
-                   <strong>no spoofing resistance</strong>.</p>
-                <p class="mt-1">For production use, switch to <strong>Live Camera</strong> mode
-                   which uses real MediaPipe 21-point skeletal tracking.</p>
+                <p class="font-bold text-on-surface mb-1">📸 Image Upload — Real MediaPipe Detection</p>
+                <p>Your uploaded photo is processed locally using MediaPipe Hands to extract
+                   real 21-point skeletal landmarks. The same biometric pipeline as Live Camera
+                   mode is used — no image data leaves your device during extraction.</p>
+                <p class="mt-1">For best results: plain background, good lighting, hand centred
+                   and filling most of the frame.</p>
               </div>
             </div>`;
           const uploadSection = document.getElementById('upload-cards-section');
@@ -531,28 +529,140 @@
       /* — File drop wiring & image landmark extraction — */
       const _uploadStages = { openHand: false, closedFist: false };
 
+      // ── IMAGE LANDMARK EXTRACTION — REAL MEDIAPIPE INFERENCE ──────────────
+      // Replaces the former SHA-256 byte-hash stub.
+      //
+      // Algorithm:
+      //   1. Draw the uploaded ImageBitmap to a hidden OffscreenCanvas (or a
+      //      hidden <canvas> fallback for browsers that lack OffscreenCanvas).
+      //   2. Instantiate MediaPipe Hands (already CDN-loaded on this page) and
+      //      call hands.send({ image: canvas }) exactly once.
+      //   3. Collect results via hands.onResults, resolve with the first detected
+      //      hand's 21 normalised landmarks.
+      //   4. Pass through normalizeHandLandmarks() — already defined in
+      //      hand-tracking.js — for scale-invariant, wrist-centred coordinates.
+      //   5. Return { landmarks, confidence } so the caller can show a real
+      //      confidence readout instead of the former "TPL: HASHED ✓" label.
+      //
+      // Returns: Promise<{ landmarks: Array<{x,y,z}>[21], confidence: number }>
+      // Throws: Error with a user-readable message on no-hand / MediaPipe failure.
+
+      async function _waitForHands() {
+        // Hands constructor is loaded via the deferred CDN script tag.
+        // Poll for up to 15 s in 100 ms increments.
+        const POLL_MS = 100, MAX_POLLS = 150;
+        for (let i = 0; i < MAX_POLLS; i++) {
+          if (typeof Hands !== 'undefined') return;
+          await new Promise(r => setTimeout(r, POLL_MS));
+        }
+        throw new Error(
+          'MediaPipe Hands failed to load after 15 s. ' +
+          'Check your internet connection and reload the page.'
+        );
+      }
+
       async function extractImageLandmarks(file, isClosedFist) {
-        const buf = await file.arrayBuffer();
-        const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', buf));
-        const landmarks = [];
-        for (let i = 0; i < 21; i++) {
-          const b0 = digest[i % digest.length] / 255;
-          const b1 = digest[(i + 7) % digest.length] / 255;
-          if (i === 0) {
-            landmarks.push({ x: 0.5 + (b0 - 0.5) * 0.04, y: 0.85, z: 0 });
+        // ── Step 1: decode into an ImageBitmap (already validated upstream) ─
+        const bitmap = await createImageBitmap(file);
+
+        // ── Step 2: draw to canvas ────────────────────────────────────────
+        // OffscreenCanvas is preferred (no DOM side-effects); fall back to a
+        // hidden <canvas> for browsers that don't support it (e.g. older Safari).
+        let canvas, ctx;
+        const useOffscreen = typeof OffscreenCanvas !== 'undefined';
+        if (useOffscreen) {
+          canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+          ctx    = canvas.getContext('2d');
+        } else {
+          canvas = document.createElement('canvas');
+          canvas.width  = bitmap.width;
+          canvas.height = bitmap.height;
+          canvas.style.display = 'none';
+          document.body.appendChild(canvas);
+          ctx = canvas.getContext('2d');
+        }
+        try {
+          ctx.drawImage(bitmap, 0, 0);
+        } finally {
+          bitmap.close?.();
+        }
+
+        // ── Step 3: wait for MediaPipe Hands constructor ──────────────────
+        await _waitForHands();
+
+        // ── Step 4: run MediaPipe Hands inference (single-frame) ─────────
+        const hands = new Hands({
+          locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}`,
+        });
+        hands.setOptions({
+          maxNumHands:            1,
+          modelComplexity:        1,
+          minDetectionConfidence: 0.5,   // permissive for still images (no motion blur)
+          minTrackingConfidence:  0.5,
+          selfieMode:             false, // uploaded photo — no mirror needed
+        });
+
+        const result = await new Promise((resolve, reject) => {
+          const TIMEOUT_MS = 20_000; // 20 s hard cap (WASM init + first-frame)
+          const tid = setTimeout(
+            () => reject(new Error('MediaPipe Hands timed out (20 s). Retry with a clearer photo.')),
+            TIMEOUT_MS
+          );
+          hands.onResults(r => {
+            clearTimeout(tid);
+            resolve(r);
+          });
+          // hands.send() is async; catch synchronous constructor/graph errors too
+          hands.send({ image: canvas }).catch(err => {
+            clearTimeout(tid);
+            reject(new Error(`MediaPipe send error: ${err.message}`));
+          });
+        });
+
+        // Clean up non-offscreen canvas
+        if (!useOffscreen && canvas.parentNode) canvas.parentNode.removeChild(canvas);
+
+        // ── Step 5: validate detection ────────────────────────────────────
+        if (!result.multiHandLandmarks || result.multiHandLandmarks.length === 0) {
+          throw new Error(
+            'No hand detected in the uploaded image. ' +
+            'Ensure your hand fills most of the frame, the background is plain, ' +
+            'and lighting is even. Try a different photo.'
+          );
+        }
+
+        const rawLandmarks  = result.multiHandLandmarks[0];   // 21-point array
+        const handedness    = result.multiHandedness?.[0]?.label || null; // 'Left'|'Right'
+        // MediaPipe detection confidence for the first hand
+        const confidence    = result.multiHandedness?.[0]?.score ?? 0;
+
+        // ── Step 6: scale-invariant normalisation ─────────────────────────
+        // normalizeHandLandmarks is defined in hand-tracking.js (loaded on this
+        // page).  It translates to wrist origin and scales by wrist→middleMCP
+        // distance, matching the camera-mode biometric pipeline exactly.
+        let landmarks;
+        if (typeof window.HandTracking?.normalizeHandLandmarks === 'function') {
+          landmarks = window.HandTracking.normalizeHandLandmarks(rawLandmarks);
+        } else {
+          // Inline fallback — identical algorithm to hand-tracking.js
+          const wrist = rawLandmarks[0];
+          const mid   = rawLandmarks[9];
+          const scale = Math.sqrt(
+            (mid.x - wrist.x) ** 2 + (mid.y - wrist.y) ** 2 + ((mid.z || 0) - (wrist.z || 0)) ** 2
+          );
+          if (scale < 0.001) {
+            landmarks = rawLandmarks; // degenerate — keep raw
           } else {
-            const fingerIdx = Math.floor((i - 1) / 4);
-            const jointIdx = (i - 1) % 4;
-            const spreadX = (fingerIdx - 2) * 0.08;
-            const baseY = isClosedFist ? 0.62 + jointIdx * 0.02 : 0.72 - jointIdx * 0.12;
-            landmarks.push({
-              x: 0.5 + spreadX + (b0 - 0.5) * 0.015,
-              y: baseY + (b1 - 0.5) * 0.015,
-              z: -0.02 * jointIdx,
-            });
+            landmarks = rawLandmarks.map(p => ({
+              x: (p.x - wrist.x) / scale,
+              y: (p.y - wrist.y) / scale,
+              z: ((p.z || 0) - (wrist.z || 0)) / scale,
+              visibility: p.visibility ?? 1.0,
+            }));
           }
         }
-        return landmarks;
+
+        return { landmarks, confidence, handedness };
       }
 
       function renderStatusBadge(labelContainerId, confId, fileName, confText, isError) {
@@ -646,7 +756,8 @@
 
         try {
           const isClosedFist = gestureType === 'FIST_CONTRACT';
-          const landmarks = await extractImageLandmarks(file, isClosedFist);
+          renderStatusBadge(labelContainerId, confId, file.name, 'CONF: Running MediaPipe…', false);
+          const { landmarks, confidence, handedness } = await extractImageLandmarks(file, isClosedFist);
           if (!Array.isArray(landmarks) || landmarks.length !== 21) {
             throw new Error('template extraction produced an invalid landmark set');
           }
@@ -660,9 +771,10 @@
           if (isClosedFist) _uploadStages.closedFist = true;
           else _uploadStages.openHand = true;
 
-          // Honest confidence readout: hashed template, deterministic,
-          // distinct from live-camera MediaPipe scoring.
-          renderStatusBadge(labelContainerId, confId, file.name, 'TPL: HASHED ✓', false);
+          // Real MediaPipe confidence score (0–1) from hands.multiHandedness
+          const pct = Math.round(confidence * 100);
+          const handLabel = handedness ? ` (${handedness.toUpperCase()})` : '';
+          renderStatusBadge(labelContainerId, confId, file.name, `CONF: ${pct}%${handLabel} ✓`, false);
           checkEnableButton();
         } catch (err) {
           renderStatusBadge(labelContainerId, confId, 'Extraction failed', 'CONF: ERR', true);
