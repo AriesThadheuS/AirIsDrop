@@ -233,7 +233,9 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
 
   <!-- Camera Preview (hidden, used by hand-tracking.js) -->
   <video id="sender-video" class="hidden" playsinline autoplay muted></video>
-  <canvas id="sender-canvas" class="hidden"></canvas>
+  <canvas id="sender-canvas" class="hidden"
+    role="img"
+    aria-label="Sender hand gesture detection canvas — detects closed-fist grab gesture to initiate file transfer."></canvas>
 
   <!-- Bottom Action Bar -->
   <div class="w-full tactical-glass rounded-2xl p-space-lg flex flex-col md:flex-row items-center justify-between gap-space-md border border-primary-container/30 relative">

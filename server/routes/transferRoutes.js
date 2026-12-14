@@ -31,6 +31,7 @@ const {
 const verifyToken = require('../middleware/verifyToken');
 const superUser   = require('../middleware/superUser');
 const { biometricLimiter } = require('../middleware/rateLimiter'); // SEC-P2C
+const stagingAdapter = require('../storage/stagingAdapter');      // SRE: persistent staging store
 
 const router = express.Router();
 
@@ -40,61 +41,38 @@ const err = (res, code, error_type, message) =>
   res.status(code).json({ status: 'error', code, error_type, message });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// BUG-HIGH-6 FIX: In-memory staging store with size cap + TTL eviction.
+// PERSISTENT STAGING STORE (SRE fix — survives Render cold-starts)
 //
-// ROOT CAUSE: The original code stored file buffers in a plain object with no
-// eviction, no size limit, and no TTL.  1 GB max upload × N concurrent uploads
-// = OOM crash.  The store was also never referenced for retrieval — it was a
-// write-only dead-code accumulator.
+// The original in-process Map() was lost on every process restart, leaving
+// receivers with silent 404s when Render's free tier spun up cold.
 //
-// FIX STRATEGY:
-//   - Hard cap: MAX_STAGED_BYTES total across all files (default 256 MB).
-//   - TTL:  each entry expires after STAGING_TTL_MS (default 10 min).
-//   - LRU-like eviction: when cap is exceeded, oldest entries are removed first.
-//   - TODO: Replace with GCS/S3 presigned-URL upload for production scale.
-//     Until cloud storage is wired, this in-process store handles the current
-//     single-instance Render free-tier deployment safely.
+// stagingAdapter (server/storage/stagingAdapter.js) selects a driver in order:
+//   1. S3 / S3-compatible   — STAGING_S3_BUCKET + AWS credentials
+//   2. GCS                  — STAGING_GCS_BUCKET + GOOGLE_APPLICATION_CREDENTIALS
+//   3. In-memory Map        — fallback for local dev / test (no cloud env)
+//
+// All three call-sites remain unchanged in shape; we wrap async adapter calls
+// in .catch() so a cloud I/O error falls back to a clear STAGED_FILE_EXPIRED
+// error rather than an unhandled rejection.
 // ─────────────────────────────────────────────────────────────────────────────
 
-const MAX_STAGED_BYTES  = parseInt(process.env.MAX_STAGED_BYTES  || String(256 * 1024 * 1024), 10); // 256 MB
-const STAGING_TTL_MS    = parseInt(process.env.STAGING_TTL_MS    || String(10 * 60 * 1000),    10); // 10 min
-const _stagingStore     = new Map(); // sessionId → { buffer, expiresAt, sizeBytes }
-let   _totalStagedBytes = 0;
+// MAX_STAGED_BYTES / STAGING_TTL_MS remain env-driven for in-memory cap
+const MAX_STAGED_BYTES  = parseInt(process.env.MAX_STAGED_BYTES  || String(256 * 1024 * 1024), 10);
+const STAGING_TTL_MS    = parseInt(process.env.STAGING_TTL_MS    || String(10 * 60 * 1000),    10);
 
-function _stagingEvict() {
-  const now = Date.now();
-  for (const [id, entry] of _stagingStore.entries()) {
-    if (entry.expiresAt < now) {
-      _totalStagedBytes -= entry.sizeBytes;
-      _stagingStore.delete(id);
-    }
-  }
+// Thin async wrappers kept so existing call-sites need minimal changes
+async function _stagingPut(sessionId, buffer) {
+  await stagingAdapter.put(sessionId, buffer);
 }
 
-function _stagingPut(sessionId, buffer) {
-  _stagingEvict();
-  // If still over cap, evict oldest entries until we have room
-  if (_totalStagedBytes + buffer.length > MAX_STAGED_BYTES) {
-    const entries = [..._stagingStore.entries()].sort((a, b) => a[1].expiresAt - b[1].expiresAt);
-    for (const [id, entry] of entries) {
-      _totalStagedBytes -= entry.sizeBytes;
-      _stagingStore.delete(id);
-      if (_totalStagedBytes + buffer.length <= MAX_STAGED_BYTES) break;
-    }
-  }
-  if (_totalStagedBytes + buffer.length > MAX_STAGED_BYTES) {
-    throw new Error(`Staging store full (${MAX_STAGED_BYTES} bytes). Try again shortly.`);
-  }
-  _stagingStore.set(sessionId, { buffer, sizeBytes: buffer.length, expiresAt: Date.now() + STAGING_TTL_MS });
-  _totalStagedBytes += buffer.length;
+async function _stagingGet(sessionId) {
+  return stagingAdapter.get(sessionId);
 }
 
-function _stagingDelete(sessionId) {
-  const entry = _stagingStore.get(sessionId);
-  if (entry) {
-    _totalStagedBytes -= entry.sizeBytes;
-    _stagingStore.delete(sessionId);
-  }
+async function _stagingDelete(sessionId) {
+  await stagingAdapter.del(sessionId).catch(e =>
+    console.warn('[TransferAPI] stagingDelete warning:', e.message)
+  );
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -738,11 +716,9 @@ router.post('/upload-staged', verifyToken, (req, res, next) => {
       return err(res, 500, 'DB_ERROR', 'Failed to create staging session');
     }
 
-    // BUG-HIGH-6 FIX: Use the capped staging store (see _stagingPut above).
-    // Old code stored the buffer in a plain module-level object that accumulated
-    // indefinitely and was never evicted — OOM on sustained upload load.
+    // SRE: Use persistent staging adapter (S3/GCS/memory) so files survive restarts.
     try {
-      _stagingPut(stagingSessionId, fileBuffer);
+      await _stagingPut(stagingSessionId, fileBuffer);
     } catch (storeErr) {
       console.warn('[TransferAPI] Staging store full:', storeErr.message);
       return err(res, 503, 'STAGING_FULL', storeErr.message);
@@ -902,8 +878,8 @@ router.post('/cancel-staging', verifyToken, async (req, res) => {
 
     console.log(`[TransferAPI] Staging cancelled: ${stagingSessionId} by user ${userId}`);
 
-    // BUG-HIGH-6 FIX: evict from in-memory staging store to free memory immediately
-    _stagingDelete(stagingSessionId);
+    // SRE: Delete from persistent staging store (async, non-blocking)
+    _stagingDelete(stagingSessionId).catch(() => {});
 
     return ok(res, {
       stagingSessionId,
@@ -1528,8 +1504,8 @@ function scheduleSessionPurge(sessionId, delayMs) {
   const timerId = setTimeout(async () => {
     // Always delete from map first (before async DB call that might throw)
     purgeTimers.delete(sessionId);
-    // BUG-HIGH-6 FIX: evict from staging store when session TTL fires
-    _stagingDelete(sessionId);
+    // SRE: evict from persistent staging store when session TTL fires
+    _stagingDelete(sessionId).catch(() => {});
     try {
       const [result] = await pool.execute(
         `DELETE FROM encrypted_sessions 

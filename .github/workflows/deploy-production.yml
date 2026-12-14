@@ -71,6 +71,35 @@ jobs:
         run: node -e "JSON.parse(require('fs').readFileSync('firebase.json','utf8')); console.log('firebase.json valid')"
       - name: "Validate render.yaml"
         run: python3 -c "import yaml; yaml.safe_load(open('render.yaml')); print('render.yaml valid')"
+      - name: "npm audit — root dependencies (high+ severity)"
+        # Checks for known CVEs in root-level deps (Playwright, dev tooling).
+        # Uses --audit-level=high so moderate/low advisories are logged but
+        # do NOT block the deploy.  Critical/high CVEs do block.
+        # --omit=dev mirrors the production install set.
+        # Secrets are never read or printed in this step.
+        run: |
+          echo "=== npm audit: root (high+ severity) ==="
+          npm audit --omit=dev --audit-level=high 2>&1 || {
+            echo "::warning::npm audit found high/critical vulnerabilities in root deps — review output above"
+            exit 1
+          }
+        continue-on-error: false
+      - name: "npm audit — server/ dependencies (high+ severity)"
+        # server/ has its own package.json / node_modules (Express, mysql2, etc.)
+        working-directory: server
+        run: |
+          if [ -f package.json ]; then
+            echo "=== Installing server/ deps for audit ==="
+            npm install --omit=dev --ignore-scripts 2>&1 | tail -5
+            echo "=== npm audit: server/ (high+ severity) ==="
+            npm audit --omit=dev --audit-level=high 2>&1 || {
+              echo "::warning::npm audit found high/critical vulnerabilities in server/ deps — review output above"
+              exit 1
+            }
+          else
+            echo "No server/package.json — skipping server/ audit"
+          fi
+        continue-on-error: false
       - name: "Confirm no production secrets committed"
         run: |
           # Only block actual secret files (the untracked .env and server/.env).

@@ -199,7 +199,9 @@
       <div
         class="relative w-full aspect-video rounded-xl overflow-hidden border border-primary-container/40 shadow-[0_0_20px_rgba(0,240,255,0.2)] bg-surface-container-lowest flex items-center justify-center">
         <video id="bio-video" class="absolute inset-0 w-full h-full object-cover" playsinline autoplay muted></video>
-        <canvas id="bio-canvas" class="absolute inset-0 w-full h-full"></canvas>
+        <canvas id="bio-canvas" class="absolute inset-0 w-full h-full"
+          role="img"
+          aria-label="Live camera feed showing your hand for biometric registration. Position your hand inside the guide frame and hold steady."></canvas>
         <!-- CULPRIT 2 FIX: Live handedness badge (RIGHT/LEFT HAND DETECTED) -->
         <div id="handedness-badge"
           class="absolute top-4 right-4 hidden px-4 py-2 rounded-full bg-surface-container-lowest/90 border border-primary-container/60 backdrop-blur-md shadow-[0_0_12px_rgba(0,240,255,0.4)] font-mono text-label-md font-bold text-primary-container tracking-wider">
