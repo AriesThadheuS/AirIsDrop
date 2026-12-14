@@ -802,8 +802,14 @@ document.addEventListener('DOMContentLoaded', () => {
       // Show confirmed transfer details section
       const confirmBanner = document.createElement('div');
       confirmBanner.className = 'flex items-center gap-2 px-3 py-2 rounded-lg bg-green-500/10 border border-green-400/40 text-green-300 text-sm font-mono mt-2 mx-4 mb-2';
-      confirmBanner.innerHTML = `<span class="material-symbols-outlined text-[18px]">verified</span>
-        <span>Receiver verified · ${data.similarity}% biometric match · Downloading…</span>`;
+      // XSS-SAFE: server-supplied similarity is rendered via textContent only
+      const cbIcon = document.createElement('span');
+      cbIcon.className = 'material-symbols-outlined text-[18px]';
+      cbIcon.textContent = 'verified';
+      const cbText = document.createElement('span');
+      cbText.textContent = `Receiver verified · ${String(data.similarity)}% biometric match · Downloading…`;
+      confirmBanner.appendChild(cbIcon);
+      confirmBanner.appendChild(cbText);
       const panel2 = document.getElementById('incoming-request-panel');
       if (panel2) panel2.querySelector('.relative')?.appendChild(confirmBanner);
 

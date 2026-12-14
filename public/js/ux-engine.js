@@ -591,12 +591,16 @@
   function showErrorRecovery (containerId, message, { retryFn, homeFn } = {}) {
     const el = document.getElementById(containerId);
     if (!el) return;
+    // XSS-SAFE: the template below interpolates only internal constants and
+    // sanitized container ids. The caller-supplied `message` is deliberately
+    // NOT interpolated — it is written afterwards via textContent.
+    const safeId = String(containerId).replace(/[^A-Za-z0-9_-]/g, '');
     el.innerHTML = `
       <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:40px 24px;text-align:center;min-height:220px">
         <span class="material-symbols-outlined" style="font-size:42px;color:#ff4d6d;filter:drop-shadow(0 0 12px rgba(255,77,109,0.5))">error_outline</span>
-        <p style="font-family:'Inter',sans-serif;font-size:14px;color:#b9cacb;max-width:320px;line-height:1.6">${message}</p>
+        <p data-ux-error-message style="font-family:'Inter',sans-serif;font-size:14px;color:#b9cacb;max-width:320px;line-height:1.6"></p>
         <div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center">
-          ${retryFn ? `<button onclick="window.__uxErrRetry_${containerId}()" style="display:flex;align-items:center;gap:6px;padding:10px 22px;border-radius:8px;background:rgba(0,240,255,0.08);border:1px solid rgba(0,240,255,0.35);color:#00f0ff;font-weight:700;font-size:12px;letter-spacing:0.06em;text-transform:uppercase;cursor:pointer">
+          ${retryFn ? `<button onclick="window.__uxErrRetry_${safeId}()" style="display:flex;align-items:center;gap:6px;padding:10px 22px;border-radius:8px;background:rgba(0,240,255,0.08);border:1px solid rgba(0,240,255,0.35);color:#00f0ff;font-weight:700;font-size:12px;letter-spacing:0.06em;text-transform:uppercase;cursor:pointer">
             <span class="material-symbols-outlined" style="font-size:16px">refresh</span>Retry Session
           </button>` : ''}
           <button onclick="window.location.href='home.html'" style="display:flex;align-items:center;gap:6px;padding:10px 22px;border-radius:8px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.12);color:#b9cacb;font-weight:600;font-size:12px;letter-spacing:0.06em;text-transform:uppercase;cursor:pointer">
@@ -605,7 +609,9 @@
         </div>
       </div>
     `;
-    if (retryFn) window[`__uxErrRetry_${containerId}`] = retryFn;
+    const msgEl = el.querySelector('[data-ux-error-message]');
+    if (msgEl) msgEl.textContent = String(message ?? '');
+    if (retryFn) window[`__uxErrRetry_${safeId}`] = retryFn;
   }
 
   // ─────────────────────────────────────────────────────────

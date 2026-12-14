@@ -118,7 +118,14 @@
       const icon = type === 'error' ? 'error' : type === 'success' ? 'check_circle' : 'info';
 
       toast.className = `p-4 mb-2 rounded-lg ${bgClass} border font-body-md backdrop-blur-md flex items-center gap-2`;
-      toast.innerHTML = `<span class="material-symbols-outlined text-[18px]">${icon}</span><span>${message}</span>`;
+      // XSS-SAFE: message may embed server error text — render via textContent
+      const tIcon = document.createElement('span');
+      tIcon.className = 'material-symbols-outlined text-[18px]';
+      tIcon.textContent = icon;
+      const tMsg = document.createElement('span');
+      tMsg.textContent = String(message);
+      toast.appendChild(tIcon);
+      toast.appendChild(tMsg);
       root.appendChild(toast);
 
       setTimeout(() => toast.remove(), 4000);

@@ -1147,7 +1147,7 @@ function showAlertBanner(status, message) {
           font-size: 13px;
           color: #e2e2ec;
           line-height: 1.5;
-        " id="alert-message">${message}</div>
+        " id="alert-message"></div>
       </div>
       <button id="alert-dismiss-btn" style="
         background: none;
@@ -1165,6 +1165,11 @@ function showAlertBanner(status, message) {
   `;
 
   document.body.appendChild(banner);
+
+  // XSS-SAFE: server-derived alert message is injected via textContent only —
+  // never through template interpolation into innerHTML.
+  const msgEl = banner.querySelector('#alert-message');
+  if (msgEl) msgEl.textContent = String(message ?? '');
 
   // Dismiss button listener
   const dismissBtn = banner.querySelector('#alert-dismiss-btn');

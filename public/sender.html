@@ -693,11 +693,21 @@ document.addEventListener('DOMContentLoaded', () => {
           }
           const color = inRange ? 'text-green-300' : 'text-yellow-400';
           const icon  = inRange ? 'wifi'          : 'wifi_off';
-          row.innerHTML = `
-            <span class="material-symbols-outlined text-[14px] ${color}">${icon}</span>
-            <span class="flex-1 text-on-surface-variant">${(receiverInfo.userId || id).slice(0, 14)}</span>
-            <span class="${color} font-semibold">~${rangeM.toFixed(1)} m</span>
-            <span class="${inRange ? 'text-green-400' : 'text-yellow-400'}">${inRange ? '✓ IN RANGE' : '⚠ OUT OF RANGE'}</span>`;
+          // XSS-SAFE: receiver identity rendered via textContent, never innerHTML
+          row.textContent = '';
+          const rIcon = document.createElement('span');
+          rIcon.className = `material-symbols-outlined text-[14px] ${color}`;
+          rIcon.textContent = icon;
+          const rId = document.createElement('span');
+          rId.className = 'flex-1 text-on-surface-variant';
+          rId.textContent = String(receiverInfo.userId || id).slice(0, 14);
+          const rRange = document.createElement('span');
+          rRange.className = `${color} font-semibold`;
+          rRange.textContent = `~${Number(rangeM).toFixed(1)} m`;
+          const rState = document.createElement('span');
+          rState.className = inRange ? 'text-green-400' : 'text-yellow-400';
+          rState.textContent = inRange ? '✓ IN RANGE' : '⚠ OUT OF RANGE';
+          row.appendChild(rIcon); row.appendChild(rId); row.appendChild(rRange); row.appendChild(rState);
           if (countEl) countEl.textContent = String(listEl.children.length);
         }
 
