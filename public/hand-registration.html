@@ -966,16 +966,41 @@
         banner.id = 'enrollment-result-banner';
         banner.setAttribute('role', 'alert');
         banner.className = `flex items-start gap-3 p-4 rounded-xl border ${bannerClass} w-full max-w-2xl mx-auto mb-space-md`;
-        banner.innerHTML = `
-          <span class="material-symbols-outlined text-[22px] flex-shrink-0 mt-0.5">${icon}</span>
-          <div class="flex-1">
-            <p class="font-bold text-sm leading-tight mb-1">${title}</p>
-            <p class="text-xs leading-relaxed opacity-90">${detail}</p>
-          </div>
-          <button class="flex-shrink-0 p-1 rounded opacity-70 hover:opacity-100 transition-opacity"
-                  aria-label="Dismiss" onclick="this.closest('#enrollment-result-banner')?.remove()">
-            <span class="material-symbols-outlined text-[18px]">close</span>
-          </button>`;
+
+        // ── XSS-SAFE DOM construction ────────────────────────────────────
+        // title and detail may contain server-returned error messages that are
+        // attacker-influenced (e.g. a 409 conflictMsg from biometric save).
+        // Build with createElement + textContent — never interpolate into innerHTML.
+        const iconSpan = document.createElement('span');
+        iconSpan.className = 'material-symbols-outlined text-[22px] flex-shrink-0 mt-0.5';
+        iconSpan.textContent = icon; // icon is from iconMap[type] — a fixed whitelist
+
+        const flexDiv = document.createElement('div');
+        flexDiv.className = 'flex-1';
+
+        const titleEl = document.createElement('p');
+        titleEl.className = 'font-bold text-sm leading-tight mb-1';
+        titleEl.textContent = title;
+
+        const detailEl = document.createElement('p');
+        detailEl.className = 'text-xs leading-relaxed opacity-90';
+        detailEl.textContent = detail;
+
+        flexDiv.appendChild(titleEl);
+        flexDiv.appendChild(detailEl);
+
+        const dismissBtn = document.createElement('button');
+        dismissBtn.className = 'flex-shrink-0 p-1 rounded opacity-70 hover:opacity-100 transition-opacity';
+        dismissBtn.setAttribute('aria-label', 'Dismiss');
+        dismissBtn.onclick = function() { this.closest('#enrollment-result-banner')?.remove(); };
+        const dismissIcon = document.createElement('span');
+        dismissIcon.className = 'material-symbols-outlined text-[18px]';
+        dismissIcon.textContent = 'close';
+        dismissBtn.appendChild(dismissIcon);
+
+        banner.appendChild(iconSpan);
+        banner.appendChild(flexDiv);
+        banner.appendChild(dismissBtn);
 
         // Insert above the save button
         const saveBtn = document.getElementById('save-biometrics-btn');
