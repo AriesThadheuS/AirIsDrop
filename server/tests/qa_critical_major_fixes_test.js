@@ -32,13 +32,17 @@ Module.prototype.require = function(id) {
   return originalRequire.apply(this, arguments);
 };
 
+if (!process.env.JWT_SECRET) {
+  process.env.JWT_SECRET = crypto.randomBytes(32).toString('hex');
+}
+
 const { LivenessDetector } = require('../middleware/biometricLiveness');
 const {
-  generateSessionToken,
-  validateSessionToken,
-  sessionAuthMiddleware,
+  createSessionBinding,
+  verifySessionBinding,
+  verifySessionOwnership,
 } = require('../middleware/sessionAuth');
-const { ToFDistanceCalibrator } = require('../../public/js/ultrasonic_tof_calibration.js');
+const { ToFDistanceCalibrator } = require('../../public/js/ultrasonic-tof-calibration.js');
 
 // ============================================================
 // P1-1: BIOMETRIC LIVENESS DETECTION TESTS
@@ -69,12 +73,12 @@ describe('P1-1: Biometric Liveness Detection', () => {
     const baseTime = Date.now();
     let landmarks;
 
-    // Generate 15 frames with varying depth (Z-axis motion)
+    // Generate 15 frames with realistic 3D hand depth + temporal motion
     for (let i = 0; i < 15; i++) {
       landmarks = Array(21).fill(null).map((_, idx) => ({
-        x: 0.5 + (Math.sin(i * 0.2) * 0.05),
-        y: 0.5 + (Math.cos(i * 0.2) * 0.05),
-        z: 0.1 + (Math.sin(i * 0.1) * 0.03), // Z varies across frames
+        x: 0.5 + (Math.sin(i * 0.25) * 0.05) + (idx * 0.004),
+        y: 0.5 + (Math.cos(i * 0.25) * 0.05) + (idx * 0.004),
+        z: 0.1 + (idx * 0.005) + (Math.sin(i * 0.2) * 0.03),
       }));
 
       const result = detector.addFrame(landmarks, baseTime + (i * 33));
@@ -88,15 +92,18 @@ describe('P1-1: Biometric Liveness Detection', () => {
   });
 
   it('should measure depth variance correctly', () => {
-    const landmarks = Array(21).fill(null).map((_, idx) => ({
-      x: 0.5,
-      y: 0.5,
-      z: 0.1 + (idx * 0.005), // Varying Z values
-    }));
+    const baseTime = Date.now();
+    for (let f = 0; f < 6; f++) {
+      const landmarks = Array(21).fill(null).map((_, idx) => ({
+        x: 0.5,
+        y: 0.5,
+        z: 0.1 + (idx * 0.005) + (f * 0.01), // Varying Z values across landmarks
+      }));
+      detector.addFrame(landmarks, baseTime + f * 33);
+    }
 
-    detector.addFrame(landmarks, Date.now());
-    const metrics = detector.getQualityMetrics();
-    assert(metrics.checks.depthVariance.value > 0.001, 'Depth variance should be detectable');
+    const depthCheck = detector._checkDepthVariance();
+    assert(depthCheck.value > 0.001, 'Depth variance should be detectable');
   });
 
   it('should generate valid dynamic gesture challenge', () => {
@@ -129,9 +136,9 @@ describe('P1-1: Biometric Liveness Detection', () => {
       detector.addFrame(staticLandmarks, baseTime + (i * 33));
     }
 
-    const metrics = detector.getQualityMetrics();
+    const velocityCheck = detector._checkVelocity();
     // Should detect low/zero velocity
-    assert(metrics.checks.velocity.value < 0.001 || metrics.checks.velocity.value === 0,
+    assert(velocityCheck.value < 0.001 || velocityCheck.value === 0,
       'Velocity should be near-zero for video playback');
   });
 
@@ -159,72 +166,44 @@ describe('P1-1: Biometric Liveness Detection', () => {
 // ============================================================
 
 describe('P1-2: P2P Session Authorization', () => {
-  it('should generate valid session token', () => {
+  it('should generate valid 64-char hex session binding', () => {
     const sessionId = 'sess_' + crypto.randomBytes(8).toString('hex');
-    const userId = 'user_' + crypto.randomBytes(8).toString('hex');
-
-    const token = generateSessionToken(sessionId, userId);
-    assert(token, 'Token should be generated');
-    assert(token.length === 64, 'Token should be 64-char hex');
+    const binding = createSessionBinding(sessionId, 'sender');
+    assert(binding, 'Binding should be generated');
+    assert.strictEqual(binding.length, 64, 'Binding should be 64-char hex');
   });
 
-  it('should validate matching session token', () => {
+  it('should verify matching session binding', () => {
     const sessionId = 'sess_' + crypto.randomBytes(8).toString('hex');
-    const userId = 'user_' + crypto.randomBytes(8).toString('hex');
-
-    const token = generateSessionToken(sessionId, userId);
-    const validation = validateSessionToken(sessionId, token);
-
-    assert(validation.valid === true, 'Valid token should pass validation');
-    assert(validation.userId === userId, 'Should return correct userId');
+    const binding = createSessionBinding(sessionId, 'sender');
+    assert.strictEqual(verifySessionBinding(binding, sessionId, 'sender'), true, 'Matching binding should verify');
   });
 
-  it('should reject mismatched session token', () => {
+  it('should reject mismatched session binding', () => {
     const sessionId = 'sess_' + crypto.randomBytes(8).toString('hex');
-    const userId = 'user_' + crypto.randomBytes(8).toString('hex');
-
-    generateSessionToken(sessionId, userId);
-
-    const wrongToken = crypto.randomBytes(32).toString('hex');
-    const validation = validateSessionToken(sessionId, wrongToken);
-
-    assert(validation.valid === false, 'Invalid token should fail validation');
-    assert(validation.reason === 'token_mismatch', 'Should report token mismatch');
+    createSessionBinding(sessionId, 'sender');
+    const wrongBinding = crypto.randomBytes(32).toString('hex');
+    assert.strictEqual(verifySessionBinding(wrongBinding, sessionId, 'sender'), false, 'Wrong binding should fail');
   });
 
-  it('should reject missing session token', () => {
+  it('should reject missing or malformed session binding', () => {
     const sessionId = 'sess_' + crypto.randomBytes(8).toString('hex');
-
-    const validation = validateSessionToken(sessionId, null);
-    assert(validation.valid === false, 'Missing token should fail');
-    assert(validation.reason === 'missing_session_token', 'Should report missing token');
+    assert.strictEqual(verifySessionBinding(null, sessionId, 'sender'), false, 'Null binding should fail');
+    assert.strictEqual(verifySessionBinding('not-hex', sessionId, 'sender'), false, 'Malformed binding should fail');
   });
 
-  it('should reject expired session token', (done) => {
+  it('should reject cross-role session binding (sender vs receiver)', () => {
     const sessionId = 'sess_' + crypto.randomBytes(8).toString('hex');
-    const userId = 'user_' + crypto.randomBytes(8).toString('hex');
-
-    const token = generateSessionToken(sessionId, userId);
-
-    // Simulate token expiry (would normally happen after 5 minutes)
-    // For testing, we'd need to mock the cache TTL
-    // This test documents the behavior
-
-    assert(token, 'Token generated');
-    done();
+    const senderBinding = createSessionBinding(sessionId, 'sender');
+    assert.strictEqual(verifySessionBinding(senderBinding, sessionId, 'receiver'), false, 'Cross-role binding must fail');
   });
 
-  it('should support constant-time token comparison', () => {
+  it('should support consistent constant-time binding verification', () => {
     const sessionId = 'sess_' + crypto.randomBytes(8).toString('hex');
-    const userId = 'user_' + crypto.randomBytes(8).toString('hex');
-
-    const token = generateSessionToken(sessionId, userId);
-
-    // Multiple validations should succeed
-    const val1 = validateSessionToken(sessionId, token);
-    const val2 = validateSessionToken(sessionId, token);
-
-    assert(val1.valid === true && val2.valid === true, 'Consistent validation');
+    const binding = createSessionBinding(sessionId, 'receiver');
+    assert.strictEqual(verifySessionBinding(binding, sessionId, 'receiver'), true);
+    assert.strictEqual(verifySessionBinding(binding, sessionId, 'receiver'), true);
+    assert.strictEqual(typeof verifySessionOwnership, 'function', 'verifySessionOwnership middleware exported');
   });
 });
 
@@ -458,14 +437,13 @@ describe('Integration: All P1 & P2 Fixes', () => {
     const challenge = detector.generateChallenge();
     assert(challenge.id, 'Should have challenge');
 
-    // Step 3: Create session
+    // Step 3: Create session binding
     const sessionId = 'sess_' + crypto.randomBytes(8).toString('hex');
-    const token = generateSessionToken(sessionId, 'user123');
-    assert(token, 'Should have session token');
+    const binding = createSessionBinding(sessionId, 'sender');
+    assert(binding, 'Should have session binding');
 
-    // Step 4: Validate session
-    const validation = validateSessionToken(sessionId, token);
-    assert(validation.valid === true, 'Session should be valid');
+    // Step 4: Validate session binding
+    assert.strictEqual(verifySessionBinding(binding, sessionId, 'sender'), true, 'Session binding should be valid');
   });
 
   it('should support complete distance measurement flow', () => {
