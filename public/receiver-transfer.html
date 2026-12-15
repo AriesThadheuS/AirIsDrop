@@ -1,4 +1,4 @@
-﻿<!-- AirIsDrop - Receiver (Transfer Alert & Visualizer) -->
+<!-- AirIsDrop - Receiver (Transfer Alert & Visualizer) -->
 <!DOCTYPE html><html class="dark" lang="en"><head>
 <meta charset="utf-8">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
@@ -11,106 +11,7 @@
 <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Outfit:wght@400;600;700;800&amp;display=swap" rel="stylesheet">
 <!-- Tailwind CSS -->
-<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
-<script id="tailwind-config">
-    tailwind.config = {
-      darkMode: "class",
-      theme: {
-        extend: {
-          "colors": {
-            "outline": "#849495",
-            "surface-variant": "#33343c",
-            "on-error-container": "#ffdad6",
-            "on-tertiary-fixed": "#00210c",
-            "on-tertiary": "#003919",
-            "on-surface": "#e2e2ec",
-            "surface-container-high": "#282a31",
-            "outline-variant": "#3b494b",
-            "secondary-container": "#6b13af",
-            "inverse-on-surface": "#2e3038",
-            "primary-fixed-dim": "#00dbe9",
-            "secondary-fixed": "#f1dbff",
-            "tertiary-fixed-dim": "#00e479",
-            "on-tertiary-container": "#006d37",
-            "surface": "#11131a",
-            "surface-container-highest": "#33343c",
-            "surface-tint": "#00dbe9",
-            "on-primary-fixed": "#002022",
-            "tertiary-fixed": "#60ff99",
-            "secondary-fixed-dim": "#deb7ff",
-            "primary-container": "#00f0ff",
-            "on-secondary-container": "#d4a5ff",
-            "on-primary-fixed-variant": "#004f54",
-            "on-error": "#690005",
-            "secondary": "#deb7ff",
-            "tertiary-container": "#00f985",
-            "primary-fixed": "#7df4ff",
-            "surface-container-lowest": "#0c0e15",
-            "background": "#11131a",
-            "error-container": "#93000a",
-            "on-surface-variant": "#b9cacb",
-            "on-primary": "#00363a",
-            "primary": "#dbfcff",
-            "on-secondary-fixed": "#2d0050",
-            "surface-container": "#1d1f27",
-            "surface-dim": "#11131a",
-            "on-background": "#e2e2ec",
-            "on-secondary": "#4a007f",
-            "on-tertiary-fixed-variant": "#005228",
-            "on-primary-container": "#006970",
-            "surface-container-low": "#191b23",
-            "on-secondary-fixed-variant": "#680eac",
-            "inverse-surface": "#e2e2ec",
-            "tertiary": "#daffde",
-            "surface-bright": "#373941",
-            "error": "#ffb4ab",
-            "inverse-primary": "#006970"
-          },
-          "borderRadius": {
-            "DEFAULT": "0.25rem",
-            "lg": "0.5rem",
-            "xl": "0.75rem",
-            "full": "9999px"
-          },
-          "spacing": {
-            "gutter-desktop": "1.5rem",
-            "margin-desktop": "2.5rem",
-            "space-xl": "2rem",
-            "gutter": "1.5rem",
-            "space-xs": "0.25rem",
-            "space-sm": "0.5rem",
-            "margin": "2rem",
-            "space-md": "1rem",
-            "space-lg": "1.5rem"
-          },
-          "fontFamily": {
-            "label-lg": ["Outfit"],
-            "headline-lg": ["Outfit"],
-            "headline-xl": ["Outfit"],
-            "headline-sm": ["Outfit"],
-            "headline-md": ["Outfit"],
-            "label-md": ["Outfit"],
-            "label-sm": ["Outfit"],
-            "body-md": ["Inter"],
-            "body-sm": ["Inter"],
-            "body-lg": ["Inter"]
-          },
-          "fontSize": {
-            "label-lg": ["14px", { "lineHeight": "20px", "letterSpacing": "0.08em", "fontWeight": "700" }],
-            "headline-lg": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.01em", "fontWeight": "700" }],
-            "headline-xl": ["48px", { "lineHeight": "56px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
-            "headline-sm": ["20px", { "lineHeight": "28px", "letterSpacing": "0.01em", "fontWeight": "600" }],
-            "headline-md": ["24px", { "lineHeight": "32px", "letterSpacing": "0em", "fontWeight": "600" }],
-            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.06em", "fontWeight": "600" }],
-            "label-sm": ["10px", { "lineHeight": "14px", "letterSpacing": "0.1em", "fontWeight": "600" }],
-            "body-md": ["14px", { "lineHeight": "20px", "letterSpacing": "0em", "fontWeight": "400" }],
-            "body-sm": ["12px", { "lineHeight": "16px", "letterSpacing": "0.01em", "fontWeight": "400" }],
-            "body-lg": ["16px", { "lineHeight": "24px", "letterSpacing": "0em", "fontWeight": "400" }]
-          }
-        }
-      }
-    }
-  </script>
+<link rel="stylesheet" href="css/tailwind-compiled.css">
 
     <link rel="stylesheet" href="css/style.css">
     <script>
@@ -137,7 +38,7 @@
 <div class="fixed top-0 left-1/2 -translate-x-1/2 w-full max-w-[1400px] h-[500px] pointer-events-none bg-gradient-to-b from-primary-container/10 via-transparent to-transparent blur-3xl z-0"></div>
 <!-- Top Navigation Bar -->
 <header class="bg-surface-container-lowest/80 dark:bg-surface-container-lowest/80 backdrop-blur-xl docked full-width top-0 sticky z-50 border-b border-outline-variant/40 shadow-[0_0_25px_rgba(0,240,255,0.08)] relative">
-<div class="flex justify-between items-center w-full px-gutter-desktop py-space-sm max-w-[1600px] mx-auto">
+<div class="flex justify-between items-center w-full px-4 lg:px-gutter-desktop py-space-sm max-w-[1600px] mx-auto gap-2">
 <!-- Logo -->
 <div class="flex items-center gap-space-sm">
 <div class="w-8 h-8 rounded-lg bg-surface-container-low border border-primary-container/40 flex items-center justify-center shadow-[0_0_15px_rgba(0,240,255,0.3)]">
@@ -147,7 +48,7 @@
 <span class="hidden xl:inline-block ml-space-xs px-2 py-0.5 rounded-full border border-tertiary-container/30 bg-tertiary-container/10 text-tertiary-container text-label-sm font-label-sm tracking-wider">RECEIVER MESH ONLINE</span>
 </div>
 <!-- Navigation Links -->
-<nav class="hidden md:flex items-center space-x-8">
+<nav class="hidden lg:flex items-center space-x-6">
 <a class="text-on-surface-variant hover:text-primary transition-all duration-200 text-label-md font-label-md hover:text-primary-container" href="home.html">Home</a>
 <a class="text-on-surface-variant hover:text-primary transition-all duration-200 text-label-md font-label-md hover:text-primary-container" href="sender.html">Sender</a>
 <!-- ACTIVE tab with neon cyan glow & underline -->
@@ -159,8 +60,8 @@
 <a class="text-on-surface-variant hover:text-primary transition-all duration-200 text-label-md font-label-md hover:text-primary-container" href="profile.html">Profile</a>
 </nav>
 <!-- Trailing Actions -->
-<div class="flex items-center gap-space-md">
-<div class="flex items-center gap-2 border-r border-outline-variant/40 pr-space-md text-on-surface-variant">
+<div class="flex items-center gap-2 lg:gap-space-md">
+<div class="hidden sm:flex items-center gap-2 border-r border-outline-variant/40 pr-2 lg:pr-space-md text-on-surface-variant">
 <!-- Ultrasonic indicator dot -->
 <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-container border border-primary-container/30 text-label-sm font-mono text-primary-container shadow-[0_0_10px_rgba(0,240,255,0.2)]">
 <span class="w-2 h-2 rounded-full bg-primary-container shadow-[0_0_8px_rgba(0,240,255,0.9)] animate-ping"></span>
@@ -181,7 +82,7 @@
       <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&amp;fit=crop&amp;w=120&amp;q=80" alt="User" class="w-full h-full object-cover rounded-full">
       <span class="absolute bottom-0 right-0 w-2 h-2 bg-emerald-400 rounded-full ring-2 ring-slate-950"></span>
     </div>
-    <div class="text-left hidden md:block">
+    <div class="text-left hidden lg:block">
       <div class="text-xs font-bold text-slate-100 flex items-center gap-1" id="rx-transfer-nav-user">User</div>
       <div class="text-[10px] text-cyan-400 font-mono tracking-wider">ZK-Enrolled</div>
     </div>

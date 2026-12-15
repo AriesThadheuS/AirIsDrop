@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html class="dark overflow-x-hidden" lang="en">
 <head>
 <meta charset="utf-8">
@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
 <style>@font-face{font-family:'Material Symbols Outlined';font-display:block}</style>
-<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link rel="stylesheet" href="css/tailwind-compiled.css">
 <script src="js/tailwind-config.js"></script>
 <style>
 html, body { overflow-x: hidden; max-width: 100vw; }
@@ -97,7 +97,7 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
         <div class="relative flex items-center rounded-lg bg-[#0B0D14]/70 backdrop-blur-[10px] border border-outline-variant/60 input-glow transition-all duration-200">
           <span class="material-symbols-outlined text-outline pl-3 text-[18px]">key</span>
           <input class="w-full bg-transparent border-0 px-3 py-2 text-white font-body-md text-body-md tracking-wider focus:ring-0 focus:outline-none placeholder-white/30" id="signup-password" name="password" placeholder="Create Master Passcode" type="password" required autocomplete="new-password">
-          <button class="pr-3 text-outline hover:text-primary-container transition-colors focus:outline-none" id="toggleSignupPass" type="button">
+          <button class="pr-3 min-w-[32px] min-h-[32px] flex items-center justify-center text-outline hover:text-primary-container transition-colors focus:outline-none" id="toggleSignupPass" type="button" aria-label="Toggle password visibility">
             <span class="material-symbols-outlined text-[18px]" id="su-eye-icon">visibility</span>
           </button>
         </div>

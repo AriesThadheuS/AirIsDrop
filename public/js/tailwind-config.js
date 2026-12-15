@@ -2,6 +2,7 @@
 // Single source of truth extracted from inline script blocks (F9 fix)
 // Referenced by all HTML pages: <script src="js/tailwind-config.js"></script>
 
+if (typeof tailwind !== 'undefined') {
 tailwind.config = {
   darkMode: "class",
   theme: {
@@ -48,4 +49,5 @@ tailwind.config = {
       }
     }
   }
+};
 }
