@@ -100,7 +100,7 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
 
 <!-- ══ TOP NAV ══ -->
 <header class="docked full-width top-0 sticky z-50 bg-surface-container-lowest/80 backdrop-blur-xl border-b border-outline-variant/40 shadow-[0_0_25px_rgba(0,240,255,0.08)] relative">
-  <div class="flex justify-between items-center w-full px-gutter-desktop py-space-sm max-w-[1600px] mx-auto">
+  <div class="flex justify-between items-center w-full px-4 lg:px-gutter-desktop py-space-sm max-w-[1600px] mx-auto gap-2">
     <!-- Logo & Status -->
     <div class="flex items-center gap-space-md">
       <a class="flex items-center gap-space-xs group" href="landingpage.html">
@@ -123,19 +123,13 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
       <a class="text-on-surface-variant hover:text-primary-container transition-colors text-label-md font-label-md" href="#pricing">Pricing</a>
     </nav>
     <!-- CTAs -->
-    <div class="flex items-center gap-space-sm">
+    <div class="flex items-center gap-space-sm shrink-0">
       <div class="hidden lg:flex items-center gap-2 mr-2 text-primary-container/60">
         <span class="material-symbols-outlined text-[18px] hover:text-primary-container transition-colors cursor-pointer">sensors</span>
         <span class="material-symbols-outlined text-[18px] hover:text-primary-container transition-colors cursor-pointer">wifi_tethering</span>
       </div>
-      <a class="px-4 py-1.5 rounded-lg font-label-md text-label-md tracking-wider text-primary-container bg-white/[0.04] backdrop-blur-[12px] border border-primary-container/40 hover:bg-primary-container/15 hover:border-primary-container transition-all duration-200 active:scale-95 shadow-[0_0_12px_rgba(0,240,255,0.1)]" href="login.html" data-route="login">Login</a>
-      <a class="px-4 py-1.5 rounded-lg font-label-md text-label-md tracking-wider text-surface-container-lowest font-bold bg-primary-container hover:bg-white border border-primary-container shadow-[0_0_16px_rgba(0,240,255,0.35)] hover:shadow-[0_0_24px_rgba(0,240,255,0.6)] transition-all duration-200 active:scale-95" href="signup.html" data-route="signup">Sign Up</a>
-      <a class="relative group px-5 py-1.5 rounded-lg font-label-md text-label-md tracking-wider text-white font-bold bg-gradient-to-r from-primary-container to-[#7B2CBF] border border-white/35 shadow-[0_0_16px_rgba(0,240,255,0.35)] hover:shadow-[0_0_24px_rgba(0,240,255,0.6)] hover:brightness-110 active:scale-95 transition-all duration-200" href="home.html" data-route="home">
-        <span class="relative z-10 flex items-center gap-1.5">
-          <span>Launch Space</span>
-          <span class="material-symbols-outlined text-[15px]">arrow_forward</span>
-        </span>
-      </a>
+      <a id="nav-login-btn" class="px-4 py-2 min-h-[44px] inline-flex items-center justify-center whitespace-nowrap rounded-lg font-label-md text-label-md tracking-wider text-primary-container bg-white/[0.04] backdrop-blur-[12px] border border-primary-container/40 hover:bg-primary-container/15 hover:border-primary-container transition-all duration-200 active:scale-95 shadow-[0_0_12px_rgba(0,240,255,0.1)]" href="login.html?switch=1" data-route="login">Login</a>
+      <a id="nav-signup-btn" class="px-4 py-2 min-h-[44px] inline-flex items-center justify-center whitespace-nowrap rounded-lg font-label-md text-label-md tracking-wider text-surface-container-lowest font-bold bg-primary-container hover:bg-white border border-primary-container shadow-[0_0_16px_rgba(0,240,255,0.35)] hover:shadow-[0_0_24px_rgba(0,240,255,0.6)] transition-all duration-200 active:scale-95" href="signup.html?signup=1" data-route="signup">Sign Up</a>
     </div>
   </div>
 </header>
@@ -617,9 +611,9 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
     try {
       var p = JSON.parse(atob(t.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));
       if (p.exp && p.exp * 1000 > Date.now()) {
-        // User is authenticated — update CTAs
-        document.querySelectorAll('a[href="login.html"], a[href="signup.html"]').forEach(function(a) {
-          if (a.textContent.match(/login|sign up|start|get started/i)) {
+        // User is authenticated — upgrade hero/main CTA only; keep header Login & Sign Up clean
+        document.querySelectorAll('main a[href^="signup.html"]').forEach(function(a) {
+          if (a.textContent.match(/start|get started|sign up/i)) {
             a.href = 'dashboard.html';
             a.textContent = 'Open Dashboard →';
           }

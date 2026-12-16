@@ -527,6 +527,25 @@ async function main() {
     await page.goto(`${baseUrl}/landingpage.html`, { waitUntil: 'domcontentloaded' });
     record('G-Landing', 'landingpage.html', 'Has CTA link to signup/login/dashboard', (await page.locator('a[href*="signup"], a[href*="login"], a[href*="dashboard"]').count()) >= 1);
     record('G-Landing', 'landingpage.html', 'Has footer links to privacy and terms', (await page.locator('a[href*="privacy"]').count()) >= 1 && (await page.locator('a[href*="terms"]').count()) >= 1);
+    const hdrAuthBtns = await page.evaluate(() => {
+      const login = document.getElementById('nav-login-btn');
+      const signup = document.getElementById('nav-signup-btn');
+      const hdrText = document.querySelector('header')?.innerText || '';
+      return {
+        loginText: login?.textContent?.trim(),
+        signupText: signup?.textContent?.trim(),
+        hasLaunchSpace: /Launch Space/i.test(hdrText),
+        hasOpenDashInHeader: /Open Dashboard/i.test(hdrText),
+      };
+    });
+    record('G-Landing', 'landingpage.html', 'Header has strictly Login & Sign Up buttons (no Launch Space / duplicate Open Dashboard)', hdrAuthBtns.loginText === 'Login' && hdrAuthBtns.signupText === 'Sign Up' && !hdrAuthBtns.hasLaunchSpace && !hdrAuthBtns.hasOpenDashInHeader, JSON.stringify(hdrAuthBtns));
+    await page.click('#nav-login-btn');
+    await page.waitForTimeout(400);
+    record('C-Navigation', 'landingpage.html', 'Header Login button navigates to login.html without bounce', page.url().includes('login'), `url=${page.url()}`);
+    await page.goto(`${baseUrl}/landingpage.html`, { waitUntil: 'domcontentloaded' });
+    await page.click('#nav-signup-btn');
+    await page.waitForTimeout(400);
+    record('C-Navigation', 'landingpage.html', 'Header Sign Up button navigates to signup.html without bounce', page.url().includes('signup'), `url=${page.url()}`);
 
     await page.goto(`${baseUrl}/dashboard.html`, { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(300);
