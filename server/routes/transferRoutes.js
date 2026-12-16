@@ -570,8 +570,8 @@ router.post('/upload-staged', verifyToken, (req, res, next) => {
     } else
     try {
       const [userRows] = await pool.execute(
-        `SELECT plan_tier, plan_expires_at FROM users WHERE uid = ? LIMIT 1`,
-        [userId]
+        `SELECT plan_tier, plan_expires_at FROM users WHERE id = ? OR firebase_uid = ? LIMIT 1`,
+        [userId, String(userId)]
       );
       const rawTier = userRows[0]?.plan_tier || 'FREE';
       // Treat expired paid plans as FREE
@@ -1157,8 +1157,8 @@ router.post('/grab', verifyToken, biometricLimiter, async (req, res) => {
       // For FREE: single-receiver flow, no window.
       const grabSenderUserId = senderUserId; // already validated above
       const [userPlanRows] = await pool.execute(
-        `SELECT plan_tier, plan_expires_at FROM users WHERE uid = ? LIMIT 1`,
-        [grabSenderUserId]
+        `SELECT plan_tier, plan_expires_at FROM users WHERE id = ? OR firebase_uid = ? LIMIT 1`,
+        [grabSenderUserId, String(grabSenderUserId)]
       );
       const rawGrabTier = userPlanRows[0]?.plan_tier || 'FREE';
       const grabPlanExpiry = userPlanRows[0]?.plan_expires_at ? new Date(userPlanRows[0].plan_expires_at) : null;
