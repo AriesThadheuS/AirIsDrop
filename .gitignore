@@ -117,7 +117,9 @@ infra/ansible/*.retry
 # ── Render env sync helper output ─────────────────────────────────────────────
 scripts/render-env-sync-output.txt
 
-# ── Playwright test artifacts ─────────────────────────────────────────────────
+# ── Playwright test & Firebase hosting cache artifacts ────────────────────────
 test-results/
 playwright-report/
+playwright-report-audit/
 audit_artifacts/
+.firebase/
