@@ -201,7 +201,9 @@ router.post('/hand-biometrics', verifyToken, async (req, res) => {
       return res.status(401).json({ error: 'Unauthorized', detail: 'User ID not resolved' });
     }
 
-    const { hash, openHandHash, closedFistHash, timestamp, landmarks } = req.body;
+    const { hash, openHandHash, closedFistHash, timestamp, landmarks, handedness } = req.body;
+    const rawHandedness = handedness || landmarks?.handedness || null;
+    const normalizedHandedness = typeof rawHandedness === 'string' && /^(left|right)$/i.test(rawHandedness.trim()) ? (rawHandedness.trim().toLowerCase() === 'left' ? 'Left' : 'Right') : null;
 
     // â”€â”€ Input validation â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
@@ -291,6 +293,7 @@ router.post('/hand-biometrics', verifyToken, async (req, res) => {
     // The MySQL column landmark_vector is JSON NOT NULL.
     // We store a combined structure so a single row encodes the full biometric.
     const landmarkVector = JSON.stringify({
+      handedness:  normalizedHandedness,
       openHand:    openHand.map(lm => [
         parseFloat(lm.x.toFixed(8)),
         parseFloat(lm.y.toFixed(8)),
@@ -316,6 +319,7 @@ router.post('/hand-biometrics', verifyToken, async (req, res) => {
         code: 'BIOMETRIC_CONFLICT',
         message: uniquenessCheck.message,
         handDetected: uniquenessCheck.handDetected,
+      handedness: normalizedHandedness || uniquenessCheck.handDetected || null,
         conflictUserId: uniquenessCheck.conflictUserId,
         similarity: uniquenessCheck.similarity,
       });
@@ -384,18 +388,24 @@ router.get('/biometric-status', verifyToken, async (req, res) => {
     const userId = req.user?.id || req.user?.uid;
 
     const [rows] = await pool.execute(
-      `SELECT COUNT(*) AS count FROM hand_biometrics
+      `SELECT landmark_vector, gesture_type, updated_at FROM hand_biometrics
        WHERE user_id = ? OR user_id = (
          SELECT id FROM users WHERE firebase_uid = ? LIMIT 1
-       )`,
+       )
+       ORDER BY updated_at DESC`,
       [userId, String(userId)]
     );
 
-    const count = rows[0]?.count ?? 0;
+    const count = rows.length;
+    let savedHandedness = null;
+    if (count > 0) { try { const vec = typeof rows[0].landmark_vector === 'string' ? JSON.parse(rows[0].landmark_vector) : (rows[0].landmark_vector || {}); savedHandedness = vec.handedness || null; } catch (_) {} }
 
     return res.json({
       enrolled: count > 0,
       gestureCount: count,
+      handedness: savedHandedness,
+      gestureType: rows[0]?.gesture_type || null,
+      updatedAt: rows[0]?.updated_at || null,
       message: count > 0
         ? `${count} gesture set(s) registered`
         : 'No biometrics enrolled',

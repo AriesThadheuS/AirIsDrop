@@ -807,6 +807,7 @@ async function saveBiometrics() {
         hash,
         openHandHash:   await generateBiometricHash(HandTrackingState.enrolledLandmarks.openHand),
         closedFistHash: await generateBiometricHash(HandTrackingState.enrolledLandmarks.closedFist),
+        handedness:     HandTrackingState.handedness || null,
         timestamp: Date.now(),
         landmarks: {
             openHand:   HandTrackingState.enrolledLandmarks.openHand,
@@ -893,6 +894,9 @@ async function saveBiometrics() {
               sessionStorage.setItem('airisdrop_biometric_id', uniqueId);
               localStorage.setItem('airisdrop_biometric_id', uniqueId);
               sessionStorage.setItem('airisdrop_biometric_registered', 'true');
+              if (data.handedness || HandTrackingState.handedness) {
+                sessionStorage.setItem('airisdrop_biometric_handedness', data.handedness || HandTrackingState.handedness);
+              }
               // MANDATE 5: Persist gesture count to localStorage for offline badge display
               const count = parseInt(localStorage.getItem('airis_gestures') || '0') + 1;
               localStorage.setItem('airis_gestures', String(count));

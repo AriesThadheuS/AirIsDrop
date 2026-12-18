@@ -141,6 +141,15 @@ function _storeSession (token, user) {
   // This eliminates the XSS localStorage persistence risk. Refresh token stays in HTTP-Only cookie.
   sessionStorage.setItem('airisdrop_token', token);
   sessionStorage.setItem('airisdrop_user',  JSON.stringify(user));
+  // Clear per-user biometric flags on session switch so next status check hydrates cleanly for this user
+  const prevBioUser = sessionStorage.getItem('airisdrop_biometric_user') || '';
+  const nextBioUser = String(user?.uid || user?.id || user?.email || '');
+  if (!prevBioUser || prevBioUser !== nextBioUser) {
+    sessionStorage.removeItem('airisdrop_biometric_registered');
+    sessionStorage.removeItem('airisdrop_biometric_id');
+    sessionStorage.removeItem('airisdrop_biometric_handedness');
+    if (nextBioUser) sessionStorage.setItem('airisdrop_biometric_user', nextBioUser);
+  }
   // Clear any legacy localStorage token on login to avoid stale reads
   localStorage.removeItem('airisdrop_token');
   localStorage.removeItem('airisdrop_user');
@@ -159,6 +168,9 @@ function _clearSession () {
   localStorage.removeItem('airisdrop_jwt'); // legacy key — belt-and-suspenders clear
   // Clear biometric registration flag so next login re-checks fresh from backend
   sessionStorage.removeItem('airisdrop_biometric_registered');
+  sessionStorage.removeItem('airisdrop_biometric_user');
+  sessionStorage.removeItem('airisdrop_biometric_handedness');
+  sessionStorage.removeItem('airisdrop_biometric_id');
 }
 
 function _mapFirebaseError (code) {

@@ -319,16 +319,18 @@ function protectSVGElements() {
  * @returns {Promise<{registered: boolean, stage?: string, error?: string}>}
  */
 async function getBiometricStatus() {
-  // ARCH-FIX: Check sessionStorage cache first. hand-registration.html writes
-  // 'airisdrop_biometric_registered'='true' after a successful save, and
-  // _clearSession() clears it on logout. This avoids a network round-trip on
-  // every dashboard/sender/receiver load for already-registered users.
+  // Always scope cached biometric status to the currently signed-in user so
+  // switching accounts never inherits another user's flag, and never short-circuit
+  // on cached === 'false' (user may have registered on another device such as mobile/laptop).
+  const currentUserKey = (window.AppState?.user?.uid || window.AppState?.user?.id || window.AppState?.user?.email || '').toString();
   const cached = sessionStorage.getItem('airisdrop_biometric_registered');
-  if (cached === 'true') {
-    return { registered: true, source: 'cache' };
-  }
-  if (cached === 'false') {
-    return { registered: false, source: 'cache' };
+  const cachedUser = sessionStorage.getItem('airisdrop_biometric_user') || '';
+  if (cached === 'true' && (!currentUserKey || !cachedUser || cachedUser === currentUserKey)) {
+    return {
+      registered: true,
+      handedness: sessionStorage.getItem('airisdrop_biometric_handedness') || null,
+      source: 'cache',
+    };
   }
 
   try {
@@ -344,13 +346,15 @@ async function getBiometricStatus() {
 
     if (response.ok) {
       const data = await response.json();
-      // /api/user/biometric-status returns { enrolled, gestureCount }
+      // /api/user/biometric-status returns { enrolled, gestureCount, handedness }
       // /api/v1/transfer/hand-biometrics-status returns { isRegistered, biometrics_enrolled }
       const isReg = data.enrolled === true || data.isRegistered === true || data.biometrics_enrolled === true;
-      // Cache the result for the duration of this tab's session
       sessionStorage.setItem('airisdrop_biometric_registered', isReg ? 'true' : 'false');
+      if (currentUserKey) sessionStorage.setItem('airisdrop_biometric_user', currentUserKey);
+      if (data.handedness) sessionStorage.setItem('airisdrop_biometric_handedness', data.handedness);
       return {
         registered: isReg,
+        handedness: data.handedness || null,
         stage: data.stage || null,
       };
     }

@@ -466,9 +466,15 @@ document.addEventListener('DOMContentLoaded', () => {
   // show a persistent warning banner and disable the HAND GRAB button so they
   // can't trigger a /grab call that will fail with 403 BIOMETRIC_NOT_REGISTERED.
   // The check reads the sessionStorage flag written by hand-tracking.js saveBiometrics().
-  (function checkBiometricOnLoad() {
-    const isRegistered = sessionStorage.getItem('airisdrop_biometric_registered') === 'true'
+  (async function checkBiometricOnLoad() {
+    let isRegistered = sessionStorage.getItem('airisdrop_biometric_registered') === 'true'
       || localStorage.getItem('airisdrop_biometric_registered') === 'true';
+    if (!isRegistered && window.AIRISDROP_APP && typeof window.AIRISDROP_APP.getBiometricStatus === 'function') {
+      try {
+        const status = await window.AIRISDROP_APP.getBiometricStatus();
+        isRegistered = Boolean(status && status.registered);
+      } catch (_) {}
+    }
     const grabBtn = document.getElementById('hand-grab-btn');
     if (!isRegistered) {
       if (grabBtn) {
