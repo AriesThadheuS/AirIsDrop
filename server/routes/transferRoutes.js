@@ -1794,7 +1794,7 @@ router.get('/status', verifyToken, async (req, res) => {
        WHERE user_id = ? OR user_id = (
          SELECT id FROM users WHERE firebase_uid = ? LIMIT 1
        )`,
-      [userId, String(userId)]
+      [String(userId), String(userId)]
     );
 
     const handRegistered = biometricRows[0].count > 0;
@@ -1819,12 +1819,12 @@ router.get('/status', verifyToken, async (req, res) => {
        AND (expires_at IS NULL OR expires_at > NOW())
        AND NOT EXISTS (
          SELECT 1 FROM p2p_sessions p
-         WHERE p.session_id = encrypted_sessions.session_id
+         WHERE p.session_id COLLATE utf8mb4_0900_ai_ci = encrypted_sessions.session_id COLLATE utf8mb4_0900_ai_ci
            AND p.status IN ('EXPIRED', 'COMPLETED', 'FAILED')
        )
        ORDER BY created_at DESC
        LIMIT 1`,
-      [userId]
+      [String(userId)]
     );
 
     const activeSession = stagedRows[0] || null;
@@ -2470,14 +2470,14 @@ router.get('/pending-grabs', verifyToken, async (req, res) => {
          AND (es.expires_at IS NULL OR es.expires_at > NOW())
          AND NOT EXISTS (
            SELECT 1 FROM p2p_sessions p
-           WHERE p.session_id = es.session_id
+           WHERE p.session_id COLLATE utf8mb4_0900_ai_ci = es.session_id COLLATE utf8mb4_0900_ai_ci
              AND p.status IN ('EXPIRED', 'COMPLETED', 'FAILED')
          )
        ORDER BY
          es.status = 'GRABBED' DESC,   -- GRABBED sessions first
          es.created_at DESC
        LIMIT 20`,
-      [userId, maxAge]
+      [String(userId), maxAge]
     );
 
     // ── Haversine distance helper (metres) ──────────────────────────────────

@@ -539,9 +539,17 @@ document.addEventListener('DOMContentLoaded', () => {
       if (_rxLat !== null) params.set('lat', _rxLat);
       if (_rxLon !== null) params.set('lon', _rxLon);
 
-      const res = await fetch(`${apiBase}/api/v1/transfer/pending-grabs?${params}`, {
+      let res = await fetch(`${apiBase}/api/v1/transfer/pending-grabs?${params}`, {
         headers: { 'Authorization': 'Bearer ' + token }
       });
+      if (res.status === 401 && typeof window.refreshAccessToken === 'function') {
+        const fresh = await window.refreshAccessToken().catch(() => null);
+        if (fresh) {
+          res = await fetch(`${apiBase}/api/v1/transfer/pending-grabs?${params}`, {
+            headers: { 'Authorization': 'Bearer ' + fresh }
+          });
+        }
+      }
       if (!res.ok) return;
       const body = await res.json();
       const grabs = body?.data?.grabs || [];
@@ -749,7 +757,8 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       window.showToast?.("Verifying UNGRAB biometric…", "info");
 
-      const response = await fetch("/api/v1/transfer/ungrab", {
+      const apiBase = (window.__AIRISDROP_API_BASE || window._API_BASE || window.location.origin).replace(/\/+$/, '');
+      let response = await fetch(`${apiBase}/api/v1/transfer/ungrab`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

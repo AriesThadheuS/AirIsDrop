@@ -1041,23 +1041,41 @@ window.HandTracking = {
  */
 async function validateTransferStatus() {
   try {
-    const token = (sessionStorage.getItem('airisdrop_token') || localStorage.getItem('airisdrop_token'));
+    let token = (sessionStorage.getItem('airisdrop_token') || localStorage.getItem('airisdrop_token'));
+    if (!token && typeof window.refreshAccessToken === 'function') {
+      token = await window.refreshAccessToken().catch(() => null);
+    }
     if (!token) {
       console.warn('[HandTracking] No auth token — cannot validate transfer status');
-      return { canReceive: false, status: 'UNAUTHORIZED', message: 'Not authenticated' };
+      return { canReceive: false, status: 'UNAUTHORIZED', message: 'Not authenticated. Please log in again.' };
     }
 
-    const response = await fetch(`${_getHandTrackingApiBase()}/api/v1/transfer/status`, {
+    const doFetch = (tok) => fetch(`${_getHandTrackingApiBase()}/api/v1/transfer/status`, {
       method: 'GET',
       headers: {
-        'Authorization': `Bearer ${token}`,
+        'Authorization': `Bearer ${tok}`,
         'Content-Type': 'application/json'
       }
     });
 
+    let response = await doFetch(token);
+    if (response.status === 401 && typeof window.refreshAccessToken === 'function') {
+      const fresh = await window.refreshAccessToken().catch(() => null);
+      if (fresh) {
+        token = fresh;
+        response = await doFetch(fresh);
+      }
+    }
+
     if (!response.ok) {
-      console.warn('[HandTracking] Transfer status API error:', response.status);
-      return { canReceive: false, status: 'ERROR', message: 'Cannot validate transfer status' };
+      const errData = await response.json().catch(() => ({}));
+      console.warn('[HandTracking] Transfer status API error:', response.status, errData?.code || errData?.error || '');
+      const friendlyMsg = response.status === 401
+        ? 'Session expired or not verified. Please sign in again.'
+        : response.status === 429
+          ? 'Too many status requests. Please wait a moment and show your hand again.'
+          : (errData?.message || errData?.detail || errData?.error || 'Cannot validate transfer status');
+      return { canReceive: false, status: response.status === 401 ? 'UNAUTHORIZED' : 'ERROR', message: friendlyMsg };
     }
 
     const data = await response.json();

@@ -123,3 +123,4 @@ playwright-report/
 playwright-report-audit/
 audit_artifacts/
 .firebase/
+exports/
