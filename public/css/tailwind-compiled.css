@@ -1953,6 +1953,9 @@ input:where([type='file']):focus {
 .whitespace-nowrap {
   white-space: nowrap;
 }
+.break-words {
+  overflow-wrap: break-word;
+}
 .break-all {
   word-break: break-all;
 }
@@ -4978,6 +4981,13 @@ input:where([type='file']):focus {
     font-size: 84px;
   }
 
+  .sm\:text-headline-lg {
+    font-size: 32px;
+    line-height: 40px;
+    letter-spacing: -0.01em;
+    font-weight: 700;
+  }
+
   .sm\:text-headline-sm {
     font-size: 20px;
     line-height: 28px;
@@ -5047,6 +5057,13 @@ input:where([type='file']):focus {
 
   .md\:text-\[104px\] {
     font-size: 104px;
+  }
+
+  .md\:text-headline-xl {
+    font-size: 48px;
+    line-height: 56px;
+    letter-spacing: -0.02em;
+    font-weight: 700;
   }
 }
 

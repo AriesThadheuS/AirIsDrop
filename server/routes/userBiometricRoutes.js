@@ -393,7 +393,7 @@ router.get('/biometric-status', verifyToken, async (req, res) => {
          SELECT id FROM users WHERE firebase_uid = ? LIMIT 1
        )
        ORDER BY updated_at DESC`,
-      [userId, String(userId)]
+      [String(userId), String(userId)]
     );
 
     const count = rows.length;
@@ -425,7 +425,7 @@ async function getUserLandmarks(userId) {
        SELECT id FROM users WHERE firebase_uid = ? LIMIT 1
      )
      ORDER BY updated_at DESC LIMIT 1`,
-    [userId, String(userId)]
+    [String(userId), String(userId)]
   );
 
   if (rows.length === 0) return null;
@@ -525,7 +525,7 @@ async function checkHandUniqueness(userId, landmarks, gestureType = 'COMBINED_OP
          SELECT id FROM users WHERE firebase_uid = ? LIMIT 1
        )
        LIMIT 5000`,
-      [userId, String(userId)]
+      [String(userId), String(userId)]
     );
 
     // Compare against each other user's landmarks

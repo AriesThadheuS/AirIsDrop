@@ -284,6 +284,7 @@ async function signup (username, email, password) {
         const backendData = await _syncWithBackend('/api/auth/signup', idToken, {
           username,
           email,
+          password,
           firebase_uid: fbUser.uid,
         });
         // If backend returned its own JWT, prefer that — ISSUE-2 FIX: merge username
@@ -317,8 +318,14 @@ async function signup (username, email, password) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || data.message || 'Signup failed');
 
-  // Login immediately after to get token
-  return login(email, password);
+  if (data.token) {
+    _storeSession(data.token, data.user || { id: data.userId, username, email });
+    window.location.replace('dashboard.html');
+    return;
+  }
+
+  // Fallback only if backend did not return a token directly
+  return login(email, password, { directBackendOnly: true });
 }
 
 /* ─── LOGIN ──────────────────────────────────────────────── */
@@ -328,18 +335,33 @@ async function signup (username, email, password) {
  *   Returns resolved promise on success; throws on failure.
  *   Redirects to /sender.html on success.
  */
-async function login (email, password) {
+async function login (email, password, opts = {}) {
   if (!email || !password) {
     throw new Error('Email and password are required.');
   }
 
   /* ── Path A: Firebase + MySQL sync ── */
-  if (_fbSignIn) {
+  if (_fbSignIn && !opts.directBackendOnly) {
     let fbUser;
     try {
       const cred = await _fbSignIn(email, password);
       fbUser = cred.user;
     } catch (fbErr) {
+      if (fbErr?.code === 'auth/invalid-credential' || fbErr?.code === 'auth/user-not-found') {
+        try {
+          const fallbackRes = await fetch(`${API_BASE}/api/auth/login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email, password }),
+          });
+          const fallbackData = await fallbackRes.json().catch(() => ({}));
+          if (fallbackRes.ok && fallbackData.token) {
+            _storeSession(fallbackData.token, fallbackData.user || { email });
+            window.location.replace('dashboard.html');
+            return;
+          }
+        } catch (_) {}
+      }
       throw new Error(_mapFirebaseError(fbErr.code));
     }
 
@@ -363,6 +385,7 @@ async function login (email, password) {
       try {
         const backendData = await _syncWithBackend('/api/auth/login', idToken, {
           email,
+          password,
           firebase_uid: fbUser.uid,
         });
 
