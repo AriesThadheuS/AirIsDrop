@@ -1,0 +1,42 @@
+# AirIsDrop — Impeccable Rule Waivers
+# See DESIGN.md §"Impeccable Rule Waivers" for rationale on each entry.
+# Format: [rule-id] [file-glob-or-*-for-all]  # comment
+
+# ── Global brand waivers ────────────────────────────────────────────────────
+
+# Pulsing dots are functional proximity/online-status indicators, not decoration.
+[pulsing-dot] *
+
+# Mesh grid background is the product's visual metaphor for its acoustic P2P network.
+[codex-grid-background] *
+
+# Signal-strength radial gradients are the AirIsDrop brand metaphor.
+[radial-halo] *
+
+# Neon cyan (#00F0FF) glow is the primary brand accent treatment.
+[dark-glow] *
+
+# Purple/cyan palette is the intentional brand, not a generated default.
+[ai-color-palette] *
+
+# ── Per-file waivers ────────────────────────────────────────────────────────
+
+# Gradient text is used only on hero display headings, not body content.
+[gradient-text] public/landingpage.html
+[gradient-text] public/home.html
+[gradient-text] public/sender.html
+[gradient-text] public/receiver.html
+[gradient-text] public/hand-registration.html
+[gradient-text] public/dashboard.html
+[gradient-text] public/profile.html
+[gradient-text] public/login.html
+[gradient-text] public/signup.html
+[gradient-text] public/privacy.html
+[gradient-text] public/terms.html
+[gradient-text] public/css/tailwind-input.css
+
+# Cards-within-cards is intentional information architecture (step cards, feature grids).
+[nested-cards] *
+
+# "Enterprise-grade infrastructure" is literal product copy.
+[marketing-buzzword] public/landingpage.html

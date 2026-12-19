@@ -1,0 +1,131 @@
+name: Impeccable Design Quality Gate
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'public/**'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'public/**'
+
+jobs:
+  design-quality:
+    name: Design System Lint (Impeccable)
+    runs-on: ubuntu-latest
+    permissions:
+      # Required for SARIF upload to GitHub Code Scanning
+      security-events: write
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --prefer-offline
+
+      # ── Run Impeccable on public/ ──────────────────────────────────────────
+      # Exit codes:
+      #   0  — no findings
+      #   1  — findings present (errors or warnings); fails the job
+      #   2  — findings present (advisories only); uploads SARIF, does NOT fail
+      #
+      # We use `|| true` after the SARIF run so advisories (exit 2) don't block
+      # the upload step, but errors/warnings (exit 1) still fail the job.
+      - name: Run Impeccable detector
+        id: impeccable
+        run: |
+          npx impeccable detect public/ --sarif > impeccable-results.sarif 2>&1 || EXIT_CODE=$?
+          echo "exit_code=${EXIT_CODE:-0}" >> $GITHUB_OUTPUT
+          # Advisories-only (exit 2) → pass; real issues (exit 1) → fail
+          if [ "${EXIT_CODE:-0}" = "1" ]; then exit 1; fi
+        env:
+          CI: true
+
+      # ── Upload SARIF to GitHub Code Scanning ──────────────────────────────
+      - name: Upload SARIF to Code Scanning
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: impeccable-results.sarif
+          category: impeccable-design
+
+      # ── Unused ignore check ───────────────────────────────────────────────
+      - name: Check for unused ignores
+        run: npx impeccable detect public/ --report-unused-ignores --no-advisory
+        continue-on-error: true  # Informational; doesn't block merge
+
+      # ── Zero runtime Tailwind CDN check ───────────────────────────────────
+      - name: Verify zero cdn.tailwindcss.com runtime references
+        run: |
+          if grep -rl "cdn\.tailwindcss\.com" public/; then
+            echo "ERROR: cdn.tailwindcss.com runtime reference found in public/ — use tailwind-compiled.css only."
+            exit 1
+          fi
+          echo "✅ No cdn.tailwindcss.com runtime references found."
+
+      # ── Heading hierarchy check ───────────────────────────────────────────
+      - name: Verify no h1→h3 heading skips on key pages
+        run: |
+          FAIL=0
+          for page in public/dashboard.html public/hand-registration.html; do
+            # Collect heading levels in order
+            HEADINGS=$(grep -oP '<h[1-6]' "$page" | grep -oP '[1-6]' | tr '\n' ',')
+            echo "$page headings: $HEADINGS"
+            # Check h1 is not immediately followed by h3+ (must have h2 in between)
+            if echo "$HEADINGS" | grep -qP '1,3'; then
+              echo "ERROR: $page skips h2 (h1 followed by h3)"
+              FAIL=1
+            fi
+          done
+          exit $FAIL
+
+      # ── Node syntax check on touched JS ──────────────────────────────────
+      - name: Node syntax check (public/js)
+        run: |
+          find public/js -name '*.js' -exec node --check {} \;
+          echo "✅ All public/js files pass node --check"
+
+  unit-tests:
+    name: Server Unit Tests
+    runs-on: ubuntu-latest
+    needs: design-quality
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --prefer-offline
+
+      - name: Run test:qa (Mocha)
+        run: npm run test:qa
+
+      - name: Run pipeline integration test
+        run: node server/tests/pipeline_integration.test.cjs
+
+      - name: Run transfer gaps test
+        run: node server/tests/transfer_gaps.test.cjs
+
+      - name: Run biometric transfer unit test
+        run: node server/tests/biometric_transfer_unit.test.cjs
+
+      - name: Run PIN edit guard test
+        run: node server/tests/pin_edit_guard.test.cjs
+
+      - name: Run e2e pipeline full test
+        run: node server/tests/e2e_pipeline_full.test.cjs
