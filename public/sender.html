@@ -554,7 +554,24 @@ document.addEventListener('DOMContentLoaded', () => {
    */
   async function performGrab(gestureDetail) {
     const token = sessionStorage.getItem("airisdrop_token") || localStorage.getItem("airisdrop_token");
-    const sessionId = "session_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8);
+
+    // ── FIX-3: Cryptographically random session ID ──────────────────────────
+    // Replaced timestamp-based format (predictable, guessable) with 32 hex
+    // chars from crypto.getRandomValues — 128-bit entropy, not enumerable.
+    //   - Passes SESSION_ID_RE /^[A-Za-z0-9_-]{8,64}$/ ✓
+    //   - Validated client-side before fetch so logic errors surface early.
+    // New format: 32 lowercase hex chars from crypto.getRandomValues
+    //   - Passes SESSION_ID_RE /^[A-Za-z0-9_-]{8,64}$/ ✓
+    //   - 128-bit entropy — not guessable or enumerable
+    // Client-side guard: validate before the fetch so a logic error
+    // surfaces immediately rather than producing an opaque 400.
+    const _sidBytes = crypto.getRandomValues(new Uint8Array(16));
+    const sessionId = Array.from(_sidBytes).map(b => b.toString(16).padStart(2,'0')).join('');
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(sessionId)) {
+      // Should never happen with hex output, but guard defensively
+      window.showToast?.('Internal error: could not generate a valid session ID. Please reload.', 'error', 8000);
+      return;
+    }
     const statusEl = document.getElementById("beacon-status-top");
     const fileToSend = stagedFiles[0] || new File([textArea?.value || ""], "ephemeral-note.txt", { type: "text/plain" });
 
