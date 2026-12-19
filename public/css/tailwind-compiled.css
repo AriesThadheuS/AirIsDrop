@@ -3257,6 +3257,9 @@ input:where([type='file']):focus {
 .uppercase {
   text-transform: uppercase;
 }
+.lowercase {
+  text-transform: lowercase;
+}
 .italic {
   font-style: italic;
 }
@@ -3470,11 +3473,11 @@ input:where([type='file']):focus {
 .placeholder-white\/30::placeholder {
   color: rgb(255 255 255 / 0.3);
 }
-.placeholder-white\/35::-moz-placeholder {
-  color: rgb(255 255 255 / 0.35);
+.placeholder-white\/60::-moz-placeholder {
+  color: rgb(255 255 255 / 0.6);
 }
-.placeholder-white\/35::placeholder {
-  color: rgb(255 255 255 / 0.35);
+.placeholder-white\/60::placeholder {
+  color: rgb(255 255 255 / 0.6);
 }
 .accent-primary {
   accent-color: #dbfcff;
@@ -4339,12 +4342,12 @@ input:where([type='file']):focus {
   color: rgb(12 14 21 / var(--tw-text-opacity, 1));
 }
 
-.placeholder\:text-on-surface-variant\/40::-moz-placeholder {
-  color: rgb(185 202 203 / 0.4);
+.placeholder\:text-on-surface-variant\/70::-moz-placeholder {
+  color: rgb(185 202 203 / 0.7);
 }
 
-.placeholder\:text-on-surface-variant\/40::placeholder {
-  color: rgb(185 202 203 / 0.4);
+.placeholder\:text-on-surface-variant\/70::placeholder {
+  color: rgb(185 202 203 / 0.7);
 }
 
 .after\:absolute::after {

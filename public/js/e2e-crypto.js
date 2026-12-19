@@ -181,7 +181,7 @@ const E2ECrypto = {
    * @param {number} chunkSize - Chunk size in bytes (default: 64KB)
    * @returns {Promise<Array>} Array of encrypted chunks [{iv, ciphertext}, ...]
    */
-  async encryptFile(file, key, chunkSize = 64 * 1024) {
+  async encryptFile(file, key, chunkSize = 64 * 1024, sessionId = 'default') {
     // BUG-037 FIX: validate inputs
     if (!file || file.size === undefined) throw new Error('[E2ECrypto] encryptFile: invalid file');
     if (file.size > 2 * 1024 * 1024 * 1024) {  // 2 GB hard cap
@@ -191,13 +191,15 @@ const E2ECrypto = {
 
     const encryptedChunks = [];
     let offset = 0;
+    let chunkIndex = 0;
 
     while (offset < file.size) {
       const chunk     = file.slice(offset, offset + chunkSize);
       const buffer    = await chunk.arrayBuffer();
-      const encrypted = await this.encryptChunk(buffer, key);
-      encryptedChunks.push(encrypted);
+      const encrypted = await this.encryptChunk(buffer, key, sessionId, chunkIndex);
+      encryptedChunks.push({ ...encrypted, index: chunkIndex });
       offset += chunkSize;
+      chunkIndex++;
     }
 
     console.log(`[E2E Crypto] Encrypted ${encryptedChunks.length} chunks (${file.size} bytes)`);
@@ -213,11 +215,13 @@ const E2ECrypto = {
    * @param {string} mimeType - MIME type for reconstructed Blob
    * @returns {Promise<Blob>} Decrypted file as Blob
    */
-  async decryptFile(encryptedChunks, key, mimeType = 'application/octet-stream') {
+  async decryptFile(encryptedChunks, key, mimeType = 'application/octet-stream', sessionId = 'default') {
     const decryptedBuffers = [];
 
     for (let i = 0; i < encryptedChunks.length; i++) {
-      const decrypted = await this.decryptChunk(encryptedChunks[i], key);
+      const chunkObj = encryptedChunks[i];
+      const idx = typeof chunkObj.index === 'number' ? chunkObj.index : i;
+      const decrypted = await this.decryptChunk(chunkObj, key, sessionId, idx);
       decryptedBuffers.push(decrypted);
     }
 

@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html class="dark" lang="en">
 <head>
 <meta charset="utf-8">
@@ -88,7 +88,7 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
 <!-- MAIN: Radar + Transfer panels -->
 <main class="relative z-10 flex-1 flex flex-col items-center justify-center px-4 md:px-gutter-desktop py-space-xl max-w-[1400px] w-full mx-auto">
   <!-- HUD Header — human-friendly -->
-  <div class="w-full max-w-4xl flex items-center justify-between mb-space-lg text-outline font-label-sm tracking-widest uppercase opacity-80 border-b border-outline-variant/20 pb-space-xs">
+  <div class="w-full max-w-4xl flex items-center justify-between mb-space-lg text-on-surface-variant font-label-sm tracking-widest uppercase border-b border-outline-variant/20 pb-space-xs">
     <div class="flex items-center gap-space-sm"><span class="inline-block w-1.5 h-1.5 bg-primary-container rounded-full shadow-[0_0_8px_#00f0ff]"></span><span>Listening for nearby senders</span></div>
     <div class="flex items-center gap-space-md">
       <span>Proximity: 0–10 m</span>
@@ -758,6 +758,46 @@ document.addEventListener('DOMContentLoaded', () => {
       window.showToast?.("Verifying UNGRAB biometric…", "info");
 
       const apiBase = (window.__AIRISDROP_API_BASE || window._API_BASE || window.location.origin).replace(/\/+$/, '');
+
+      // ── FIX-2: Real biometric data for UNGRAB ──────────────────────────────
+      // When performUngrab is triggered by a button click (gestureDetail is null)
+      // rather than a live handGesture event, the old code sent a hardcoded
+      // 'ungrab_verified' hash and an empty landmarks array [].  The server
+      // then ran calculateLandmarkSimilarity([], registeredOpenHand) which
+      // returns 0 and always rejected with WRONG_USER_HAND (403).
+      //
+      // Fix: when gestureDetail is absent, pull the most-recently-detected
+      // open-hand landmarks from window.HandTracking state.  If no live
+      // landmarks are available (camera not running / no hand in frame),
+      // show a clear toast and abort rather than sending junk data.
+      let ungrabHash      = gestureDetail?.hash      || null;
+      let ungrabLandmarks = gestureDetail?.landmarks || null;
+
+      if (!ungrabHash || !Array.isArray(ungrabLandmarks) || ungrabLandmarks.length !== 21) {
+        // Try to pull the last-known live landmarks from HandTracking state
+        const ht = window.HandTracking;
+        const liveLandmarks = ht?.getState?.().landmarks || ht?.HandTrackingState?.landmarks || null;
+        if (Array.isArray(liveLandmarks) && liveLandmarks.length === 21) {
+          ungrabLandmarks = liveLandmarks;
+          // Recompute hash from live landmarks so the server round-trip stays consistent
+          ungrabHash = await (async () => {
+            try {
+              const data = liveLandmarks.map(l =>
+                (l.x||0).toFixed(6) + ',' + (l.y||0).toFixed(6) + ',' + ((l.z)||0).toFixed(6)
+              ).join('|');
+              const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(data));
+              return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2,'0')).join('');
+            } catch (_) { return 'ungrab_live_fallback'; }
+          })();
+        } else {
+          // No live hand data at all — cannot perform biometric verification
+          window.showToast?.('Show your open palm to the camera before accepting.', 'warning', 5000);
+          const statusEl = document.getElementById('transfer-status-label');
+          if (statusEl) statusEl.textContent = '✋ SHOW OPEN PALM — then retry';
+          return;
+        }
+      }
+
       let response = await fetch(`${apiBase}/api/v1/transfer/ungrab`, {
         method: "POST",
         headers: {
@@ -766,8 +806,8 @@ document.addEventListener('DOMContentLoaded', () => {
         },
         body: JSON.stringify({
           stagingSessionId: sessionId,
-          openHandHash: gestureDetail?.hash || "ungrab_verified",
-          openHandLandmarks: gestureDetail?.landmarks || []
+          openHandHash:      ungrabHash,
+          openHandLandmarks: ungrabLandmarks,
         })
       });
 

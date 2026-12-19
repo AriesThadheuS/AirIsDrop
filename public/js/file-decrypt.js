@@ -50,6 +50,19 @@
     return null; // MD5 check skipped if SparkMD5 not loaded
   }
 
+  /** Extract #dek=... fragment from URL hash without touching server */
+  function extractDekFromHash(hashStr) {
+    const raw = (hashStr !== undefined ? hashStr : (typeof window !== 'undefined' ? window.location.hash : '')) || '';
+    const m = raw.match(/(?:^#|&)dek=([^&]+)/i);
+    if (!m) return null;
+    try {
+      const val = decodeURIComponent(m[1]).replace(/-/g, '+').replace(/_/g, '/');
+      return val + '='.repeat((4 - (val.length % 4)) % 4);
+    } catch (_) {
+      return null;
+    }
+  }
+
   /** Trigger browser download for a Blob */
   function triggerDownload(blob, fileName) {
     const url = URL.createObjectURL(blob);
@@ -102,19 +115,20 @@
       return { ok: false, reason: `Fetch failed: ${fetchErr.message}`, fallbackToP2P: true };
     }
 
-    const { encryptedPayload, ivB64, fileName, mimeType, fileMd5, fileSizeBytes } = payload;
+    const { encryptedPayload, ivB64, chunks, fileName, mimeType, fileMd5 } = payload;
+    const effectiveKeyB64 = sessionKeyB64 || extractDekFromHash();
 
-    if (!encryptedPayload || !ivB64) {
-      return { ok: false, reason: 'Server response missing encrypted payload or IV.', fallbackToP2P: false };
+    if ((!encryptedPayload || !ivB64) && (!Array.isArray(chunks) || chunks.length === 0)) {
+      return { ok: false, reason: 'Server response missing encrypted payload or chunks.', fallbackToP2P: false };
     }
-    if (!sessionKeyB64) {
-      return { ok: false, reason: 'Session key not available — P2P WebRTC key exchange required first.', fallbackToP2P: true };
+    if (!effectiveKeyB64) {
+      return { ok: false, reason: 'Session key not available — P2P WebRTC key exchange or #dek fragment required.', fallbackToP2P: true };
     }
 
     // ── 2. Import the AES-256-GCM key via Web Crypto API ────────────────
     let cryptoKey;
     try {
-      const rawKey = b64ToBytes(sessionKeyB64);
+      const rawKey = b64ToBytes(effectiveKeyB64);
       cryptoKey = await crypto.subtle.importKey(
         'raw', rawKey, { name: 'AES-GCM', length: 256 }, false, ['decrypt']
       );
@@ -122,18 +136,36 @@
       return { ok: false, reason: `Key import failed: ${keyErr.message}`, fallbackToP2P: false };
     }
 
-    // ── 3. Decrypt ────────────────────────────────────────────────────────
-    // Packed format: ciphertext(N bytes) || authTag(16 bytes)
-    let plaintext;
+    // ── 3. Decrypt (Chunked with AAD = sessionId:index OR single-blob) ────
+    let plaintextParts = [];
+    let totalBytes = 0;
     try {
-      const iv         = b64ToBytes(ivB64);
-      const ciphertext = b64ToBytes(encryptedPayload);  // includes 16-byte authTag at end
-
-      plaintext = await crypto.subtle.decrypt(
-        { name: 'AES-GCM', iv, tagLength: 128 },
-        cryptoKey,
-        ciphertext
-      );
+      if (Array.isArray(chunks) && chunks.length > 0) {
+        for (let i = 0; i < chunks.length; i++) {
+          const ch = chunks[i];
+          const idx = typeof ch.index === 'number' ? ch.index : i;
+          const iv = b64ToBytes(ch.ivB64 || ch.iv);
+          const ct = b64ToBytes(ch.ciphertextB64 || ch.ciphertext);
+          const aad = new TextEncoder().encode(`${sessionId}:${idx}`);
+          const dec = await crypto.subtle.decrypt(
+            { name: 'AES-GCM', iv, additionalData: aad, tagLength: 128 },
+            cryptoKey,
+            ct
+          );
+          plaintextParts.push(dec);
+          totalBytes += dec.byteLength;
+        }
+      } else {
+        const iv         = b64ToBytes(ivB64);
+        const ciphertext = b64ToBytes(encryptedPayload);  // includes 16-byte authTag at end
+        const dec = await crypto.subtle.decrypt(
+          { name: 'AES-GCM', iv, tagLength: 128 },
+          cryptoKey,
+          ciphertext
+        );
+        plaintextParts.push(dec);
+        totalBytes = dec.byteLength;
+      }
     } catch (decErr) {
       // AES-GCM decrypt failure = authentication tag mismatch (file tampered or wrong key)
       return {
@@ -144,15 +176,18 @@
     }
 
     // ── 4. Integrity check (MD5) ──────────────────────────────────────────
+    const mergedPlaintext = plaintextParts.length === 1
+      ? plaintextParts[0]
+      : await new Blob(plaintextParts).arrayBuffer();
     if (fileMd5) {
-      const actualMd5 = await computeMd5(plaintext);
+      const actualMd5 = await computeMd5(mergedPlaintext);
       if (actualMd5 && actualMd5 !== fileMd5) {
         return { ok: false, reason: `MD5 integrity check failed — expected ${fileMd5}, got ${actualMd5}.`, fallbackToP2P: false };
       }
     }
 
     // ── 5. Build Blob and trigger download ────────────────────────────────
-    const blob = new Blob([plaintext], { type: mimeType || 'application/octet-stream' });
+    const blob = new Blob(plaintextParts, { type: mimeType || 'application/octet-stream' });
     triggerDownload(blob, fileName || 'airisdrop_payload');
 
     // Zero session key reference from local scope (forward secrecy best-effort)
@@ -162,13 +197,14 @@
       ok:        true,
       fileName:  fileName,
       mimeType:  mimeType,
-      bytes:     plaintext.byteLength,
+      bytes:     totalBytes,
     };
   }
 
   // ── Expose as window.AirIsDropFileDecrypt ─────────────────────────────────
   global.AirIsDropFileDecrypt = {
     downloadFromLink,
+    extractDekFromHash,
     /** Exposed for unit testing only */
     _b64ToBytes: b64ToBytes,
     _triggerDownload: triggerDownload,

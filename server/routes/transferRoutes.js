@@ -450,12 +450,27 @@ module.exports._proWindows = _proWindows;
         \`key_id\`            VARCHAR(64)   NOT NULL COMMENT 'session-scoped key identifier',
         \`created_at\`        TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
         \`expires_at\`        TIMESTAMP     NULL,
+        \`token_hash\`        VARCHAR(64)   NULL,
+        \`download_count\`    INT           NOT NULL DEFAULT 0,
+        \`max_downloads\`     INT           NOT NULL DEFAULT 0,
         UNIQUE KEY \`uq_session_id\` (\`session_id\`),
         INDEX \`idx_efl_sender\` (\`sender_id\`),
-        INDEX \`idx_efl_expires\` (\`expires_at\`)
-      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        INDEX \`idx_efl_expires\` (\`expires_at\`),
+        INDEX \`idx_efl_token_hash\` (\`token_hash\`)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
         COMMENT='Compact encrypted file link/reference — no raw plaintext stored'
     `);
+    const [eflCols] = await pool.execute('DESCRIBE encrypted_file_links');
+    const colSet = new Set(eflCols.map(c => c.Field));
+    if (!colSet.has('token_hash')) {
+      await pool.execute('ALTER TABLE encrypted_file_links ADD COLUMN token_hash VARCHAR(64) NULL, ADD INDEX idx_efl_token_hash (token_hash)');
+    }
+    if (!colSet.has('download_count')) {
+      await pool.execute('ALTER TABLE encrypted_file_links ADD COLUMN download_count INT NOT NULL DEFAULT 0');
+    }
+    if (!colSet.has('max_downloads')) {
+      await pool.execute('ALTER TABLE encrypted_file_links ADD COLUMN max_downloads INT NOT NULL DEFAULT 0');
+    }
     console.log('[TransferAPI] Schema ensure: encrypted_file_links table ready');
   } catch (err) {
     console.warn('[TransferAPI] Schema ensure (encrypted_file_links) skipped:', err.message);
@@ -644,6 +659,7 @@ router.post('/upload-staged', verifyToken, (req, res, next) => {
     const MEDIUMTEXT_MAX_PAYLOAD_BYTES = 12 * 1024 * 1024; // conservative 12 MB cleartext threshold
     let encryptedLinkStored = false;
     let sessionKeyB64 = null;
+    let shareToken = null;
 
     if (fileBuffer.length <= MEDIUMTEXT_MAX_PAYLOAD_BYTES) {
       try {
@@ -659,6 +675,9 @@ router.post('/upload-staged', verifyToken, (req, res, next) => {
         const encPayload = ciphertext.toString('base64');
         const ivB64      = iv.toString('base64');
         const keyId      = crypto.randomBytes(16).toString('hex');      // opaque key reference
+        shareToken       = crypto.randomBytes(24).toString('base64url');
+        const tokenHash  = crypto.createHash('sha256').update(shareToken).digest('hex');
+        const maxDownloads = Math.max(0, parseInt(req.body.maxDownloads || '0', 10) || 0);
         sessionKeyB64    = sessionKey.toString('base64');               // returned to sender
 
         const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
@@ -666,18 +685,22 @@ router.post('/upload-staged', verifyToken, (req, res, next) => {
         await pool.execute(
           `INSERT INTO encrypted_file_links
              (session_id, sender_id, file_name, mime_type, file_size_bytes,
-              file_md5, encrypted_payload, iv_b64, key_id, expires_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              file_md5, encrypted_payload, iv_b64, key_id, expires_at,
+              token_hash, download_count, max_downloads)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
            ON DUPLICATE KEY UPDATE
              encrypted_payload = VALUES(encrypted_payload),
              iv_b64            = VALUES(iv_b64),
              key_id            = VALUES(key_id),
-             expires_at        = VALUES(expires_at)`,
+             expires_at        = VALUES(expires_at),
+             token_hash        = VALUES(token_hash),
+             max_downloads     = VALUES(max_downloads)`,
           [
             stagingSessionId, userId, fileName,
             mimeType || req.file.mimetype || 'application/octet-stream',
             fileBuffer.length, computedMd5,
             encPayload, ivB64, keyId, expiresAt,
+            tokenHash, maxDownloads,
           ]
         );
         encryptedLinkStored = true;
@@ -756,6 +779,7 @@ router.post('/upload-staged', verifyToken, (req, res, next) => {
       // Encrypted link info — sender passes sessionKey to receiver via WebRTC METADATA
       encryptedLinkStored,
       sessionKey: sessionKeyB64, // base64 AES-256 key; only returned once, never stored
+      shareToken,
     }, 200);
 
   } catch (e) {
@@ -2584,16 +2608,36 @@ router.get('/download/:sessionId', verifyToken, async (req, res) => {
 
     const session = sessionRows[0];
 
-    // Only the verified receiver may fetch the decryption payload
-    if (session.receiver_id !== userId) {
-      return err(res, 403, 'FORBIDDEN', 'Only the verified receiver may fetch the encrypted file payload');
+    // ── FIX-1: PRO_DOWNLOAD ownership check ──────────────────────────────────
+    // FREE sessions set encrypted_sessions.receiver_id on UNGRAB.
+    // PRO sessions never set receiver_id (multiple receivers share the session)
+    // — their download entitlement is recorded in transfer_downloads instead.
+    // So we accept the caller if EITHER:
+    //   (a) they are the named receiver_id on the session (FREE path), OR
+    //   (b) they have a row in transfer_downloads for this session (PRO path).
+    const isSessionReceiver = session.receiver_id === userId;
+
+    if (!isSessionReceiver) {
+      // Check PRO path: transfer_downloads row confirms UNGRAB was verified
+      const [tdRows] = await pool.execute(
+        `SELECT receiver_id FROM transfer_downloads
+         WHERE session_id = ? AND receiver_id = ? LIMIT 1`,
+        [sessionId, userId]
+      );
+      if (tdRows.length === 0) {
+        return err(res, 403, 'FORBIDDEN', 'Only the verified receiver may fetch the encrypted file payload');
+      }
     }
 
-    if (!session.receiver_verified) {
+    // receiver_verified flag is set on FREE path; skip the check for PRO receivers
+    // (their entitlement is their transfer_downloads row, checked above).
+    if (isSessionReceiver && !session.receiver_verified) {
       return err(res, 403, 'UNGRAB_REQUIRED', 'Receiver biometric verification (UNGRAB) must be completed before downloading');
     }
 
-    if (!['TRANSFERRED', 'TRANSFER_IN_PROGRESS'].includes(session.status)) {
+    // Accept GRABBED (PRO window open), TRANSFERRED (FREE), TRANSFER_IN_PROGRESS,
+    // and DOWNLOAD_FETCHED (idempotent re-download after the first fetch).
+    if (!['GRABBED', 'TRANSFERRED', 'TRANSFER_IN_PROGRESS', 'DOWNLOAD_FETCHED'].includes(session.status)) {
       return err(res, 409, 'SESSION_NOT_TRANSFERRED',
         `Session status is '${session.status}' — file is not yet ready for download. ` +
         `Wait for the sender to complete GRAB and your UNGRAB to be verified.`
@@ -2603,7 +2647,7 @@ router.get('/download/:sessionId', verifyToken, async (req, res) => {
     // 2. Fetch encrypted link from encrypted_file_links
     const [linkRows] = await pool.execute(
       `SELECT encrypted_payload, iv_b64, key_id, file_name, mime_type,
-              file_size_bytes, file_md5, expires_at
+              file_size_bytes, file_md5, expires_at, download_count, max_downloads
        FROM encrypted_file_links
        WHERE session_id = ?
        LIMIT 1`,
@@ -2620,11 +2664,36 @@ router.get('/download/:sessionId', verifyToken, async (req, res) => {
 
     const link = linkRows[0];
 
-    // 3. Check expiry
+    // 3. Check expiry & max_downloads limit
     if (link.expires_at && new Date(link.expires_at) < new Date()) {
       return err(res, 410, 'LINK_EXPIRED',
         'The encrypted file link has expired. Request a new transfer.'
       );
+    }
+    if (link.max_downloads > 0 && link.download_count >= link.max_downloads) {
+      return err(res, 410, 'DOWNLOAD_LIMIT_REACHED',
+        'Maximum download limit reached for this encrypted link.'
+      );
+    }
+
+    // 3b. Increment download_count atomically when max_downloads is enforced (or track usage)
+    if (link.max_downloads > 0) {
+      const [incRes] = await pool.execute(
+        `UPDATE encrypted_file_links
+         SET download_count = download_count + 1
+         WHERE session_id = ? AND download_count < max_downloads`,
+        [sessionId]
+      );
+      if (incRes.affectedRows === 0) {
+        return err(res, 410, 'DOWNLOAD_LIMIT_REACHED',
+          'Maximum download limit reached for this encrypted link.'
+        );
+      }
+    } else {
+      pool.execute(
+        `UPDATE encrypted_file_links SET download_count = download_count + 1 WHERE session_id = ?`,
+        [sessionId]
+      ).catch(() => {});
     }
 
     console.log(
@@ -2654,6 +2723,78 @@ router.get('/download/:sessionId', verifyToken, async (req, res) => {
 
   } catch (e) {
     console.error('[TransferAPI] /download error:', e.message);
+    return err(res, 500, 'SERVER_ERROR', e.message);
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// GET /api/v1/transfer/link/:token
+// Algorithm 2 token_hash lookup (biometric-gated, atomic download_count)
+// ─────────────────────────────────────────────────────────────────────────────
+router.get('/link/:token', verifyToken, async (req, res) => {
+  try {
+    const userId = req.user?.id || req.user?.uid;
+    if (!userId) return err(res, 401, 'UNAUTHORIZED', 'Authentication required');
+
+    const rawToken = String(req.params.token || '').trim();
+    if (!rawToken || rawToken.length < 16 || rawToken.length > 128) {
+      return err(res, 400, 'INVALID_TOKEN', 'Valid share token required');
+    }
+
+    // Verify receiver has enrolled hand biometrics
+    const [bioRows] = await pool.execute(
+      `SELECT COUNT(*) AS cnt FROM hand_biometrics
+       WHERE user_id = ? OR user_id = (SELECT id FROM users WHERE firebase_uid = ? LIMIT 1)`,
+      [String(userId), String(userId)]
+    );
+    if (!bioRows[0]?.cnt) {
+      return err(res, 403, 'BIOMETRIC_NOT_REGISTERED', 'Hand biometric enrollment required before retrieving encrypted links');
+    }
+
+    const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+    const [rows] = await pool.execute(
+      `SELECT session_id, file_name, mime_type, file_size_bytes, file_md5,
+              encrypted_payload, iv_b64, key_id, expires_at, download_count, max_downloads
+       FROM encrypted_file_links
+       WHERE token_hash = ?
+       LIMIT 1`,
+      [tokenHash]
+    );
+
+    if (rows.length === 0) {
+      return err(res, 404, 'LINK_NOT_FOUND', 'Encrypted share link not found');
+    }
+
+    const link = rows[0];
+    if (link.expires_at && new Date(link.expires_at) < new Date()) {
+      return err(res, 410, 'LINK_EXPIRED', 'The encrypted share link has expired');
+    }
+    if (link.max_downloads > 0) {
+      const [incRes] = await pool.execute(
+        `UPDATE encrypted_file_links SET download_count = download_count + 1
+         WHERE token_hash = ? AND download_count < max_downloads`,
+        [tokenHash]
+      );
+      if (incRes.affectedRows === 0) {
+        return err(res, 410, 'DOWNLOAD_LIMIT_REACHED', 'Maximum download limit reached for this encrypted link');
+      }
+    } else {
+      pool.execute(`UPDATE encrypted_file_links SET download_count = download_count + 1 WHERE token_hash = ?`, [tokenHash]).catch(() => {});
+    }
+
+    return ok(res, {
+      sessionId: link.session_id,
+      fileName: link.file_name,
+      mimeType: link.mime_type,
+      fileSizeBytes: link.file_size_bytes,
+      fileMd5: link.file_md5,
+      encryptedPayload: link.encrypted_payload,
+      ivB64: link.iv_b64,
+      keyId: link.key_id,
+      expiresAt: link.expires_at ? new Date(link.expires_at).toISOString() : null,
+    });
+  } catch (e) {
+    console.error('[TransferAPI] /link/:token error:', e.message);
     return err(res, 500, 'SERVER_ERROR', e.message);
   }
 });
