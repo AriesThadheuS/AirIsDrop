@@ -2615,7 +2615,7 @@ router.get('/download/:sessionId', verifyToken, async (req, res) => {
     // So we accept the caller if EITHER:
     //   (a) they are the named receiver_id on the session (FREE path), OR
     //   (b) they have a row in transfer_downloads for this session (PRO path).
-    const isSessionReceiver = session.receiver_id === userId;
+    const isSessionReceiver = session.receiver_id !== null && String(session.receiver_id) === String(userId);
 
     if (!isSessionReceiver) {
       // Check PRO path: transfer_downloads row confirms UNGRAB was verified
