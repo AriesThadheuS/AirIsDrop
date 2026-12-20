@@ -124,3 +124,13 @@ playwright-report-audit/
 audit_artifacts/
 .firebase/
 exports/
+
+# ── Live smoke scripts — opt-in only (RUN_LIVE_SMOKE=1), never committed ──────
+# These create ephemeral test accounts and sessions in Aiven defaultdb and clean
+# them up via try/finally, but they must not be tracked to prevent accidental
+# execution in CI or accidental secrets in diff context.
+scripts/verify_link_download_live.mjs
+scripts/e2e_a_to_z.mjs
+scripts/inspect_live_errors.ts
+scripts/selenium_live_e2e_check.py
+output.txt
