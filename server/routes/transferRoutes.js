@@ -394,20 +394,105 @@ const _planLimits = (tier) => PLAN_LIMITS[tier] || PLAN_LIMITS['FREE'];
 // ─────────────────────────────────────────────────────────────────────────────
 const _proWindows = new Map(); // sessionId → { expiresAt, senderPlanTier, warningEmitted }
 
-/** Register a new PRO window and schedule its expiry cleanup. */
-function _registerProWindow(sessionId, senderPlanTier, windowMs = 60000) {
+// ─────────────────────────────────────────────────────────────────────────────
+// REDIS-BACKED PRO WINDOW STORE (multi-instance ready)
+//
+// When REDIS_HOST / REDIS_URL is configured, PRO windows are persisted in Redis
+// under key `prowin:{sessionId}` with a TTL of windowMs + 5 s grace.
+// This means /ungrab on a different pod (Render multi-instance, PM2 cluster)
+// correctly sees windows registered by /grab on any other pod.
+//
+// When Redis is absent (REDIS_ENABLED=false, free tier), the in-process Map
+// above is the sole store — identical behaviour to the previous implementation.
+//
+// Key schema:
+//   prowin:{sessionId}  →  JSON { expiresAt: ISO8601, senderPlanTier, warningEmitted }
+//   TTL: windowMs + 5000 ms (auto-evicted by Redis)
+//
+// Security: session IDs are validated upstream by SESSION_ID_RE before this
+// function is called, so the Redis key suffix is safe.
+// ─────────────────────────────────────────────────────────────────────────────
+
+// Lazily resolve the shared ioredis client created in server.js.
+// server.js exports `_redisPub` (the pub client used for signaling); we reuse
+// that same client for prowin: keys since it is DB 2 and is already connected.
+// Falls back to null (in-memory Map only) if the export is not set.
+let _proWinRedis = null;
+function _getProWinRedis() {
+  if (_proWinRedis) return _proWinRedis;
+  try {
+    // Resolve the pub client from the main server module.  It is set at boot
+    // in server.js as `module.exports._redisPub = _redisPub`.
+    // We guard with a try/catch because during unit tests the server module is
+    // not loaded, so require() would throw.
+    const srv = require('../server');
+    if (srv && srv._redisPub && srv._redisPub.status === 'ready') {
+      _proWinRedis = srv._redisPub;
+    }
+  } catch (_) {
+    // Not available (unit test context or server.js not yet loaded).
+    // Fall through to in-process Map.
+  }
+  return _proWinRedis;
+}
+
+const PRO_WIN_KEY = (sid) => `prowin:${sid}`;
+
+/**
+ * Register a new PRO window.
+ * Writes to Redis (if available) AND the in-process Map (always).
+ * The Map serves as an L1 cache so hot paths (same pod) avoid a Redis RTT.
+ */
+async function _registerProWindow(sessionId, senderPlanTier, windowMs = 60000) {
   const expiresAt = new Date(Date.now() + windowMs);
+  const entry = { expiresAt: expiresAt.toISOString(), senderPlanTier, warningEmitted: false };
+
+  // Always update in-process Map (L1, synchronous)
   _proWindows.set(sessionId, { expiresAt, senderPlanTier, warningEmitted: false });
-  setTimeout(() => _proWindows.delete(sessionId), windowMs + 5000); // +5s grace
-  console.info(`[TransferAPI] PRO window registered: session ${sessionId} expires ${expiresAt.toISOString()}`);
+  setTimeout(() => _proWindows.delete(sessionId), windowMs + 5000);
+
+  // Best-effort Redis write (L2, cross-instance) — never blocks the response
+  const redis = _getProWinRedis();
+  if (redis) {
+    redis.set(PRO_WIN_KEY(sessionId), JSON.stringify(entry), 'PX', windowMs + 5000)
+      .catch((e) => console.warn('[TransferAPI] prowin Redis write failed (non-fatal):', e.message));
+  }
+
+  console.info(`[TransferAPI] PRO window registered: session ${sessionId} expires ${expiresAt.toISOString()} [${redis ? 'Redis+Map' : 'Map-only'}]`);
   return expiresAt;
 }
 
-/** Returns true if a valid (non-expired) PRO window exists for this session. */
-function _isProWindowActive(sessionId) {
-  const w = _proWindows.get(sessionId);
-  if (!w) return false;
-  return w.expiresAt > new Date();
+/**
+ * Returns true if a valid (non-expired) PRO window exists for this session.
+ * Checks in-process Map first (L1), then Redis (L2) if Map misses.
+ * Async so callers must await — the in-process path resolves immediately.
+ */
+async function _isProWindowActive(sessionId) {
+  // L1: in-process Map (sub-millisecond, same pod)
+  const local = _proWindows.get(sessionId);
+  if (local) return local.expiresAt > new Date();
+
+  // L2: Redis (cross-pod — only reached on a cold Map after failover/restart)
+  const redis = _getProWinRedis();
+  if (!redis) return false;
+
+  try {
+    const raw = await redis.get(PRO_WIN_KEY(sessionId));
+    if (!raw) return false;
+    const entry = JSON.parse(raw);
+    const expiresAt = new Date(entry.expiresAt);
+    if (expiresAt > new Date()) {
+      // Re-hydrate local Map so subsequent calls skip Redis for this session
+      const remainingMs = expiresAt.getTime() - Date.now();
+      _proWindows.set(sessionId, { expiresAt, senderPlanTier: entry.senderPlanTier, warningEmitted: entry.warningEmitted || false });
+      setTimeout(() => _proWindows.delete(sessionId), remainingMs + 5000);
+      return true;
+    }
+    return false;
+  } catch (e) {
+    console.warn('[TransferAPI] prowin Redis read failed (non-fatal, using Map):', e.message);
+    return false;
+  }
 }
 
 /** Expose the registry read-only for socketSignaling.js (see countdown ticker). */
@@ -1196,7 +1281,7 @@ router.post('/grab', verifyToken, biometricLimiter, async (req, res) => {
       let proWindowExpiresAt = null;
 
       if (isProGrab) {
-        proWindowExpiresAt = _registerProWindow(stagingSessionId, effectiveGrabTier, PRO_WINDOW_MS);
+        proWindowExpiresAt = await _registerProWindow(stagingSessionId, effectiveGrabTier, PRO_WINDOW_MS);
         // Persist to DB so other server processes and /pending-grabs can read it
         await pool.execute(
           `UPDATE encrypted_sessions
@@ -1411,7 +1496,7 @@ router.post('/ungrab', verifyToken, biometricLimiter, async (req, res) => {
       }
 
       const isActiveProWindow = (verifiedPlanTier === 'PRO' || verifiedPlanTier === 'ENTERPRISE' || verifiedPlanTier === 'SUPER_USER')
-        && (_isProWindowActive(stagingSessionId) || (dbWindowExpiry && dbWindowExpiry > new Date()));
+        && (await _isProWindowActive(stagingSessionId) || (dbWindowExpiry && dbWindowExpiry > new Date()));
 
       if (isActiveProWindow) {
         // ── PRO path: register this receiver's download without locking the session ──
