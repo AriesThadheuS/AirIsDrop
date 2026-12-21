@@ -430,9 +430,8 @@ class P2PTransferEngineEncrypted {
       size: file.size,
       mimeType: file.type || 'application/octet-stream',
       totalChunks,
+      sessionId: this._sessionId || '',  // C-05 FIX: receiver needs this for per-chunk AAD
       // Relay encrypted-link session key so receiver can use GET /download/:sessionId
-      // as a fallback decryption path (for files ≤ 12 MB stored in encrypted_file_links).
-      // The key is base64-encoded AES-256 — receiver stores it as window._receivedSessionKey.
       sessionKey: this._sessionKeyB64 || null,
     });
 
@@ -485,7 +484,10 @@ class P2PTransferEngineEncrypted {
       const plaintext = await slice.arrayBuffer();
       if (shouldHash) plaintextParts.push(plaintext);
 
-      const { iv, ciphertext } = await window.E2ECrypto.encryptChunk(plaintext, this.encryptionKey);
+      const { iv, ciphertext } = await window.E2ECrypto.encryptChunk(
+        plaintext, this.encryptionKey,
+        this._sessionId || '', i  // DEADFALL C-05 FIX: bind sessionId:chunkIndex as AAD
+      );
 
       this._sendJSON({
         type: 'CHUNK',
@@ -541,6 +543,7 @@ class P2PTransferEngineEncrypted {
           size: msg.size,
           type: msg.mimeType,
           totalChunks: msg.totalChunks,
+          sessionId: msg.sessionId || this._sessionId || '', // C-05 FIX: carry sessionId through
         };
         // Store encrypted-link session key for file-decrypt.js fallback decryption.
         // The sender includes this in the METADATA frame when the file was encrypted
@@ -577,6 +580,7 @@ class P2PTransferEngineEncrypted {
           decrypted = await window.E2ECrypto.decryptChunk(
             { iv: ivBytes, ciphertext: cipherBuf },
             this.encryptionKey,
+            this._fileMetadata.sessionId || this._sessionId || '', idx  // C-05 FIX: match AAD
           );
         } catch (err) {
           return this._emitError(new Error(`Decryption failed chunk ${idx}: ${err.message}`));

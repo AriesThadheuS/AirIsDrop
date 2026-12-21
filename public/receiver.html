@@ -816,20 +816,55 @@ document.addEventListener('DOMContentLoaded', () => {
 
       if (response.status === 403) {
         const errType = data.error_type || raw.error_type || '';
-        const isWrongUser = errType === 'WRONG_USER_HAND';
-        const displayMsg = isWrongUser
-          ? '⚠️ WRONG HAND: This hand does not match the registered biometric for your account. Only your enrolled hand can receive files.'
-          : ('UNGRAB Rejected: ' + (data.message || raw.message));
-        window.showToast?.(displayMsg, 'error', 8000);
-        console.warn('[Receiver] UNGRAB biometric verification failed:', data.message || raw.message);
-        // Keep the panel visible so the user can retry with the correct hand
+        const isWrongUser   = errType === 'WRONG_USER_HAND';
+        const isNotEnrolled = errType === 'BIOMETRIC_NOT_REGISTERED';
         const statusEl = document.getElementById('transfer-status-label');
-        if (statusEl) statusEl.textContent = isWrongUser ? '⚠️ WRONG USER HAND — RETRY' : '⚠️ BIOMETRIC MISMATCH — RETRY';
+
+        if (isNotEnrolled) {
+          // DEADFALL B-12 FIX (receiver): dedicated not-enrolled branch with CTA
+          window.showToast?.('⚠️ Hand not enrolled. Visit Hand Registration before receiving files.', 'error', 10000);
+          if (statusEl) statusEl.textContent = 'HAND NOT ENROLLED — REGISTER FIRST';
+          // Surface a non-jarring info banner (don't auto-redirect mid-flow)
+          const existingBanner = document.getElementById('rx-biometric-enroll-banner');
+          if (!existingBanner) {
+            const rxBanner = document.createElement('div');
+            rxBanner.id = 'rx-biometric-enroll-banner';
+            rxBanner.setAttribute('role', 'alert');
+            rxBanner.className = 'fixed bottom-20 left-1/2 -translate-x-1/2 z-[9000] flex items-center gap-3 px-4 py-3 rounded-xl border border-yellow-400/60 bg-surface-container-lowest/95 text-yellow-300 text-sm backdrop-blur-xl shadow-xl max-w-sm w-[calc(100%-2rem)]';
+            const icoB = document.createElement('span');
+            icoB.className = 'material-symbols-outlined text-[20px] flex-shrink-0';
+            icoB.textContent = 'warning';
+            const textB = document.createElement('span');
+            textB.className = 'flex-1';
+            textB.textContent = 'Hand not enrolled. ';
+            const lnkB = document.createElement('a');
+            lnkB.href = 'hand-registration.html';
+            lnkB.className = 'underline font-semibold';
+            lnkB.textContent = 'Register now →';
+            textB.appendChild(lnkB);
+            rxBanner.appendChild(icoB);
+            rxBanner.appendChild(textB);
+            document.body.appendChild(rxBanner);
+            setTimeout(() => rxBanner.remove(), 12000);
+          }
+        } else if (isWrongUser) {
+          window.showToast?.('⚠️ WRONG HAND: This hand does not match the registered biometric for your account.', 'error', 8000);
+          if (statusEl) statusEl.textContent = '⚠️ WRONG USER HAND — RETRY';
+        } else {
+          window.showToast?.('UNGRAB Rejected: ' + (data.message || raw.message), 'error', 8000);
+          if (statusEl) statusEl.textContent = '⚠️ BIOMETRIC MISMATCH — RETRY';
+        }
+        console.warn('[Receiver] UNGRAB biometric verification failed:', data.message || raw.message);
         return;
       }
 
       if (!response.ok) {
         window.showToast?.('UNGRAB Error: ' + (data.message || raw.message), 'error', 6000);
+        // SFTP-INVARIANT: release the held session so polling can rediscover
+        // a live sender session instead of deadlocking on this stale one.
+        window._activeStagingSessionId = null;
+        window._activeIsProWindow = false;
+        window._activeProWindowExpiresAt = null;
         return;
       }
 
@@ -921,6 +956,10 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (err) {
       window.showToast?.("UNGRAB Error: " + err.message, "error", 6000);
       console.error("[Receiver] UNGRAB error:", err.message);
+      // SFTP-INVARIANT: same release-on-failure guarantee for network-level errors.
+      window._activeStagingSessionId = null;
+      window._activeIsProWindow = false;
+      window._activeProWindowExpiresAt = null;
     }
   }
 

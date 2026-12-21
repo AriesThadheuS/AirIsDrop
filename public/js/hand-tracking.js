@@ -391,16 +391,43 @@ function onHandResults(results) {
             handleEnrollment(gesture, landmarks);
         }
         
-        // Dispatch gesture event
-        window.dispatchEvent(new CustomEvent('handGesture', {
-            detail: { gesture, landmarks, handedness: HandTrackingState.handedness, confidence: results.multiHandedness?.[0]?.score || 0 }
-        }));
+        // DEADFALL R-07 FIX: Production hold-frame gate (separate from enrollment counter).
+        // Before this fix, handGesture dispatched on every camera frame, allowing a single
+        // jitter frame to trigger GRAB or UNGRAB.  Now we require HOLD_FRAMES_REQUIRED (6)
+        // consecutive frames of the same gesture before dispatching.  The gate is completely
+        // separate from handleEnrollment's internal holdFrames counter — enrollment flow is
+        // unchanged.  When the gesture changes or disappears the counter resets to 0.
+        if (!HandTrackingState.enrollmentMode) {
+            if (HandTrackingState._prodLastGesture === gesture) {
+                HandTrackingState._prodHoldFrames = (HandTrackingState._prodHoldFrames || 0) + 1;
+            } else {
+                HandTrackingState._prodHoldFrames = 1;
+                HandTrackingState._prodLastGesture = gesture;
+            }
+
+            if (HandTrackingState._prodHoldFrames >= HOLD_FRAMES_REQUIRED) {
+                // Reset so the same gesture must be re-held for the next dispatch
+                HandTrackingState._prodHoldFrames = 0;
+                HandTrackingState._prodLastGesture = null;
+                // Dispatch gesture event — only fires after 6 stable frames
+                window.dispatchEvent(new CustomEvent('handGesture', {
+                    detail: { gesture, landmarks, handedness: HandTrackingState.handedness, confidence: results.multiHandedness?.[0]?.score || 0 }
+                }));
+            }
+        } else {
+            // In enrollment mode dispatch every frame so the enrollment UI stays responsive
+            window.dispatchEvent(new CustomEvent('handGesture', {
+                detail: { gesture, landmarks, handedness: HandTrackingState.handedness, confidence: results.multiHandedness?.[0]?.score || 0 }
+            }));
+        }
     } else {
         HandTrackingState.landmarks = null;
         HandTrackingState.currentGesture = null;
         HandTrackingState.handedness = null;
         HandTrackingState.holdFrames = 0;
         HandTrackingState.lastHoldGesture = null;
+        HandTrackingState._prodHoldFrames = 0;   // R-07 FIX: reset production gate
+        HandTrackingState._prodLastGesture = null;
         updateHandednessBadge(null);
         if (HandTrackingState.enrollmentMode) {
             updateBioGestureLabel(
@@ -989,6 +1016,7 @@ function getState() {
         isDetecting: HandTrackingState.isDetecting,
         currentGesture: HandTrackingState.currentGesture,
         hasLandmarks: !!HandTrackingState.landmarks,
+        landmarks: HandTrackingState.landmarks || null,   // DEADFALL R-06 FIX: expose array
         enrollmentMode: HandTrackingState.enrollmentMode,
         enrollmentStep: HandTrackingState.enrollmentStep,
         enrolled: !!HandTrackingState.enrolledLandmarks.openHand && 

@@ -639,12 +639,49 @@ document.addEventListener('DOMContentLoaded', () => {
 
       if (response.status === 403) {
         const errType = data.error_type || raw.error_type || '';
-        const isWrongUser = errType === 'WRONG_USER_HAND';
-        const displayMsg = isWrongUser
-          ? "⚠️ WRONG HAND: This hand does not match your registered biometric. Only your enrolled hand can grab files."
-          : ("GRAB Rejected: " + (data.message || raw.message));
-        window.showToast?.(displayMsg, "error", 8000);
-        if (statusEl) statusEl.textContent = isWrongUser ? "WRONG USER HAND — GRAB BLOCKED" : "GRAB REJECTED (BIOMETRIC MISMATCH)";
+        const isWrongUser  = errType === 'WRONG_USER_HAND';
+        const isNotEnrolled = errType === 'BIOMETRIC_NOT_REGISTERED';
+
+        if (isNotEnrolled) {
+          // DEADFALL B-12 FIX: dedicated not-enrolled branch with XSS-safe banner + link
+          window.showToast?.('⚠️ Hand not enrolled. Register your biometrics before sending.', 'error', 10000);
+          if (statusEl) statusEl.textContent = 'HAND NOT ENROLLED — REGISTER FIRST';
+          // Surface inline enrollment banner if not already shown
+          if (!document.getElementById('biometric-unregistered-banner')) {
+            const bannerB12 = document.createElement('div');
+            bannerB12.id = 'biometric-unregistered-banner';
+            bannerB12.setAttribute('role', 'alert');
+            bannerB12.className = 'flex items-start gap-3 px-4 py-3 rounded-xl border border-yellow-400/60 bg-yellow-400/10 text-yellow-300 text-sm w-full mb-3';
+            const icoSpan = document.createElement('span');
+            icoSpan.className = 'material-symbols-outlined text-[20px] flex-shrink-0 mt-0.5';
+            icoSpan.textContent = 'warning';
+            const bodyDiv = document.createElement('div');
+            bodyDiv.className = 'flex-1';
+            const titleP = document.createElement('p');
+            titleP.className = 'font-bold';
+            titleP.textContent = 'Hand Biometrics Not Registered';
+            const descP = document.createElement('p');
+            descP.className = 'text-xs opacity-90 mt-0.5';
+            descP.textContent = 'You must register your hand before sending files.';
+            const regLink = document.createElement('a');
+            regLink.href = 'hand-registration.html';
+            regLink.className = 'underline font-semibold hover:text-yellow-200 ml-1';
+            regLink.textContent = 'Register now →';
+            descP.appendChild(regLink);
+            bodyDiv.appendChild(titleP);
+            bodyDiv.appendChild(descP);
+            bannerB12.appendChild(icoSpan);
+            bannerB12.appendChild(bodyDiv);
+            const dropZoneEl = document.getElementById('file-drop-zone');
+            dropZoneEl?.parentNode?.insertBefore(bannerB12, dropZoneEl);
+          }
+        } else if (isWrongUser) {
+          window.showToast?.('⚠️ WRONG HAND: This hand does not match your registered biometric. Only your enrolled hand can grab files.', 'error', 8000);
+          if (statusEl) statusEl.textContent = 'WRONG USER HAND — GRAB BLOCKED';
+        } else {
+          window.showToast?.('GRAB Rejected: ' + (data.message || raw.message), 'error', 8000);
+          if (statusEl) statusEl.textContent = 'GRAB REJECTED (BIOMETRIC MISMATCH)';
+        }
         return;
       }
       if (!response.ok) {
@@ -907,6 +944,11 @@ document.addEventListener('DOMContentLoaded', () => {
       if (stagedFiles.length > 0 || textArea?.value.trim()) {
         _grabInProgress = true;
         try { await performGrab(e.detail); } finally { _grabInProgress = false; }
+      } else {
+        // DEADFALL R-08 FIX: explicit warning when gesture fires with no staged payload
+        window.showToast?.('Stage at least one file or enter text before grabbing', 'warning', 5000);
+        const statusEl = document.getElementById('beacon-status-top');
+        if (statusEl) statusEl.textContent = '⚠ STAGE A FILE FIRST — nothing to send';
       }
     }
   });

@@ -655,6 +655,17 @@ router.post('/upload-staged', verifyToken, (req, res, next) => {
       `from user ${userId}`
     );
 
+    // ── SFTP-INVARIANT: reject zero-byte payloads before staging ──────────
+    // A 0-byte file is not a valid transfer payload. The gesture-event path
+    // in sender.html can silently create a 0-byte ephemeral-note.txt stub
+    // when no file is staged and the textarea is empty.  Catch it here as the
+    // server authority so the client guard is defense-in-depth, not the only
+    // line of protection.
+    if (req.file.size === 0) {
+      return err(res, 400, 'EMPTY_FILE',
+        'File must not be empty. Stage at least one byte of content before initiating a transfer.');
+    }
+
     // ── PLAN QUOTA ENFORCEMENT ─────────────────────────────────────────────
     // 1. Fetch the user's current plan_tier and check per-file size limit.
     // 2. Count completed/in-progress transfers this calendar month and check
@@ -1244,6 +1255,12 @@ router.post('/grab', verifyToken, biometricLimiter, async (req, res) => {
       const similarity = calculateLandmarkSimilarity(normalizedClosedFist, normalizedRegisteredClosedFist);
       const BIOMETRIC_THRESHOLD = 0.85;
 
+      // DEADFALL B-05 FIX: reject NaN/non-finite similarity (degenerate or all-NaN input)
+      if (!Number.isFinite(similarity)) {
+        console.warn(`[TransferAPI] GRAB: Non-finite similarity (${similarity}) for user ${senderUserId} — rejecting`);
+        return err(res, 400, 'INVALID_LANDMARKS', 'Hand landmarks produced a non-finite similarity score. Ensure your camera is unobstructed and your hand is fully in frame.');
+      }
+
       console.info(`[TransferAPI] GRAB: Similarity score ${(similarity * 100).toFixed(1)}% for user ${senderUserId}`);
 
       // ── PART 1B-5: Ownership verification — strict check ────────────────
@@ -1406,6 +1423,12 @@ router.post('/ungrab', verifyToken, biometricLimiter, async (req, res) => {
       // Calculate similarity between current and registered open hand
       const similarity = calculateLandmarkSimilarity(normCurrentOpen, normRegOpen);
       const BIOMETRIC_THRESHOLD = 0.85;
+
+      // DEADFALL B-05 FIX (UNGRAB path): reject non-finite similarity
+      if (!Number.isFinite(similarity)) {
+        console.warn(`[TransferAPI] UNGRAB: Non-finite similarity (${similarity}) for user ${receiverUserId}`);
+        return err(res, 400, 'INVALID_LANDMARKS', 'Hand landmarks produced a non-finite similarity score. Ensure your camera is unobstructed and your open palm is clearly visible.');
+      }
 
       if (similarity < BIOMETRIC_THRESHOLD) {
         console.warn(`[TransferAPI] UNGRAB: Wrong hand for user ${receiverUserId}, similarity ${similarity} < threshold ${BIOMETRIC_THRESHOLD}`);
@@ -1598,6 +1621,29 @@ router.post('/ungrab', verifyToken, biometricLimiter, async (req, res) => {
 
 function calculateLandmarkSimilarity(current, registered) {
   if (!current || !registered || current.length !== registered.length) return 0;
+
+  // DEADFALL B-09 FIX: Reject degenerate (zero-variance) landmark vectors.
+  // A static/flat vector where all 21 points share the same (x,y) can produce
+  // an artificially high similarity score against a real registered template
+  // because the normalization collapses variance.  Measure spatial spread of
+  // the incoming vector; anything below a minimum threshold is degenerate.
+  let sumX = 0, sumY = 0, sumX2 = 0, sumY2 = 0, n = 0;
+  for (const p of current) {
+    if (!p) continue;
+    const px = Array.isArray(p) ? p[0] : p.x;
+    const py = Array.isArray(p) ? p[1] : p.y;
+    if (!Number.isFinite(px) || !Number.isFinite(py)) continue;
+    sumX += px; sumY += py; sumX2 += px * px; sumY2 += py * py; n++;
+  }
+  if (n > 0) {
+    const varX = (sumX2 / n) - (sumX / n) ** 2;
+    const varY = (sumY2 / n) - (sumY / n) ** 2;
+    const totalVar = varX + varY;
+    if (totalVar < 1e-6) {
+      // All points are essentially coincident — static/replayed vector
+      return 0;
+    }
+  }
 
   let totalDistance = 0;
   for (let i = 0; i < current.length; i++) {
@@ -1924,7 +1970,7 @@ router.get('/status', verifyToken, async (req, res) => {
        FROM encrypted_sessions 
        WHERE status IN ('STAGED_FOR_TRANSFER', 'PENDING_HANDSHAKE', 'GRABBED')
        AND sender_id != ?
-       AND created_at > DATE_SUB(NOW(), INTERVAL 5 MINUTE)
+       AND created_at > DATE_SUB(NOW(), INTERVAL 30 MINUTE)
        AND (expires_at IS NULL OR expires_at > NOW())
        AND NOT EXISTS (
          SELECT 1 FROM p2p_sessions p

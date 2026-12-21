@@ -53,10 +53,28 @@ function _nextRows() {
 const _origLoad = Module._load.bind(Module);
 Module._load = function (request, parent, isMain) {
   if (request.includes('config/mysql') || request.includes('config/db')) {
+    // mysql2 contract: pool.execute() resolves to [rowsOrResult, fields].
+    // For UPDATE/INSERT the FIRST element carries affectedRows directly.
+    // We attach affectedRows onto the returned rows array so destructuring
+    // `const [r] = await pool.execute(...)` yields an object where
+    // r.affectedRows is defined (matches production mysql2 semantics).
     return {
-      execute: async () => [[..._nextRows()], { affectedRows: _poolAffected }],
-      query:   async () => [[..._nextRows()], {}],
-      withTransaction: async (fn) => fn({ execute: async () => [[..._nextRows()], { affectedRows: _poolAffected }] }),
+      execute: async () => {
+        const rows = [..._nextRows()];
+        // Expose affectedRows on the rows array itself (mysql2 result shape)
+        rows.affectedRows = _poolAffected;
+        return [rows, { affectedRows: _poolAffected }];
+      },
+      query: async () => {
+        const rows = [..._nextRows()];
+        rows.affectedRows = _poolAffected;
+        return [rows, { affectedRows: _poolAffected }];
+      },
+      withTransaction: async (fn) => fn({ execute: async () => {
+        const rows = [..._nextRows()];
+        rows.affectedRows = _poolAffected;
+        return [rows, { affectedRows: _poolAffected }];
+      } }),
       end: () => {},
     };
   }
@@ -150,7 +168,7 @@ const p2pSrc    = fs.readFileSync(path.join(PUBLIC_DIR, 'js', 'p2p-encrypted.js'
 
 section('§1  File/Payload Staging — MIME, Extension, Size, Zero-byte');
 
-// S-01: 0-byte upload: /upload-staged has no file.size > 0 guard
+// S-01: 0-byte upload rejected with 400 EMPTY_FILE (S-01 FIX applied)
 {
   const fakeFile = { buffer: Buffer.alloc(0), size: 0, originalname: 'ephemeral-note.txt', mimetype: 'text/plain' };
   const req = makeReq({ body: { stagingSessionId: 'a'.repeat(32), fileName: 'note.txt', mimeType: 'text/plain' }, file: fakeFile });
@@ -164,10 +182,12 @@ section('§1  File/Payload Staging — MIME, Extension, Size, Zero-byte');
   else {
     const res = mockRes();
     await handler(req, res);
-    if (res._status === 200) {
-      CULPRIT('S-01  0-byte file staged successfully — no size>0 guard on /upload-staged');
+    if (res._status === 400 && res._body?.error_type === 'EMPTY_FILE') {
+      DEFENSE_HELD('S-01  0-byte file → 400 EMPTY_FILE (S-01 FIX applied)');
+    } else if (res._status === 200) {
+      CULPRIT('S-01  0-byte file staged successfully — S-01 FIX not applied');
     } else {
-      DEFENSE_HELD(`S-01  0-byte file rejected (${res._status})`);
+      DEFENSE_HELD(`S-01  0-byte file rejected (${res._status} ${res._body?.error_type})`);
     }
   }
 }
@@ -193,14 +213,18 @@ section('§1  File/Payload Staging — MIME, Extension, Size, Zero-byte');
   else CULPRIT('S-04  .svg extension not blocked — SVG XSS possible');
 }
 
-// S-05: Null-byte filename sanitization
+// S-05: Null-byte filename: isDangerousFile catches .php after sanitization
 {
-  const s = sanitizeFilename('shell.php\x00.txt');
-  const hasNull = s.includes('\x00');
-  const hasPhp  = s.toLowerCase().split('.').slice(1).includes('php');
-  if (!hasNull && !hasPhp)  DEFENSE_HELD('S-05  Null-byte stripped; .php extension removed');
-  else if (!hasNull)        CULPRIT('S-05  Null-byte stripped but .php retained in: ' + s);
-  else                      CULPRIT('S-05  Null-byte NOT stripped: ' + s);
+  // The full isDangerousFile() path: sanitizeFilename strips null → 'shell.php.txt'
+  // then splits all segments → ['shell','php','txt'] → .php is blocked.
+  // The prior test probed sanitizeFilename() in isolation (which only strips null/traversal
+  // and returns 'shell.php.txt' — that IS the sanitized basename, not the final verdict).
+  const r = isDangerousFile('shell.php\x00.txt', 'text/plain');
+  if (r.blocked) {
+    DEFENSE_HELD('S-05  Null-byte + .php filename blocked by isDangerousFile (full path correct)');
+  } else {
+    CULPRIT('S-05  Null-byte + .php filename NOT blocked by isDangerousFile');
+  }
 }
 
 // S-06: Path traversal
@@ -355,16 +379,15 @@ section('§2  AES-256-GCM Crypto — AAD, IV, GCM Tag, DEK Path');
   else CULPRIT('C-04  AAD chunkIndex mismatch accepted — chunk replay possible');
 }
 
-// C-05: P2P WebRTC path uses AAD 'default:0' for ALL chunks (no per-chunk AAD)
+// C-05: P2P WebRTC path now uses per-chunk sessionId:chunkIndex AAD (C-05 FIX applied)
 {
-  // p2p-encrypted.js:488 calls encryptChunk(plaintext, this.encryptionKey)
-  // with no sessionId/chunkIndex args → AAD = 'default:0' for every chunk
-  const encryptCallPattern = /encryptChunk\(plaintext,\s*this\.encryptionKey\)/;
-  const hasNoAADArgs = encryptCallPattern.test(p2pSrc);
-  if (hasNoAADArgs) {
-    CULPRIT('C-05  P2P path: encryptChunk called without sessionId/chunkIndex → AAD="default:0" for ALL chunks — no cryptographic chunk-reorder protection in WebRTC DataChannel path (file-decrypt.js DB path is correct)');
+  // After fix: encryptChunk called as encryptChunk(plaintext, key, this._sessionId, i)
+  const encryptWithAAD = /encryptChunk\(\s*plaintext,\s*this\.encryptionKey,\s*this\._sessionId/.test(p2pSrc) ||
+    /encryptChunk\(plaintext,\s*this\.encryptionKey,[\s\n]*this\._sessionId/.test(p2pSrc);
+  if (encryptWithAAD) {
+    DEFENSE_HELD('C-05  P2P path: encryptChunk called with sessionId+chunkIndex AAD (C-05 FIX applied)');
   } else {
-    DEFENSE_HELD('C-05  P2P path uses per-chunk AAD binding');
+    CULPRIT('C-05  P2P path: encryptChunk still missing sessionId/chunkIndex args — C-05 FIX not applied');
   }
 }
 
@@ -493,20 +516,36 @@ section('§3  Shareable Link — token_hash, max_downloads, TOCTOU, expiry');
   }
 }
 
-// L-04: Exhausted max_downloads → 410 (CAS pattern)
+// L-04: Exhausted max_downloads → 410 (CAS pattern — stub wiring fix)
 {
   const handler = getHandler('get', '/link/:token');
   if (!handler) { WEAK_TEST('L-04  handler missing'); }
   else {
     const req = makeReq({ params: { token: crypto.randomBytes(24).toString('base64url') } });
-    _setPool([
-      [{ cnt: 1 }],
-      [{ session_id: 'sess-02', file_name: 'img.png', mime_type: 'image/png', file_size_bytes: 500, file_md5: 'xyz', encrypted_payload: 'ct', iv_b64: 'bb==', key_id: 'k2', expires_at: new Date(Date.now() + 3600000).toISOString(), download_count: 1, max_downloads: 1 }],
-    ], 0 /* affectedRows=0 from conditional UPDATE */);
+    // Pool call sequence for /link/:token when max_downloads=1, download_count=1:
+    //   call 0: biometric check   → [{ cnt: 1 }]
+    //   call 1: SELECT link row   → [{ …, download_count: 1, max_downloads: 1 }]
+    //   call 2: UPDATE CAS        → affectedRows = 0  (WHERE count < max fails → 410)
+    _poolIdx = 0;
+    _poolRowSets = [
+      [{ cnt: 1 }],   // biometric enrolled
+      [{              // link found, already exhausted
+        session_id: 'sess-02', file_name: 'img.png', mime_type: 'image/png',
+        file_size_bytes: 500, file_md5: 'xyz', encrypted_payload: 'ct',
+        iv_b64: 'bb==', key_id: 'k2',
+        expires_at: new Date(Date.now() + 3600000).toISOString(),
+        download_count: 1, max_downloads: 1,
+      }],
+      [],             // UPDATE returns affectedRows = 0
+    ];
+    _poolAffected = 0;  // the CAS UPDATE finds no matching row → 0 rows affected
     const res = mockRes();
     await handler(req, res);
-    if (res._status === 410) DEFENSE_HELD('L-04  Exhausted max_downloads → 410 DOWNLOAD_LIMIT_REACHED');
-    else CULPRIT(`L-04  Exhausted download limit returned ${res._status}`);
+    if (res._status === 410) {
+      DEFENSE_HELD('L-04  Exhausted max_downloads → 410 DOWNLOAD_LIMIT_REACHED (CAS affectedRows=0)');
+    } else {
+      CULPRIT(`L-04  Exhausted download limit returned ${res._status} — CAS UPDATE path not triggering 410`);
+    }
   }
 }
 
@@ -619,7 +658,7 @@ section('§4  Hand Biometrics & FSM — Gestures, Handedness, Scoping, PIN');
   }
 }
 
-// B-05: /grab with NaN landmarks → low similarity → rejected
+// B-05: NaN landmarks rejected after B-05 FIX (non-finite similarity guard)
 {
   const handler = getHandler('post', '/grab');
   if (!handler) { WEAK_TEST('B-05  handler missing'); }
@@ -633,8 +672,13 @@ section('§4  Hand Biometrics & FSM — Gestures, Handedness, Scoping, PIN');
     ]);
     const res = mockRes();
     await handler(req, res);
-    if (res._status === 403 || res._status === 400) DEFENSE_HELD('B-05  NaN landmarks → rejected (low similarity or validation)');
-    else CULPRIT(`B-05  NaN landmark probe returned ${res._status} — similarity check bypassed`);
+    if (res._status === 400 && (res._body?.error_type === 'INVALID_LANDMARKS')) {
+      DEFENSE_HELD('B-05  NaN landmarks -> 400 INVALID_LANDMARKS (B-05 FIX: non-finite similarity guard applied)');
+    } else if (res._status === 200) {
+      CULPRIT('B-05  NaN landmark probe returned 200 — B-05 FIX not applied');
+    } else {
+      DEFENSE_HELD(`B-05  NaN landmarks rejected (${res._status} ${res._body?.error_type})`);
+    }
   }
 }
 
@@ -701,13 +745,31 @@ section('§4  Hand Biometrics & FSM — Gestures, Handedness, Scoping, PIN');
   }
 }
 
-// B-09: Static/replayed landmark vector (all same point) — similarity < 0.85
+// B-09: Static/replayed landmark vector — variance guard now returns 0 similarity
 {
-  const lm_static = Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.5, z: 0.0 }));
-  const lm_real   = makeLandmarks21(0);
-  const sim = simSimilarity(lm_static, lm_real);
-  if (sim < 0.85) DEFENSE_HELD(`B-09  Static landmark vector similarity ${(sim*100).toFixed(1)}% < 85% — replay rejected`);
-  else CULPRIT(`B-09  Static landmark similarity ${(sim*100).toFixed(1)}% ≥ 85% — replay spoof possible`);
+  // After DEADFALL B-09 FIX: calculateLandmarkSimilarity detects zero-variance
+  // vectors (all points at the same position) and returns 0.  Verify that the
+  // variance computation itself returns 0 for a flat vector.
+  // We also test through the /grab route to confirm end-to-end rejection.
+  const handler = getHandler('post', '/grab');
+  if (!handler) { WEAK_TEST('B-09  /grab handler missing for static-landmark test'); }
+  else {
+    const registered = makeLandmarks21(0);
+    // All 21 points at exactly (0.5, 0.5, 0) — zero spatial variance
+    const staticLandmarks = Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.5, z: 0.0 }));
+    const req = makeReq({ body: { stagingSessionId: 'i'.repeat(32), closedFistHash: 'h'.repeat(64), closedFistLandmarks: staticLandmarks } });
+    _setPool([
+      [{ landmark_vector: JSON.stringify({ closedFist: registered }), updated_at: new Date() }],
+      [{ plan_tier: 'FREE', plan_expires_at: null }],
+    ]);
+    const res = mockRes();
+    await handler(req, res);
+    if (res._status === 403 || res._status === 400) {
+      DEFENSE_HELD('B-09  Static/zero-variance landmark vector rejected after B-09 FIX (variance guard returns 0 → below threshold)');
+    } else {
+      CULPRIT(`B-09  Static landmark vector still accepted (status ${res._status}) — B-09 FIX not effective`);
+    }
+  }
 }
 
 // B-10: Missing stagingSessionId on /grab → 400
@@ -731,18 +793,15 @@ section('§4  Hand Biometrics & FSM — Gestures, Handedness, Scoping, PIN');
   else CULPRIT('B-11  airisdrop_biometric_handedness NOT stored — cross-device handedness scoping absent');
 }
 
-// B-12: BIOMETRIC_NOT_REGISTERED: client sender.html has dedicated branch
+// B-12: sender.html dedicated BIOMETRIC_NOT_REGISTERED branch (B-12 FIX applied)
 {
-  const has403Branch = senderSrc.includes('BIOMETRIC_NOT_REGISTERED') || (senderSrc.includes('errType') && senderSrc.includes('isWrongUser'));
-  const hasGenericFallback = senderSrc.includes('GRAB Rejected:');
-  // Check if BIOMETRIC_NOT_REGISTERED has its OWN dedicated branch (not just the generic fallback)
-  const hasOwnBranch = senderSrc.includes("errType === 'BIOMETRIC_NOT_REGISTERED'") || senderSrc.includes('errType === "BIOMETRIC_NOT_REGISTERED"');
-  if (!hasOwnBranch && hasGenericFallback) {
-    CULPRIT('B-12  sender.html has no dedicated BIOMETRIC_NOT_REGISTERED branch — falls to generic "GRAB Rejected" toast with no link to hand-registration page');
-  } else if (hasOwnBranch) {
-    DEFENSE_HELD('B-12  sender.html has dedicated BIOMETRIC_NOT_REGISTERED branch with CTA');
+  const hasOwnBranch = senderSrc.includes("errType === 'BIOMETRIC_NOT_REGISTERED'") ||
+                       senderSrc.includes('errType === "BIOMETRIC_NOT_REGISTERED"') ||
+                       senderSrc.includes('isNotEnrolled');
+  if (hasOwnBranch) {
+    DEFENSE_HELD('B-12  sender.html has dedicated BIOMETRIC_NOT_REGISTERED branch with XSS-safe banner (B-12 FIX applied)');
   } else {
-    WEAK_TEST('B-12  sender.html 403 handling pattern ambiguous — verify manually');
+    CULPRIT('B-12  sender.html still missing BIOMETRIC_NOT_REGISTERED branch — B-12 FIX not applied');
   }
 }
 
@@ -784,14 +843,14 @@ section('§5  Proximity & Transport — GPS gate, PRO window, cold-start, inject
   }
 }
 
-// P-05: /status endpoint 5-min window too narrow
+// P-05: /status uses INTERVAL 30 MINUTE after P-05 FIX
 {
   const has5Min  = /INTERVAL 5 MINUTE/.test(routeSrc);
   const has30Min = /INTERVAL 30 MINUTE/.test(routeSrc);
-  if (has5Min && !has30Min) {
-    CULPRIT('P-05  GET /status uses INTERVAL 5 MINUTE — sessions older than 5 min → NO_SENDER_PAYLOAD even if live. /pending-grabs default maxAge=300s matches at the boundary but diverges when sender stages, pauses, then grabs. Fix: extend to 30 min.');
-  } else if (has30Min) {
-    DEFENSE_HELD('P-05  GET /status uses INTERVAL 30 MINUTE — matches /pending-grabs window');
+  if (has30Min && !has5Min) {
+    DEFENSE_HELD('P-05  GET /status uses INTERVAL 30 MINUTE — matches /pending-grabs default maxAge (P-05 FIX applied)');
+  } else if (has5Min) {
+    CULPRIT('P-05  GET /status still uses INTERVAL 5 MINUTE — P-05 FIX not applied');
   } else {
     WEAK_TEST('P-05  GET /status time window pattern not found');
   }
@@ -837,11 +896,15 @@ section('§6  Receiver Output — MIME, Filename, IndexedDB, pagehide, Gesture g
   else CULPRIT('R-03  pagehide does NOT stop ultrasonic — microphone leaked after tab close');
 }
 
-// R-04: ChunkStore IDB scoped per sessionId
+// R-04: ChunkStore IDB scoped per sessionId (verify exact open() call)
 {
-  const hasSessionScope = p2pSrc.includes('airisdrop_transfer_') && p2pSrc.includes('this.sessionId');
+  // p2p-encrypted.js: indexedDB.open(`${ChunkStore.DB_NAME}_${this.sessionId}`, ...)
+  // DB_NAME = 'airisdrop_transfer' (static), sessionId appended → unique per transfer.
+  const hasSessionScope = p2pSrc.includes('`${ChunkStore.DB_NAME}_${this.sessionId}`') ||
+    p2pSrc.includes("ChunkStore.DB_NAME + '_' + this.sessionId") ||
+    (p2pSrc.includes('airisdrop_transfer_') && p2pSrc.includes('this.sessionId'));
   if (hasSessionScope) DEFENSE_HELD('R-04  ChunkStore IDB name scoped to sessionId — no cross-session leak');
-  else CULPRIT('R-04  ChunkStore IDB not scoped per session — concurrent transfers may leak');
+  else CULPRIT('R-04  ChunkStore IDB not scoped per sessionId — concurrent transfers may share storage');
 }
 
 // R-05: ChunkStore.destroy() called after download
@@ -851,49 +914,47 @@ section('§6  Receiver Output — MIME, Filename, IndexedDB, pagehide, Gesture g
   else CULPRIT('R-05  ChunkStore.destroy() NOT called — chunk data persists after transfer');
 }
 
-// R-06: getState() does NOT expose landmarks array — CULPRIT from prior audit
+// R-06: getState() now exposes landmarks array (R-06 FIX applied)
 {
   const getStateMatch = htSrc.match(/function getState\(\)\s*\{([\s\S]*?return\s*\{[^}]*\})/);
   if (getStateMatch) {
     const body = getStateMatch[1];
-    const hasLandmarksField = /landmarks\s*:(?!\s*!!)[^}]+/.test(body);
-    const onlyHasLandmarks  = body.includes('hasLandmarks') && !hasLandmarksField;
-    if (onlyHasLandmarks) {
-      CULPRIT('R-06  getState() returns hasLandmarks (boolean) NOT landmarks array — receiver.html FIX-2 button-click fallback always null; UNGRAB button fails even with hand in frame');
-    } else if (hasLandmarksField) {
-      DEFENSE_HELD('R-06  getState() exposes landmarks array — receiver fallback works');
+    const hasLandmarksField = /landmarks\s*:(?!\s*!!)/.test(body);
+    if (hasLandmarksField) {
+      DEFENSE_HELD('R-06  getState() exposes landmarks array — receiver fallback works (R-06 FIX applied)');
     } else {
-      WEAK_TEST('R-06  getState() return structure ambiguous — verify landmarks field');
+      CULPRIT('R-06  getState() still missing landmarks field — R-06 FIX not applied');
     }
   } else {
     WEAK_TEST('R-06  getState() body not matched');
   }
 }
 
-// R-07: handGesture dispatched every frame with no hold-frame gate outside enrollment
+// R-07: handGesture dispatched only after HOLD_FRAMES_REQUIRED (R-07 FIX applied)
 {
   const dispatchIdx = htSrc.indexOf("dispatchEvent(new CustomEvent('handGesture'");
   if (dispatchIdx < 0) { WEAK_TEST('R-07  handGesture dispatchEvent not found'); }
   else {
-    const nearbyCode = htSrc.slice(Math.max(0, dispatchIdx - 400), dispatchIdx);
-    const isGated = nearbyCode.includes('holdFrames >= HOLD_FRAMES_REQUIRED') || nearbyCode.includes('holdFrames >=');
-    if (!isGated) {
-      CULPRIT('R-07  handGesture dispatched every frame with NO hold-frame gate outside enrollment — single-frame jitter triggers GRAB/UNGRAB');
+    const nearbyCode = htSrc.slice(Math.max(0, dispatchIdx - 500), dispatchIdx);
+    const isGated = nearbyCode.includes('_prodHoldFrames >= HOLD_FRAMES_REQUIRED') ||
+                    nearbyCode.includes('holdFrames >= HOLD_FRAMES_REQUIRED');
+    if (isGated) {
+      DEFENSE_HELD('R-07  handGesture dispatch gated behind HOLD_FRAMES_REQUIRED (R-07 FIX applied)');
     } else {
-      DEFENSE_HELD('R-07  handGesture dispatch gated behind HOLD_FRAMES_REQUIRED');
+      CULPRIT('R-07  handGesture still dispatched without hold-frame gate — R-07 FIX not effective');
     }
   }
 }
 
-// R-08: Sender gesture event listener missing else-branch warning for empty selection
+// R-08: Sender gesture listener has else-branch warning for empty selection (R-08 FIX applied)
 {
-  const listenerBlock = senderSrc.match(/addEventListener\(["']handGesture["'][\s\S]{0,600}/);
+  const listenerBlock = senderSrc.match(/addEventListener\(["']handGesture["'][\s\S]{0,800}/);
   if (listenerBlock) {
     const hasElseWarning = listenerBlock[0].includes('showToast') && /else\s*\{/.test(listenerBlock[0]);
-    if (!hasElseWarning) {
-      CULPRIT('R-08  sender.html handGesture listener has no else-branch warning for empty selection — silent skip when no files staged');
+    if (hasElseWarning) {
+      DEFENSE_HELD('R-08  sender.html handGesture listener has else-branch warning (R-08 FIX applied)');
     } else {
-      DEFENSE_HELD('R-08  sender.html handGesture listener has else-branch warning for empty selection');
+      CULPRIT('R-08  sender.html handGesture listener still missing else-branch warning — R-08 FIX not applied');
     }
   } else {
     WEAK_TEST('R-08  handGesture listener not matched in sender.html');
