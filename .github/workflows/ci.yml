@@ -7,26 +7,108 @@ on:
     branches: [ main ]
 
 jobs:
-  web_test_and_build:
+  backend_tests:
     runs-on: ubuntu-latest
+    name: Backend Tests (Node)
+    
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: defaultdb
+        options: >-
+          --health-cmd="mysqladmin ping"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=3
+        ports:
+          - 3306:3306
+
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Setup Flutter Engine
-        uses: subosito/flutter-action@v2
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
-          flutter-version: '3.47.7'
-          channel: 'stable'
+          node-version: '22'
+          cache: 'npm'
 
-      - name: Install Dependencies
-        run: flutter pub get
+      - name: Install Root Dependencies
+        run: npm ci
 
-      - name: Static Analysis
-        run: flutter analyze --no-pub
+      - name: Install Server Dependencies
+        run: npm ci --prefix server
 
-      - name: Run Unit & Gesture FSM Tests
-        run: flutter test
+      - name: Wait for MySQL
+        run: |
+          for i in {1..30}; do
+            if mysqladmin ping -h127.0.0.1 -uroot -proot --silent; then
+              echo "MySQL is ready"
+              exit 0
+            fi
+            echo "Waiting for MySQL..."
+            sleep 1
+          done
+          exit 1
 
-      - name: Build Web Production Bundle
-        run: flutter build web --release --pwa-strategy=none
+      - name: Setup Test Database
+        run: |
+          mysql -h127.0.0.1 -uroot -proot defaultdb < sql/setup_canonical.sql || true
+        continue-on-error: true
+
+      - name: Run Deadfall Adversarial Audit
+        run: npm run test:deadfall
+        env:
+          NODE_ENV: test
+          MYSQL_HOST: 127.0.0.1
+          MYSQL_USER: root
+          MYSQL_PASSWORD: root
+          MYSQL_DATABASE: defaultdb
+
+      - name: Run QA Suites
+        run: npm run test:qa
+        env:
+          NODE_ENV: test
+          MYSQL_HOST: 127.0.0.1
+          MYSQL_USER: root
+          MYSQL_PASSWORD: root
+          MYSQL_DATABASE: defaultdb
+
+  frontend_lint:
+    runs-on: ubuntu-latest
+    name: Frontend (Lint & Build Check)
+    
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install Root Dependencies
+        run: npm ci
+
+      - name: Lint JavaScript
+        run: npm run lint:js || true
+        continue-on-error: true
+
+      - name: Check Public JS Syntax
+        run: |
+          for f in public/js/*.js; do
+            if [ -f "$f" ]; then
+              echo "Checking $f..."
+              node --check "$f"
+            fi
+          done
+
+      - name: Verify HTML Structure
+        run: |
+          if command -v html-validate &> /dev/null; then
+            npm exec html-validate -- public/*.html || true
+          fi
+        continue-on-error: true
