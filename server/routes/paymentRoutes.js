@@ -411,29 +411,38 @@ router.post('/verify', verifyToken, async (req, res) => {
         return res.status(500).json({ error: 'Invalid plan in transaction' });
       }
 
-      // Update transaction
-      await conn.execute(
-        `UPDATE payment_transactions 
-         SET status = 'verified', gateway_payment_id = ?, verified_at = NOW()
-         WHERE id = ?`,
-        [payment_id, transaction.id]
-      );
+      // P1-5 FIX: Wrap payment → plan upgrade in explicit transaction
+      // so if either write fails, both roll back (no partial user upgrades).
+      await conn.execute('START TRANSACTION');
+      try {
+        // Update transaction
+        await conn.execute(
+          `UPDATE payment_transactions 
+           SET status = 'verified', gateway_payment_id = ?, verified_at = NOW()
+           WHERE id = ?`,
+          [payment_id, transaction.id]
+        );
 
-      // Update user plan
-      const planExpiry = calculatePlanExpiry(planId);
-      await conn.execute(
-        `UPDATE users SET plan_tier = ?, plan_expires_at = ? WHERE id = ? OR firebase_uid = ?`,
-        [plan.tier, planExpiry, String(userId), String(userId)]
-      );
+        // Update user plan
+        const planExpiry = calculatePlanExpiry(planId);
+        await conn.execute(
+          `UPDATE users SET plan_tier = ?, plan_expires_at = ? WHERE id = ? OR firebase_uid = ?`,
+          [plan.tier, planExpiry, String(userId), String(userId)]
+        );
 
-      console.log(`✓ Payment verified: ${payment_id} for user ${userId}, upgraded to ${plan.tier}`);
+        await conn.execute('COMMIT');
+        console.log(`✓ Payment verified: ${payment_id} for user ${userId}, upgraded to ${plan.tier}`);
 
-      res.json({
-        status: 'verified',
-        plan_tier: plan.tier,
-        plan_expires_at: planExpiry,
-        verified_at: new Date().toISOString()
-      });
+        res.json({
+          status: 'verified',
+          plan_tier: plan.tier,
+          plan_expires_at: planExpiry,
+          verified_at: new Date().toISOString()
+        });
+      } catch (txnErr) {
+        await conn.execute('ROLLBACK').catch(() => {});
+        throw txnErr;
+      }
     } finally {
       if (conn.release) conn.release();
     }
