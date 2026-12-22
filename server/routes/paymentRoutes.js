@@ -157,8 +157,8 @@ router.post('/create-order', verifyToken, async (req, res) => {
 
         // Update user plan
         await conn.execute(
-          `UPDATE users SET plan_tier = ?, plan_expires_at = ? WHERE id = ?`,
-          [plan.tier, calculatePlanExpiry(plan_id), userId]
+          `UPDATE users SET plan_tier = ?, plan_expires_at = ? WHERE id = ? OR firebase_uid = ?`,
+          [plan.tier, calculatePlanExpiry(plan_id), String(userId), String(userId)]
         );
 
         console.log(`✓ FREE tier order created: ${orderId} for user ${userId}`);
@@ -422,8 +422,8 @@ router.post('/verify', verifyToken, async (req, res) => {
       // Update user plan
       const planExpiry = calculatePlanExpiry(planId);
       await conn.execute(
-        `UPDATE users SET plan_tier = ?, plan_expires_at = ? WHERE id = ?`,
-        [plan.tier, planExpiry, userId]
+        `UPDATE users SET plan_tier = ?, plan_expires_at = ? WHERE id = ? OR firebase_uid = ?`,
+        [plan.tier, planExpiry, String(userId), String(userId)]
       );
 
       console.log(`✓ Payment verified: ${payment_id} for user ${userId}, upgraded to ${plan.tier}`);
@@ -461,8 +461,8 @@ router.get('/status', verifyToken, async (req, res) => {
     try {
       // Get user plan
       const [users] = await conn.execute(
-        `SELECT plan_tier, plan_expires_at FROM users WHERE id = ? LIMIT 1`,
-        [userId]
+        `SELECT plan_tier, plan_expires_at FROM users WHERE id = ? OR firebase_uid = ? LIMIT 1`,
+        [String(userId), String(userId)]
       );
 
       if (!users || users.length === 0) {
@@ -661,8 +661,8 @@ router.post('/webhook', async (req, res) => {
         // Update user plan
         const planExpiry = calculatePlanExpiry(planId);
         await conn.execute(
-          `UPDATE users SET plan_tier = ?, plan_expires_at = ? WHERE id = ?`,
-          [plan.tier, planExpiry, userId]
+          `UPDATE users SET plan_tier = ?, plan_expires_at = ? WHERE id = ? OR firebase_uid = ?`,
+          [plan.tier, planExpiry, String(userId), String(userId)]
         );
 
         console.info(
@@ -732,8 +732,8 @@ router.post('/cancel', verifyToken, async (req, res) => {
   try {
     const pool = getPool();
     const [users] = await pool.execute(
-      `SELECT plan_tier, plan_expires_at FROM users WHERE id = ? LIMIT 1`,
-      [userId]
+      `SELECT plan_tier, plan_expires_at FROM users WHERE id = ? OR firebase_uid = ? LIMIT 1`,
+      [String(userId), String(userId)]
     );
     if (!users || users.length === 0) return res.status(400).json({ error: 'Invalid request' });
 
@@ -757,7 +757,7 @@ router.post('/cancel', verifyToken, async (req, res) => {
 
     // Best-effort: mark cancellation requested (column may not exist in older schema)
     await pool.execute(
-      `UPDATE users SET plan_cancellation_requested_at = NOW() WHERE id = ?`,
+      `UPDATE users SET plan_cancellation_requested_at = NOW() WHERE id = ? OR firebase_uid = ?`,
       [userId]
     ).catch(() => {});
 

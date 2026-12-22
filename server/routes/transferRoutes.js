@@ -1782,14 +1782,31 @@ router.post('/initiate', verifyToken, async (req, res) => {
       return err(res, 400, 'MISSING_PARAMS', 'stagingSessionId and receiverUserId required');
     }
 
-    // SECURITY: Verify sender owns the staging session
+    // P1-2 FIX: String-coerce senderUserId for comparison; add firebase_uid fallback
+    // so Firebase-auth users (uid != numeric DB id) are not falsely rejected.
     const [ownershipCheck] = await pool.execute(
       `SELECT sender_id FROM encrypted_sessions WHERE session_id = ? LIMIT 1`,
       [stagingSessionId]
     );
 
-    if (ownershipCheck.length === 0 || ownershipCheck[0].sender_id !== senderUserId) {
-      return err(res, 403, 'FORBIDDEN', 'You do not own this staging session');
+    if (ownershipCheck.length === 0 ||
+        (String(ownershipCheck[0].sender_id) !== String(senderUserId))) {
+      // Also accept when the session's sender_id matches the user's numeric DB id
+      // resolved from firebase_uid (covers Firebase-auth users whose DB row has
+      // a numeric PK different from their uid string).
+      let allowed = false;
+      if (ownershipCheck.length > 0) {
+        const [fbRows] = await pool.execute(
+          `SELECT id FROM users WHERE firebase_uid = ? LIMIT 1`,
+          [String(senderUserId)]
+        );
+        if (fbRows.length > 0 && String(fbRows[0].id) === String(ownershipCheck[0].sender_id)) {
+          allowed = true;
+        }
+      }
+      if (!allowed) {
+        return err(res, 403, 'FORBIDDEN', 'You do not own this staging session');
+      }
     }
 
     // Verify handshake first
@@ -1871,10 +1888,14 @@ router.post('/complete', verifyToken, async (req, res) => {
       return err(res, 400, 'MISSING_PARAMS', 'stagingSessionId required');
     }
 
-    // SECURITY: Verify receiver owns the transfer session
+    // P1-2 FIX: use dual-resolution (id OR firebase_uid) so Firebase-auth users
+    // who set receiver_id during UNGRAB resolve correctly.
     const [sessionCheck] = await pool.execute(
-      `SELECT session_id FROM encrypted_sessions WHERE session_id = ? AND receiver_id = ? LIMIT 1`,
-      [stagingSessionId, receiverUserId]
+      `SELECT session_id FROM encrypted_sessions
+       WHERE session_id = ?
+         AND (receiver_id = ? OR receiver_id = (SELECT id FROM users WHERE firebase_uid = ? LIMIT 1))
+       LIMIT 1`,
+      [stagingSessionId, String(receiverUserId), String(receiverUserId)]
     );
 
     if (sessionCheck.length === 0) {

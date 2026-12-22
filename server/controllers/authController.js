@@ -482,7 +482,10 @@ exports.login = async (req, res) => {
  * password/phrase sent in body to prevent CSRF / accidental deletion.
  */
 exports.deleteAccount = async (req, res) => {
-  const userId = req.user?.id || req.user?.userId;
+  // P0-3 FIX: verifyToken sets id/uid (never `userId`); support both resolvers
+  // and String-coerce every comparison/param so numeric DB ids and Firebase
+  // uid strings both resolve.
+  const userId = req.user?.id || req.user?.uid;
   if (!userId) {
     return res.status(401).json({ error: 'Not authenticated.' });
   }
@@ -498,34 +501,68 @@ exports.deleteAccount = async (req, res) => {
 
   try {
     await db.withTransaction(async (conn) => {
-      // 1. biometric verification logs
-      await conn.execute(
+      // P0-3 FIX: best-effort dependent-row cleanup against REAL table/column
+      // names. The previous body targeted non-existent tables/columns
+      // (user_hand_biometrics, p2p_sessions.sender_id/receiver_id), which threw
+      // inside the transaction, rolled back the entire erasure, and returned 500.
+      // Each statement is individually guarded so an absent optional table
+      // (audit/user-session stores vary by schema generation) cannot abort the
+      // mandatory user-row deletion below.
+      const bestEffort = async (label, sql, params) => {
+        try {
+          const [r] = await conn.execute(sql, params);
+          console.info(`[deleteAccount] ${label}: removed ${r.affectedRows ?? 0} rows`);
+        } catch (e) {
+          console.warn(`[deleteAccount] ${label} skipped (non-fatal): ${e.message}`);
+        }
+      };
+
+      const uid = String(userId);
+
+      // 1. biometric verification logs (real audit table; optional per schema)
+      await bestEffort(
+        'hand_biometric_verification_log',
         `DELETE FROM hand_biometric_verification_log WHERE sender_user_id = ? OR receiver_user_id = ?`,
-        [userId, userId]
+        [uid, uid]
       );
-      // 2. biometric data
-      await conn.execute(`DELETE FROM user_hand_biometrics WHERE user_id = ?`, [userId]);
+      // 2. biometric templates — REAL enrollment table (was: user_hand_biometrics)
+      await conn.execute(
+        `DELETE FROM hand_biometrics WHERE user_id = ? OR user_id = (SELECT id FROM users WHERE firebase_uid = ? LIMIT 1)`,
+        [uid, uid]
+      );
       // 3. biometric enrollment sessions
       await conn.execute(
         `DELETE FROM hand_registration_sessions WHERE user_id = ?`,
-        [userId]
+        [uid]
       );
       // 4. payment transactions
-      await conn.execute(
+      await bestEffort(
+        'payment_transactions',
         `DELETE FROM payment_transactions WHERE user_id = ?`,
-        [userId]
+        [uid]
       );
-      // 5. p2p sessions
+      // 5. p2p sessions — REAL columns are sender_uid/receiver_uid (was sender_id/receiver_id)
       await conn.execute(
-        `DELETE FROM p2p_sessions WHERE sender_id = ? OR receiver_id = ?`,
-        [userId, userId]
+        `DELETE FROM p2p_sessions WHERE sender_uid = ? OR receiver_uid = ?`,
+        [uid, uid]
       );
-      // 6. audit logs
-      await conn.execute(`DELETE FROM audit_logs WHERE user_id = ?`, [userId]);
-      // 7. active sessions
-      await conn.execute(`DELETE FROM user_sessions WHERE user_id = ?`, [userId]);
-      // 8. user row (CASCADE will clean any remaining FK references)
-      await conn.execute(`DELETE FROM users WHERE id = ?`, [userId]);
+      // 6. audit logs (optional store)
+      await bestEffort(
+        'audit_logs',
+        `DELETE FROM audit_logs WHERE user_id = ?`,
+        [uid]
+      );
+      // 7. active sessions (optional store)
+      await bestEffort(
+        'user_sessions',
+        `DELETE FROM user_sessions WHERE user_id = ?`,
+        [uid]
+      );
+      // 8. user row — dual resolution, hard requirement (throws → rollback → 500)
+      await conn.execute(
+        `DELETE FROM users WHERE id = ? OR firebase_uid = ?`,
+        [uid, uid]
+      );
     });
 
     // Revoke Firebase account if Admin SDK is available

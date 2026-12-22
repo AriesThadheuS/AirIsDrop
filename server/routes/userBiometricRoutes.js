@@ -589,25 +589,35 @@ async function checkHandUniqueness(userId, landmarks, gestureType = 'COMBINED_OP
  * GDPR Article 17 â€” right to erasure of specific biometric data category.
  */
 router.delete('/hand-biometrics', verifyToken, async (req, res) => {
-  const userId = req.user?.id || req.user?.userId;
+  // P0-4 FIX: enrollment writes to hand_biometrics (not user_hand_biometrics);
+  // also clear users.biometric_hash and users.biometric_cipher_key (dual resolution).
+  const userId = req.user?.id || req.user?.uid;
   if (!userId) return res.status(401).json({ error: 'Not authenticated.' });
 
+  const uid = String(userId);
   try {
-    // Delete biometric rows in dependency order
+    // 1. Verification log (optional table, non-fatal if absent)
     await pool.execute(
       `DELETE FROM hand_biometric_verification_log WHERE sender_user_id = ? OR receiver_user_id = ?`,
-      [userId, userId]
-    );
-    await pool.execute(`DELETE FROM user_hand_biometrics WHERE user_id = ?`, [userId]);
-    await pool.execute(`DELETE FROM hand_registration_sessions WHERE user_id = ?`, [userId]);
+      [uid, uid]
+    ).catch(e => console.warn('[BiometricDelete] verification_log skip:', e.message));
 
-    // Clear the biometrics_enrolled flag and cipher key on the user row
+    // 2. REAL enrollment table
     await pool.execute(
-      `UPDATE users SET biometrics_enrolled = 0, biometric_cipher_key = NULL WHERE id = ?`,
-      [userId]
+      `DELETE FROM hand_biometrics WHERE user_id = ? OR user_id = (SELECT id FROM users WHERE firebase_uid = ? LIMIT 1)`,
+      [uid, uid]
     );
 
-    console.log(`[BiometricDelete] Biometric data deleted for userId=${userId}`);
+    // 3. Enrollment session
+    await pool.execute(`DELETE FROM hand_registration_sessions WHERE user_id = ?`, [uid]);
+
+    // 4. Clear biometric columns on users row (dual resolution)
+    await pool.execute(
+      `UPDATE users SET biometrics_enrolled = 0, biometric_cipher_key = NULL, biometric_hash = NULL WHERE id = ? OR firebase_uid = ?`,
+      [uid, uid]
+    );
+
+    console.log(`[BiometricDelete] Biometric data deleted for userId=`);
     return res.status(200).json({
       success: true,
       message: 'Your biometric data has been permanently deleted. Re-register to use transfer features.',

@@ -604,7 +604,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
   /* — Accept button — initializes P2PTransferEngineEncrypted as receiver — */
   document.getElementById("accept-transfer-btn")?.addEventListener("click", async () => {
-    const sessionId = window._activeStagingSessionId || document.getElementById("pin-input")?.value?.replace(/\s/g, "");
+    // P0-6 FIX: removed dead #pin-input fallback (PIN UI was removed; the pipeline
+    // is 100% biometric-only). Using the fallback allowed an empty-string sessionId
+    // to reach initReceiver(), producing a silent 404. Enforce that
+    // _activeStagingSessionId must be set by the poll before accepting.
+    const sessionId = window._activeStagingSessionId;
     if (!sessionId) { window.showToast?.("No active incoming session yet", "warning"); return; }
     const panel = document.getElementById("incoming-request-panel");
     if (panel) panel.classList.add("hidden");
@@ -669,6 +673,20 @@ document.addEventListener('DOMContentLoaded', () => {
     if(panel) panel.classList.add('hidden');
     const statusEl = document.getElementById('radar-status-text');
     if(statusEl) statusEl.textContent = 'LISTENING FOR SENDER SIGNAL';
+    // P0-6 FIX: reset session lock so the poll can discover new grabs immediately
+    // without requiring a page reload. Without this the guard at the top of
+    // pollIncomingTransfer() (if window._activeStagingSessionId) return) prevents
+    // any further discovery after a decline.
+    window._activeStagingSessionId   = null;
+    window._activeIsProWindow        = false;
+    window._activeProWindowExpiresAt = null;
+    window._activeGrabWithinProximity = true;
+    if (window._rxProCountdownInterval) {
+      clearInterval(window._rxProCountdownInterval);
+      window._rxProCountdownInterval = null;
+    }
+    const proPanel = document.getElementById('rx-pro-countdown-panel');
+    if (proPanel) { proPanel.classList.add('hidden'); proPanel.classList.remove('flex'); }
     window.showToast?.('Transfer declined','info');
   });
 

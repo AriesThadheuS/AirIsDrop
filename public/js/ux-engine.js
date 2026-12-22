@@ -156,19 +156,41 @@
       transition:opacity ${SPRING_MS}ms ${SPRING},transform ${SPRING_MS}ms ${SPRING};
     `;
 
-    const retryHTML = entry.retryFn
-      ? `<button onclick="window.__uxToastRetry('${entry.id}')" style="margin-left:auto;background:rgba(255,77,109,0.12);border:1px solid rgba(255,77,109,0.4);color:#ff4d6d;border-radius:6px;padding:3px 10px;font-size:11px;cursor:pointer;font-weight:700;letter-spacing:0.05em;text-transform:uppercase">Retry</button>`
-      : '';
-    const dismissBtn = `<button onclick="window.__uxDismissToast('${entry.id}')" aria-label="Dismiss" style="background:none;border:none;cursor:pointer;color:rgba(255,255,255,0.35);padding:2px;margin-left:auto;flex-shrink:0">
-      <span class="material-symbols-outlined" style="font-size:16px">close</span>
-    </button>`;
+    // P0-2 FIX (DOM-XSS): build the toast entirely via createElement/textContent.
+    // entry.msg carries user- and server-influenced strings (crafted filenames,
+    // server error messages) — it must NEVER be interpolated into innerHTML.
+    const icon = document.createElement('span');
+    icon.className = 'material-symbols-outlined';
+    icon.style.cssText = `font-size:18px;color:${entry.cfg.border};flex-shrink:0;margin-top:1px`;
+    icon.textContent = String(entry.cfg.icon || 'info');
 
-    el.innerHTML = `
-      <span class="material-symbols-outlined" style="font-size:18px;color:${entry.cfg.border};flex-shrink:0;margin-top:1px">${entry.cfg.icon}</span>
-      <span style="flex:1;line-height:1.5">${entry.msg}</span>
-      ${retryHTML}
-      ${dismissBtn}
-    `;
+    const msg = document.createElement('span');
+    msg.style.cssText = 'flex:1;line-height:1.5';
+    msg.textContent = entry.msg == null ? '' : String(entry.msg);
+
+    el.appendChild(icon);
+    el.appendChild(msg);
+
+    if (entry.retryFn) {
+      const retryBtn = document.createElement('button');
+      retryBtn.type = 'button';
+      retryBtn.textContent = 'Retry';
+      retryBtn.style.cssText = 'margin-left:auto;background:rgba(255,77,109,0.12);border:1px solid rgba(255,77,109,0.4);color:#ff4d6d;border-radius:6px;padding:3px 10px;font-size:11px;cursor:pointer;font-weight:700;letter-spacing:0.05em;text-transform:uppercase';
+      retryBtn.addEventListener('click', () => window.__uxToastRetry(entry.id));
+      el.appendChild(retryBtn);
+    }
+
+    const dismissBtnEl = document.createElement('button');
+    dismissBtnEl.type = 'button';
+    dismissBtnEl.setAttribute('aria-label', 'Dismiss');
+    dismissBtnEl.style.cssText = 'background:none;border:none;cursor:pointer;color:rgba(255,255,255,0.35);padding:2px;margin-left:auto;flex-shrink:0';
+    const dismissIcon = document.createElement('span');
+    dismissIcon.className = 'material-symbols-outlined';
+    dismissIcon.style.fontSize = '16px';
+    dismissIcon.textContent = 'close';
+    dismissBtnEl.appendChild(dismissIcon);
+    dismissBtnEl.addEventListener('click', () => _dismissToast(entry.id));
+    el.appendChild(dismissBtnEl);
 
     root.appendChild(el);
     // Animate in
