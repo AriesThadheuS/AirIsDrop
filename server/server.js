@@ -29,6 +29,7 @@ const pool = dbModule._masterPool || require('./config/mysql');
 const authRoutes  = require('./routes/authRoutes');
 const auditRoutes = require('./routes/auditRoutes');
 const { logStructured, requestLoggingMiddleware } = require('./services/logger');
+const { requestValidationMiddleware } = require('./middleware/requestValidation');
 const { defaultWebhookQueue } = require('./utils/webhookRetryQueue');
 
 // C1 FIX: Warn loudly at startup if Firebase Admin SDK is not configured.
@@ -223,6 +224,7 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(cookieParser());                               // Parse HTTP-Only cookies
 app.use(correlationMiddleware);                        // Attach correlation ID to all requests
 app.use(requestLoggingMiddleware);                     // P1-A4: Structured JSON request logs with requestId/traceId
+app.use(requestValidationMiddleware);                  // P2-A4: Global request boundary & Content-Type validation
 app.use((req, res, next) => {                         // Log sanitized requests (telemetry)
   // Capture request start time for latency tracking
   req.startTime = Date.now();
