@@ -23,6 +23,7 @@
  */
 
 const Redis = require('ioredis');
+const { timingSafeTokenEqual } = require('./authMiddleware');
 const { RateLimiterRedis, RateLimiterMemory } = require('rate-limiter-flexible');
 
 // Get Redis configuration (sessionStore already uses this)
@@ -188,7 +189,7 @@ function shouldBypassRateLimit(req) {
   // Bypass for Prometheus scraper validated via a strong secret token (≥32 chars)
   const telemetryToken = req.headers['x-internal-telemetry-token'];
   const expectedToken  = process.env.INTERNAL_TELEMETRY_TOKEN;
-  if (expectedToken && expectedToken.length >= 32 && telemetryToken === expectedToken) {
+  if (expectedToken && expectedToken.length >= 32 && timingSafeTokenEqual(telemetryToken, expectedToken)) {
     return true;
   }
 

@@ -598,8 +598,17 @@ router.post('/webhook', async (req, res) => {
     const body = req.body;
     const webhookSecret = req.headers['x-webhook-secret'];
 
-    // P0 FIX: Verify webhook secret for protection against CSRF/spoofing
-    if (webhookSecret !== PAYMENT_WEBHOOK_SECRET) {
+    // P0-A2 FIX: Constant-time webhook secret verification (length-safe SHA-256 + timingSafeEqual)
+    const { timingSafeTokenEqual } = require('../middleware/authMiddleware');
+    const configuredSecret = process.env.PAYMENT_WEBHOOK_SECRET || PAYMENT_WEBHOOK_SECRET;
+    if (!webhookSecret || typeof webhookSecret !== 'string') {
+      console.warn('[Payment] Webhook rejected: missing x-webhook-secret from ' + (req.ip || 'unknown'));
+      return res.status(401).json({
+        error: 'Unauthorized',
+        detail: 'Missing webhook secret'
+      });
+    }
+    if (!configuredSecret || !timingSafeTokenEqual(webhookSecret, configuredSecret)) {
       console.warn('[Payment] Webhook rejected: invalid secret from ' + (req.ip || 'unknown'));
       return res.status(401).json({
         error: 'Unauthorized',

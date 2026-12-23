@@ -1,4 +1,4 @@
-﻿// Load .env from the directory this file lives in.
+// Load .env from the directory this file lives in.
 // RENDER-DEPLOY-MARKER: 83a8d6fa — verifyToken JWT-classification fix (2026-12-09)
 // dotenv v18 (dotenvx) with `override: false` won't clobber env vars
 // that PM2 ecosystem.config.js already injected â€” this is the safest combination.
@@ -106,16 +106,15 @@ app.use(helmet({
             scriptSrc:      [
                 "'self'",
                 "'unsafe-inline'",  // Required for Firebase SDK inline initialization
+                "'wasm-unsafe-eval'", // P0-A5: Required for MediaPipe Hands WASM execution
                 'https://www.gstatic.com',           // Firebase Auth
                 'https://cdn.jsdelivr.net',          // MediaPipe, PeerJS CDN
                 'https://unpkg.com',                 // Alternative CDN fallback
                 'https://cdn.tailwindcss.com',       // Tailwind CSS
                 'https://*.googleapis.com',          // Google APIs
             ],
-            // BUG-2 FIX: Allow inline event handlers (onclick/onsubmit) needed by
-            // hamburger nav buttons. Forms use addEventListener (preferred), but
-            // legacy onclick= on nav toggles are exempt via unsafe-hashes fallback.
-            scriptSrcAttr: ["'unsafe-inline'"],
+            // P0-A5: Block inline event handler attributes (on*=)
+            scriptSrcAttr: ["'none'"],
             styleSrc:       ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
             fontSrc:        ["'self'", 'https://fonts.gstatic.com'],
             imgSrc:         ["'self'", 'data:', 'blob:'],  // Tightened: removed 'https:'
@@ -387,24 +386,54 @@ process.on('uncaughtException', (err) => {
   process.exit(1);
 });
 
+// P0-A3 & P0-A4: Single-flight graceful shutdown & global unhandledRejection handler
+let isShuttingDown = false;
+let _signalingShutdown = null;
+
+async function gracefulShutdown(signal, exitCode = 0) {
+  if (isShuttingDown) return;
+  isShuttingDown = true;
+  console.log(`[AirIsDrop Server] ${signal} received — draining connections gracefully`);
+
+  const forceTimer = setTimeout(() => {
+    console.error('[AirIsDrop Server] Forced exit after 12s drain timeout');
+    process.exit(1);
+  }, 12000);
+  if (forceTimer.unref) forceTimer.unref();
+
+  try {
+    stopSessionCleanup();
+    if (typeof _signalingShutdown === 'function') {
+      _signalingShutdown();
+    }
+    await new Promise((resolve) => {
+      if (httpServer && httpServer.listening) {
+        httpServer.close(() => resolve());
+      } else {
+        resolve();
+      }
+    });
+    if (pool && typeof pool.end === 'function') {
+      await pool.end().catch(() => {});
+    }
+    clearTimeout(forceTimer);
+    console.log('[AirIsDrop Server] Clean drain complete — exiting', exitCode);
+    process.exit(exitCode);
+  } catch (err) {
+    console.error('[AirIsDrop Server] Shutdown drain error:', err?.message || err);
+    clearTimeout(forceTimer);
+    process.exit(1);
+  }
+}
+
 process.on('unhandledRejection', (reason) => {
-  console.error('[AirIsDrop Server] FATAL unhandledRejection:', reason);
-  stopSessionCleanup();  // Clean up before exit
-  process.exit(1);
+  const msg = reason instanceof Error ? reason.message : String(reason || 'unknown');
+  console.error('[AirIsDrop Server] FATAL unhandledRejection:', msg);
+  gracefulShutdown('unhandledRejection', 1);
 });
 
-// Graceful shutdown
-process.on('SIGTERM', () => {
-  console.log('[AirIsDrop Server] SIGTERM received â€” shutting down gracefully');
-  stopSessionCleanup();
-  process.exit(0);
-});
-
-process.on('SIGINT', () => {
-  console.log('[AirIsDrop Server] SIGINT received â€” shutting down gracefully');
-  stopSessionCleanup();
-  process.exit(0);
-});
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM', 0));
+process.on('SIGINT',  () => gracefulShutdown('SIGINT', 0));
 
 // â”€â”€ Boot sequence: Redis connect â†’ Socket.io init â†’ HTTP listen â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // PR1 FIX: Connect Redis pub/sub clients FIRST, then create the signaling server
@@ -437,14 +466,12 @@ Promise.all([
   app.locals.io         = io;
   app.locals.sioMetrics = getMetrics;
 
-  // Graceful shutdown: close Redis signaling connections on SIGTERM/SIGINT
-  const _shutdownSignaling = () => {
+  // Register Socket.IO + Redis cleanup hook for single-flight gracefulShutdown
+  _signalingShutdown = () => {
     shutdown();
     if (_redisPub) _redisPub.disconnect();
     if (_redisSub) _redisSub.disconnect();
   };
-  process.once('SIGTERM', _shutdownSignaling);
-  process.once('SIGINT',  _shutdownSignaling);
 
   console.log('[AirIsDrop Server] Socket.io signaling initialized â€” Redis adapter:', !!(pubClient && pubClient.status === 'ready'));
 
