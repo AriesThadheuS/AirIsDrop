@@ -2,7 +2,17 @@
 
 const crypto = require('crypto');
 
-const SENSITIVE_KEY_RE = /(password|pass|secret|token|authorization|cookie|private_key|api_key|jwt|hash|salt|pin|ca_pem|service_account)/i;
+const SENSITIVE_KEY_RE = /(password|pass|secret|token|authorization|cookie|private_key|api_key|jwt|hash|salt|pin|ca_pem|service_account|biometric_cipher_key|dek)/i;
+
+const MAX_LOG_BUFFER = 200;
+const _recentLogs = [];
+const _statusMetrics = {
+  totalRequests: 0,
+  status401: 0,
+  status403: 0,
+  status413: 0,
+  status5xx: 0,
+};
 
 /**
  * P1-A4: Recursively redact secret/PII fields before emitting structured JSON logs.
@@ -46,6 +56,10 @@ function logStructured(level, message, meta = {}) {
     ...safeMeta,
   };
   const line = JSON.stringify(entry);
+  _recentLogs.push(entry);
+  if (_recentLogs.length > MAX_LOG_BUFFER) {
+    _recentLogs.shift();
+  }
   if (entry.level === 'ERROR' || entry.level === 'FATAL') {
     console.error(line);
   } else if (entry.level === 'WARN') {
@@ -73,6 +87,11 @@ function requestLoggingMiddleware(req, res, next) {
   res.on('finish', () => {
     const durationMs = Date.now() - start;
     const status = res.statusCode;
+    _statusMetrics.totalRequests += 1;
+    if (status === 401) _statusMetrics.status401 += 1;
+    else if (status === 403) _statusMetrics.status403 += 1;
+    else if (status === 413) _statusMetrics.status413 += 1;
+    else if (status >= 500) _statusMetrics.status5xx += 1;
     const level = status >= 500 ? 'ERROR' : status >= 400 ? 'WARN' : 'INFO';
     logStructured(level, 'http_request', {
       requestId,
@@ -286,10 +305,21 @@ function getStaticLogger(correlationId = 'static', context = {}) {
   };
 }
 
+function getRecentLogs(limit = 50) {
+  const n = Math.max(1, Math.min(MAX_LOG_BUFFER, parseInt(limit, 10) || 50));
+  return _recentLogs.slice(-n).reverse();
+}
+
+function getObservabilityMetrics() {
+  return { ..._statusMetrics, bufferedLogs: _recentLogs.length };
+}
+
 module.exports = {
   getLogger,
   getStaticLogger,
   redactSensitiveData,
   logStructured,
   requestLoggingMiddleware,
+  getRecentLogs,
+  getObservabilityMetrics,
 };

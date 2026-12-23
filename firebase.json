@@ -72,6 +72,7 @@
         { "source": "/profile",     "destination": "/profile.html" },
         { "source": "/sender",      "destination": "/sender.html" },
         { "source": "/receiver",    "destination": "/receiver.html" },
+        { "source": "/admin",       "destination": "/admin.html" },
         { "source": "/**",          "destination": "/landingpage.html" }
       ]
     }

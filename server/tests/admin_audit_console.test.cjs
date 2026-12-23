@@ -1,0 +1,159 @@
+'use strict';
+
+/**
+ * ============================================================
+ * AirIsDrop — Admin Audit Console & Auth RBAC Tests
+ * ============================================================
+ */
+
+const assert = require('assert');
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+const jwt = require('jsonwebtoken');
+
+process.env.REDIS_ENABLED = 'false';
+process.env.DB_PASSWORD = process.env.DB_PASSWORD || 'unit-test-only-db-pass';
+process.env.JWT_SECRET = process.env.JWT_SECRET || 'unit-test-only-jwt-secret-placeholder-32ch';
+process.env.JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || 'unit-test-only-refresh-secret-32chars';
+
+// Ephemeral unit-test-only admin env config (never hardcoded in source)
+process.env.ADMIN_PORTAL_EMAIL = 'test-operator@unit.local';
+process.env.ADMIN_PORTAL_PASSWORD_HASH = 'sha256:' + crypto.createHash('sha256').update('unit-test-op-pass').digest('hex');
+process.env.ADMIN_DEBUG_TOKEN = 'unit-test-debug-token-32chars-minimum';
+
+const adminRoutes = require('../routes/adminRoutes');
+const { redactSensitiveData } = require('../services/logger');
+
+let passed = 0;
+let failed = 0;
+
+function test(name, fn) {
+  try {
+    const res = fn();
+    if (res && typeof res.then === 'function') {
+      return res.then(() => {
+        console.log(`  ✅  ${name}`);
+        passed++;
+      }).catch((err) => {
+        console.error(`  ❌  ${name}: ${err.message}`);
+        failed++;
+      });
+    }
+    console.log(`  ✅  ${name}`);
+    passed++;
+    return Promise.resolve();
+  } catch (err) {
+    console.error(`  ❌  ${name}: ${err.message}`);
+    failed++;
+    return Promise.resolve();
+  }
+}
+
+function mockRes() {
+  return {
+    statusCode: 200,
+    body: null,
+    status(code) { this.statusCode = code; return this; },
+    json(data) { this.body = data; return this; },
+  };
+}
+
+async function run() {
+  console.log('\n── Admin RBAC & Auth Guard ──');
+
+  await test('requireAdminPortal rejects missing credentials with 401', () => {
+    const req = { headers: {} };
+    const res = mockRes();
+    let nextCalled = false;
+    adminRoutes.requireAdminPortal(req, res, () => { nextCalled = true; });
+    assert.strictEqual(nextCalled, false);
+    assert.strictEqual(res.statusCode, 401);
+    assert.strictEqual(res.body.error_type, 'MISSING_ADMIN_TOKEN');
+  });
+
+  await test('requireAdminPortal rejects standard user JWT with 403 INSUFFICIENT_ROLE', () => {
+    const userJwt = jwt.sign({ uid: 'u_123', email: 'user@example.com', role: 'user' }, process.env.JWT_SECRET, { algorithm: 'HS256' });
+    const req = { headers: { authorization: 'Bearer ' + userJwt } };
+    const res = mockRes();
+    let nextCalled = false;
+    adminRoutes.requireAdminPortal(req, res, () => { nextCalled = true; });
+    assert.strictEqual(nextCalled, false);
+    assert.strictEqual(res.statusCode, 403);
+    assert.strictEqual(res.body.error_type, 'INSUFFICIENT_ROLE');
+  });
+
+  await test('requireAdminPortal accepts valid admin JWT and X-Admin-Debug-Token', () => {
+    const adminJwt = jwt.sign(
+      { sub: 'admin-portal', email: process.env.ADMIN_PORTAL_EMAIL, role: 'admin_auditor', purpose: 'admin_audit' },
+      process.env.JWT_SECRET,
+      { algorithm: 'HS256', expiresIn: '1h' }
+    );
+    const req1 = { headers: { authorization: 'Bearer ' + adminJwt } };
+    const res1 = mockRes();
+    let called1 = false;
+    adminRoutes.requireAdminPortal(req1, res1, () => { called1 = true; });
+    assert.strictEqual(called1, true);
+    assert.strictEqual(req1.adminUser.role, 'admin_auditor');
+
+    const req2 = { headers: { 'x-admin-debug-token': process.env.ADMIN_DEBUG_TOKEN } };
+    const res2 = mockRes();
+    let called2 = false;
+    adminRoutes.requireAdminPortal(req2, res2, () => { called2 = true; });
+    assert.strictEqual(called2, true);
+    assert.strictEqual(req2.adminUser.authType, 'debug_token');
+
+    const req3 = { headers: { 'x-admin-debug-token': 'wrong-debug-token' } };
+    const res3 = mockRes();
+    let called3 = false;
+    adminRoutes.requireAdminPortal(req3, res3, () => { called3 = true; });
+    assert.strictEqual(called3, false);
+    assert.strictEqual(res3.statusCode, 403);
+  });
+
+  await test('verifyAdminPassword validates sha256 env hash without exposing secret', async () => {
+    assert.strictEqual(await adminRoutes.verifyAdminPassword('unit-test-op-pass'), true);
+    assert.strictEqual(await adminRoutes.verifyAdminPassword('wrong-pass'), false);
+  });
+
+  console.log('\n── Redaction, Masking & Hygiene Checks ──');
+
+  await test('maskEmail and redactSensitiveData mask PII and crypto/biometric secrets', () => {
+    assert.strictEqual(adminRoutes.maskEmail('alice@example.com'), 'al***@example.com');
+    const redacted = redactSensitiveData({
+      biometric_cipher_key: 'cipher-secret',
+      dek: 'raw-dek-key',
+      password_hash: 'hash-val',
+      safe: 'ok',
+    });
+    assert.strictEqual(redacted.biometric_cipher_key, '[REDACTED]');
+    assert.strictEqual(redacted.dek, '[REDACTED]');
+    assert.strictEqual(redacted.password_hash, '[REDACTED]');
+    assert.strictEqual(redacted.safe, 'ok');
+  });
+
+  await test('public/admin.html and login/signup pages preserve compiled CSS & XSS-safe JS', () => {
+    const rootDir = path.join(__dirname, '..', '..');
+    const adminHtml = fs.readFileSync(path.join(rootDir, 'public', 'admin.html'), 'utf8');
+    const adminJs = fs.readFileSync(path.join(rootDir, 'public', 'js', 'admin-console.js'), 'utf8');
+    const loginHtml = fs.readFileSync(path.join(rootDir, 'public', 'login.html'), 'utf8');
+    const signupHtml = fs.readFileSync(path.join(rootDir, 'public', 'signup.html'), 'utf8');
+
+    assert.ok(adminHtml.includes('css/tailwind-compiled.css'));
+    assert.ok(!adminHtml.includes('cdn.tailwindcss.com'));
+    assert.ok(!/on(click|submit|change)=/i.test(adminHtml));
+    assert.ok(!adminJs.includes('innerHTML'));
+    assert.ok(adminJs.includes('createElement') && adminJs.includes('textContent'));
+
+    assert.ok(loginHtml.includes('id="login-form"') && loginHtml.includes('css/tailwind-compiled.css'));
+    assert.ok(signupHtml.includes('css/tailwind-compiled.css'));
+  });
+
+  console.log(`\nadmin_audit_console.test.cjs: ${passed} passed, ${failed} failed\n`);
+  process.exit(failed > 0 ? 1 : 0);
+}
+
+run().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

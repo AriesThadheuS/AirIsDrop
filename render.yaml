@@ -86,3 +86,11 @@ services:
       # Optional: payment webhook
       - key: PAYMENT_WEBHOOK_SECRET
         sync: false
+
+      # Admin Audit Console (set in Render Dashboard; never commit credentials)
+      - key: ADMIN_PORTAL_EMAIL
+        sync: false
+      - key: ADMIN_PORTAL_PASSWORD_HASH
+        sync: false
+      - key: ADMIN_DEBUG_TOKEN
+        sync: false

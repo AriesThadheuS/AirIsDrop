@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html class="dark" lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <title>AirIsDrop — Admin Audit Console</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/tailwind-compiled.css">
+  <script src="js/api-config.js"></script>
+  <script src="js/tailwind-config.js"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen overflow-x-hidden font-sans antialiased">
+  <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <a href="landingpage.html" class="text-xl font-bold tracking-tight text-white">AirIsDrop</a>
+        <span class="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+          Admin Audit Console
+        </span>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <a href="login.html" class="px-3 py-2 min-h-[44px] inline-flex items-center text-sm font-medium text-slate-300 hover:text-white rounded-lg border border-slate-700 hover:border-slate-500 transition">
+          User Login
+        </a>
+        <a href="signup.html" class="px-3 py-2 min-h-[44px] inline-flex items-center text-sm font-medium text-slate-300 hover:text-white rounded-lg border border-slate-700 hover:border-slate-500 transition">
+          Sign Up
+        </a>
+        <button id="btn-admin-logout" type="button" class="hidden px-3 py-2 min-h-[44px] text-sm font-medium rounded-lg bg-rose-600/20 text-rose-300 border border-rose-500/40 hover:bg-rose-600/30 transition">
+          Sign Out Admin
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-8">
+    <!-- Admin Login Panel -->
+    <section id="admin-login-section" class="max-w-md mx-auto bg-slate-900/90 border border-slate-800 rounded-2xl p-6 shadow-2xl">
+      <h1 class="text-2xl font-bold text-white mb-1">Operator Sign In</h1>
+      <p class="text-sm text-slate-400 mb-6">
+        Restricted RBAC console for Frontend, Backend, MySQL &amp; Repository auditing. Standard user sessions are rejected.
+      </p>
+
+      <form id="admin-login-form" class="space-y-4" novalidate autocomplete="off">
+        <div>
+          <label for="admin-email" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
+            Operator Email
+          </label>
+          <input id="admin-email" type="email" required autocomplete="username"
+            placeholder="operator@domain"
+            class="w-full px-3.5 py-2.5 min-h-[44px] rounded-lg bg-slate-950 border border-slate-700 text-slate-100 focus:outline-none focus:border-indigo-500">
+        </div>
+
+        <div>
+          <label for="admin-password" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
+            Operator Password
+          </label>
+          <input id="admin-password" type="password" required autocomplete="current-password"
+            placeholder="Enter operator password"
+            class="w-full px-3.5 py-2.5 min-h-[44px] rounded-lg bg-slate-950 border border-slate-700 text-slate-100 focus:outline-none focus:border-indigo-500">
+        </div>
+
+        <div id="admin-login-error" role="alert" class="hidden p-3 rounded-lg bg-rose-950/70 border border-rose-700 text-rose-200 text-sm"></div>
+
+        <button id="btn-admin-submit" type="submit"
+          class="w-full py-3 px-4 min-h-[44px] rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition">
+          Authenticate Admin Session
+        </button>
+      </form>
+    </section>
+
+    <!-- Authenticated Audit Dashboard -->
+    <section id="admin-dashboard-section" class="hidden space-y-6">
+      <div class="flex flex-wrap items-center justify-between gap-4 bg-slate-900/70 border border-slate-800 rounded-xl p-4">
+        <div class="min-w-0">
+          <h2 class="text-lg font-bold text-white">Full-Stack Audit Overview</h2>
+          <p id="admin-session-meta" class="text-xs text-slate-400 break-all"></p>
+        </div>
+        <button id="btn-refresh-audit" type="button"
+          class="px-4 py-2 min-h-[44px] rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition">
+          Refresh All Audits
+        </button>
+      </div>
+
+      <!-- Tab Navigation -->
+      <nav aria-label="Audit Sections" class="flex flex-wrap gap-2">
+        <button type="button" data-audit-tab="frontend" class="audit-tab px-4 py-2 min-h-[44px] rounded-lg text-sm font-semibold bg-indigo-600 text-white">
+          Frontend Audit
+        </button>
+        <button type="button" data-audit-tab="backend" class="audit-tab px-4 py-2 min-h-[44px] rounded-lg text-sm font-semibold bg-slate-800 text-slate-300 hover:text-white">
+          Backend Audit
+        </button>
+        <button type="button" data-audit-tab="database" class="audit-tab px-4 py-2 min-h-[44px] rounded-lg text-sm font-semibold bg-slate-800 text-slate-300 hover:text-white">
+          MySQL Database
+        </button>
+        <button type="button" data-audit-tab="repo" class="audit-tab px-4 py-2 min-h-[44px] rounded-lg text-sm font-semibold bg-slate-800 text-slate-300 hover:text-white">
+          Repository &amp; Invariants
+        </button>
+      </nav>
+
+      <div id="audit-status-banner" class="hidden p-3 rounded-lg bg-amber-950/60 border border-amber-700 text-amber-200 text-sm"></div>
+
+      <!-- Audit Output Container (populated strictly via createElement + textContent) -->
+      <div id="audit-panel-root" class="bg-slate-900/80 border border-slate-800 rounded-xl p-5 min-w-0 overflow-x-auto"></div>
+    </section>
+  </main>
+
+  <script src="js/admin-console.js"></script>
+</body>
+</html>

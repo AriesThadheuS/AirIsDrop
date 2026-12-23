@@ -197,7 +197,7 @@ const corsOptions = {
         return callback(new Error(`CORS policy does not allow origin: ${origin}`), false);
     },
     methods:     ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-MCP-API-Key'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-MCP-API-Key', 'X-Admin-Debug-Token', 'X-Admin-Token', 'X-Correlation-ID', 'X-Request-ID'],
     credentials: true,
     maxAge:      86400,  // preflight cache 24 h
 };
@@ -369,6 +369,7 @@ app.use('/api/user', apiLimiter, require('./routes/userBiometricRoutes'));  // U
 app.use('/api/transfer-logs', apiLimiter, auditRoutes);
 app.use('/api/v1/transfer', apiLimiter, require('./routes/transferRoutes'));  // Transfer endpoints
 app.use('/api/v1/payments', apiLimiter, require('./routes/paymentRoutes'));  // v7 Payment system
+app.use('/api/admin', apiLimiter, require('./routes/adminRoutes'));          // Admin Audit Console (RBAC-protected)
 
 // P1-A4: Express error boundary with structured redacted JSON logging
 app.use((err, req, res, next) => {

@@ -256,7 +256,7 @@ async function run() {
   });
 
   console.log(`\np1_a_reliability.test.cjs: ${passed} passed, ${failed} failed\n`);
-  if (failed > 0) process.exit(1);
+  process.exit(failed > 0 ? 1 : 0);
 }
 
 run().catch((err) => {
