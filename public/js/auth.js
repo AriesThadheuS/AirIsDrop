@@ -353,6 +353,7 @@ async function login (email, password, opts = {}) {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ email, password }),
+            signal: AbortSignal.timeout(8000),
           });
           const fallbackData = await fallbackRes.json().catch(() => ({}));
           if (fallbackRes.ok && fallbackData.token) {
@@ -360,7 +361,20 @@ async function login (email, password, opts = {}) {
             window.location.replace('dashboard.html');
             return;
           }
-        } catch (_) {}
+          if (fallbackRes.status === 429) {
+            throw new Error(fallbackData.error || 'Too many login attempts. Please wait a moment and try again.');
+          }
+          if (fallbackRes.status === 409 && fallbackData.error === 'ACTIVE_SESSION_EXISTS') {
+            throw new Error(fallbackData.message || 'Account already active on another device.');
+          }
+          if (fallbackData.error && !String(fallbackData.error).toLowerCase().includes('invalid email or password')) {
+            throw new Error(fallbackData.error);
+          }
+        } catch (fallbackErr) {
+          if (fallbackErr && fallbackErr.name !== 'AbortError' && fallbackErr.name !== 'TimeoutError' && fallbackErr.message && !fallbackErr.message.includes('Failed to fetch')) {
+            throw fallbackErr;
+          }
+        }
       }
       throw new Error(_mapFirebaseError(fbErr.code));
     }
