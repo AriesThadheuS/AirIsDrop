@@ -34,14 +34,18 @@ function getUnifiedPool() {
   if (isProd && (!dbHost || !dbUser)) {
     console.error('[AirIsDrop Config] mysql.js FATAL: DB_HOST or DB_USER missing in production');
   }
-  const useSSL = !process.env.DB_SOCKET_PATH && (process.env.DB_SSL === 'true' || isProd);
+  const { resolveDbSslConfig } = require('./dbSsl');
+  const sslCfg = resolveDbSslConfig(process.env);
+  if (sslCfg.enabled) {
+    console.log(`[AirIsDrop Config] mysql.js fallback TLS mode=${sslCfg.mode} hasCa=${sslCfg.hasCa} rejectUnauthorized=${sslCfg.rejectUnauthorized}`);
+  }
   _pool = mysql.createPool({
     host:              dbHost || '127.0.0.1',
     port:              parseInt(process.env.DB_PORT || '3306', 10),
     user:              dbUser || 'root',
     password:          process.env.DB_PASSWORD ? process.env.DB_PASSWORD.trim() : process.env.DB_PASSWORD,
     database:          (process.env.DB_NAME || 'airisdrop').trim(),
-    ...(useSSL ? { ssl: { rejectUnauthorized: false } } : {}),
+    ...(sslCfg.enabled && sslCfg.ssl ? { ssl: sslCfg.ssl } : {}),
     waitForConnections: true,
     connectionLimit:   50,
     queueLimit:        0,

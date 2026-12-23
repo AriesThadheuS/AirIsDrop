@@ -1,5 +1,92 @@
 'use strict';
 
+const crypto = require('crypto');
+
+const SENSITIVE_KEY_RE = /(password|pass|secret|token|authorization|cookie|private_key|api_key|jwt|hash|salt|pin|ca_pem|service_account)/i;
+
+/**
+ * P1-A4: Recursively redact secret/PII fields before emitting structured JSON logs.
+ */
+function redactSensitiveData(value, depth = 0) {
+  if (depth > 4) return '[MAX_DEPTH]';
+  if (value === null || value === undefined) return value;
+  if (typeof value === 'string') {
+    // Redact inline Bearer tokens or JWTs
+    return value
+      .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [REDACTED]')
+      .replace(/eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, '[JWT_REDACTED]');
+  }
+  if (Array.isArray(value)) {
+    return value.slice(0, 20).map((item) => redactSensitiveData(item, depth + 1));
+  }
+  if (typeof value === 'object') {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (SENSITIVE_KEY_RE.test(k)) {
+        out[k] = '[REDACTED]';
+      } else {
+        out[k] = redactSensitiveData(v, depth + 1);
+      }
+    }
+    return out;
+  }
+  return value;
+}
+
+/**
+ * P1-A4: Emit a single-line structured JSON log with redaction.
+ */
+function logStructured(level, message, meta = {}) {
+  const safeMeta = redactSensitiveData(meta) || {};
+  const entry = {
+    timestamp: new Date().toISOString(),
+    level: String(level || 'INFO').toUpperCase(),
+    service: 'airisdrop-api',
+    message: redactSensitiveData(String(message || '')),
+    ...safeMeta,
+  };
+  const line = JSON.stringify(entry);
+  if (entry.level === 'ERROR' || entry.level === 'FATAL') {
+    console.error(line);
+  } else if (entry.level === 'WARN') {
+    console.warn(line);
+  } else {
+    console.log(line);
+  }
+  return entry;
+}
+
+/**
+ * P1-A4: Express middleware attaching requestId/traceId and logging completion.
+ */
+function requestLoggingMiddleware(req, res, next) {
+  const start = req.startTime || Date.now();
+  const requestId = req.correlationId || req.headers['x-request-id'] || crypto.randomUUID();
+  const traceId = req.headers['x-trace-id'] || req.headers['x-cloud-trace-context'] || requestId;
+
+  req.requestId = requestId;
+  req.traceId = traceId;
+  if (!res.headersSent) {
+    res.setHeader('X-Request-ID', requestId);
+  }
+
+  res.on('finish', () => {
+    const durationMs = Date.now() - start;
+    const status = res.statusCode;
+    const level = status >= 500 ? 'ERROR' : status >= 400 ? 'WARN' : 'INFO';
+    logStructured(level, 'http_request', {
+      requestId,
+      traceId,
+      method: req.method,
+      path: req.originalUrl ? req.originalUrl.split('?')[0] : req.path,
+      status,
+      durationMs,
+    });
+  });
+
+  next();
+}
+
 /**
  * ============================================================
  * AirIsDrop — services/logger.js
@@ -202,4 +289,7 @@ function getStaticLogger(correlationId = 'static', context = {}) {
 module.exports = {
   getLogger,
   getStaticLogger,
+  redactSensitiveData,
+  logStructured,
+  requestLoggingMiddleware,
 };

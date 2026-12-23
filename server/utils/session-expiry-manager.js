@@ -18,6 +18,7 @@
 
 const pool = require('../config/mysql');
 const { v4: uuidv4 } = require('uuid');
+const stagingAdapter = require('../storage/stagingAdapter');
 
 // ── CONSTANTS ────────────────────────────────────────────────────────────────
 const SESSION_WINDOW_SECONDS = 60;
@@ -286,6 +287,12 @@ async function purgeExpiredSessions() {
           console.error(`[SessionExpiry] Error processing expired session ${session.session_id}:`, expireErr.message);
         }
       }
+
+      // P1-A3: Reconcile staged object deletion for sessions already marked EXPIRED
+      const expiredIds = expiredSessions.map((s) => s.session_id).filter(Boolean);
+      await stagingAdapter.reconcileExpiredSessions(expiredIds).catch((recErr) => {
+        console.warn('[SessionExpiry] Staging reconciliation warning:', recErr.message);
+      });
     }
 
     // ── PHASE 2: Delete old audit records (>30 days) ─────────────────────────

@@ -33,6 +33,160 @@ const verifyToken = require('../middleware/verifyToken');
 const superUser   = require('../middleware/superUser');
 const { issueAccessToken } = require('../middleware/refreshToken');
 const crypto = require('crypto');
+const { defaultWebhookQueue } = require('../utils/webhookRetryQueue');
+
+// P1-A1: Strict webhook raw-body byte limit (64 KB) & deterministic schema validator
+const WEBHOOK_MAX_BYTES = 64 * 1024;
+const WEBHOOK_ID_RE = /^[a-zA-Z0-9._:-]{3,128}$/;
+const WEBHOOK_EVENT_RE = /^[a-zA-Z0-9._-]{2,64}$/;
+const WEBHOOK_CURRENCY_RE = /^[A-Za-z]{3}$/;
+
+function webhookPayloadGuard(req, res, next) {
+  const contentLength = parseInt(req.headers['content-length'] || '0', 10);
+  if (Number.isFinite(contentLength) && contentLength > WEBHOOK_MAX_BYTES) {
+    return res.status(413).json({
+      error: 'Payload Too Large',
+      error_type: 'PAYLOAD_TOO_LARGE',
+      detail: `Webhook payload exceeds ${WEBHOOK_MAX_BYTES} byte limit`,
+    });
+  }
+
+  if (Buffer.isBuffer(req.body)) {
+    if (req.body.length > WEBHOOK_MAX_BYTES) {
+      return res.status(413).json({
+        error: 'Payload Too Large',
+        error_type: 'PAYLOAD_TOO_LARGE',
+        detail: `Webhook payload exceeds ${WEBHOOK_MAX_BYTES} byte limit`,
+      });
+    }
+    try {
+      const rawText = req.body.toString('utf8');
+      req.body = rawText.trim() ? JSON.parse(rawText) : {};
+    } catch {
+      return res.status(400).json({
+        error: 'Bad Request',
+        error_type: 'INVALID_JSON',
+        detail: 'Malformed JSON webhook payload',
+      });
+    }
+  } else if (req.body && typeof req.body === 'object') {
+    const serializedBytes = Buffer.byteLength(JSON.stringify(req.body), 'utf8');
+    if (serializedBytes > WEBHOOK_MAX_BYTES) {
+      return res.status(413).json({
+        error: 'Payload Too Large',
+        error_type: 'PAYLOAD_TOO_LARGE',
+        detail: `Webhook payload exceeds ${WEBHOOK_MAX_BYTES} byte limit`,
+      });
+    }
+  }
+
+  return next();
+}
+
+function validateWebhookPayload(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return { valid: false, detail: 'Webhook body must be a JSON object' };
+  }
+  const { event_type, gateway, order_id, payment_id, status, amount, currency } = body;
+
+  if (typeof event_type !== 'string' || !WEBHOOK_EVENT_RE.test(event_type)) {
+    return { valid: false, detail: 'Invalid or missing event_type' };
+  }
+  if (!['razorpay', 'stripe'].includes(gateway)) {
+    return { valid: false, detail: 'Invalid gateway' };
+  }
+  if (typeof order_id !== 'string' || !WEBHOOK_ID_RE.test(order_id)) {
+    return { valid: false, detail: 'Invalid or missing order_id' };
+  }
+  if (typeof payment_id !== 'string' || !WEBHOOK_ID_RE.test(payment_id)) {
+    return { valid: false, detail: 'Invalid or missing payment_id' };
+  }
+  if (status !== undefined && (typeof status !== 'string' || !WEBHOOK_EVENT_RE.test(status))) {
+    return { valid: false, detail: 'Invalid status field' };
+  }
+  if (amount !== undefined && (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0 || amount > 100000000)) {
+    return { valid: false, detail: 'Invalid amount field' };
+  }
+  if (currency !== undefined && (typeof currency !== 'string' || !WEBHOOK_CURRENCY_RE.test(currency))) {
+    return { valid: false, detail: 'Invalid currency code' };
+  }
+  return { valid: true };
+}
+
+async function processWebhookEvent(body) {
+  const { event_type, order_id, payment_id, status } = body;
+  const conn = getPool().getConnection ? await getPool().getConnection() : getPool();
+  try {
+    const [transactions] = await conn.execute(
+      `SELECT id, user_id, plan_tier, status FROM payment_transactions 
+       WHERE gateway_order_id = ? LIMIT 1`,
+      [order_id]
+    );
+
+    if (!transactions || transactions.length === 0) {
+      console.warn(`[Payment] Webhook: transaction not found for order ${order_id}`);
+      return { statusCode: 200, body: { status: 'ok', detail: 'Transaction not found' } };
+    }
+
+    const transaction = transactions[0];
+    const userId = transaction.user_id;
+
+    if (transaction.status === 'verified' && (event_type === 'payment.success' || status === 'succeeded')) {
+      console.info(`[Payment] Webhook idempotency: order ${order_id} already verified — skipping re-process`);
+      return { statusCode: 200, body: { status: 'ok', detail: 'Already processed' } };
+    }
+
+    if (event_type === 'payment.success' || status === 'succeeded') {
+      const planId = transaction.plan_tier.toLowerCase();
+      const plan = PRICING_PLANS[planId];
+
+      if (!plan) {
+        console.error(`[Payment] Invalid plan in transaction: ${transaction.plan_tier}`);
+        return { statusCode: 200, body: { status: 'ok', detail: 'Invalid plan' } };
+      }
+
+      await conn.execute(
+        `UPDATE payment_transactions 
+         SET status = 'verified', gateway_payment_id = ?, verified_at = NOW()
+         WHERE id = ?`,
+        [payment_id, transaction.id]
+      );
+
+      const planExpiry = calculatePlanExpiry(planId);
+      await conn.execute(
+        `UPDATE users SET plan_tier = ?, plan_expires_at = ? WHERE id = ? OR firebase_uid = ?`,
+        [plan.tier, planExpiry, String(userId), String(userId)]
+      );
+
+      console.info(
+        `[Payment] ✓ Webhook: Payment successful for order ${order_id}, ` +
+        `user ${userId} upgraded to ${plan.tier}`
+      );
+
+      return {
+        statusCode: 200,
+        body: { status: 'ok', detail: 'Payment verified and user upgraded' },
+      };
+    }
+
+    if (event_type === 'payment.failed' || status === 'failed') {
+      await conn.execute(
+        `UPDATE payment_transactions 
+         SET status = 'failed', failure_reason = ?
+         WHERE id = ?`,
+        [`Webhook: ${event_type}`, transaction.id]
+      );
+
+      console.warn(`[Payment] Webhook: Payment failed for order ${order_id}, user ${userId}`);
+      return { statusCode: 200, body: { status: 'ok', detail: 'Payment marked as failed' } };
+    }
+
+    console.info(`[Payment] Webhook: Unhandled event type ${event_type} for order ${order_id}`);
+    return { statusCode: 200, body: { status: 'ok', detail: 'Event acknowledged but not processed' } };
+  } finally {
+    if (conn.release) conn.release();
+  }
+}
 // V10 P0 FIX: Use shared singleton pool — eliminates dual-pool connection leak
 const sharedPool = require('../config/mysql');
 const https       = require('https');
@@ -593,7 +747,7 @@ async function createStripeSession(plan, orderId) {
  *   - 400 BAD_REQUEST: Missing required fields
  *   - 500 SERVER_ERROR: Database error
  */
-router.post('/webhook', async (req, res) => {
+router.post('/webhook', webhookPayloadGuard, async (req, res) => {
   try {
     const body = req.body;
     const webhookSecret = req.headers['x-webhook-secret'];
@@ -616,114 +770,35 @@ router.post('/webhook', async (req, res) => {
       });
     }
 
-    const { event_type, gateway, order_id, payment_id, status } = body;
-
-    if (!event_type || !gateway || !order_id || !payment_id) {
+    // P1-A1: Deterministic schema validation
+    const validation = validateWebhookPayload(body);
+    if (!validation.valid) {
       return res.status(400).json({
         error: 'Bad Request',
-        detail: 'Missing required webhook fields'
+        detail: validation.detail
       });
     }
 
-    if (!['razorpay', 'stripe'].includes(gateway)) {
-      return res.status(400).json({
-        error: 'Bad Request',
-        detail: 'Invalid gateway'
-      });
-    }
-
-    const conn = getPool().getConnection ? await getPool().getConnection() : getPool();
     try {
-      // Find transaction by order_id
-      const [transactions] = await conn.execute(
-        `SELECT id, user_id, plan_tier, status FROM payment_transactions 
-         WHERE gateway_order_id = ? LIMIT 1`,
-        [order_id]
-      );
-
-      if (!transactions || transactions.length === 0) {
-        console.warn(`[Payment] Webhook: transaction not found for order ${order_id}`);
-        return res.status(200).json({ status: 'ok', detail: 'Transaction not found' });
-      }
-
-      const transaction = transactions[0];
-      const userId = transaction.user_id;
-
-      // IDEMPOTENCY GUARD: if this transaction was already verified/processed,
-      // return 200 immediately without re-processing. This prevents double plan upgrades
-      // on retry storms from Razorpay/Stripe (they resend until they get 200).
-      if (transaction.status === 'verified' && (event_type === 'payment.success' || status === 'succeeded')) {
-        console.info(`[Payment] Webhook idempotency: order ${order_id} already verified — skipping re-process`);
-        return res.status(200).json({ status: 'ok', detail: 'Already processed' });
-      }
-
-      // Handle different event types
-      if (event_type === 'payment.success' || status === 'succeeded') {
-        // Payment was successful — update transaction and user plan
-        const planId = transaction.plan_tier.toLowerCase();
-        const plan = PRICING_PLANS[planId];
-
-        if (!plan) {
-          console.error(`[Payment] Invalid plan in transaction: ${transaction.plan_tier}`);
-          return res.status(200).json({ status: 'ok', detail: 'Invalid plan' });
-        }
-
-        // Update transaction
-        await conn.execute(
-          `UPDATE payment_transactions 
-           SET status = 'verified', gateway_payment_id = ?, verified_at = NOW()
-           WHERE id = ?`,
-          [payment_id, transaction.id]
-        );
-
-        // Update user plan
-        const planExpiry = calculatePlanExpiry(planId);
-        await conn.execute(
-          `UPDATE users SET plan_tier = ?, plan_expires_at = ? WHERE id = ? OR firebase_uid = ?`,
-          [plan.tier, planExpiry, String(userId), String(userId)]
-        );
-
-        console.info(
-          `[Payment] ✓ Webhook: Payment successful for order ${order_id}, ` +
-          `user ${userId} upgraded to ${plan.tier}`
-        );
-
-        return res.status(200).json({
-          status: 'ok',
-          detail: 'Payment verified and user upgraded'
-        });
-
-      } else if (event_type === 'payment.failed' || status === 'failed') {
-        // Payment failed — mark transaction as failed
-        await conn.execute(
-          `UPDATE payment_transactions 
-           SET status = 'failed', failure_reason = ?
-           WHERE id = ?`,
-          [`Webhook: ${event_type}`, transaction.id]
-        );
-
-        console.warn(
-          `[Payment] Webhook: Payment failed for order ${order_id}, user ${userId}`
-        );
-
-        return res.status(200).json({
-          status: 'ok',
-          detail: 'Payment marked as failed'
-        });
-
-      } else {
-        // Unknown event type
-        console.info(`[Payment] Webhook: Unhandled event type ${event_type} for order ${order_id}`);
-        return res.status(200).json({
-          status: 'ok',
-          detail: 'Event acknowledged but not processed'
+      const result = await processWebhookEvent(body);
+      return res.status(result.statusCode).json(result.body);
+    } catch (transientErr) {
+      // P1-A5: Enqueue transient DB/downstream failures into bounded idempotent retry queue
+      console.warn('[Payment] Webhook transient failure, queueing retry:', transientErr.message);
+      const queued = defaultWebhookQueue.enqueue(body, processWebhookEvent, transientErr.message);
+      if (queued.accepted) {
+        return res.status(202).json({
+          status: 'queued',
+          detail: 'Transient error — queued for retry',
+          deduped: Boolean(queued.deduped),
+          retryKey: queued.key,
         });
       }
-
-    } finally {
-      if (conn.release) conn.release();
+      return res.status(503).json({
+        error: 'Service Unavailable',
+        detail: 'Webhook retry queue saturated',
+      });
     }
-
   } catch (error) {
     console.error('[Payment] Webhook error:', error.message);
     return res.status(500).json({
@@ -734,6 +809,11 @@ router.post('/webhook', async (req, res) => {
 });
 
 // ── EXPORTS ──────────────────────────────────────────────────────────────────
+
+router.WEBHOOK_MAX_BYTES = WEBHOOK_MAX_BYTES;
+router.webhookPayloadGuard = webhookPayloadGuard;
+router.validateWebhookPayload = validateWebhookPayload;
+router.processWebhookEvent = processWebhookEvent;
 
 module.exports = router;
  

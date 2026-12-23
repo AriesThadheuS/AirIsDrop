@@ -24,6 +24,7 @@
  */
 
 const mysql = require('mysql2/promise');
+const { resolveDbSslConfig } = require('./dbSsl');
 
 // ─────────────────────────────────────────────────────────────────────────────
 // STRICT ENVIRONMENT VARIABLE VALIDATION
@@ -84,13 +85,13 @@ let dbPoolMinSize, dbPoolMaxSize, dbPoolAcquireTimeout;
 let dbIdleConnectionTimeout, dbKeepAliveInterval;
 
 // ── TCP SSL support (Aiven / PlanetScale / any cloud MySQL) ──────────────────
-// When DB_SOCKET_PATH is set (Cloud SQL), Unix socket is used and SSL is skipped.
-// When DB_SOCKET_PATH is empty and (DB_SSL=true OR NODE_ENV=production), SSL is enabled.
+// P1-A2: Centralized TLS & CA bundle configuration via resolveDbSslConfig().
 const DB_SOCKET_PATH = getOptionalEnv('DB_SOCKET_PATH', null);
-const useSSL = !DB_SOCKET_PATH && (
-  getOptionalEnv('DB_SSL', 'false') === 'true' ||
-  getOptionalEnv('NODE_ENV', 'development') === 'production'
-);
+const dbSslConfig = resolveDbSslConfig(process.env);
+const useSSL = dbSslConfig.enabled;
+if (useSSL) {
+  console.log(`[db.js] TLS mode=${dbSslConfig.mode} hasCa=${dbSslConfig.hasCa} rejectUnauthorized=${dbSslConfig.rejectUnauthorized}`);
+}
 
 try {
   const isProd = getOptionalEnv('NODE_ENV', 'development') === 'production';
@@ -250,7 +251,7 @@ function createMasterPool() {
         user:     masterUser,
         password: masterPassword,
         database,
-        ...(useSSL ? { ssl: { rejectUnauthorized: false } } : {}),
+        ...(dbSslConfig.enabled && dbSslConfig.ssl ? { ssl: dbSslConfig.ssl } : {}),
       };
 
   return mysql.createPool({
@@ -318,6 +319,7 @@ function createReplicaPool() {
     user:                  replicaUser,
     password:              replicaPassword,
     database,
+    ...(dbSslConfig.enabled && dbSslConfig.ssl ? { ssl: dbSslConfig.ssl } : {}),
     waitForConnections:    true,
     connectionLimit:       Math.max(dbPoolMinSize, Math.floor(dbPoolMaxSize * 0.7)),
     // minConnections: not a valid mysql2/promise pool option — removed (BUG-CRIT-2 FIX)
@@ -349,7 +351,7 @@ function createDirectMasterPool() {
         user:     masterUser,
         password: masterPassword,
         database,
-        ...(useSSL ? { ssl: { rejectUnauthorized: false } } : {}),
+        ...(dbSslConfig.enabled && dbSslConfig.ssl ? { ssl: dbSslConfig.ssl } : {}),
       };
 
   return mysql.createPool({

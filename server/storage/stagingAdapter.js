@@ -49,7 +49,14 @@
  * ============================================================
  */
 
-const STAGING_TTL_MS = parseInt(process.env.STAGING_TTL_MS || String(10 * 60 * 1000), 10);
+const STAGING_TTL_HOURS = parseFloat(process.env.STAGING_TTL_HOURS || '0');
+const STAGING_TTL_MS = (Number.isFinite(STAGING_TTL_HOURS) && STAGING_TTL_HOURS > 0)
+  ? Math.round(STAGING_TTL_HOURS * 3600 * 1000)
+  : parseInt(process.env.STAGING_TTL_MS || String(10 * 60 * 1000), 10);
+const STAGING_LIFECYCLE_DAYS = Math.max(
+  1,
+  parseInt(process.env.STAGING_LIFECYCLE_DAYS || String(Math.ceil(STAGING_TTL_MS / (24 * 3600 * 1000))), 10)
+);
 
 // ── Object key helper ─────────────────────────────────────────────────────────
 const _key = (sessionId) => `airisdrop-staged/${sessionId}`;
@@ -354,7 +361,101 @@ async function cleanupExpired() {
   return expired.length;
 }
 
-module.exports = { put, get, del, cleanupExpired, getBackend };
+/**
+ * P1-A3: Build S3/GCS lifecycle policy descriptors for staged object TTL.
+ * S3 & GCS lifecycle rules operate on whole days (minimum 1 day).
+ */
+function getLifecyclePolicy(days = STAGING_LIFECYCLE_DAYS) {
+  const expireDays = Math.max(1, parseInt(days, 10) || 1);
+  return {
+    prefix: 'airisdrop-staged/',
+    ttlMs: STAGING_TTL_MS,
+    lifecycleDays: expireDays,
+    s3: {
+      Rules: [
+        {
+          ID: 'airisdrop-staged-ttl',
+          Status: 'Enabled',
+          Filter: { Prefix: 'airisdrop-staged/' },
+          Expiration: { Days: expireDays },
+        },
+      ],
+    },
+    gcs: {
+      rule: [
+        ...(expireDays > 1
+          ? [{
+              action: { type: 'SetStorageClass', storageClass: 'NEARLINE' },
+              condition: { age: 1, matchesPrefix: ['airisdrop-staged/'] },
+            }]
+          : []),
+        {
+          action: { type: 'Delete' },
+          condition: { age: expireDays, matchesPrefix: ['airisdrop-staged/'] },
+        },
+      ],
+    },
+  };
+}
+
+/**
+ * P1-A3: Opt-in helper to apply lifecycle TTL rules to the active cloud bucket.
+ * Requires STAGING_AUTO_APPLY_LIFECYCLE=true.
+ */
+async function applyCloudLifecyclePolicy() {
+  if (process.env.STAGING_AUTO_APPLY_LIFECYCLE !== 'true') {
+    return { applied: false, reason: 'OPT_IN_DISABLED', backend: getBackend() };
+  }
+  const policy = getLifecyclePolicy();
+  if (_s3Ready && _s3Client && _s3Bucket) {
+    const { PutBucketLifecycleConfigurationCommand } = require('@aws-sdk/client-s3');
+    await _s3Client.send(new PutBucketLifecycleConfigurationCommand({
+      Bucket: _s3Bucket,
+      LifecycleConfiguration: policy.s3,
+    }));
+    return { applied: true, backend: 's3', lifecycleDays: policy.lifecycleDays };
+  }
+  if (_gcsReady && _gcsBucket) {
+    await _gcsBucket.setMetadata({ lifecycle: policy.gcs });
+    return { applied: true, backend: 'gcs', lifecycleDays: policy.lifecycleDays };
+  }
+  return { applied: false, reason: 'MEMORY_BACKEND', backend: 'memory' };
+}
+
+/**
+ * P1-A3: Reconcile object deletion for an explicit list of expired session IDs.
+ * Active GRAB/UNGRAB/PRO sessions are never passed here.
+ * @param {string[]} expiredSessionIds
+ * @returns {Promise<{ deleted: number, errors: number }>}
+ */
+async function reconcileExpiredSessions(expiredSessionIds = []) {
+  if (!Array.isArray(expiredSessionIds) || expiredSessionIds.length === 0) {
+    return { deleted: 0, errors: 0 };
+  }
+  let deleted = 0;
+  let errors = 0;
+  for (const sessionId of expiredSessionIds) {
+    if (!sessionId || typeof sessionId !== 'string') continue;
+    try {
+      await del(sessionId);
+      deleted += 1;
+    } catch {
+      errors += 1;
+    }
+  }
+  return { deleted, errors };
+}
+
+module.exports = {
+  put,
+  get,
+  del,
+  cleanupExpired,
+  getBackend,
+  getLifecyclePolicy,
+  applyCloudLifecyclePolicy,
+  reconcileExpiredSessions,
+};
 
 /**
  * TEST INJECTION — for unit tests only.

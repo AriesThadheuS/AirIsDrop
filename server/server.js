@@ -28,6 +28,8 @@ const pool = dbModule._masterPool || require('./config/mysql');
 
 const authRoutes  = require('./routes/authRoutes');
 const auditRoutes = require('./routes/auditRoutes');
+const { logStructured, requestLoggingMiddleware } = require('./services/logger');
+const { defaultWebhookQueue } = require('./utils/webhookRetryQueue');
 
 // C1 FIX: Warn loudly at startup if Firebase Admin SDK is not configured.
 // When FIREBASE_SERVICE_ACCOUNT_BASE64 is missing, verifyToken falls back to
@@ -201,6 +203,18 @@ const corsOptions = {
 app.use(cors(corsOptions));
 app.options('*', cors(corsOptions));  // handle preflight â€” Express 4 wildcard syntax
 
+// P1-A1: Enforce strict 64 KB raw-body limit on payment webhook BEFORE global 10mb JSON parser
+app.use('/api/v1/payments/webhook', express.raw({ type: '*/*', limit: '64kb' }), (err, req, res, next) => {
+    if (err && (err.type === 'entity.too.large' || err.status === 413)) {
+        return res.status(413).json({
+            error: 'Payload Too Large',
+            error_type: 'PAYLOAD_TOO_LARGE',
+            detail: 'Webhook payload exceeds 65536 byte limit',
+        });
+    }
+    return next(err);
+});
+
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
@@ -208,6 +222,7 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 // Order matters: cookies â†’ correlation â†’ telemetry â†’ refresh token extraction
 app.use(cookieParser());                               // Parse HTTP-Only cookies
 app.use(correlationMiddleware);                        // Attach correlation ID to all requests
+app.use(requestLoggingMiddleware);                     // P1-A4: Structured JSON request logs with requestId/traceId
 app.use((req, res, next) => {                         // Log sanitized requests (telemetry)
   // Capture request start time for latency tracking
   req.startTime = Date.now();
@@ -353,6 +368,19 @@ app.use('/api/transfer-logs', apiLimiter, auditRoutes);
 app.use('/api/v1/transfer', apiLimiter, require('./routes/transferRoutes'));  // Transfer endpoints
 app.use('/api/v1/payments', apiLimiter, require('./routes/paymentRoutes'));  // v7 Payment system
 
+// P1-A4: Express error boundary with structured redacted JSON logging
+app.use((err, req, res, next) => {
+    if (res.headersSent) return next(err);
+    logStructured('ERROR', 'express_error_boundary', {
+        requestId: req?.requestId || req?.correlationId || 'unknown',
+        traceId: req?.traceId || req?.correlationId || 'unknown',
+        method: req?.method,
+        path: req?.path,
+        errorMessage: err?.message || 'Internal Server Error',
+    });
+    return res.status(err?.status || 500).json({ error: 'Internal Server Error' });
+});
+
 // MANDATE 4 / BUG-HIGH-5 FIX: Session cleanup is handled exclusively by
 // session-expiry-manager.js (startSessionCleanup(), runs every 10s).
 // The duplicate setInterval that previously lived here caused two overlapping
@@ -381,8 +409,12 @@ if (fs.existsSync(clientDist)) {
 // â”€â”€ Global process error handlers (BUG-028 follow-on) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // Prevent silent crashes from unhandled promise rejections or exceptions.
 process.on('uncaughtException', (err) => {
-  console.error('[AirIsDrop Server] FATAL uncaughtException:', err.message, err.stack);
+  logStructured('FATAL', 'uncaughtException', {
+    errorMessage: err?.message || String(err),
+    errorCode: err?.code || err?.name || 'UNCAUGHT_EXCEPTION',
+  });
   stopSessionCleanup();  // Clean up before exit
+  defaultWebhookQueue.stop();
   process.exit(1);
 });
 
@@ -393,16 +425,17 @@ let _signalingShutdown = null;
 async function gracefulShutdown(signal, exitCode = 0) {
   if (isShuttingDown) return;
   isShuttingDown = true;
-  console.log(`[AirIsDrop Server] ${signal} received — draining connections gracefully`);
+  logStructured('INFO', 'graceful_shutdown_start', { signal, exitCode });
 
   const forceTimer = setTimeout(() => {
-    console.error('[AirIsDrop Server] Forced exit after 12s drain timeout');
+    logStructured('ERROR', 'graceful_shutdown_timeout', { signal, timeoutMs: 12000 });
     process.exit(1);
   }, 12000);
   if (forceTimer.unref) forceTimer.unref();
 
   try {
     stopSessionCleanup();
+    defaultWebhookQueue.stop();
     if (typeof _signalingShutdown === 'function') {
       _signalingShutdown();
     }
@@ -417,10 +450,13 @@ async function gracefulShutdown(signal, exitCode = 0) {
       await pool.end().catch(() => {});
     }
     clearTimeout(forceTimer);
-    console.log('[AirIsDrop Server] Clean drain complete — exiting', exitCode);
+    logStructured('INFO', 'graceful_shutdown_complete', { signal, exitCode });
     process.exit(exitCode);
   } catch (err) {
-    console.error('[AirIsDrop Server] Shutdown drain error:', err?.message || err);
+    logStructured('ERROR', 'graceful_shutdown_error', {
+      signal,
+      errorMessage: err?.message || String(err),
+    });
     clearTimeout(forceTimer);
     process.exit(1);
   }
@@ -428,7 +464,7 @@ async function gracefulShutdown(signal, exitCode = 0) {
 
 process.on('unhandledRejection', (reason) => {
   const msg = reason instanceof Error ? reason.message : String(reason || 'unknown');
-  console.error('[AirIsDrop Server] FATAL unhandledRejection:', msg);
+  logStructured('FATAL', 'unhandledRejection', { errorMessage: msg });
   gracefulShutdown('unhandledRejection', 1);
 });
 

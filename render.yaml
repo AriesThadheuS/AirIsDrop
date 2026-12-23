@@ -37,6 +37,13 @@ services:
         value: "defaultdb"
       - key: DB_SSL
         value: "true"
+      # P1-A2: Strict TLS verification with Aiven CA bundle (set in Render Dashboard)
+      - key: DB_SSL_REJECT_UNAUTHORIZED
+        sync: false        # Defaults to "true" when DB_SSL_CA_PEM or DB_SSL_CA_PATH is set
+      - key: DB_SSL_CA_PEM
+        sync: false        # Paste Aiven ca.pem (or base64-encoded PEM) in Render Dashboard
+      - key: DB_SSL_CA_PATH
+        sync: false        # Optional filesystem path to CA bundle (e.g. /etc/secrets/aiven-ca.pem)
       - key: DB_PASSWORD
         sync: false        # Set in Render dashboard → Environment: avnadmin password
 
