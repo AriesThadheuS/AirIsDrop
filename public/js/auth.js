@@ -35,12 +35,12 @@
 /* ─── CONFIG ─────────────────────────────────────────────── */
 
 const _FIREBASE_CONFIG = {
-  apiKey:            'AIzaSyDEmmWYYVZI7pv9RiOXA9ZXWguOEb1SA4s',
-  authDomain:        'airdrop-e819e.firebaseapp.com',
-  projectId:         'airdrop-e819e',
-  storageBucket:     'airdrop-e819e.firebasestorage.app',
+  apiKey: 'AIzaSyDEmmWYYVZI7pv9RiOXA9ZXWguOEb1SA4s',
+  authDomain: 'airdrop-e819e.firebaseapp.com',
+  projectId: 'airdrop-e819e',
+  storageBucket: 'airdrop-e819e.firebasestorage.app',
   messagingSenderId: '253583993856',
-  appId:             '1:253583993856:web:0a8766abd30e91bd817ce5',
+  appId: '1:253583993856:web:0a8766abd30e91bd817ce5',
 };
 
 // Express backend base URL — supports runtime override, meta tag, or same-origin (AWS EC2 / local)
@@ -56,7 +56,7 @@ const API_BASE = (function () {
     if (stored) return stored.replace(/\/+$/, '');
     const meta = document.querySelector('meta[name="airisdrop-api-base"]')?.getAttribute('content');
     if (meta) return meta.replace(/\/+$/, '');
-  } catch (_) {}
+  } catch (_) { }
   // Priority 3: same origin (AWS EC2 Express serving public/ + /api/*, or local dev)
   return window.location.origin;
 })();
@@ -64,11 +64,11 @@ const API_BASE = (function () {
 /* ─── FIREBASE INIT (lazy, non-blocking) ─────────────────── */
 
 let _firebaseAuth = null;   // firebase/auth Auth instance
-let _fbSignIn     = null;   // signInWithEmailAndPassword fn
-let _fbCreate     = null;   // createUserWithEmailAndPassword fn
-let _fbSignOut    = null;   // signOut fn
+let _fbSignIn = null;   // signInWithEmailAndPassword fn
+let _fbCreate = null;   // createUserWithEmailAndPassword fn
+let _fbSignOut = null;   // signOut fn
 
-(async function _initFirebase () {
+(async function _initFirebase() {
   try {
     const { initializeApp, getApps } = await import(
       'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js'
@@ -85,9 +85,9 @@ let _fbSignOut    = null;   // signOut fn
 
     const app = getApps().length ? getApps()[0] : initializeApp(_FIREBASE_CONFIG);
     _firebaseAuth = getAuth(app);
-    _fbSignIn     = (email, pw) => signInWithEmailAndPassword(_firebaseAuth, email, pw);
-    _fbCreate     = (email, pw) => createUserWithEmailAndPassword(_firebaseAuth, email, pw);
-    _fbSignOut    = () => signOut(_firebaseAuth);
+    _fbSignIn = (email, pw) => signInWithEmailAndPassword(_firebaseAuth, email, pw);
+    _fbCreate = (email, pw) => createUserWithEmailAndPassword(_firebaseAuth, email, pw);
+    _fbSignOut = () => signOut(_firebaseAuth);
 
     // Expose for other modules
     window.firebaseAuth = _firebaseAuth;
@@ -115,7 +115,7 @@ let _fbSignOut    = null;   // signOut fn
                   hasValidBackendJwt = true;
                 }
               }
-            } catch (_) {}
+            } catch (_) { }
           }
           if (!hasValidBackendJwt) {
             const freshToken = await user.getIdToken(/* forceRefresh */ false);
@@ -136,11 +136,11 @@ let _fbSignOut    = null;   // signOut fn
 
 /* ─── HELPERS ────────────────────────────────────────────── */
 
-function _storeSession (token, user) {
+function _storeSession(token, user) {
   // V10 SECURITY: Access token now lives in sessionStorage (tab-scoped, cleared on tab close).
   // This eliminates the XSS localStorage persistence risk. Refresh token stays in HTTP-Only cookie.
   sessionStorage.setItem('airisdrop_token', token);
-  sessionStorage.setItem('airisdrop_user',  JSON.stringify(user));
+  sessionStorage.setItem('airisdrop_user', JSON.stringify(user));
   // Clear per-user biometric flags on session switch so next status check hydrates cleanly for this user
   const prevBioUser = sessionStorage.getItem('airisdrop_biometric_user') || '';
   const nextBioUser = String(user?.uid || user?.id || user?.email || '');
@@ -155,7 +155,7 @@ function _storeSession (token, user) {
   localStorage.removeItem('airisdrop_user');
 }
 
-function _clearSession () {
+function _clearSession() {
   // V10: Clear both sessionStorage (new) and localStorage (legacy) on logout
   sessionStorage.removeItem('airisdrop_token');
   sessionStorage.removeItem('airisdrop_user');
@@ -173,39 +173,39 @@ function _clearSession () {
   sessionStorage.removeItem('airisdrop_biometric_id');
 }
 
-function _mapFirebaseError (code) {
+function _mapFirebaseError(code) {
   const map = {
-    'auth/email-already-in-use':    'This email is already registered.',
-    'auth/invalid-email':           'Invalid email address.',
-    'auth/weak-password':           'Password must be at least 6 characters.',
-    'auth/user-not-found':          'No account found with this email.',
-    'auth/wrong-password':          'Incorrect password.',
-    'auth/invalid-credential':      'Incorrect email or password.',
-    'auth/too-many-requests':       'Too many attempts. Please wait and try again.',
-    'auth/network-request-failed':  'Network error. Check your connection.',
-    'auth/user-disabled':           'This account has been disabled.',
+    'auth/email-already-in-use': 'This email is already registered.',
+    'auth/invalid-email': 'Invalid email address.',
+    'auth/weak-password': 'Password must be at least 6 characters.',
+    'auth/user-not-found': 'No account found with this email.',
+    'auth/wrong-password': 'Incorrect password.',
+    'auth/invalid-credential': 'Incorrect email or password.',
+    'auth/too-many-requests': 'Too many attempts. Please wait and try again.',
+    'auth/network-request-failed': 'Network error. Check your connection.',
+    'auth/user-disabled': 'This account has been disabled.',
     // FIX: 'operation-not-allowed' fires when Firebase Email/Password provider is
     // disabled in Firebase Console → Authentication → Sign-in Methods.
     // Without this mapping, the error code falls through to the generic fallback and
     // the browser surfaces the raw Firebase error text as a red alert.
-    'auth/operation-not-allowed':   'Email/password sign-in is not configured. Please contact support.',
+    'auth/operation-not-allowed': 'Email/password sign-in is not configured. Please contact support.',
     'auth/admin-restricted-operation': 'Sign-in is temporarily restricted. Please try again later.',
-    'auth/popup-blocked':           'Sign-in popup was blocked. Allow popups for this site.',
-    'auth/popup-closed-by-user':    'Sign-in popup was closed before completing.',
-    'auth/requires-recent-login':   'Please log out and log in again to continue.',
+    'auth/popup-blocked': 'Sign-in popup was blocked. Allow popups for this site.',
+    'auth/popup-closed-by-user': 'Sign-in popup was closed before completing.',
+    'auth/requires-recent-login': 'Please log out and log in again to continue.',
     'auth/account-exists-with-different-credential': 'An account already exists with the same email address.',
     'auth/credential-already-in-use': 'This credential is already linked to another account.',
     'auth/email-change-needs-verification': 'Please verify your new email address.',
-    'auth/session-cookie-expired':  'Your session has expired. Please log in again.',
-    'auth/uid-already-exists':      'An account with this ID already exists.',
+    'auth/session-cookie-expired': 'Your session has expired. Please log in again.',
+    'auth/uid-already-exists': 'An account with this ID already exists.',
   };
   return map[code] || 'Authentication error. Please try again.';
 }
 
 /** POST to Express with Firebase Bearer token for MySQL sync */
-async function _syncWithBackend (path, firebaseToken, payload) {
+async function _syncWithBackend(path, firebaseToken, payload) {
   const headers = {
-    'Content-Type':  'application/json',
+    'Content-Type': 'application/json',
     'Authorization': `Bearer ${firebaseToken}`,
   };
   // Include MCP key only if configured (never hardcode it in source)
@@ -218,13 +218,13 @@ async function _syncWithBackend (path, firebaseToken, payload) {
   // login()/signup() falls through — Firebase token is already stored, so the
   // user reaches dashboard via Client-Auth Mode without waiting 50 seconds.
   const res = await fetch(`${API_BASE}${path}`, {
-    method:  'POST',
+    method: 'POST',
     headers,
-    body:    JSON.stringify(payload),
-    signal:  AbortSignal.timeout(8000),
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(8000),
   });
   const data = await res.json().catch(() => ({}));
-  
+
   // ── PART 3 FIX: Return 409 responses without throwing ────────────────────
   // This allows frontend to handle session overlap with Force Logout option
   if (res.status === 409) {
@@ -233,7 +233,7 @@ async function _syncWithBackend (path, firebaseToken, payload) {
       _status: 409,  // Mark for caller to detect
     };
   }
-  
+
   if (!res.ok) {
     throw new Error(data.error || data.message || `Backend error (${res.status})`);
   }
@@ -247,7 +247,7 @@ async function _syncWithBackend (path, firebaseToken, payload) {
  *   Returns resolved promise on success; throws on failure.
  *   Redirects to /sender.html on success.
  */
-async function signup (username, email, password) {
+async function signup(username, email, password) {
   if (!username || !email || !password) {
     throw new Error('All fields are required.');
   }
@@ -272,8 +272,8 @@ async function signup (username, email, password) {
     // Optimistic: store Firebase token immediately — ISSUE-2 FIX: always include username
     if (idToken) {
       _storeSession(idToken, {
-        uid:      fbUser.uid,
-        email:    fbUser.email,
+        uid: fbUser.uid,
+        email: fbUser.email,
         username: username,  // persist the submitted username immediately
       });
     }
@@ -290,9 +290,9 @@ async function signup (username, email, password) {
         // If backend returned its own JWT, prefer that — ISSUE-2 FIX: merge username
         if (backendData.token) {
           const backendUser = backendData.user || {
-            id:       backendData.userId,
-            uid:      fbUser.uid,
-            email:    fbUser.email,
+            id: backendData.userId,
+            uid: fbUser.uid,
+            email: fbUser.email,
             username: username,
           };
           // Always ensure username is set from the form input
@@ -311,9 +311,9 @@ async function signup (username, email, password) {
 
   /* ── Path B: Firebase unavailable — direct MySQL fallback ── */
   const res = await fetch(`${API_BASE}/api/auth/signup`, {
-    method:  'POST',
+    method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body:    JSON.stringify({ username, email, password }),
+    body: JSON.stringify({ username, email, password }),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || data.message || 'Signup failed');
@@ -335,7 +335,7 @@ async function signup (username, email, password) {
  *   Returns resolved promise on success; throws on failure.
  *   Redirects to /sender.html on success.
  */
-async function login (email, password, opts = {}) {
+async function login(email, password, opts = {}) {
   if (!email || !password) {
     throw new Error('Email and password are required.');
   }
@@ -356,6 +356,12 @@ async function login (email, password, opts = {}) {
             signal: AbortSignal.timeout(8000),
           });
           const fallbackData = await fallbackRes.json().catch(() => ({}));
+          if (fallbackRes.ok && fallbackData.accountType === 'admin_audit' && fallbackData.adminToken) {
+            sessionStorage.setItem('airisdrop_admin_audit_token', fallbackData.adminToken);
+            sessionStorage.setItem('airisdrop_admin_audit_role', fallbackData.role || 'admin_auditor');
+            window.location.replace(fallbackData.redirectTo || 'admin.html');
+            return;
+          }
           if (fallbackRes.ok && fallbackData.token) {
             _storeSession(fallbackData.token, fallbackData.user || { email });
             window.location.replace('dashboard.html');
@@ -389,7 +395,7 @@ async function login (email, password, opts = {}) {
     // Optimistic store
     if (idToken) {
       _storeSession(idToken, {
-        uid:   fbUser.uid,
+        uid: fbUser.uid,
         email: fbUser.email,
       });
     }
@@ -422,7 +428,7 @@ async function login (email, password, opts = {}) {
 
             if (retryBackendData.token) {
               _storeSession(retryBackendData.token, retryBackendData.user || {
-                uid:   fbUser.uid,
+                uid: fbUser.uid,
                 email: fbUser.email,
               });
             }
@@ -438,7 +444,7 @@ async function login (email, password, opts = {}) {
         if (backendData.token) {
           // ISSUE-2 FIX: always store the backend-provided username in session
           const loginUser = backendData.user || {
-            uid:   fbUser.uid,
+            uid: fbUser.uid,
             email: fbUser.email,
           };
           _storeSession(backendData.token, loginUser);
@@ -455,12 +461,18 @@ async function login (email, password, opts = {}) {
 
   /* ── Path B: Direct MySQL fallback ── */
   const res = await fetch(`${API_BASE}/api/auth/login`, {
-    method:  'POST',
+    method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body:    JSON.stringify({ email, password }),
+    body: JSON.stringify({ email, password }),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || data.message || 'Login failed');
+  if (data.accountType === 'admin_audit' && data.adminToken) {
+    sessionStorage.setItem('airisdrop_admin_audit_token', data.adminToken);
+    sessionStorage.setItem('airisdrop_admin_audit_role', data.role || 'admin_auditor');
+    window.location.replace(data.redirectTo || 'admin.html');
+    return;
+  }
   if (data.token) {
     _storeSession(data.token, data.user || { email });
   }
@@ -469,7 +481,7 @@ async function login (email, password, opts = {}) {
 
 /* ─── LOGOUT ─────────────────────────────────────────────── */
 
-async function logout () {
+async function logout() {
   _clearSession();
   if (_fbSignOut) {
     try { await _fbSignOut(); } catch (_) { /* silent */ }
@@ -509,7 +521,7 @@ async function _silentTokenRefresh() {
 // The route guard will redirect to login if this fails and no token exists.
 _silentTokenRefresh();
 
-function getAuthHeader () {
+function getAuthHeader() {
   // V10: Try sessionStorage first (new primary), then localStorage (legacy tabs)
   const token = sessionStorage.getItem('airisdrop_token') || localStorage.getItem('airisdrop_token') || null;
   return token ? { 'Authorization': `Bearer ${token}` } : {};
@@ -560,7 +572,7 @@ let _authHydrationResolvers = [];
 
 function _markHydrated() {
   _authHydrated = true;
-  _authHydrationResolvers.forEach(function(resolve) { resolve(); });
+  _authHydrationResolvers.forEach(function (resolve) { resolve(); });
   _authHydrationResolvers = [];
 }
 
@@ -569,12 +581,12 @@ async function waitForAuthHydration(timeoutMs) {
   // Already hydrated — or we have a local token (no need to wait for Firebase)
   var localTok = sessionStorage.getItem('airisdrop_token') || localStorage.getItem('airisdrop_token');
   if (_authHydrated || localTok) return;
-  return new Promise(function(resolve) {
-    var timer = setTimeout(function() {
+  return new Promise(function (resolve) {
+    var timer = setTimeout(function () {
       _markHydrated(); // Safety valve: 1500ms max wait
       resolve();
     }, timeoutMs);
-    _authHydrationResolvers.push(function() {
+    _authHydrationResolvers.push(function () {
       clearTimeout(timer);
       resolve();
     });
@@ -585,7 +597,7 @@ async function waitForAuthHydration(timeoutMs) {
 window.__markAuthHydrated = _markHydrated;
 window.waitForAuthHydration = waitForAuthHydration;
 
-(function _routeGuard () {
+(function _routeGuard() {
   // BUG-B FIX: Idempotency flag — only one redirect per page load.
   // If this flag is already set, a previous script on this page already
   // decided on navigation. Do not redirect again.
@@ -594,11 +606,11 @@ window.waitForAuthHydration = waitForAuthHydration;
   sessionStorage.setItem(GUARD_KEY, window.location.pathname);
 
   // L5 FIX: Redirect loop circuit breaker — max 2 redirects in 3 seconds
-  const LOOP_KEY    = 'airisdrop_nav_hops';
+  const LOOP_KEY = 'airisdrop_nav_hops';
   const LOOP_TS_KEY = 'airisdrop_nav_ts';
-  const _loopNow    = Date.now();
-  const _lastTs     = parseInt(sessionStorage.getItem(LOOP_TS_KEY) || '0', 10);
-  const _hops       = parseInt(sessionStorage.getItem(LOOP_KEY) || '0', 10);
+  const _loopNow = Date.now();
+  const _lastTs = parseInt(sessionStorage.getItem(LOOP_TS_KEY) || '0', 10);
+  const _hops = parseInt(sessionStorage.getItem(LOOP_KEY) || '0', 10);
   // BUG-LOOP FIX: raised window to 8s (was 5s) and threshold to 4 hops (was 2)
   // to avoid false-positive circuit-breaker trips on slow devices / cold starts.
   if (_loopNow - _lastTs < 8000) {
@@ -630,25 +642,12 @@ window.waitForAuthHydration = waitForAuthHydration;
         } catch (_) { /* network error — fall through to banner */ }
 
         // Show recovery banner only after refresh attempt failed
-        document.addEventListener('DOMContentLoaded', function() {
+        document.addEventListener('DOMContentLoaded', function () {
           if (document.getElementById('auth-loop-recovery-banner')) return; // already shown
           const banner = document.createElement('div');
           banner.id = 'auth-loop-recovery-banner';
           banner.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;padding:12px 24px;background:rgba(255,180,171,0.95);color:#1a1a1a;font-family:Inter,sans-serif;font-size:14px;text-align:center;backdrop-filter:blur(8px)';
-          // SEC-XSS-2 FIX: Build links via safe DOM APIs instead of innerHTML to prevent injection
-          banner.textContent = 'Session sync issue detected. ';
-          const link1 = document.createElement('a');
-          link1.href = 'login.html';
-          link1.style.cssText = 'font-weight:bold;text-decoration:underline;cursor:pointer';
-          link1.textContent = 'Click here to log in again';
-          banner.appendChild(link1);
-          banner.appendChild(document.createTextNode(' or '));
-          const link2 = document.createElement('a');
-          link2.href = 'landingpage.html';
-          link2.style.cssText = 'font-weight:bold;text-decoration:underline;cursor:pointer';
-          link2.textContent = 'return to home';
-          banner.appendChild(link2);
-          banner.appendChild(document.createTextNode('.'));
+          banner.innerHTML = 'Session sync issue detected. <a href="login.html" style="font-weight:bold;text-decoration:underline">Click here to log in again</a> or <a href="landingpage.html" style="font-weight:bold;text-decoration:underline">return to home</a>.';
           document.body.prepend(banner);
         });
       })();
@@ -669,10 +668,10 @@ window.waitForAuthHydration = waitForAuthHydration;
     'sender', 'receiver', 'home',
     'hand-registration', 'profile',
     'dashboard',   // ARCH-FIX #2: dashboard was missing from auth.js PROTECTED set.
-                   // app.v8.js PROTECTED_PAGES already included it, but auth.js's
-                   // synchronous guard ran first and did nothing on /dashboard.
-                   // Adding it here means an unauthenticated direct-URL visit to
-                   // /dashboard.html is caught synchronously before app.v8.js loads.
+    // app.v8.js PROTECTED_PAGES already included it, but auth.js's
+    // synchronous guard ran first and did nothing on /dashboard.
+    // Adding it here means an unauthenticated direct-URL visit to
+    // /dashboard.html is caught synchronously before app.v8.js loads.
   ]);
 
   // AUTH_ONLY: pages that authenticated users should NOT be on.
@@ -688,11 +687,11 @@ window.waitForAuthHydration = waitForAuthHydration;
   let isAuthed = false;
   if (token) {
     try {
-      const parts   = token.split('.');
+      const parts = token.split('.');
       const payload = parts.length === 3
         ? JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')))
         : null;
-      const nowSec  = Math.floor(Date.now() / 1000);
+      const nowSec = Math.floor(Date.now() / 1000);
 
       if (payload && payload.exp && payload.exp < nowSec) {
         // Expired — clear from BOTH sessionStorage and localStorage (BUG-LOOP FIX:
@@ -732,9 +731,9 @@ window.waitForAuthHydration = waitForAuthHydration;
   const isExplicitSignup =
     page === 'signup' &&
     (window.location.search.includes('signup=1') ||
-     /\/(login|landingpage|index)(\.html)?$/i.test(document.referrer || '') ||
-     document.referrer === '' ||
-     document.referrer === window.location.origin + '/' );
+      /\/(login|landingpage|index)(\.html)?$/i.test(document.referrer || '') ||
+      document.referrer === '' ||
+      document.referrer === window.location.origin + '/');
 
   if (AUTH_ONLY.has(page) && isAuthed && !isExplicitLoginSwitch && !isExplicitSignup) {
     const dest = sessionStorage.getItem('airisdrop_redirect_after_login') || 'dashboard.html';
@@ -753,9 +752,9 @@ window.waitForAuthHydration = waitForAuthHydration;
 
 /* ─── EXPOSE GLOBALS ─────────────────────────────────────── */
 
-window.signup        = signup;
-window.login         = login;
-window.logout        = logout;
+window.signup = signup;
+window.login = login;
+window.logout = logout;
 window.getAuthHeader = getAuthHeader;
 
 console.log('[auth.js] loaded — API_BASE:', API_BASE);

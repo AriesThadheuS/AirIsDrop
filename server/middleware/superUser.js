@@ -98,6 +98,8 @@ function effectiveTier(user, dbTier) {
 function planLimits(user, dbTier) {
   if (isSuperUser(user)) {
     return {
+      tier:                 'SUPER_USER',
+      unlimited:            true,
       monthlyTransferCount: null,  // unlimited
       maxFileSizeBytes:     null,  // unlimited
       multiReceiverWindowS: 60,    // full Pro 60s window
@@ -107,9 +109,9 @@ function planLimits(user, dbTier) {
   }
   const tier = (dbTier || 'FREE').toUpperCase();
   const LIMITS = {
-    FREE:       { monthlyTransferCount: 5,   maxFileSizeBytes: 100 * 1024 * 1024, multiReceiverWindowS: 30, proximityGateEnabled: true,  isSuperUser: false },
-    PRO:        { monthlyTransferCount: 100,  maxFileSizeBytes: 5   * 1024 * 1024 * 1024, multiReceiverWindowS: 60, proximityGateEnabled: false, isSuperUser: false },
-    ENTERPRISE: { monthlyTransferCount: null, maxFileSizeBytes: 50  * 1024 * 1024 * 1024, multiReceiverWindowS: 60, proximityGateEnabled: false, isSuperUser: false },
+    FREE:       { tier: 'FREE',       unlimited: false, monthlyTransferCount: 5,    maxFileSizeBytes: 100 * 1024 * 1024,      multiReceiverWindowS: 30, proximityGateEnabled: true,  isSuperUser: false },
+    PRO:        { tier: 'PRO',        unlimited: false, monthlyTransferCount: 100,  maxFileSizeBytes: 5 * 1024 * 1024 * 1024, multiReceiverWindowS: 60, proximityGateEnabled: false, isSuperUser: false },
+    ENTERPRISE: { tier: 'ENTERPRISE', unlimited: false, monthlyTransferCount: null, maxFileSizeBytes: 50 * 1024 * 1024 * 1024, multiReceiverWindowS: 60, proximityGateEnabled: false, isSuperUser: false },
   };
   return LIMITS[tier] || LIMITS.FREE;
 }

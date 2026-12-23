@@ -28,6 +28,7 @@
   const passwordInput = document.getElementById('admin-password');
   const loginError = document.getElementById('admin-login-error');
   const logoutBtn = document.getElementById('btn-admin-logout');
+  const guestLinks = document.getElementById('admin-guest-links');
   const refreshBtn = document.getElementById('btn-refresh-audit');
   const sessionMeta = document.getElementById('admin-session-meta');
   const statusBanner = document.getElementById('audit-status-banner');
@@ -60,10 +61,12 @@
       loginSection.classList.add('hidden');
       dashboardSection.classList.remove('hidden');
       logoutBtn.classList.remove('hidden');
+      if (guestLinks) guestLinks.classList.add('hidden');
       sessionMeta.textContent = 'Role: ' + (sessionStorage.getItem(SESSION_ROLE_KEY) || 'admin_auditor') + ' | Redacted Read-Only Audit Mode';
     } else {
       dashboardSection.classList.add('hidden');
       logoutBtn.classList.add('hidden');
+      if (guestLinks) guestLinks.classList.remove('hidden');
       loginSection.classList.remove('hidden');
       sessionMeta.textContent = '';
       clearEl(panelRoot);

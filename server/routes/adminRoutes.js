@@ -25,47 +25,26 @@ const bcrypt = require('bcryptjs');
 
 const pool = require('../config/mysql');
 const { timingSafeTokenEqual } = require('../middleware/authMiddleware');
+const {
+  ADMIN_JWT_PURPOSE,
+  ADMIN_JWT_ROLE,
+  getAdminJwtSecret,
+  isAdminPortalConfigured,
+  isAdminPortalEmail,
+  verifyAdminPassword,
+  issueAdminToken,
+} = require('../utils/adminAuth');
 const { authLimiterMiddleware: authLimiter } = require('../middleware/rateLimiter');
 const { getRecentLogs, getObservabilityMetrics, logStructured } = require('../services/logger');
 const { defaultWebhookQueue } = require('../utils/webhookRetryQueue');
 
 const router = express.Router();
 
-const ADMIN_JWT_PURPOSE = 'admin_audit';
-const ADMIN_JWT_ROLE = 'admin_auditor';
-
-function getAdminJwtSecret() {
-  return process.env.ADMIN_JWT_SECRET || process.env.JWT_SECRET || '';
-}
-
 function maskEmail(email) {
   if (!email || typeof email !== 'string' || !email.includes('@')) return '***';
   const [local, domain] = email.split('@');
   const head = local.slice(0, Math.min(2, local.length));
   return `${head}***@${domain}`;
-}
-
-async function verifyAdminPassword(candidatePassword) {
-  if (typeof candidatePassword !== 'string' || !candidatePassword) return false;
-
-  const configuredHash = (process.env.ADMIN_PORTAL_PASSWORD_HASH || '').trim();
-  if (configuredHash) {
-    if (configuredHash.startsWith('$2a$') || configuredHash.startsWith('$2b$') || configuredHash.startsWith('$2y$')) {
-      return bcrypt.compare(candidatePassword, configuredHash);
-    }
-    if (configuredHash.startsWith('sha256:')) {
-      const expectedHex = configuredHash.slice(7).trim().toLowerCase();
-      const actualHex = crypto.createHash('sha256').update(candidatePassword, 'utf8').digest('hex');
-      return timingSafeTokenEqual(actualHex, expectedHex);
-    }
-    return timingSafeTokenEqual(candidatePassword, configuredHash);
-  }
-
-  const configuredPlain = process.env.ADMIN_PORTAL_PASSWORD || '';
-  if (configuredPlain) {
-    return timingSafeTokenEqual(candidatePassword, configuredPlain);
-  }
-  return false;
 }
 
 /**
@@ -121,11 +100,8 @@ function requireAdminPortal(req, res, next) {
 router.post('/login', authLimiter, async (req, res) => {
   try {
     const { email, password } = req.body || {};
-    const expectedEmail = (process.env.ADMIN_PORTAL_EMAIL || '').trim().toLowerCase();
-    const hasSecret = Boolean((process.env.ADMIN_PORTAL_PASSWORD_HASH || process.env.ADMIN_PORTAL_PASSWORD || '').trim());
-    const jwtSecret = getAdminJwtSecret();
 
-    if (!expectedEmail || !hasSecret || !jwtSecret) {
+    if (!isAdminPortalConfigured()) {
       return res.status(503).json({
         error: 'Service Unavailable',
         error_type: 'ADMIN_PORTAL_NOT_CONFIGURED',
@@ -138,7 +114,7 @@ router.post('/login', authLimiter, async (req, res) => {
       return res.status(400).json({ error: 'Bad Request', error_type: 'MISSING_CREDENTIALS' });
     }
 
-    const emailOk = timingSafeTokenEqual(candidateEmail, expectedEmail);
+    const emailOk = isAdminPortalEmail(candidateEmail);
     const passOk = await verifyAdminPassword(password);
 
     if (!emailOk || !passOk) {
@@ -146,11 +122,7 @@ router.post('/login', authLimiter, async (req, res) => {
       return res.status(401).json({ error: 'Unauthorized', error_type: 'INVALID_ADMIN_CREDENTIALS' });
     }
 
-    const adminToken = jwt.sign(
-      { sub: 'admin-portal', email: expectedEmail, role: ADMIN_JWT_ROLE, purpose: ADMIN_JWT_PURPOSE },
-      jwtSecret,
-      { algorithm: 'HS256', expiresIn: '2h' }
-    );
+    const adminToken = issueAdminToken(candidateEmail);
 
     logStructured('INFO', 'admin_login_success', {
       requestId: req.requestId || 'unknown',

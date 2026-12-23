@@ -22,7 +22,12 @@ process.env.ADMIN_PORTAL_EMAIL = 'test-operator@unit.local';
 process.env.ADMIN_PORTAL_PASSWORD_HASH = 'sha256:' + crypto.createHash('sha256').update('unit-test-op-pass').digest('hex');
 process.env.ADMIN_DEBUG_TOKEN = 'unit-test-debug-token-32chars-minimum';
 
+process.env.SUPER_USER_ENABLED = 'true';
+process.env.SUPER_USER_EMAILS = 'su1@unit.local,su2@unit.local';
+
 const adminRoutes = require('../routes/adminRoutes');
+const authController = require('../controllers/authController');
+const superUser = require('../middleware/superUser');
 const { redactSensitiveData } = require('../services/logger');
 
 let passed = 0;
@@ -116,6 +121,48 @@ async function run() {
     assert.strictEqual(await adminRoutes.verifyAdminPassword('wrong-pass'), false);
   });
 
+  await test('unified authController.login routes env-configured admin credentials to admin.html', async () => {
+    const reqOk = { body: { email: 'test-operator@unit.local', password: 'unit-test-op-pass' }, headers: {}, ip: '127.0.0.1' };
+    const resOk = mockRes();
+    await authController.login(reqOk, resOk);
+    assert.strictEqual(resOk.statusCode, 200);
+    assert.strictEqual(resOk.body.accountType, 'admin_audit');
+    assert.strictEqual(resOk.body.redirectTo, 'admin.html');
+    assert.ok(resOk.body.adminToken && !resOk.body.token);
+
+    const reqBad = { body: { email: 'test-operator@unit.local', password: 'wrong' }, headers: {}, ip: '127.0.0.1' };
+    const resBad = mockRes();
+    await authController.login(reqBad, resBad);
+    assert.strictEqual(resBad.statusCode, 401);
+  });
+
+  await test('superUser grants unlimited entitlement for SUPER_USER_EMAILS but NOT /api/admin/* access', () => {
+    const suLimits = superUser.planLimits({ email: 'su1@unit.local' }, 'FREE');
+    assert.strictEqual(suLimits.tier, 'SUPER_USER');
+    assert.strictEqual(suLimits.unlimited, true);
+    assert.strictEqual(suLimits.monthlyTransferCount, null);
+    assert.strictEqual(suLimits.maxFileSizeBytes, null);
+
+    const freeLimits = superUser.planLimits({ email: 'regular@unit.local' }, 'FREE');
+    assert.strictEqual(freeLimits.tier, 'FREE');
+    assert.strictEqual(freeLimits.unlimited, false);
+    assert.strictEqual(freeLimits.monthlyTransferCount, 5);
+
+    const proLimits = superUser.planLimits({ email: 'regular@unit.local' }, 'PRO');
+    assert.strictEqual(proLimits.tier, 'PRO');
+    assert.strictEqual(proLimits.unlimited, false);
+    assert.strictEqual(proLimits.multiReceiverWindowS, 60);
+
+    // Super-user JWT must still receive 403 on requireAdminPortal
+    const suJwt = jwt.sign({ id: 99, email: 'su1@unit.local', isSuperUser: true }, process.env.JWT_SECRET, { algorithm: 'HS256' });
+    const reqAdmin = { headers: { authorization: 'Bearer ' + suJwt } };
+    const resAdmin = mockRes();
+    let adminCalled = false;
+    adminRoutes.requireAdminPortal(reqAdmin, resAdmin, () => { adminCalled = true; });
+    assert.strictEqual(adminCalled, false);
+    assert.strictEqual(resAdmin.statusCode, 403);
+  });
+
   console.log('\n── Redaction, Masking & Hygiene Checks ──');
 
   await test('maskEmail and redactSensitiveData mask PII and crypto/biometric secrets', () => {
@@ -144,6 +191,7 @@ async function run() {
     assert.ok(!/on(click|submit|change)=/i.test(adminHtml));
     assert.ok(!adminJs.includes('innerHTML'));
     assert.ok(adminJs.includes('createElement') && adminJs.includes('textContent'));
+    assert.ok(adminHtml.includes('id="admin-guest-links"') && adminJs.includes('admin-guest-links'));
 
     assert.ok(loginHtml.includes('id="login-form"') && loginHtml.includes('css/tailwind-compiled.css'));
     assert.ok(signupHtml.includes('css/tailwind-compiled.css'));

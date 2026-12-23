@@ -33,6 +33,13 @@ const crypto     = require('crypto');  // ISSUE-2 FIX: was referenced (timingSaf
 const db         = require('../config/db');
 // Super-user resolver — reads from .env, never hardcodes credentials
 const superUser  = require('../middleware/superUser');
+const {
+  ADMIN_JWT_ROLE,
+  isAdminPortalConfigured,
+  isAdminPortalEmail,
+  verifyAdminPassword,
+  issueAdminToken,
+} = require('../utils/adminAuth');
 
 const JWT_SECRET  = process.env.JWT_SECRET;
 const JWT_EXPIRES = process.env.JWT_EXPIRES || '15m';
@@ -80,6 +87,7 @@ function userPayload (user) {
     username:    user.username,
     email:       user.email,
     isSuperUser: isSU,
+    unlimited:   isSU,
     // Effective tier is returned so the client can render the correct plan badge
     // without an extra /payments/status call immediately after login.
     effectiveTier: superUser.effectiveTier(user, user.plan_tier || 'FREE'),
@@ -261,6 +269,24 @@ exports.login = async (req, res) => {
   }
   if (!isFirebaseMode && !password) {
     return res.status(400).json({ error: 'Password is required.' });
+  }
+
+  // Unified Login Routing: if the common login form submits env-configured Admin Portal credentials,
+  // issue a scoped admin_audit JWT and direct the client to /admin (never a standard user JWT).
+  if (!isFirebaseMode && isAdminPortalConfigured() && isAdminPortalEmail(effectiveEmail)) {
+    const adminPassOk = await verifyAdminPassword(password);
+    if (!adminPassOk) {
+      return res.status(401).json({ error: 'Invalid email or password.' });
+    }
+    const adminToken = issueAdminToken(effectiveEmail);
+    return res.status(200).json({
+      success: true,
+      accountType: 'admin_audit',
+      role: ADMIN_JWT_ROLE,
+      adminToken,
+      redirectTo: 'admin.html',
+      expiresInSeconds: 7200,
+    });
   }
 
   try {
