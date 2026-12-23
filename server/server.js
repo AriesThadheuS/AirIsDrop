@@ -514,96 +514,55 @@ Promise.all([
 
   console.log('[AirIsDrop Server] Socket.io signaling initialized â€” Redis adapter:', !!(pubClient && pubClient.status === 'ready'));
 
-  // â”€â”€ PART 1A-3: Run v6 Biometric Cipher Key Migration (Idempotent) â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  // This migration adds biometric_cipher_key columns and transfer_audit_history table
-  // It is safe to run on every startup (idempotent via INFORMATION_SCHEMA checks)
-  (async () => {
-    try {
-      console.log('\n[AirIsDrop Server] Running v6 biometric cipher key migration...');
+  // Start HTTP server immediately without blocking on archived/optional migrations.
+  httpServer.listen(PORT, () => {
+    logStructured('INFO', 'server_listening', { port: PORT });
+    startSessionCleanup();
+  });
+
+  // Optional startup migrations: only execute when RUN_STARTUP_MIGRATIONS=true AND script exists.
+  if (process.env.RUN_STARTUP_MIGRATIONS === 'true') {
+    (async () => {
       const { spawn } = require('child_process');
-      
-      const migration = spawn('node', [require('path').join(__dirname, 'migrate-biometric-cipher-v6.js')]);
-      
-      await new Promise((resolve, reject) => {
-        migration.on('close', (code) => {
-          if (code === 0) {
-            console.log('[AirIsDrop Server] âœ… Migration completed successfully');
+      for (const scriptName of ['migrate-biometric-cipher-v6.js', 'migrate-payments-v7.js']) {
+        const scriptPath = path.join(__dirname, scriptName);
+        if (!fs.existsSync(scriptPath)) {
+          logStructured('INFO', 'startup_migration_skipped', { script: scriptName, reason: 'not_present' });
+          continue;
+        }
+        await new Promise((resolve) => {
+          const child = spawn('node', [scriptPath]);
+          const timer = setTimeout(() => {
+            logStructured('WARN', 'startup_migration_timeout', { script: scriptName, timeoutMs: 10000 });
+            child.kill();
             resolve();
-          } else {
-            console.warn('[AirIsDrop Server] âš ï¸  Migration exited with code', code, '(continuing startup)');
-            resolve();  // Don't block server startup on migration failure
-          }
+          }, 10000);
+          child.on('close', (code) => {
+            clearTimeout(timer);
+            logStructured(code === 0 ? 'INFO' : 'WARN', 'startup_migration_exit', { script: scriptName, code });
+            resolve();
+          });
+          child.on('error', (err) => {
+            clearTimeout(timer);
+            logStructured('WARN', 'startup_migration_error', { script: scriptName, errorMessage: err.message });
+            resolve();
+          });
         });
-        
-        migration.on('error', (err) => {
-          console.warn('[AirIsDrop Server] âš ï¸  Migration error:', err.message, '(continuing startup)');
-          resolve();  // Don't block server startup
-        });
-        
-        // Timeout after 30s
-        setTimeout(() => {
-          console.warn('[AirIsDrop Server] âš ï¸  Migration timeout (30s) â€” proceeding with startup');
-          migration.kill();
-          resolve();
-        }, 30000);
-      });
-      
-      // Start server after migration completes (or times out)
-      httpServer.listen(PORT, () => {
-        console.log(`[AirIsDrop Server] Running on port ${PORT} â€” ready to accept connections`);
-        // Start 60-second session cleanup job (STEP 2A)
-        startSessionCleanup();
-      });
+      }
+      const handMigPath = path.join(__dirname, 'migrate-hand-biometrics.js');
+      if (fs.existsSync(handMigPath)) {
+        try {
+          const { migrateHandBiometrics } = require(handMigPath);
+          await migrateHandBiometrics();
+        } catch (migErr) {
+          logStructured('WARN', 'hand_biometrics_migration_error', { errorMessage: migErr.message });
+        }
+      }
+    })();
+  } else {
+    logStructured('INFO', 'startup_migrations_deferred', { reason: 'RUN_STARTUP_MIGRATIONS_not_enabled' });
+  }
 
-      // â”€â”€ PART 2A: Run v7 Payment System Migration (Idempotent) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-      // This migration adds plan_tier, plan_expires_at to users table and creates payment_transactions table
-      // It is safe to run on every startup (idempotent via INFORMATION_SCHEMA checks)
-      console.log('\n[AirIsDrop Server] Running v7 payment system migration...');
-      const migratePayments = spawn('node', [require('path').join(__dirname, 'migrate-payments-v7.js')]);
-      
-      await new Promise((resolve) => {
-        migratePayments.on('close', (code) => {
-          if (code === 0) {
-            console.log('[AirIsDrop Server] âœ… v7 Payment migration completed successfully');
-          } else {
-            console.warn('[AirIsDrop Server] âš ï¸  v7 Payment migration exited with code', code);
-          }
-          resolve();  // Always continue even if migration fails
-        });
-        
-        migratePayments.on('error', (err) => {
-          console.warn('[AirIsDrop Server] âš ï¸  v7 Payment migration error:', err.message);
-          resolve();
-        });
-        
-        // Timeout after 30s
-        setTimeout(() => {
-          console.warn('[AirIsDrop Server] âš ï¸  v7 Payment migration timeout (30s)');
-          migratePayments.kill();
-          resolve();
-        }, 30000);
-      });
-
-    } catch (err) {
-      console.error('[AirIsDrop Server] Migration setup error:', err.message);
-      // Fallback: start server anyway
-      httpServer.listen(PORT, () => {
-        console.log(`[AirIsDrop Server] Running on port ${PORT} â€” ready to accept connections`);
-        // Start 60-second session cleanup job (STEP 2A)
-        startSessionCleanup();
-      });
-    }
-
-    // â”€â”€ BUG-1 FIX: Run hand_biometrics table migration (Idempotent) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-    // Creates the missing hand_biometrics table that userBiometricRoutes.js requires.
-    // Uses the module directly (not child_process spawn) for speed at startup.
-    try {
-      const { migrateHandBiometrics } = require('./migrate-hand-biometrics');
-      await migrateHandBiometrics();
-    } catch (migErr) {
-      console.warn('[AirIsDrop Server] âš ï¸  hand_biometrics migration skipped:', migErr.message);
-    }
-  })();
 }).catch((err) => {
   console.error('[AirIsDrop Server] FATAL: Signaling boot failed â€” refusing to start:', err.message);
   process.exit(1);

@@ -15,6 +15,12 @@ Before deploying `main` to Render (`srv-db9m48om7kps73dtcb8g` / `https://airisdr
    - Verify non-secret DB coordinates (`DB_HOST`, `DB_PORT`, `DB_USER`, `DB_NAME`, `DB_SSL=true`) and `DB_PASSWORD`.
    - For strict TLS verification ([server/config/dbSsl.js](../server/config/dbSsl.js)): ensure `DB_SSL_CA_PEM` or `DB_SSL_CA_PATH` is set (and `DB_SSL_REJECT_UNAUTHORIZED=true`).
    - Verify `FIREBASE_SERVICE_ACCOUNT_BASE64`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, and `PAYMENT_WEBHOOK_SECRET` are set.
+   - For Admin Audit Console: set `ADMIN_PORTAL_EMAIL`, `ADMIN_PORTAL_PASSWORD_HASH` (e.g., `sha256:<hex>` or bcrypt hash), and optional `ADMIN_DEBUG_TOKEN`.
+   - **Startup Migrations:** Legacy migration scripts are deferred by default (`RUN_STARTUP_MIGRATIONS` unset/false) so `httpServer.listen()` binds immediately without 30s timeouts.
+   - **Single-Instance Fallbacks (Render Free Tier):**
+     - `REDIS_HOST` unset / `REDIS_ENABLED=false`: Socket.IO signaling and rate limiters run safely in single-instance / in-memory mode.
+     - `STAGING_S3_BUCKET` / `STAGING_GCS_BUCKET` unset: `stagingAdapter` uses in-memory storage (with DB fallback in `encrypted_file_links` for staged links).
+     - `RAZORPAY_LIVE_KEY_SECRET` / `STRIPE_LIVE_KEY_SECRET` unset: payment checkout keys remain optional in dev/free mode.
 
 ---
 

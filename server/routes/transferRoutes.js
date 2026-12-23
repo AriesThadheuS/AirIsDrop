@@ -311,11 +311,22 @@ const _planLimits = (tier) => PLAN_LIMITS[tier] || PLAN_LIMITS['FREE'];
        LIMIT 1`
     );
     if (idxRows.length === 0) {
+      const [colRows] = await pool.execute(
+        `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE()
+           AND TABLE_NAME = 'encrypted_sessions'
+           AND COLUMN_NAME IN ('sender_uid', 'sender_id')`
+      );
+      const cols = new Set(colRows.map((r) => r.COLUMN_NAME));
+      const senderCol = cols.has('sender_uid') ? 'sender_uid' : (cols.has('sender_id') ? 'sender_id' : null);
+      if (!senderCol) {
+        return; // Table not yet initialized or uses different schema — skip silently
+      }
       await pool.execute(
         `ALTER TABLE encrypted_sessions
-         ADD INDEX idx_enc_sender_status (sender_uid, status)`
+         ADD INDEX idx_enc_sender_status (${senderCol}, status)`
       );
-      console.log('[TransferAPI] Schema ensure: added idx_enc_sender_status on encrypted_sessions(sender_uid, status)');
+      console.log(`[TransferAPI] Schema ensure: added idx_enc_sender_status on encrypted_sessions(${senderCol}, status)`);
     }
   } catch (err) {
     console.warn('[TransferAPI] Schema ensure (idx_enc_sender_status) skipped:', err.message);
