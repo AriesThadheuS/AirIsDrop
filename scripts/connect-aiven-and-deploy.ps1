@@ -29,7 +29,7 @@
 # ============================================================
 
 param(
-  [string]$ServiceId = "srv-db9m48om7kps73dtcb8g",
+  [string]$ServiceId = "srv-dc6fr497lnhs73f1e7hg",
   [string]$HealthUrl = "https://airisdrop-1.onrender.com/api/health"
 )
 

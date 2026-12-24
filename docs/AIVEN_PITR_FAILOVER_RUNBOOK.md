@@ -4,7 +4,7 @@
 
 - **Primary Database:** Aiven for MySQL (`defaultdb`)
 - **Non-Secret Host/Port/User:** `mysql-310b6bad-airisdrop-0b35.g.aivencloud.com:16141` (`avnadmin`, `DB_NAME=defaultdb`, `DB_SSL=true`)
-- **Backend Service:** Render `srv-db9m48om7kps73dtcb8g` (`https://airisdrop-1.onrender.com`)
+- **Backend Service:** Render `srv-dc6fr497lnhs73f1e7hg` (`https://airisdrop-1.onrender.com`)
 - **TLS Verification:** Configured via [server/config/dbSsl.js](../server/config/dbSsl.js) using `DB_SSL_CA_PEM` or `DB_SSL_CA_PATH` and `DB_SSL_REJECT_UNAUTHORIZED=true`.
 
 > **Security Rule:** Never store, echo, or commit `DB_PASSWORD`, `DB_SSL_CA_PEM` private keys, or connection strings with embedded credentials.
@@ -30,7 +30,7 @@
    - Wait for the forked Aiven MySQL service to enter **RUNNING** state.
 3. **Download & Configure CA Bundle (TLS):**
    - Download `ca.pem` from the restored Aiven service overview.
-   - Set `DB_SSL_CA_PEM` (or `DB_SSL_CA_PATH`) and `DB_SSL_REJECT_UNAUTHORIZED=true` in Render Dashboard → `srv-db9m48om7kps73dtcb8g` → **Environment**.
+   - Set `DB_SSL_CA_PEM` (or `DB_SSL_CA_PATH`) and `DB_SSL_REJECT_UNAUTHORIZED=true` in Render Dashboard → `srv-dc6fr497lnhs73f1e7hg` → **Environment**.
 4. **Cut Over Backend:**
    - Update `DB_HOST` and `DB_PORT` (and `DB_PASSWORD` if rotated) in Render Dashboard.
    - Trigger **Manual Deploy → Deploy latest commit** so `server.js` drains gracefully (`SIGTERM`) and initializes pools against the restored endpoint.

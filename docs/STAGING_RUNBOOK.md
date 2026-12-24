@@ -1,6 +1,6 @@
 # AirIsDrop — Staging Environment Runbook
 
-> Last updated: December 2026 | Branch: `main` → Render service `srv-db9m48om7kps73dtcb8g`
+> Last updated: December 2026 | Branch: `main` → Render service `srv-dc6fr497lnhs73f1e7hg`
 
 ---
 
@@ -11,7 +11,7 @@ AirIsDrop runs three runtime environments:
 | Environment | Branch  | Render Service ID               | Firebase Hosting Target | Aiven DB        |
 |-------------|---------|----------------------------------|-------------------------|-----------------|
 | Development | local   | (n/a — `npm run dev`)            | emulator                | local MySQL     |
-| Staging     | `main`  | `srv-db9m48om7kps73dtcb8g`       | `airisdrop` (default)   | Aiven `airisdrop` |
+| Staging     | `main`  | `srv-dc6fr497lnhs73f1e7hg`       | `airisdrop` (default)   | Aiven `airisdrop` |
 | Production  | `main`  | `srv-dc6fr497lnhs73f1e7hg`       | `airisdrop` (default)   | Aiven `airisdrop` |
 
 Both Render services point at the same Aiven MySQL instance. Only the Node.js
@@ -52,7 +52,7 @@ is needed if the workflow succeeds.
 ### 2b. Manual deploy via Render Dashboard
 
 1. Go to [Render Dashboard](https://dashboard.render.com) → **Services**.
-2. Select `airisdrop-api` (service ID `srv-db9m48om7kps73dtcb8g`).
+2. Select `airisdrop-api` (service ID `srv-dc6fr497lnhs73f1e7hg`).
 3. Click **Manual Deploy → Deploy latest commit**.
 4. Wait for the deploy log to show `Server running on port 3000` (≈60–90 s).
 5. Verify: `curl https://<render-host>/health` → `{"status":"ok"}`.
@@ -166,7 +166,6 @@ Limits are enforced server-side in `server/routes/transferRoutes.js`
   lost. Migrate to GCS/S3 presigned-URL uploads for durability.
 - `REDIS_URL` is optional but strongly recommended for production to share
   idempotency keys and session state across future multi-instance deploys.
-- Both Render service IDs (`srv-db9m48om7kps73dtcb8g` and
-  `srv-dc6fr497lnhs73f1e7hg`) currently share the same codebase and DB.
-  Proper environment isolation (separate DB, separate env vars) is a
-  pre-launch task.
+- The active Render service (`srv-dc6fr497lnhs73f1e7hg`) should maintain
+  proper environment isolation (separate DB, separate env vars) before
+  production scaling.

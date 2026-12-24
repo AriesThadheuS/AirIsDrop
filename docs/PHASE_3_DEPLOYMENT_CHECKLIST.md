@@ -145,7 +145,7 @@ firebase deploy --only hosting
 
 ```
 1. Log in to Render dashboard
-2. Navigate to srv-db9m48om7kps73dtcb8g (AirIsDrop backend)
+2. Navigate to srv-dc6fr497lnhs73f1e7hg (AirIsDrop backend)
 3. Click "Manual Deploy" → Redeploy commit `4ed3727f`
 4. Wait for build + deployment (3–5 min)
 5. Verify: curl https://airisdrop-1.onrender.com/api/health
@@ -172,7 +172,7 @@ curl https://airisdrop.web.app/index.html | grep "AirIsDrop" && echo "✓ Hostin
 curl https://airisdrop-1.onrender.com/api/health | jq .
 
 # 3. Check database connectivity from backend logs
-# (Render dashboard → srv-db9m48om7kps73dtcb8g → Logs)
+# (Render dashboard → srv-dc6fr497lnhs73f1e7hg → Logs)
 # Should show: "[db.js] Validating environment configuration..."
 # And: "MySQL connections initialized"
 

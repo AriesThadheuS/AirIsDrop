@@ -2,7 +2,7 @@
 
 ## 1. Pre-Deploy Gates
 
-Before deploying `main` to Render (`srv-db9m48om7kps73dtcb8g` / `https://airisdrop-1.onrender.com`):
+Before deploying `main` to Render (`srv-dc6fr497lnhs73f1e7hg` / `https://airisdrop-1.onrender.com`):
 
 1. **Syntax & Security Suites:**
    - `node --check server/server.js ...` → `0` errors
@@ -11,7 +11,7 @@ Before deploying `main` to Render (`srv-db9m48om7kps73dtcb8g` / `https://airisdr
    - `npm run test:qa` → all passing
    - `node server/tests/deadfall_adversarial_audit.test.cjs` → `CULPRIT : 0`
    - `node server/tests/pin_edit_guard.test.cjs`, `transfer_gaps.test.cjs`, `pipeline_integration.test.cjs` → all passing
-2. **Environment Readiness (Render Dashboard → `srv-db9m48om7kps73dtcb8g` → Environment):**
+2. **Environment Readiness (Render Dashboard → `srv-dc6fr497lnhs73f1e7hg` → Environment):**
    - Verify non-secret DB coordinates (`DB_HOST`, `DB_PORT`, `DB_USER`, `DB_NAME`, `DB_SSL=true`) and `DB_PASSWORD`.
    - For strict TLS verification ([server/config/dbSsl.js](../server/config/dbSsl.js)): ensure `DB_SSL_CA_PEM` or `DB_SSL_CA_PATH` is set (and `DB_SSL_REJECT_UNAUTHORIZED=true`).
    - Verify `FIREBASE_SERVICE_ACCOUNT_BASE64`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, and `PAYMENT_WEBHOOK_SECRET` are set.
@@ -43,12 +43,12 @@ Before deploying `main` to Render (`srv-db9m48om7kps73dtcb8g` / `https://airisdr
 ### Standard Deploy
 1. Push verified changes to `origin main`.
 2. If `public/` changed, run `firebase deploy --only hosting` (`https://airisdrop.web.app`).
-3. If `server/` changed, trigger **Manual Deploy → Deploy latest commit** on Render (`srv-db9m48om7kps73dtcb8g`), or rely on `autoDeploy: true`.
+3. If `server/` changed, trigger **Manual Deploy → Deploy latest commit** on Render (`srv-dc6fr497lnhs73f1e7hg`), or rely on `autoDeploy: true`.
 4. Confirm `GET https://airisdrop-1.onrender.com/api/health` returns `HTTP 200` and `status: "ok"`.
 
 ### Rollback
 1. **Backend Rollback (Render):**
-   - Open Render Dashboard → `srv-db9m48om7kps73dtcb8g` → **Events / Deploys**.
+   - Open Render Dashboard → `srv-dc6fr497lnhs73f1e7hg` → **Events / Deploys**.
    - Click **Rollback to this deploy** on the last known-good commit.
    - Verify `GET /api/health` returns `200` and check structured JSON logs (`logStructured`) for startup errors.
 2. **Frontend Rollback (Firebase Hosting, if `public/` was deployed):**

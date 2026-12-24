@@ -333,7 +333,7 @@ node server/tests/deadfall_adversarial_audit.test.cjs  # Must keep 76/0
 **Render Redeploy:**
 ```bash
 # Manual redeploy commit (after PR merged)
-# Render dashboard → srv-db9m48om7kps73dtcb8g → Manual Deploy
+# Render dashboard → srv-dc6fr497lnhs73f1e7hg → Manual Deploy
 ```
 
 **Post-Deploy Validation:**

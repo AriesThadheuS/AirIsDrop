@@ -64,7 +64,7 @@ The following server files were updated in commit `9ecf1f81` and **require a man
 **On Render Dashboard:**
 
 1. **Log in** to [https://render.com/dashboard](https://render.com/dashboard)
-2. **Navigate** to service: `srv-db9m48om7kps73dtcb8g` (AirIsDrop backend)
+2. **Navigate** to service: `srv-dc6fr497lnhs73f1e7hg` (AirIsDrop backend)
 3. **Click** "Manual Deploy" button
 4. **Select** commit: `9ecf1f81` (or leave blank to redeploy latest `main`)
 5. **Wait** for build (3–5 min) + deployment
@@ -133,7 +133,7 @@ firebase hosting:channel:deploy <previous-channel>
 
 **Render Backend Rollback** (5–10 min):
 
-1. Render Dashboard → srv-db9m48om7kps73dtcb8g
+1. Render Dashboard → srv-dc6fr497lnhs73f1e7hg
 2. Manual Deploy → select previous commit hash
 3. Wait for build + redeploy
 
@@ -205,7 +205,7 @@ Error | Fail | 500 | FATAL
 🚀 AirIsDrop Phase 3 Deployed to Production
 
 Firebase Hosting: ✅ LIVE (https://airisdrop.web.app)
-Render Backend: ⏳ Manual redeploy pending (srv-db9m48om7kps73dtcb8g)
+Render Backend: ⏳ Manual redeploy pending (srv-dc6fr497lnhs73f1e7hg)
 
 Changes deployed:
 • P0-2: Toast DOM-XSS fix
@@ -219,7 +219,7 @@ Changes deployed:
 
 Deadfall: 76/0 ✓ | QA: 31/31 passing ✓ | Invariants: 12/12 held ✓
 
-Render backend redeploy: https://dashboard.render.com/services/srv-db9m48om7kps73dtcb8g
+Render backend redeploy: https://dashboard.render.com/services/srv-dc6fr497lnhs73f1e7hg
 Monitoring dashboard: [link to Aiven/Render dashboards]
 
 Questions? See docs/PHASE_3_DEPLOYMENT_CHECKLIST.md

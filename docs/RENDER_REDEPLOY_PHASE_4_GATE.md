@@ -25,7 +25,7 @@
 ### Render Dashboard Steps (5 min)
 
 1. **Log in:** https://dashboard.render.com
-2. **Navigate:** Services → `srv-db9m48om7kps73dtcb8g` (AirIsDrop backend)
+2. **Navigate:** Services → `srv-dc6fr497lnhs73f1e7hg` (AirIsDrop backend)
 3. **Click:** "Manual Deploy" button
 4. **Select commit:** Leave blank to auto-deploy latest `main` → `2a1126fc`
 5. **Wait:** 3–5 min for build + deployment
@@ -230,7 +230,7 @@ firebase hosting:channel:deploy <previous-channel-name>
 
 **If backend error spike (5xx rate > 5%, DB disconnected):**
 
-1. **Dashboard:** Render → srv-db9m48om7kps73dtcb8g
+1. **Dashboard:** Render → srv-dc6fr497lnhs73f1e7hg
 2. **Manual Deploy:** Select commit `09e81450` (pre-audit baseline)
 3. **Wait:** 3–5 min for build + redeploy
 4. **Verify:** `curl https://airisdrop-1.onrender.com/api/health` → 200 OK

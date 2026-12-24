@@ -33,7 +33,7 @@ Rotate a secret immediately when any of the following occur:
 2. Encode locally (never on a shared machine):
    - PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("serviceAccountKey.json")) | Set-Clipboard`
    - bash: `base64 -w0 serviceAccountKey.json | xclip`
-3. Render Dashboard → Service `srv-db9m48om7kps73dtcb8g` → Environment → find `FIREBASE_SERVICE_ACCOUNT_BASE64` → edit → paste new value → **Save Changes**
+3. Render Dashboard → Service `srv-dc6fr497lnhs73f1e7hg` → Environment → find `FIREBASE_SERVICE_ACCOUNT_BASE64` → edit → paste new value → **Save Changes**
 4. Render will auto-deploy with the new value. Watch deploy logs for `✅ Firebase Admin SDK ready`.
 5. Verify: `GET https://airisdrop-1.onrender.com/api/health` returns `200` with no DEGRADED warning.
 6. Revoke the old key: Firebase Console → Service Accounts → find the old key by creation date → **Delete**.

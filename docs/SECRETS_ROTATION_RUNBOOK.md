@@ -22,7 +22,7 @@ This runbook addresses **P0-1** (committed credential literals in git history). 
 
 - [ ] MySQL root password (`Aries@123` or variant) — change in Aiven console
 - [ ] Create new read-only Render backend DB user (Aiven)
-- [ ] Update Render `srv-db9m48om7kps73dtcb8g` environment variables with new creds
+- [ ] Update Render `srv-dc6fr497lnhs73f1e7hg` environment variables with new creds
 - [ ] Test connection: `MYSQL_HOST`, `MYSQL_USER`, `MYSQL_PASSWORD` on Render
 - [ ] Verify backend `/api/health` returns `200` with new creds
 - [ ] Allow 5 min for DNS cache expiry before proceeding to git scrub

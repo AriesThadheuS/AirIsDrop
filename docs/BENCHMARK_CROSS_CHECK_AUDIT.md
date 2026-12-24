@@ -387,7 +387,7 @@ git diff HEAD~5..HEAD | grep -i "password\|secret\|token" && echo "ALERT" || ech
 
 **Dashboard:**
 1. Log in: https://dashboard.render.com
-2. Select: `srv-db9m48om7kps73dtcb8g`
+2. Select: `srv-dc6fr497lnhs73f1e7hg`
 3. Manual Deploy → commit `09e81450`
 4. Wait 3–5 min for build + deploy
 5. Verify: `GET https://airisdrop-1.onrender.com/api/health` → 200 + `{ database: "connected" }`

@@ -54,7 +54,7 @@ After deploying:
 
 ```bash
 # SSH to Render backend
-render ssh -d srv-db9m48om7kps73dtcb8g
+render ssh -d srv-dc6fr497lnhs73f1e7hg
 
 # Test connection with strict validation
 mysql -h <AIVEN_HOST> -u <USER> -p<PASS> -e "SELECT 1;"

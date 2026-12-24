@@ -1,6 +1,6 @@
 # AirIsDrop — Redis Scaling Readiness Checklist
 
-> Render service: `srv-db9m48om7kps73dtcb8g` (`airisdrop-api`)
+> Render service: `srv-dc6fr497lnhs73f1e7hg` (`airisdrop-api`)
 > Current state: single-instance, in-memory rate limiters, single-process Socket.io
 > Target state: multi-instance with managed Redis for distributed rate limiting + Socket.io fan-out
 
