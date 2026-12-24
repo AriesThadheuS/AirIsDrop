@@ -91,9 +91,20 @@ async function main() {
     const html = fs.readFileSync(path.join(publicDir, page), 'utf8');
     check(`UI-CDN-${page}`, () => assert.ok(!html.includes('cdn.tailwindcss.com')));
     check(`UI-WRITE-${page}`, () => assert.ok(!/document\.write\s*\(/i.test(html)));
+    check(`UI-ONCLICK-${page}`, () => assert.ok(!/<[a-z][^>]*\bonclick\s*=/i.test(html), `inline HTML onclick= found in ${page}`));
     check(`UI-CSS-${page}`, () => assert.ok(page === 'index.html' || html.includes('tailwind-compiled.css')));
     check(`UI-VIEWPORT-${page}`, () => assert.ok(page === 'index.html' || html.includes('viewport')));
   }
+
+  // Backlog fixes verification (auditRoutes, ProxySQL SSL, staged envelope, post-auth Socket counter)
+  const auditRoutesSrc = fs.readFileSync(path.join(ROOT, 'server', 'routes', 'auditRoutes.js'), 'utf8');
+  const dbSrc = fs.readFileSync(path.join(ROOT, 'server', 'config', 'db.js'), 'utf8');
+  const transferSrc = fs.readFileSync(path.join(ROOT, 'server', 'routes', 'transferRoutes.js'), 'utf8');
+  const socketSrc = fs.readFileSync(path.join(ROOT, 'server', 'routes', 'socketSignaling.js'), 'utf8');
+  check('BACKLOG-AUDIT-AUTH', () => assert.ok(auditRoutesSrc.includes('verifyToken')));
+  check('BACKLOG-PROXYSQL-SSL', () => assert.ok(dbSrc.includes('proxysqlHost') && dbSrc.includes('dbSslConfig.ssl')));
+  check('BACKLOG-STAGED-ENVELOPE', () => assert.ok(transferSrc.includes('_stagingPut(stagingSessionId, stagedEnvelopeBuf)')));
+  check('BACKLOG-SOCKET-POSTAUTH', () => assert.ok(socketSrc.indexOf('Authentication middleware') < socketSrc.indexOf('Connection limiter middleware')));
 
   const publicJsDir = path.join(publicDir, 'js');
   const jsFiles = fs.readdirSync(publicJsDir).filter((f) => f.endsWith('.js')).sort();

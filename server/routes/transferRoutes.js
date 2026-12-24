@@ -805,26 +805,29 @@ router.post('/upload-staged', verifyToken, (req, res, next) => {
     let sessionKeyB64 = null;
     let shareToken = null;
 
+    // Encrypt buffer up front with AES-256-GCM (AAD = sessionId:0) so NEITHER DB nor _stagingPut ever holds plaintext
+    const sessionKey = crypto.randomBytes(32);                      // 256-bit AES key
+    const iv         = crypto.randomBytes(12);                      // 96-bit GCM IV
+    const cipher     = crypto.createCipheriv('aes-256-gcm', sessionKey, iv);
+    cipher.setAAD(Buffer.from(`${stagingSessionId}:0`, 'utf8'));    // C-13 FIX: bind ciphertext to sessionId:0
+    const ct1        = cipher.update(fileBuffer);
+    const ct2        = cipher.final();
+    const authTag    = cipher.getAuthTag();
+    const ciphertext = Buffer.concat([ct1, ct2, authTag]);          // ciphertext || authTag (16 bytes)
+    const encPayload = ciphertext.toString('base64');
+    const ivB64      = iv.toString('base64');
+    sessionKeyB64    = sessionKey.toString('base64');               // returned to sender
+    const stagedEnvelopeBuf = Buffer.from(
+      JSON.stringify({ v: 1, alg: 'aes-256-gcm', aad: `${stagingSessionId}:0`, ivB64, payloadB64: encPayload }),
+      'utf8'
+    );
+
     if (fileBuffer.length <= MEDIUMTEXT_MAX_PAYLOAD_BYTES) {
       try {
-        const sessionKey = crypto.randomBytes(32);                      // 256-bit AES key
-        const iv         = crypto.randomBytes(12);                      // 96-bit GCM IV
-        const cipher     = crypto.createCipheriv('aes-256-gcm', sessionKey, iv);
-        cipher.setAAD(Buffer.from(`${stagingSessionId}:0`, 'utf8'));    // C-13 FIX: bind ciphertext to sessionId:0
-        const ct1        = cipher.update(fileBuffer);
-        const ct2        = cipher.final();
-        const authTag    = cipher.getAuthTag();
-        // Pack: ciphertext || authTag (16 bytes)
-        const ciphertext = Buffer.concat([ct1, ct2, authTag]);
-
-        const encPayload = ciphertext.toString('base64');
-        const ivB64      = iv.toString('base64');
         const keyId      = crypto.randomBytes(16).toString('hex');      // opaque key reference
         shareToken       = crypto.randomBytes(24).toString('base64url');
         const tokenHash  = crypto.createHash('sha256').update(shareToken).digest('hex');
         const maxDownloads = Math.max(0, parseInt(req.body.maxDownloads || '0', 10) || 0);
-        sessionKeyB64    = sessionKey.toString('base64');               // returned to sender
-
         const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
         await pool.execute(
@@ -853,13 +856,13 @@ router.post('/upload-staged', verifyToken, (req, res, next) => {
     } else {
       console.info(
         `[TransferAPI] File ${fileBuffer.length} bytes > MEDIUMTEXT threshold — ` +
-        `skipping DB link, using P2P DataChannel path only.`
+        `skipping DB link, using encrypted staging/P2P path.`
       );
     }
 
-    // SRE: Use persistent staging adapter (S3/GCS/memory) so files survive restarts.
+    // SRE: Use persistent staging adapter (S3/GCS/memory) with encrypted envelope (never raw plaintext).
     try {
-      await _stagingPut(stagingSessionId, fileBuffer);
+      await _stagingPut(stagingSessionId, stagedEnvelopeBuf);
     } catch (storeErr) {
       console.warn('[TransferAPI] Staging store full:', storeErr.message);
       return err(res, 503, 'STAGING_FULL', storeErr.message);
@@ -2564,6 +2567,17 @@ async function fetchEncryptedPayloadFromStorage(sessionId) {
   try {
     const buf = await stagingAdapter.get(sessionId);
     if (buf && buf.length > 0) {
+      // Unwrap v1 encrypted staging envelope if present, preserving Buffer return type
+      if (buf[0] === 0x7b /* '{' */) {
+        try {
+          const parsed = JSON.parse(buf.toString('utf8'));
+          if (parsed && parsed.v === 1 && typeof parsed.payloadB64 === 'string') {
+            return Buffer.from(parsed.payloadB64, 'base64');
+          }
+        } catch (_) {
+          // Not JSON envelope — return raw buffer
+        }
+      }
       return buf;
     }
     // null = expired/missing in adapter; fall through to DB path

@@ -289,6 +289,7 @@ function createReplicaPool() {
       user:                  masterUser,
       password:              masterPassword,
       database,
+      ...(dbSslConfig.enabled && dbSslConfig.ssl ? { ssl: dbSslConfig.ssl } : {}),
       waitForConnections:    true,
       connectionLimit:       Math.max(dbPoolMinSize, Math.floor(dbPoolMaxSize * 0.7)),  // 140 max for reads
       // minConnections removed (not a valid mysql2 pool option)

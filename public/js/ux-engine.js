@@ -894,3 +894,5 @@
   console.log('[AirIsDrop] ux-engine.js loaded — UX Levels 1-5 active');
 
 })();
+
+document.addEventListener('click',function(e){var b=e.target&&e.target.closest?e.target.closest('[data-mobile-nav-toggle]'):null;if(!b)return;var id=b.getAttribute('data-mobile-nav-toggle')||'mobile-nav-menu';var n=document.getElementById(id);if(!n)return;n.classList.toggle('hidden');b.setAttribute('aria-expanded',n.classList.contains('hidden')?'false':'true');});

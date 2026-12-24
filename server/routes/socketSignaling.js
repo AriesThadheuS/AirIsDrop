@@ -207,28 +207,7 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
   // ── Namespace: /signal ────────────────────────────────────────────────
   const ns = io.of(SIGNAL_NAMESPACE);
 
-  // ── Connection limiter middleware ─────────────────────────────────────
-  // BUG-014 FIX: Pre-increment in middleware so check+increment are atomic.
-  // Old pattern: check → (burst of N connections all pass) → N handlers each increment.
-  // New pattern: middleware increments immediately; if over cap it decrements + rejects.
-  ns.use((socket, next) => {
-    _totalConnections++;
-    if (_totalConnections > _peakConnections) _peakConnections = _totalConnections;
-
-    if (_totalConnections > MAX_CONCURRENT_SESSIONS * 2) {
-      _totalConnections--;   // undo the pre-increment
-      return next(new Error('Server at capacity — please retry'));
-    }
-
-    // Attach the decrement to this socket so disconnect always releases the slot
-    socket.on('disconnect', () => {
-      _totalConnections = Math.max(0, _totalConnections - 1);
-    });
-
-    next();
-  });
-
-  // ── Authentication middleware ─────────────────────────────────────────
+  // ── Authentication middleware (MUST run before connection slot accounting) ──
   ns.use(async (socket, next) => {
     const token = socket.handshake.auth?.token || socket.handshake.headers?.authorization?.slice(7);
     if (!token) {
@@ -265,6 +244,24 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
       log('warn', 'Socket auth rejected', { error: err.message, ip: socket.handshake.address });
       return next(new Error('Invalid or expired token'));
     }
+  });
+
+  // ── Connection limiter middleware (post-auth so rejected probes never skew capacity) ──
+  ns.use((socket, next) => {
+    _totalConnections++;
+    if (_totalConnections > _peakConnections) _peakConnections = _totalConnections;
+
+    if (_totalConnections > MAX_CONCURRENT_SESSIONS * 2) {
+      _totalConnections--;   // undo the pre-increment
+      return next(new Error('Server at capacity — please retry'));
+    }
+
+    // Attach the decrement to this socket so disconnect always releases the slot
+    socket.on('disconnect', () => {
+      _totalConnections = Math.max(0, _totalConnections - 1);
+    });
+
+    next();
   });
 
   // ── Event Handlers ─────────────────────────────────────────────────────
