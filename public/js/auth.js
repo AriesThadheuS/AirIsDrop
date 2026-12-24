@@ -225,7 +225,7 @@ async function _syncWithBackend(path, firebaseToken, payload) {
     method: 'POST',
     headers,
     body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(8000),
+    signal: AbortSignal.timeout(45000),
   });
   const data = await res.json().catch(() => ({}));
 
@@ -361,7 +361,7 @@ async function login(email, password, opts = {}) {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ email, password }),
-            signal: AbortSignal.timeout(8000),
+            signal: AbortSignal.timeout(45000),
           });
           const fallbackData = await fallbackRes.json().catch(() => ({}));
           if (fallbackRes.ok && fallbackData.accountType === 'admin_audit' && fallbackData.adminToken) {
@@ -480,6 +480,7 @@ async function login(email, password, opts = {}) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password }),
+    signal: AbortSignal.timeout(45000),
   });
   const data = await res.json().catch(() => ({}));
   if (res.status === 409 && data.error === 'ACTIVE_SESSION_EXISTS') {
