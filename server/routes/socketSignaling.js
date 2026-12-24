@@ -605,6 +605,21 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
       }
     });
 
+    // ── EVENT: grab_active (Scope 3: broadcast active sender grab to receivers) ─
+    socket.on('grab_active', (payload = {}) => {
+      if (!_checkTokenExpiry(socket)) return;
+      const { sessionId, isActive, fileName, fileSizeBytes, mimeType } = payload;
+      if (!sessionId || socket.sessionId !== sessionId) return;
+      socket.broadcast.emit('grab_active', {
+        sessionId,
+        senderUserId: socket.userId,
+        isActive: isActive !== false,
+        fileName: typeof fileName === 'string' ? fileName.slice(0, 255) : 'incoming_payload',
+        fileSizeBytes: Number(fileSizeBytes || 0),
+        mimeType: typeof mimeType === 'string' ? mimeType.slice(0, 128) : 'application/octet-stream',
+      });
+    });
+
     // ── EVENT: transfer_error ─────────────────────────────────────────────
     socket.on('transfer_error', ({ sessionId, error } = {}) => {
       if (!sessionId) return;

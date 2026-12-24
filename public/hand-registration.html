@@ -177,6 +177,21 @@
         optical hand gesture signets for airgap stream authorization</p>
     </div>
 
+    <!-- Already Registered Status Banner (hydrated from /api/user/biometric-status) -->
+    <div id="bio-registered-banner" role="status" class="hidden w-full max-w-2xl mx-auto mb-space-md p-4 rounded-xl border border-tertiary-container/50 bg-tertiary-container/10 text-tertiary-container flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <span class="material-symbols-outlined text-[22px] shrink-0">verified_user</span>
+        <div class="min-w-0">
+          <p class="font-bold text-sm text-on-surface" id="bio-registered-title">Already registered — ready for transfer</p>
+          <p class="text-xs font-mono text-on-surface-variant break-all" id="bio-registered-meta"></p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <a href="sender.html" class="px-3 py-1.5 rounded-lg bg-primary-container/20 border border-primary-container/50 text-primary-container text-xs font-bold uppercase tracking-wider hover:bg-primary-container/30 transition">Go to Sender</a>
+        <button id="btn-bio-reregister" type="button" class="px-3 py-1.5 rounded-lg border border-outline-variant/50 text-on-surface-variant text-xs font-semibold hover:text-on-surface transition">Re-register Hand</button>
+      </div>
+    </div>
+
     <!-- Mode Toggle -->
     <div class="flex items-center justify-center mb-space-xl">
       <div
@@ -410,7 +425,67 @@
   <script src="js/app.v8.js" defer></script>
 <script src="js/user-profile.js" defer></script>  <script>
     'use strict';
-    document.addEventListener('DOMContentLoaded', () => {
+    document.addEventListener('DOMContentLoaded', async () => {
+      // Scope 1: Hydrate existing hand biometric status from backend on load/reload
+      (async function hydrateHandRegStatus() {
+        const banner = document.getElementById('bio-registered-banner');
+        const metaEl = document.getElementById('bio-registered-meta');
+        const uploadSec = document.getElementById('upload-cards-section');
+        const token = sessionStorage.getItem('airisdrop_token') || localStorage.getItem('airisdrop_token') || '';
+        const userRaw = sessionStorage.getItem('airisdrop_user') || localStorage.getItem('airisdrop_user') || '{}';
+        let currentUserKey = '';
+        try { const u = JSON.parse(userRaw); currentUserKey = String(u.uid || u.id || u.email || ''); } catch (_) {}
+
+        const applyRegisteredUI = (handedness, updatedAt) => {
+          if (banner) {
+            banner.classList.remove('hidden');
+            banner.classList.add('flex');
+          }
+          if (metaEl) {
+            const handTxt = handedness ? (String(handedness).toUpperCase() + ' HAND') : 'ENROLLED';
+            const dateTxt = updatedAt ? (' · Updated ' + new Date(updatedAt).toLocaleDateString()) : '';
+            metaEl.textContent = handTxt + dateTxt;
+          }
+          if (uploadSec) uploadSec.classList.add('hidden');
+        };
+
+        document.getElementById('btn-bio-reregister')?.addEventListener('click', () => {
+          if (uploadSec) uploadSec.classList.remove('hidden');
+        });
+
+        // Optimistic scoped cache check while backend responds
+        const cachedUser = sessionStorage.getItem('airisdrop_biometric_user') || localStorage.getItem('airisdrop_biometric_user') || '';
+        const cachedReg = (sessionStorage.getItem('airisdrop_biometric_registered') || localStorage.getItem('airisdrop_biometric_registered')) === 'true';
+        if (cachedReg && currentUserKey && cachedUser === currentUserKey) {
+          applyRegisteredUI(sessionStorage.getItem('airisdrop_biometric_handedness') || localStorage.getItem('airisdrop_biometric_handedness'), null);
+        }
+
+        if (!token) return;
+        const apiBase = (window.__AIRISDROP_API_BASE || window._API_BASE || window.location.origin).replace(/\/+$/, '');
+        try {
+          const r = await fetch(apiBase + '/api/user/biometric-status', {
+            headers: { 'Authorization': 'Bearer ' + token },
+            signal: AbortSignal.timeout(15000),
+          });
+          if (r.ok) {
+            const st = await r.json();
+            if (st.enrolled) {
+              sessionStorage.setItem('airisdrop_biometric_registered', 'true');
+              localStorage.setItem('airisdrop_biometric_registered', 'true');
+              if (currentUserKey) {
+                sessionStorage.setItem('airisdrop_biometric_user', currentUserKey);
+                localStorage.setItem('airisdrop_biometric_user', currentUserKey);
+              }
+              if (st.handedness) {
+                sessionStorage.setItem('airisdrop_biometric_handedness', st.handedness);
+                localStorage.setItem('airisdrop_biometric_handedness', st.handedness);
+              }
+              applyRegisteredUI(st.handedness, st.updatedAt);
+            }
+          }
+        } catch (_) {}
+      })();
+
       /* — Mode toggle — */
       document.getElementById('btn-image-mode')?.addEventListener('click', () => {
         // Show consent modal first if not yet accepted

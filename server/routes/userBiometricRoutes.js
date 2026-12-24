@@ -1,4 +1,4 @@
-﻿'use strict';
+'use strict';
 
 /**
  * ============================================================
@@ -385,15 +385,18 @@ router.post('/hand-biometrics', verifyToken, async (req, res) => {
 // Returns enrollment count for the badge on home.html / profile.html
 router.get('/biometric-status', verifyToken, async (req, res) => {
   try {
-    const userId = req.user?.id || req.user?.uid;
+    const userId = String(req.user?.id || req.user?.uid || '');
+    const fbUid = String(req.user?.uid || req.user?.id || '');
+    const userEmail = String(req.user?.email || '').trim().toLowerCase();
 
     const [rows] = await pool.execute(
       `SELECT landmark_vector, gesture_type, updated_at FROM hand_biometrics
-       WHERE user_id = ? OR user_id = (
-         SELECT id FROM users WHERE firebase_uid = ? LIMIT 1
-       )
+       WHERE user_id = ?
+          OR user_id = ?
+          OR user_id IN (SELECT CAST(id AS CHAR) FROM users WHERE id = ? OR firebase_uid = ? OR (? <> '' AND LOWER(email) = ?))
+          OR user_id IN (SELECT firebase_uid FROM users WHERE (id = ? OR firebase_uid = ? OR (? <> '' AND LOWER(email) = ?)) AND firebase_uid IS NOT NULL)
        ORDER BY updated_at DESC`,
-      [String(userId), String(userId)]
+      [userId, fbUid, userId, fbUid, userEmail, userEmail, userId, fbUid, userEmail, userEmail]
     );
 
     const count = rows.length;
@@ -419,13 +422,14 @@ router.get('/biometric-status', verifyToken, async (req, res) => {
 // Called internally by biometricMatcher.js / receiver_orchestrator for
 // gesture verification. Returns Float32-compatible nested arrays.
 async function getUserLandmarks(userId) {
+  const uidStr = String(userId || '');
   const [rows] = await pool.execute(
     `SELECT landmark_vector FROM hand_biometrics
-     WHERE user_id = ? OR user_id = (
-       SELECT id FROM users WHERE firebase_uid = ? LIMIT 1
-     )
+     WHERE user_id = ?
+        OR user_id IN (SELECT CAST(id AS CHAR) FROM users WHERE id = ? OR firebase_uid = ?)
+        OR user_id IN (SELECT firebase_uid FROM users WHERE (id = ? OR firebase_uid = ?) AND firebase_uid IS NOT NULL)
      ORDER BY updated_at DESC LIMIT 1`,
-    [String(userId), String(userId)]
+    [uidStr, uidStr, uidStr, uidStr, uidStr]
   );
 
   if (rows.length === 0) return null;

@@ -84,6 +84,19 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
     </div>
   </div>
 
+  <!-- Scope 2 & 3: Camera Quality Guidance & Top "Data Grabbed" Notification -->
+  <div id="sender-top-grab-banner" role="status" class="hidden items-center justify-between gap-3 px-4 py-3 rounded-xl border border-tertiary-container/50 bg-tertiary-container/10 text-tertiary-container text-sm font-mono">
+    <div class="flex items-center gap-2 min-w-0">
+      <span class="material-symbols-outlined text-[20px] shrink-0">check_circle</span>
+      <span id="sender-top-grab-text" class="font-bold">Data Grabbed</span>
+    </div>
+    <span id="sender-top-grab-meta" class="text-xs opacity-90 break-all"></span>
+  </div>
+  <div id="sender-camera-quality-bar" role="status" class="px-4 py-2 rounded-xl border border-outline-variant/40 bg-surface-container-lowest/70 text-xs font-mono text-on-surface-variant flex flex-wrap items-center justify-between gap-2">
+    <span id="sender-camera-guidance">Camera telemetry: Waiting for hand camera…</span>
+    <span id="sender-camera-metrics" class="text-[11px] text-outline"></span>
+  </div>
+
   <!-- Main Grid -->
   <div class="grid grid-cols-1 lg:grid-cols-12 gap-space-lg items-stretch">
     <!-- LEFT: File Drop + Text -->
@@ -693,6 +706,30 @@ document.addEventListener('DOMContentLoaded', () => {
       window.showToast?.("GRAB Locked ✓ — Biometric similarity " + data.similarity + "%", "success", 5000);
       console.log("[Sender] GRAB successful:", data);
 
+      // Scope 3: Top "Data Grabbed" notification + active grab sync
+      const topGrabBanner = document.getElementById('sender-top-grab-banner');
+      const topGrabText = document.getElementById('sender-top-grab-text');
+      const topGrabMeta = document.getElementById('sender-top-grab-meta');
+      if (topGrabBanner) {
+        topGrabBanner.classList.remove('hidden');
+        topGrabBanner.classList.add('flex');
+      }
+      if (topGrabText) topGrabText.textContent = 'Data Grabbed';
+      if (topGrabMeta) topGrabMeta.textContent = `${fileToSend.name} · Session ${sessionId.slice(-8)} · isActive=true`;
+
+      try {
+        const sock = window._signalingSocket;
+        if (sock && sock.connected) {
+          sock.emit('grab_active', {
+            sessionId,
+            isActive: true,
+            fileName: fileToSend.name,
+            fileSizeBytes: fileToSend.size,
+            mimeType: fileToSend.type || 'application/octet-stream',
+          });
+        }
+      } catch (_) {}
+
       // ── Start PRO 60s countdown if the grab opened a PRO window ─────────
       if (data.isProWindow && data.proWindowExpiresAt) {
         // Defer until _showGrabPanel() has been called (which defines _startProCountdown)
@@ -936,6 +973,24 @@ document.addEventListener('DOMContentLoaded', () => {
       window.UltrasonicRadar?.stopUltrasonicBeacon?.();
     }
   }
+
+  /* — Scope 2: Camera Quality Telemetry listener — */
+  window.addEventListener("handQuality", (e) => {
+    const q = e.detail || {};
+    const guideEl = document.getElementById("sender-camera-guidance");
+    const metricsEl = document.getElementById("sender-camera-metrics");
+    const barEl = document.getElementById("sender-camera-quality-bar");
+    if (guideEl) guideEl.textContent = q.guidance || "Camera active";
+    if (metricsEl) {
+      const hand = q.handedness ? String(q.handedness).toUpperCase() + " · " : "";
+      metricsEl.textContent = `${hand}Exp:${q.exposure || "ok"} · Sharp:${q.sharpness ?? "--"} · Conf:${Math.round((q.confidence || 0) * 100)}%`;
+    }
+    if (barEl) {
+      barEl.className = q.isPositive
+        ? "px-4 py-2 rounded-xl border border-tertiary-container/50 bg-tertiary-container/10 text-xs font-mono text-tertiary-container flex flex-wrap items-center justify-between gap-2"
+        : "px-4 py-2 rounded-xl border border-amber-400/50 bg-amber-500/10 text-xs font-mono text-amber-200 flex flex-wrap items-center justify-between gap-2";
+    }
+  });
 
   /* — Gesture event from hand-tracking.js — */
   let _grabInProgress = false;

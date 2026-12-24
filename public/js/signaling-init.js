@@ -124,6 +124,10 @@
     });
 
     // ── WebRTC signaling event handlers ──
+    socket.on('grab_active', (detail) => {
+      try { window.dispatchEvent(new CustomEvent('grabActive', { detail })); } catch (_) {}
+    });
+
     socket.on('ice_candidates_batch', ({ sessionId, candidates, fromRole }) => {
       if (window._activeP2PEngine) {
         // BUG-A10 FIX: addIceCandidates is async — add .catch() to surface errors

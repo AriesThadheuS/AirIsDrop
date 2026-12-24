@@ -175,6 +175,19 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
           </p>
         </div>
       </div>
+
+      <!-- Scope 3: Left-side Radar Active Sender & Trust Summary -->
+      <div id="rx-radar-sender-card" class="hidden mt-space-sm w-full max-w-[520px] mx-auto rounded-xl p-3.5 bg-surface-container-lowest/85 border border-primary-container/40 text-xs font-mono space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-primary-container font-bold uppercase tracking-wider" id="rx-radar-sender-name">Sender Detected</span>
+          <span class="px-2 py-0.5 rounded-full text-[10px] border border-outline-variant/40 text-on-surface-variant" id="rx-radar-trust-badge">NEW SENDER</span>
+        </div>
+        <div class="text-on-surface-variant break-all" id="rx-radar-payload-summary">Awaiting payload details…</div>
+        <div class="flex items-center justify-between gap-2 pt-1">
+          <span class="text-[10px] text-outline" id="rx-radar-history-count">Saved receipts: 0</span>
+          <button id="rx-revoke-trust-btn" type="button" class="hidden px-2.5 py-1 rounded border border-rose-500/40 text-rose-300 hover:bg-rose-500/10 text-[10px] uppercase tracking-wider">Revoke Trust</button>
+        </div>
+      </div>
     </section>
 
     <!-- INCOMING REQUEST PANEL + TRANSFER VISUALIZER -->
@@ -213,6 +226,20 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
             </div>
           </div>
           <!-- Actions -->
+          <div id="rx-two-step-panel" class="hidden mb-space-md p-3.5 rounded-xl bg-amber-500/10 border border-amber-400/40 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-amber-200 uppercase tracking-wider">Step 1/2: First-Time Sender Verification</span>
+              <span class="text-[10px] font-mono text-amber-300" id="rx-2step-session-ref"></span>
+            </div>
+            <p class="text-xs text-on-surface-variant break-all" id="rx-2step-details">Verify sender identity, file name, size, and session before downloading.</p>
+            <label class="flex items-center gap-2 text-xs text-on-surface cursor-pointer select-none">
+              <input id="rx-trust-sender-checkbox" type="checkbox" checked class="w-4 h-4 rounded border-amber-400/60 bg-surface-container-lowest text-primary-container">
+              <span>Trust this sender on this device for future direct downloads</span>
+            </label>
+            <button id="rx-confirm-2step-btn" type="button" class="w-full py-2.5 px-4 rounded-lg bg-amber-400/90 hover:bg-amber-300 text-slate-950 font-bold text-xs uppercase tracking-wider transition">
+              Approve &amp; Proceed to Biometric Download
+            </button>
+          </div>
           <div class="flex flex-col sm:flex-row gap-3 mb-space-md">
             <button class="flex-1 py-3.5 px-5 rounded-xl bg-gradient-to-r from-primary-container via-[#38bdf8] to-[#9333ea] text-on-primary-fixed font-headline-sm font-bold uppercase tracking-[0.08em] border border-white/40 shadow-[0_0_24px_rgba(0,240,255,0.55)] hover:shadow-[0_0_36px_rgba(0,240,255,0.85)] hover:brightness-110 active:scale-[0.98] transition-all duration-200 flex items-center justify-center gap-2" id="accept-transfer-btn" type="button">
               <span class="material-symbols-outlined text-[20px]">download_for_offline</span><span>Accept &amp; Download</span>
@@ -317,6 +344,7 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
 <script src="js/file-decrypt.js"></script>
 <script src="js/ultrasonic.js"></script>
 <script src="js/ux-engine.js"></script>
+<script src="js/trusted-senders.js"></script>
 <script src="js/hand-tracking.js"></script>
 <script src="js/receiver-handshake-v6.js"></script>
 <!-- v6 Modules -->
@@ -561,6 +589,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
       if (best) {
         window._activeStagingSessionId = best.stagingSessionId;
+        window._activeSenderId = String(best.senderId || 'SENDER');
+        window._activeSenderName = best.senderUsername || best.senderName || String(best.senderId || 'Sender');
+        window._activeFileName = best.fileName || 'incoming_payload';
+        window._activeFileSizeBytes = Number(best.fileSizeBytes || 0);
+        window._active2StepApproved = Boolean(window.AirIsDropTrustStore?.isTrustedSender?.(window._activeSenderId));
         window._activeGrabWithinProximity = best.withinProximity !== false;
         window._lastKnownGrabDistanceM = best.distanceMeters ?? null;
         // G3 FIX: Store PRO window metadata so validateGestureAndAccept can skip 10m gate
@@ -575,6 +608,67 @@ document.addEventListener('DOMContentLoaded', () => {
         const sizeStr = bytes >= 1048576
           ? (bytes / 1048576).toFixed(2) + ' MB'
           : Math.max(1, Math.round(bytes / 1024)) + ' KB';
+
+        // Scope 3: Left-side radar incoming sender & trust summary
+        const radarCard = document.getElementById('rx-radar-sender-card');
+        const radarSenderName = document.getElementById('rx-radar-sender-name');
+        const radarTrustBadge = document.getElementById('rx-radar-trust-badge');
+        const radarSummary = document.getElementById('rx-radar-payload-summary');
+        const radarHistCount = document.getElementById('rx-radar-history-count');
+        const revokeBtn = document.getElementById('rx-revoke-trust-btn');
+        const isTrusted = window._active2StepApproved;
+        if (radarCard) radarCard.classList.remove('hidden');
+        if (radarSenderName) radarSenderName.textContent = 'Sender: ' + window._activeSenderName;
+        if (radarTrustBadge) {
+          radarTrustBadge.textContent = isTrusted ? 'TRUSTED SENDER ✓' : 'FIRST-TIME (2-STEP)';
+          radarTrustBadge.className = isTrusted
+            ? 'px-2 py-0.5 rounded-full text-[10px] border border-tertiary-container/50 bg-tertiary-container/10 text-tertiary-container'
+            : 'px-2 py-0.5 rounded-full text-[10px] border border-amber-400/50 bg-amber-500/10 text-amber-200';
+        }
+        if (radarSummary) radarSummary.textContent = `${window._activeFileName} (${sizeStr}) · Session ${String(best.stagingSessionId).slice(-8)}`;
+        if (radarHistCount && window.AirIsDropTrustStore) {
+          radarHistCount.textContent = 'Saved receipts: ' + window.AirIsDropTrustStore.getReceivedHistory().length;
+        }
+        if (revokeBtn) {
+          if (isTrusted) revokeBtn.classList.remove('hidden');
+          else revokeBtn.classList.add('hidden');
+          revokeBtn.onclick = () => {
+            window.AirIsDropTrustStore?.revokeTrustedSender?.(window._activeSenderId);
+            window._active2StepApproved = false;
+            revokeBtn.classList.add('hidden');
+            if (radarTrustBadge) radarTrustBadge.textContent = 'FIRST-TIME (2-STEP)';
+            window.showToast?.('Sender trust revoked for this device', 'info');
+          };
+        }
+
+        // First-time 2-step verification panel visibility
+        const twoStepPanel = document.getElementById('rx-two-step-panel');
+        const twoStepDetails = document.getElementById('rx-2step-details');
+        const twoStepRef = document.getElementById('rx-2step-session-ref');
+        const confirm2StepBtn = document.getElementById('rx-confirm-2step-btn');
+        if (twoStepPanel) {
+          if (!isTrusted) {
+            twoStepPanel.classList.remove('hidden');
+            if (twoStepRef) twoStepRef.textContent = 'Session ' + String(best.stagingSessionId).slice(-8);
+            if (twoStepDetails) twoStepDetails.textContent = `Sender "${window._activeSenderName}" wants to send "${window._activeFileName}" (${sizeStr}). Verify before download.`;
+            if (confirm2StepBtn) {
+              confirm2StepBtn.onclick = async () => {
+                const trustCb = document.getElementById('rx-trust-sender-checkbox');
+                if (trustCb && trustCb.checked) {
+                  window.AirIsDropTrustStore?.trustSender?.(window._activeSenderId, window._activeSenderName);
+                  if (radarTrustBadge) radarTrustBadge.textContent = 'TRUSTED SENDER ✓';
+                  if (revokeBtn) revokeBtn.classList.remove('hidden');
+                }
+                window._active2StepApproved = true;
+                twoStepPanel.classList.add('hidden');
+                window.showToast?.('Sender verified — proceeding to biometric download', 'success');
+                await performUngrab(window._pendingGestureDetail || null);
+              };
+            }
+          } else {
+            twoStepPanel.classList.add('hidden');
+          }
+        }
         showIncomingRequest({
           sessionId:       best.stagingSessionId,
           nodeId:          String(best.senderId || 'SENDER').slice(0, 10),
@@ -593,6 +687,10 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   pollIncomingTransfer();
   const _rxPollTimer = setInterval(pollIncomingTransfer, 2000);
+  window.addEventListener('grabActive', () => {
+    window._activeStagingSessionId = null;
+    pollIncomingTransfer();
+  });
   window.addEventListener('pagehide', () => {
     clearInterval(_rxPollTimer);
     // Stop microphone and clean up AudioContext on page unload
@@ -726,6 +824,15 @@ document.addEventListener('DOMContentLoaded', () => {
     // The /pending-grabs poll already confirmed canReceive + proximity — no need
     // to re-call /status which may return NO_SENDER_PAYLOAD if session is GRABBED.
     if (window._activeStagingSessionId) {
+      // Scope 3: First-time sender requires explicit 2-step approval before UNGRAB/download
+      const trustedNow = Boolean(window.AirIsDropTrustStore?.isTrustedSender?.(window._activeSenderId));
+      if (!trustedNow && !window._active2StepApproved) {
+        window._pendingGestureDetail = gestureDetail || null;
+        const twoStepPanel = document.getElementById('rx-two-step-panel');
+        if (twoStepPanel) twoStepPanel.classList.remove('hidden');
+        window.showToast?.('First-time sender: confirm 2-step verification to download.', 'info', 5000);
+        return;
+      }
       // G3 FIX: Skip 10m gate entirely when sender has an active PRO window.
       // PRO multi-receiver allows downloads regardless of proximity.
       const isActiveProWindow = !!(
@@ -888,6 +995,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
       window.showToast?.('UNGRAB Verified ✓ — Transfer initiated (' + data.similarity + '% biometric match)', 'success', 5000);
       console.log('[Receiver] UNGRAB successful:', data);
+
+      // Scope 3: Persist non-secret transfer receipt locally
+      try {
+        const hist = window.AirIsDropTrustStore?.recordReceivedTransfer?.({
+          sessionId,
+          senderId: window._activeSenderId || 'sender',
+          senderName: window._activeSenderName || 'Sender',
+          fileName: data.fileName || window._activeFileName || 'payload',
+          fileSizeBytes: data.fileSizeBytes || window._activeFileSizeBytes || 0,
+          status: data.status || 'VERIFIED',
+        });
+        const histEl = document.getElementById('rx-radar-history-count');
+        if (histEl && Array.isArray(hist)) histEl.textContent = 'Saved receipts: ' + hist.length;
+      } catch (_) {}
 
       // ── Show file details before triggering download ────────────────────
       const statusEl2 = document.getElementById('transfer-status-label');

@@ -333,25 +333,35 @@ function onHandResults(results) {
         ctx.restore();
     }
 
-    // ── HAND-VISIBILITY QUALITY TELEMETRY ───────────────────────────────────
-    // Track consecutive detection streak so the registration UI can show
-    // "Hand visible ✓" vs "No hand detected — move into frame" instead of an
-    // eternally spinning DETECTING label. Dispatched (not polled) to keep
-    // sender/receiver pages untouched (they simply ignore the event).
-    HandTrackingState._detStreak =
-        (results.multiHandLandmarks && results.multiHandLandmarks.length > 0)
-            ? (HandTrackingState._detStreak || 0) + 1
-            : 0;
+    // ── HAND-VISIBILITY & CAMERA QUALITY TELEMETRY (Scope 2) ───────────────
+    const detectedLandmarks = (results.multiHandLandmarks && results.multiHandLandmarks.length > 0)
+        ? results.multiHandLandmarks[0]
+        : null;
+    const confidenceScore = results.multiHandedness?.[0]?.score ?? (detectedLandmarks ? 0.85 : 0);
+    HandTrackingState._detStreak = detectedLandmarks ? (HandTrackingState._detStreak || 0) + 1 : 0;
+
+    let frameImageData = null;
     try {
-        window.dispatchEvent(new CustomEvent('handQuality', {
-            detail: {
-                detected: HandTrackingState._detStreak > 0,
-                stable:   HandTrackingState._detStreak >= 3,
-                streak:   HandTrackingState._detStreak,
-                handedness: HandTrackingState.handedness || null,
-                enrollmentMode: !!HandTrackingState.enrollmentMode,
-            }
-        }));
+        if (ctx && canvas && canvas.width > 0 && canvas.height > 0) {
+            frameImageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        }
+    } catch (_) {}
+
+    const quality = evaluateCameraQuality(
+        frameImageData,
+        detectedLandmarks,
+        HandTrackingState._prevQualityLandmarks || null,
+        confidenceScore
+    );
+    quality.streak = HandTrackingState._detStreak;
+    quality.stable = HandTrackingState._detStreak >= 3 && quality.jitter <= 0.045;
+    quality.handedness = HandTrackingState.handedness || results.multiHandedness?.[0]?.label || null;
+    quality.enrollmentMode = !!HandTrackingState.enrollmentMode;
+    HandTrackingState._prevQualityLandmarks = detectedLandmarks;
+    HandTrackingState._lastQuality = quality;
+
+    try {
+        window.dispatchEvent(new CustomEvent('handQuality', { detail: quality }));
     } catch (_) { /* telemetry only */ }
     
     if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
@@ -406,13 +416,13 @@ function onHandResults(results) {
             }
 
             if (HandTrackingState._prodHoldFrames >= HOLD_FRAMES_REQUIRED) {
-                // Reset so the same gesture must be re-held for the next dispatch
+                if (gesture === GESTURES.CLOSED_FIST && HandTrackingState._lastQuality && !HandTrackingState._lastQuality.okForGrab) {
+                    updateBioGestureLabel(HandTrackingState._lastQuality.guidance || 'Adjust hand framing & lighting');
+                    return;
+                }
                 HandTrackingState._prodHoldFrames = 0;
                 HandTrackingState._prodLastGesture = null;
-                // Dispatch gesture event — only fires after 6 stable frames
-                window.dispatchEvent(new CustomEvent('handGesture', {
-                    detail: { gesture, landmarks, handedness: HandTrackingState.handedness, confidence: results.multiHandedness?.[0]?.score || 0 }
-                }));
+                window.dispatchEvent(new CustomEvent('handGesture', { detail: { gesture, landmarks, handedness: HandTrackingState.handedness, confidence: results.multiHandedness?.[0]?.score || 0, quality: HandTrackingState._lastQuality || null } }));
             }
         } else {
             // In enrollment mode dispatch every frame so the enrollment UI stays responsive
@@ -1030,6 +1040,115 @@ function setEnrolledLandmarks(openHand, closedFist) {
     if (closedFist) HandTrackingState.enrolledLandmarks.closedFist = closedFist;
 }
 
+/**
+ * Scope 2: Deterministic real-time camera quality diagnostics.
+ * Evaluates exposure (dark/glare), sharpness (blur), landmark jitter, framing, and confidence.
+ */
+function evaluateCameraQuality(imageData, landmarks, prevLandmarks, confidence = 0) {
+    let meanLuma = 128;
+    let sharpness = 20;
+    let exposure = 'ok';
+
+    if (imageData && imageData.data && imageData.width > 4 && imageData.height > 4) {
+        const d = imageData.data;
+        const w = imageData.width;
+        const h = imageData.height;
+        const stepX = Math.max(1, Math.floor(w / 32));
+        const stepY = Math.max(1, Math.floor(h / 24));
+        let lumaSum = 0;
+        let gradSum = 0;
+        let count = 0;
+        let prevRowLuma = null;
+
+        for (let y = 0; y < h; y += stepY) {
+            let prevLuma = null;
+            for (let x = 0; x < w; x += stepX) {
+                const idx = (y * w + x) * 4;
+                const luma = 0.299 * d[idx] + 0.587 * d[idx + 1] + 0.114 * d[idx + 2];
+                lumaSum += luma;
+                if (prevLuma !== null) gradSum += Math.abs(luma - prevLuma);
+                if (prevRowLuma !== null) gradSum += Math.abs(luma - prevRowLuma) * 0.5;
+                prevLuma = luma;
+                prevRowLuma = luma;
+                count++;
+            }
+        }
+        if (count > 0) {
+            meanLuma = lumaSum / count;
+            sharpness = gradSum / count;
+        }
+        if (meanLuma < 50) exposure = 'underexposed';
+        else if (meanLuma > 215) exposure = 'overexposed';
+    }
+
+    const blurry = sharpness < 8;
+    let jitter = 0;
+    if (Array.isArray(landmarks) && landmarks.length >= 21 && Array.isArray(prevLandmarks) && prevLandmarks.length >= 21) {
+        const dx = (landmarks[0].x || 0) - (prevLandmarks[0].x || 0);
+        const dy = (landmarks[0].y || 0) - (prevLandmarks[0].y || 0);
+        jitter = Math.sqrt(dx * dx + dy * dy);
+    }
+    const highJitter = jitter > 0.045;
+
+    let framing = 'none';
+    if (Array.isArray(landmarks) && landmarks.length >= 21) {
+        let minX = 1, maxX = 0, minY = 1, maxY = 0;
+        for (const lm of landmarks) {
+            if (lm.x < minX) minX = lm.x;
+            if (lm.x > maxX) maxX = lm.x;
+            if (lm.y < minY) minY = lm.y;
+            if (lm.y > maxY) maxY = lm.y;
+        }
+        const span = Math.max(maxX - minX, maxY - minY);
+        if (minX < 0.06 || maxX > 0.94 || minY < 0.06 || maxY > 0.94) {
+            framing = 'out_of_frame';
+        } else if (span < 0.14) {
+            framing = 'too_far';
+        } else {
+            framing = 'ok';
+        }
+    }
+
+    const detected = Array.isArray(landmarks) && landmarks.length >= 21;
+    let guidance = 'Show your hand inside the frame';
+    let isPositive = false;
+
+    if (exposure === 'underexposed') {
+        guidance = 'Too dark (underexposed) — move to brighter light';
+    } else if (exposure === 'overexposed') {
+        guidance = 'Too bright (glare) — reduce direct light';
+    } else if (blurry) {
+        guidance = 'Low sharpness / blurry — clean lens or hold steady';
+    } else if (!detected) {
+        guidance = 'No hand detected — keep hand inside frame';
+    } else if (framing === 'out_of_frame') {
+        guidance = 'Keep hand inside frame';
+    } else if (framing === 'too_far') {
+        guidance = 'Move hand closer to camera';
+    } else if (highJitter) {
+        guidance = 'Hand moving too fast — hold steady';
+    } else if (confidence < 0.70) {
+        guidance = 'Low confidence — spread fingers clearly';
+    } else {
+        guidance = 'Good lighting · Centered · Ready to grab';
+        isPositive = true;
+    }
+
+    const okForGrab = detected && exposure === 'ok' && !blurry && framing === 'ok' && !highJitter && confidence >= 0.70;
+    return {
+        detected,
+        exposure,
+        meanLuma: Math.round(meanLuma),
+        sharpness: Number(sharpness.toFixed(1)),
+        jitter: Number(jitter.toFixed(4)),
+        framing,
+        confidence: Number(confidence.toFixed(2)),
+        okForGrab,
+        isPositive,
+        guidance,
+    };
+}
+
 window.HandTracking = {
     initHandTracking,
     startHandDetection,
@@ -1046,7 +1165,8 @@ window.HandTracking = {
     // NEW: Transfer Status Validation
     validateTransferStatus,
     showAlertBanner,
-    dismissAlertBanner
+    dismissAlertBanner,
+    evaluateCameraQuality
 };
 
 /**
