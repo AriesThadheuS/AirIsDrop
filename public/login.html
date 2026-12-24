@@ -286,7 +286,15 @@ async function handleLoginSubmit(e){
 /* BUG-2 FIX: bind submit via addEventListener, not onsubmit= attribute,
    to comply with CSP script-src-attr 'none'. */
 (function() {
+  var params = new URLSearchParams(window.location.search);
   var form = document.getElementById('login-form');
+  var emailEl = document.getElementById('login-email');
+  var passEl = document.getElementById('login-password');
+  if (params.get('switch') === '1') {
+    if (form) form.setAttribute('autocomplete', 'off');
+    if (emailEl) { emailEl.setAttribute('autocomplete', 'off'); emailEl.value = ''; }
+    if (passEl) { passEl.setAttribute('autocomplete', 'new-password'); passEl.value = ''; }
+  }
   if (form) form.addEventListener('submit', handleLoginSubmit);
 })();
 </script>

@@ -195,6 +195,20 @@ async function run() {
 
     assert.ok(loginHtml.includes('id="login-form"') && loginHtml.includes('css/tailwind-compiled.css'));
     assert.ok(signupHtml.includes('css/tailwind-compiled.css'));
+
+    const authJs = fs.readFileSync(path.join(rootDir, 'public', 'js', 'auth.js'), 'utf8');
+    assert.ok(authJs.includes("fbErr?.code === 'auth/wrong-password'"), 'auth.js must trigger backend fallback on auth/wrong-password');
+    assert.ok(authJs.includes("sessionStorage.removeItem('airisdrop_admin_audit_token')"), 'auth.js must clear admin token on user login/clear');
+    assert.ok(loginHtml.includes("params.get('switch') === '1'"), 'login.html must isolate autofill on ?switch=1');
+  });
+
+  await test('unified authController.login normalizes whitespace/uppercase admin email', async () => {
+    const reqNorm = { body: { email: '  TEST-OPERATOR@UNIT.LOCAL  ', password: 'unit-test-op-pass' }, headers: {}, ip: '127.0.0.1' };
+    const resNorm = mockRes();
+    await authController.login(reqNorm, resNorm);
+    assert.strictEqual(resNorm.statusCode, 200);
+    assert.strictEqual(resNorm.body.accountType, 'admin_audit');
+    assert.strictEqual(resNorm.body.redirectTo, 'admin.html');
   });
 
   console.log(`\nadmin_audit_console.test.cjs: ${passed} passed, ${failed} failed\n`);

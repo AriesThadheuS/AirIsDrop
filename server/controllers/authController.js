@@ -261,8 +261,9 @@ exports.login = async (req, res) => {
   const firebaseUser  = req.user || null;
   const isFirebaseMode = !!firebaseUser;
 
-  const effectiveEmail = (isFirebaseMode ? firebaseUser.email : email) || email;
-  const effectiveUid   = isFirebaseMode ? firebaseUser.uid : (bodyUid || null);
+  const rawEffectiveEmail = (isFirebaseMode ? firebaseUser.email : email) || email;
+  const effectiveEmail = typeof rawEffectiveEmail === 'string' ? rawEffectiveEmail.trim().toLowerCase() : '';
+  const effectiveUid   = isFirebaseMode ? (firebaseUser.uid || null) : (bodyUid || null);
 
   if (!effectiveEmail) {
     return res.status(400).json({ error: 'Email is required.' });

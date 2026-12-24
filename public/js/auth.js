@@ -139,6 +139,8 @@ let _fbSignOut = null;   // signOut fn
 function _storeSession(token, user) {
   // V10 SECURITY: Access token now lives in sessionStorage (tab-scoped, cleared on tab close).
   // This eliminates the XSS localStorage persistence risk. Refresh token stays in HTTP-Only cookie.
+  sessionStorage.removeItem('airisdrop_admin_audit_token');
+  sessionStorage.removeItem('airisdrop_admin_audit_role');
   sessionStorage.setItem('airisdrop_token', token);
   sessionStorage.setItem('airisdrop_user', JSON.stringify(user));
   // Clear per-user biometric flags on session switch so next status check hydrates cleanly for this user
@@ -159,6 +161,8 @@ function _clearSession() {
   // V10: Clear both sessionStorage (new) and localStorage (legacy) on logout
   sessionStorage.removeItem('airisdrop_token');
   sessionStorage.removeItem('airisdrop_user');
+  sessionStorage.removeItem('airisdrop_admin_audit_token');
+  sessionStorage.removeItem('airisdrop_admin_audit_role');
   // ARCH-FIX #3: also clear 'airisdrop_jwt' — legacy key written by older app.js
   // getAuthToken() read this key as a fallback. Clearing it prevents stale reads
   // after logout when the user's browser has a cached old-format session.
@@ -347,7 +351,11 @@ async function login(email, password, opts = {}) {
       const cred = await _fbSignIn(email, password);
       fbUser = cred.user;
     } catch (fbErr) {
-      if (fbErr?.code === 'auth/invalid-credential' || fbErr?.code === 'auth/user-not-found') {
+      if (
+        fbErr?.code === 'auth/invalid-credential' ||
+        fbErr?.code === 'auth/wrong-password' ||
+        fbErr?.code === 'auth/user-not-found'
+      ) {
         try {
           const fallbackRes = await fetch(`${API_BASE}/api/auth/login`, {
             method: 'POST',
@@ -357,6 +365,7 @@ async function login(email, password, opts = {}) {
           });
           const fallbackData = await fallbackRes.json().catch(() => ({}));
           if (fallbackRes.ok && fallbackData.accountType === 'admin_audit' && fallbackData.adminToken) {
+            _clearSession();
             sessionStorage.setItem('airisdrop_admin_audit_token', fallbackData.adminToken);
             sessionStorage.setItem('airisdrop_admin_audit_role', fallbackData.role || 'admin_auditor');
             window.location.replace(fallbackData.redirectTo || 'admin.html');
@@ -377,7 +386,10 @@ async function login(email, password, opts = {}) {
             throw new Error(fallbackData.error);
           }
         } catch (fallbackErr) {
-          if (fallbackErr && fallbackErr.name !== 'AbortError' && fallbackErr.name !== 'TimeoutError' && fallbackErr.message && !fallbackErr.message.includes('Failed to fetch')) {
+          if (fallbackErr && (fallbackErr.name === 'AbortError' || fallbackErr.name === 'TimeoutError' || (fallbackErr.message && fallbackErr.message.includes('Failed to fetch')))) {
+            throw new Error('Backend server is waking up or unreachable. Please wait a moment and try again.');
+          }
+          if (fallbackErr && fallbackErr.message) {
             throw fallbackErr;
           }
         }
@@ -466,8 +478,12 @@ async function login(email, password, opts = {}) {
     body: JSON.stringify({ email, password }),
   });
   const data = await res.json().catch(() => ({}));
+  if (res.status === 409 && data.error === 'ACTIVE_SESSION_EXISTS') {
+    throw new Error(data.message || 'Account already active on another device.');
+  }
   if (!res.ok) throw new Error(data.error || data.message || 'Login failed');
   if (data.accountType === 'admin_audit' && data.adminToken) {
+    _clearSession();
     sessionStorage.setItem('airisdrop_admin_audit_token', data.adminToken);
     sessionStorage.setItem('airisdrop_admin_audit_role', data.role || 'admin_auditor');
     window.location.replace(data.redirectTo || 'admin.html');
