@@ -448,8 +448,11 @@ async function login(email, password, opts = {}) {
             window.location.replace('dashboard.html');
             return;
           } else {
-            // User cancelled — throw error to prevent redirect
-            throw new Error('Login cancelled: Cannot login while already logged in on another device. Force logout to continue.');
+            // User cancelled — clear optimistic session and throw outside backendErr catch
+            _clearSession();
+            const cancelErr = new Error('Login cancelled: Cannot login while already logged in on another device. Force logout to continue.');
+            cancelErr._abortLogin = true;
+            throw cancelErr;
           }
         }
 
@@ -462,6 +465,7 @@ async function login(email, password, opts = {}) {
           _storeSession(backendData.token, loginUser);
         }
       } catch (backendErr) {
+        if (backendErr && backendErr._abortLogin) throw backendErr;
         console.warn('[auth.js] Backend sync failed (login):', backendErr.message);
         // Still authenticated via Firebase — proceed
       }

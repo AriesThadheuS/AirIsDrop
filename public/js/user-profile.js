@@ -64,7 +64,15 @@
     for (let i = 0; i < 3 && pill; i++) {
       const circle = pill.querySelector('.rounded-full.flex');
       if (circle && !circle.dataset.avatarSet) {
-        circle.innerHTML = `<img src="${avatarSrc}" alt="${displayName}" width="28" height="28" class="w-full h-full rounded-full object-cover" aria-hidden="true">`;
+        while (circle.firstChild) circle.removeChild(circle.firstChild);
+        const img = document.createElement('img');
+        img.src = avatarSrc;
+        img.alt = displayName;
+        img.width = 28;
+        img.height = 28;
+        img.className = 'w-full h-full rounded-full object-cover';
+        img.setAttribute('aria-hidden', 'true');
+        circle.appendChild(img);
         circle.dataset.avatarSet = '1';
         return;
       }
@@ -133,7 +141,15 @@
     // ── Large profile avatar (profile.html) — target by explicit ID ──────
     const largeCircle = document.getElementById('profile-avatar-circle');
     if (largeCircle && !largeCircle.dataset.avatarSet) {
-      largeCircle.innerHTML = `<img src="${avatarLg}" alt="${displayName}" width="112" height="112" class="w-full h-full object-cover rounded-full" aria-hidden="true">`;
+      while (largeCircle.firstChild) largeCircle.removeChild(largeCircle.firstChild);
+      const img = document.createElement('img');
+      img.src = avatarLg;
+      img.alt = displayName;
+      img.width = 112;
+      img.height = 112;
+      img.className = 'w-full h-full object-cover rounded-full';
+      img.setAttribute('aria-hidden', 'true');
+      largeCircle.appendChild(img);
       largeCircle.dataset.avatarSet = '1';
     }
   }

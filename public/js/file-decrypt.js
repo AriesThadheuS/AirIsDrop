@@ -50,13 +50,16 @@
     return null; // MD5 check skipped if SparkMD5 not loaded
   }
 
-  /** Extract #dek=... fragment from URL hash without touching server */
+  /** Extract #dek=... fragment from URL hash without touching server, then scrub it */
   function extractDekFromHash(hashStr) {
     const raw = (hashStr !== undefined ? hashStr : (typeof window !== 'undefined' ? window.location.hash : '')) || '';
     const m = raw.match(/(?:^#|&)dek=([^&]+)/i);
     if (!m) return null;
     try {
       const val = decodeURIComponent(m[1]).replace(/-/g, '+').replace(/_/g, '/');
+      if (hashStr === undefined && typeof window !== 'undefined' && window.history?.replaceState) {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      }
       return val + '='.repeat((4 - (val.length % 4)) % 4);
     } catch (_) {
       return null;
@@ -158,11 +161,22 @@
       } else {
         const iv         = b64ToBytes(ivB64);
         const ciphertext = b64ToBytes(encryptedPayload);  // includes 16-byte authTag at end
-        const dec = await crypto.subtle.decrypt(
-          { name: 'AES-GCM', iv, tagLength: 128 },
-          cryptoKey,
-          ciphertext
-        );
+        const aad        = new TextEncoder().encode(`${sessionId}:0`);
+        let dec;
+        try {
+          dec = await crypto.subtle.decrypt(
+            { name: 'AES-GCM', iv, additionalData: aad, tagLength: 128 },
+            cryptoKey,
+            ciphertext
+          );
+        } catch (_) {
+          // Legacy fallback for pre-C-13 single-blob payloads without AAD
+          dec = await crypto.subtle.decrypt(
+            { name: 'AES-GCM', iv, tagLength: 128 },
+            cryptoKey,
+            ciphertext
+          );
+        }
         plaintextParts.push(dec);
         totalBytes = dec.byteLength;
       }

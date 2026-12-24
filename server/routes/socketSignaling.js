@@ -691,6 +691,10 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
       socket.emit('error', { code: 'SESSION_MISMATCH', message: 'Session ID mismatch' });
       return false;
     }
+    if (expectedRole && socket.role !== expectedRole) {
+      socket.emit('error', { code: 'ROLE_MISMATCH', message: `Expected role ${expectedRole}` });
+      return false;
+    }
     if (!_sessions.has(sessionId)) {
       socket.emit('error', { code: 'SESSION_NOT_FOUND', message: `Session ${sessionId} not found` });
       return false;

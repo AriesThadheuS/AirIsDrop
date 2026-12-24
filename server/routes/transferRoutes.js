@@ -763,70 +763,7 @@ router.post('/upload-staged', verifyToken, (req, res, next) => {
     //   CAVEAT: files > 12 MB exceed MEDIUMTEXT; for those we fall back to
     //   in-memory staging only (P2P DataChannel path) and skip DB link storage.
     //   The /download endpoint returns 404 in that case; frontend falls back to P2P.
-    const MEDIUMTEXT_MAX_PAYLOAD_BYTES = 12 * 1024 * 1024; // conservative 12 MB cleartext threshold
-    let encryptedLinkStored = false;
-    let sessionKeyB64 = null;
-    let shareToken = null;
-
-    if (fileBuffer.length <= MEDIUMTEXT_MAX_PAYLOAD_BYTES) {
-      try {
-        const sessionKey = crypto.randomBytes(32);                      // 256-bit AES key
-        const iv         = crypto.randomBytes(12);                      // 96-bit GCM IV
-        const cipher     = crypto.createCipheriv('aes-256-gcm', sessionKey, iv);
-        const ct1        = cipher.update(fileBuffer);
-        const ct2        = cipher.final();
-        const authTag    = cipher.getAuthTag();
-        // Pack: ciphertext || authTag (16 bytes)
-        const ciphertext = Buffer.concat([ct1, ct2, authTag]);
-
-        const encPayload = ciphertext.toString('base64');
-        const ivB64      = iv.toString('base64');
-        const keyId      = crypto.randomBytes(16).toString('hex');      // opaque key reference
-        shareToken       = crypto.randomBytes(24).toString('base64url');
-        const tokenHash  = crypto.createHash('sha256').update(shareToken).digest('hex');
-        const maxDownloads = Math.max(0, parseInt(req.body.maxDownloads || '0', 10) || 0);
-        sessionKeyB64    = sessionKey.toString('base64');               // returned to sender
-
-        const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
-
-        await pool.execute(
-          `INSERT INTO encrypted_file_links
-             (session_id, sender_id, file_name, mime_type, file_size_bytes,
-              file_md5, encrypted_payload, iv_b64, key_id, expires_at,
-              token_hash, download_count, max_downloads)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
-           ON DUPLICATE KEY UPDATE
-             encrypted_payload = VALUES(encrypted_payload),
-             iv_b64            = VALUES(iv_b64),
-             key_id            = VALUES(key_id),
-             expires_at        = VALUES(expires_at),
-             token_hash        = VALUES(token_hash),
-             max_downloads     = VALUES(max_downloads)`,
-          [
-            stagingSessionId, userId, fileName,
-            mimeType || req.file.mimetype || 'application/octet-stream',
-            fileBuffer.length, computedMd5,
-            encPayload, ivB64, keyId, expiresAt,
-            tokenHash, maxDownloads,
-          ]
-        );
-        encryptedLinkStored = true;
-        console.log(
-          `[TransferAPI] Encrypted link stored for session ${stagingSessionId} ` +
-          `(${fileBuffer.length} bytes → ${encPayload.length} chars base64)`
-        );
-      } catch (linkErr) {
-        // Non-fatal: log and continue — P2P DataChannel path is the primary delivery
-        console.warn('[TransferAPI] Encrypted link storage failed (non-fatal):', linkErr.message);
-      }
-    } else {
-      console.info(
-        `[TransferAPI] File ${fileBuffer.length} bytes > MEDIUMTEXT threshold — ` +
-        `skipping DB link, using P2P DataChannel path only.`
-      );
-    }
-
-    // Create staging session in MySQL
+    // Create staging session in MySQL FIRST (PK guard prevents overwriting an existing session's encrypted_file_links)
     try {
       const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);  // 24h expiry
 
@@ -861,6 +798,63 @@ router.post('/upload-staged', verifyToken, (req, res, next) => {
       }
       console.error('[TransferAPI] DB error creating session:', dbErr.message);
       return err(res, 500, 'DB_ERROR', 'Failed to create staging session');
+    }
+
+    const MEDIUMTEXT_MAX_PAYLOAD_BYTES = 12 * 1024 * 1024; // conservative 12 MB cleartext threshold
+    let encryptedLinkStored = false;
+    let sessionKeyB64 = null;
+    let shareToken = null;
+
+    if (fileBuffer.length <= MEDIUMTEXT_MAX_PAYLOAD_BYTES) {
+      try {
+        const sessionKey = crypto.randomBytes(32);                      // 256-bit AES key
+        const iv         = crypto.randomBytes(12);                      // 96-bit GCM IV
+        const cipher     = crypto.createCipheriv('aes-256-gcm', sessionKey, iv);
+        cipher.setAAD(Buffer.from(`${stagingSessionId}:0`, 'utf8'));    // C-13 FIX: bind ciphertext to sessionId:0
+        const ct1        = cipher.update(fileBuffer);
+        const ct2        = cipher.final();
+        const authTag    = cipher.getAuthTag();
+        // Pack: ciphertext || authTag (16 bytes)
+        const ciphertext = Buffer.concat([ct1, ct2, authTag]);
+
+        const encPayload = ciphertext.toString('base64');
+        const ivB64      = iv.toString('base64');
+        const keyId      = crypto.randomBytes(16).toString('hex');      // opaque key reference
+        shareToken       = crypto.randomBytes(24).toString('base64url');
+        const tokenHash  = crypto.createHash('sha256').update(shareToken).digest('hex');
+        const maxDownloads = Math.max(0, parseInt(req.body.maxDownloads || '0', 10) || 0);
+        sessionKeyB64    = sessionKey.toString('base64');               // returned to sender
+
+        const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+
+        await pool.execute(
+          `INSERT INTO encrypted_file_links
+             (session_id, sender_id, file_name, mime_type, file_size_bytes,
+              file_md5, encrypted_payload, iv_b64, key_id, expires_at,
+              token_hash, download_count, max_downloads)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+          [
+            stagingSessionId, userId, fileName,
+            mimeType || req.file.mimetype || 'application/octet-stream',
+            fileBuffer.length, computedMd5,
+            encPayload, ivB64, keyId, expiresAt,
+            tokenHash, maxDownloads,
+          ]
+        );
+        encryptedLinkStored = true;
+        console.log(
+          `[TransferAPI] Encrypted link stored for session ${stagingSessionId} ` +
+          `(${fileBuffer.length} bytes → ${encPayload.length} chars base64)`
+        );
+      } catch (linkErr) {
+        // Non-fatal: log and continue — P2P DataChannel path is the primary delivery
+        console.warn('[TransferAPI] Encrypted link storage failed (non-fatal):', linkErr.message);
+      }
+    } else {
+      console.info(
+        `[TransferAPI] File ${fileBuffer.length} bytes > MEDIUMTEXT threshold — ` +
+        `skipping DB link, using P2P DataChannel path only.`
+      );
     }
 
     // SRE: Use persistent staging adapter (S3/GCS/memory) so files survive restarts.
@@ -1499,7 +1493,7 @@ router.post('/ungrab', verifyToken, biometricLimiter, async (req, res) => {
         const senderId = session.sender_id;
         if (senderId) {
           const [senderRows] = await pool.execute(
-            `SELECT plan_tier, plan_expires_at FROM users WHERE (id = ? OR firebase_uid = ?) LIMIT 1`,
+            `SELECT email, plan_tier, plan_expires_at FROM users WHERE (id = ? OR firebase_uid = ?) LIMIT 1`,
             [String(senderId), String(senderId)]
           );
           if (senderRows.length > 0) {
@@ -1508,7 +1502,7 @@ router.post('/ungrab', verifyToken, biometricLimiter, async (req, res) => {
               ? 'FREE'
               : (senderRows[0].plan_tier || 'FREE');
             // Super-users are always PRO regardless of users.plan_tier
-            const senderIsSU = superUser.isSuperUser({ email: null }); // resolved below by req.user
+            const senderIsSU = superUser.isSuperUser({ email: senderRows[0].email || null });
             if (!senderIsSU) {
               // Downgrade if live plan is lower than cached plan
               const TIER_ORDER = { 'FREE': 0, 'PRO': 1, 'ENTERPRISE': 2, 'SUPER_USER': 3 };
@@ -1583,19 +1577,26 @@ router.post('/ungrab', verifyToken, biometricLimiter, async (req, res) => {
       } else {
         // ── FREE path: single-receiver atomic TRANSFERRED transition ─────────
         const transferredAt = new Date();
+        let freeUpdatedRows = 0;
         await db.withTransaction(async (conn) => {
-          await conn.execute(
+          const [upd] = await conn.execute(
             `UPDATE encrypted_sessions
              SET status = 'TRANSFERRED', receiver_id = ?, receiver_verified = TRUE,
                  transferred_at = ?, updated_at = NOW()
              WHERE session_id = ? AND status = 'GRABBED'`,
             [receiverUserId, transferredAt, stagingSessionId]
           );
-          await conn.execute(
-            `UPDATE p2p_sessions SET receiver_uid = ? WHERE session_id = ? AND receiver_uid IS NULL`,
-            [String(receiverUserId), stagingSessionId]
-          );
+          freeUpdatedRows = upd?.affectedRows ?? 1;
+          if (freeUpdatedRows > 0) {
+            await conn.execute(
+              `UPDATE p2p_sessions SET receiver_uid = ? WHERE session_id = ? AND receiver_uid IS NULL`,
+              [String(receiverUserId), stagingSessionId]
+            );
+          }
         });
+        if (freeUpdatedRows === 0) {
+          return err(res, 409, 'SESSION_ALREADY_TRANSFERRED', 'Session was already claimed or is no longer GRABBED');
+        }
 
         scheduleSessionPurge(stagingSessionId, 60000);
 
@@ -2966,3 +2967,4 @@ module.exports = router;
 module.exports._proWindows = _proWindows;
 module.exports.isDangerousFile = isDangerousFile;
 module.exports.sanitizeFilename = sanitizeFilename;
+module.exports.calculateLandmarkSimilarity = calculateLandmarkSimilarity;
