@@ -281,35 +281,7 @@ function protectSVGElements() {
     console.log('[app.v8] DOMPurify configured for SVG protection');
   }
 
-  // Intercept innerHTML to prevent SVG stripping
-  const originalSetInnerHTML = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML').set;
-  
-  Object.defineProperty(Element.prototype, 'innerHTML', {
-    set: function(value) {
-      // If this element is an SVG container, use sanitized SVG-safe HTML
-      if (this.tagName === 'svg' || this.closest('svg')) {
-        // Just set the content directly for SVG (already trusted source)
-        originalSetInnerHTML.call(this, value);
-      } else {
-        // For non-SVG elements, use original setter
-        originalSetInnerHTML.call(this, value);
-      }
-    },
-    get: Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML').get,
-  });
-
-  // Protect SVG attributes from being stripped
-  const originalSetAttribute = Element.prototype.setAttribute;
-  Element.prototype.setAttribute = function(name, value) {
-    // Always allow SVG-safe attributes
-    if (SVG_SAFE_ATTRS.has(name) || name.startsWith('data-') || name.startsWith('xlink:')) {
-      originalSetAttribute.call(this, name, value);
-    } else {
-      originalSetAttribute.call(this, name, value);
-    }
-  };
-
-  console.log('[app.v8] SVG element protection enabled');
+  console.log('[app.v8] SVG element protection enabled (DOMPurify policy active; no prototype overrides)');
 }
 
 /* ─── PHASE 3: BIOMETRIC ONBOARDING FLOW ────────────────────────– */

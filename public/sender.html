@@ -632,6 +632,7 @@ document.addEventListener('DOMContentLoaded', () => {
         window._activeSessionId  = sessionId;
       }
       window._senderDbStatusActive = false;
+      window._senderChallengeNonce = null;
 
       let challengeNonce = null;
       try {
@@ -641,6 +642,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (chRes.ok) {
           const chData = await chRes.json().catch(() => ({}));
           challengeNonce = chData.nonce || null;
+          window._senderChallengeNonce = challengeNonce;
         }
       } catch (_) {}
 

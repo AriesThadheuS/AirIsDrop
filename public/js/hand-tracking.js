@@ -562,9 +562,18 @@ function drawGestureLabel(gesture) {
     }
 }
 
-// Classify hand gesture from landmarks
+// Classify hand gesture from landmarks (unified with HandGestureFSM when loaded)
 function classifyGesture(landmarks) {
-    // Calculate finger extension states
+    if (typeof window !== 'undefined' && typeof window.HandGestureFSM === 'function') {
+        if (!HandTrackingState._fsm) {
+            HandTrackingState._fsm = new window.HandGestureFSM(null, { minHoldFrames: 1 });
+        }
+        HandTrackingState._fsm.processLandmarks(landmarks, { handedness: HandTrackingState.handedness });
+        if (HandTrackingState._fsm.currentState === 'OPEN_PALM') return GESTURES.OPEN_HAND;
+        if (HandTrackingState._fsm.currentState === 'CLOSED_FIST') return GESTURES.CLOSED_FIST;
+    }
+
+    // Calculate finger extension states (secondary gestures + fallback)
     const fingers = {
         thumb: isFingerExtended(landmarks, [0, 1, 2, 3, 4]),
         index: isFingerExtended(landmarks, [0, 5, 6, 7, 8]),

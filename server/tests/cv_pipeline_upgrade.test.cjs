@@ -263,12 +263,66 @@ test('Static wiring: sender.html, receiver.html, and admin-console.js include ha
   const senderSrc = fs.readFileSync(path.join(root, 'public/sender.html'), 'utf8');
   const receiverSrc = fs.readFileSync(path.join(root, 'public/receiver.html'), 'utf8');
   const adminSrc = fs.readFileSync(path.join(root, 'public/js/admin-console.js'), 'utf8');
+  const appV8Src = fs.readFileSync(path.join(root, 'public/js/app.v8.js'), 'utf8');
+  const handTrackSrc = fs.readFileSync(path.join(root, 'public/js/hand-tracking.js'), 'utf8');
 
   assert.ok(senderSrc.includes('js/hand-fsm.js'), 'sender.html must load hand-fsm.js');
   assert.ok(senderSrc.includes('_senderDbStatusActive'), 'sender.html must latch _senderDbStatusActive');
+  assert.ok(senderSrc.includes('_senderChallengeNonce'), 'sender.html must expose _senderChallengeNonce');
   assert.ok(receiverSrc.includes('js/hand-fsm.js'), 'receiver.html must load hand-fsm.js');
   assert.ok(receiverSrc.includes('_rxPipelineFsm'), 'receiver.html must use ReceiverPipelineFSM');
   assert.ok(adminSrc.includes('Pipeline (Hib/Rel/Mis/Exp)'), 'admin-console.js must render pipeline transitions');
+  assert.ok(!appV8Src.includes("Object.defineProperty(Element.prototype, 'innerHTML'"), 'app.v8.js must not monkey-patch Element.prototype.innerHTML');
+  assert.ok(handTrackSrc.includes('window.HandGestureFSM'), 'hand-tracking.js must unify onto HandGestureFSM');
+});
+
+test('Redis adapter: biometricTelemetry persists challenges & lockouts across pods via Redis', async () => {
+  telemetry._resetForTests();
+  const store = new Map();
+  const mockRedis = {
+    async set(k, v) { store.set(k, v); return 'OK'; },
+    async get(k) { return store.has(k) ? store.get(k) : null; },
+    async del(k) { store.delete(k); return 1; },
+  };
+  telemetry._setRedisClientForTests(mockRedis);
+  const c = telemetry.issueBiometricChallenge('pod-user', 'pod-sess');
+  assert.ok(store.has(`bio:nonce:${c.nonce}`), 'Nonce must be written to Redis');
+
+  // Simulate Pod 2 where in-memory _challenges is empty by clearing local state but keeping mockRedis
+  telemetry._resetForTests();
+  telemetry._setRedisClientForTests(mockRedis);
+  const res = await telemetry.consumeBiometricChallengeAsync(c.nonce, 'pod-user', 'pod-sess');
+  assert.strictEqual(res.valid, true, 'Pod 2 should consume nonce from Redis');
+  assert.strictEqual(store.has(`bio:nonce:${c.nonce}`), false, 'Consumed nonce must be deleted from Redis');
+
+  for (let i = 0; i < 5; i++) {
+    telemetry.recordBiometricAttempt('pod-lock-user', false, 0.4, 10, true);
+  }
+  assert.ok(store.has('bio:lock:pod-lock-user'), 'Lockout must be written to Redis');
+  telemetry._resetForTests();
+  telemetry._setRedisClientForTests(mockRedis);
+  const lock = await telemetry.checkBiometricLockoutAsync('pod-lock-user');
+  assert.strictEqual(lock.locked, true, 'Pod 2 should enforce lockout from Redis');
+  telemetry._resetForTests();
+});
+
+test('REQUIRE_CHALLENGE_NONCE=true rejects missing challengeNonce on POST /ungrab with 400', async () => {
+  const prev = process.env.REQUIRE_CHALLENGE_NONCE;
+  process.env.REQUIRE_CHALLENGE_NONCE = 'true';
+  try {
+    const handler = getUngrabHandler();
+    const { openHand } = makeEnrolledPair();
+    const res = await invokeHandler(handler, {
+      stagingSessionId: 'sess_req_nonce',
+      openHandHash: 'hash_ok',
+      openHandLandmarks: openHand,
+    });
+    assert.strictEqual(res.status, 400);
+    assert.strictEqual(res.body.error_type, 'BIOMETRIC_CHALLENGE_REQUIRED');
+  } finally {
+    if (prev === undefined) delete process.env.REQUIRE_CHALLENGE_NONCE;
+    else process.env.REQUIRE_CHALLENGE_NONCE = prev;
+  }
 });
 
 (async () => {

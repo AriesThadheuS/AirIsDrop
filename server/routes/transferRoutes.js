@@ -35,7 +35,9 @@ const stagingAdapter = require('../storage/stagingAdapter');      // SRE: persis
 const {
   issueBiometricChallenge,
   consumeBiometricChallenge,
+  consumeBiometricChallengeAsync,
   checkBiometricLockout,
+  checkBiometricLockoutAsync,
   recordBiometricAttempt,
   recordPipelineEvent,
 } = require('../services/biometricTelemetry');
@@ -1237,7 +1239,7 @@ router.post('/grab', verifyToken, biometricLimiter, async (req, res) => {
       return err(res, 401, 'UNAUTHORIZED', 'Authentication required');
     }
 
-    const lockout = checkBiometricLockout(senderUserId);
+    const lockout = await checkBiometricLockoutAsync(senderUserId);
     if (lockout.locked) {
       return err(res, 429, 'BIOMETRIC_LOCKED_OUT',
         `Too many failed biometric attempts. Retry in ${lockout.retryAfterSeconds}s.`
@@ -1249,10 +1251,12 @@ router.post('/grab', verifyToken, biometricLimiter, async (req, res) => {
     }
 
     if (challengeNonce) {
-      const challengeRes = consumeBiometricChallenge(challengeNonce, senderUserId, stagingSessionId);
+      const challengeRes = await consumeBiometricChallengeAsync(challengeNonce, senderUserId, stagingSessionId);
       if (!challengeRes.valid) {
         return err(res, 403, 'BIOMETRIC_CHALLENGE_INVALID', `Challenge verification failed (${challengeRes.reason}).`);
       }
+    } else if (process.env.REQUIRE_CHALLENGE_NONCE === 'true') {
+      return err(res, 400, 'BIOMETRIC_CHALLENGE_REQUIRED', 'Single-use challengeNonce is required.');
     }
 
     // ── PART 1B-1: Validate incoming landmarks ─────────────────────────────
@@ -1448,7 +1452,7 @@ router.post('/ungrab', verifyToken, biometricLimiter, async (req, res) => {
       return err(res, 401, 'UNAUTHORIZED', 'Authentication required');
     }
 
-    const lockout = checkBiometricLockout(receiverUserId);
+    const lockout = await checkBiometricLockoutAsync(receiverUserId);
     if (lockout.locked) {
       return err(res, 429, 'BIOMETRIC_LOCKED_OUT',
         `Too many failed biometric attempts. Retry in ${lockout.retryAfterSeconds}s.`
@@ -1460,10 +1464,12 @@ router.post('/ungrab', verifyToken, biometricLimiter, async (req, res) => {
     }
 
     if (challengeNonce) {
-      const challengeRes = consumeBiometricChallenge(challengeNonce, receiverUserId, stagingSessionId);
+      const challengeRes = await consumeBiometricChallengeAsync(challengeNonce, receiverUserId, stagingSessionId);
       if (!challengeRes.valid) {
         return err(res, 403, 'BIOMETRIC_CHALLENGE_INVALID', `Challenge verification failed (${challengeRes.reason}).`);
       }
+    } else if (process.env.REQUIRE_CHALLENGE_NONCE === 'true') {
+      return err(res, 400, 'BIOMETRIC_CHALLENGE_REQUIRED', 'Single-use challengeNonce is required.');
     }
 
     // CULPRIT 7 FIX: Verify receiver's registered biometric against current UNGRAB gesture
@@ -1841,6 +1847,30 @@ function _idempotencyGet(storeKey) {
   return null;
 }
 
+async function _idempotencyGetAsync(storeKey) {
+  const local = _idempotencyGet(storeKey);
+  if (local) return local;
+  const redis = _getProWinRedis();
+  if (!redis) return null;
+  try {
+    const raw = await redis.get(`idem:${storeKey}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    _initiateIdempotency.set(storeKey, { response: parsed, expiresAt: Date.now() + IDEMPOTENCY_TTL_MS });
+    return parsed;
+  } catch (_) {
+    return null;
+  }
+}
+
+async function _idempotencySetAsync(storeKey, response) {
+  _initiateIdempotency.set(storeKey, { response, expiresAt: Date.now() + IDEMPOTENCY_TTL_MS });
+  const redis = _getProWinRedis();
+  if (redis) {
+    redis.set(`idem:${storeKey}`, JSON.stringify(response), 'PX', IDEMPOTENCY_TTL_MS).catch(() => {});
+  }
+}
+
 // POST /api/v1/transfer/initiate
 // Initiate transfer after handshake verification
 // Supports Idempotency-Key header for retry safety
@@ -1860,7 +1890,7 @@ router.post('/initiate', verifyToken, async (req, res) => {
     const storeKey = idemKey ? `${req.user?.id || req.user?.uid}:${idemKey}` : null;
     if (storeKey) {
       _idempotencyEvict();
-      const cached = _idempotencyGet(storeKey);
+      const cached = await _idempotencyGetAsync(storeKey);
       if (cached) {
         console.log(`[TransferAPI] /initiate idempotent replay for key ${idemKey.slice(0, 8)}…`);
         return res.status(cached.status).json(cached.body);
@@ -1960,7 +1990,7 @@ router.post('/initiate', verifyToken, async (req, res) => {
       message: 'Transfer initiated',
     }};
     if (storeKey) {
-      _initiateIdempotency.set(storeKey, { response: { status, body }, expiresAt: Date.now() + IDEMPOTENCY_TTL_MS });
+      await _idempotencySetAsync(storeKey, { status, body });
     }
     return res.status(status).json(body);
 
