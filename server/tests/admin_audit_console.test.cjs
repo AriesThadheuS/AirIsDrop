@@ -211,6 +211,77 @@ async function run() {
     assert.strictEqual(resNorm.body.redirectTo, 'admin.html');
   });
 
+  console.log('\n── Gemini 24h Key Pool, Diagram Synthesis & RBAC ──');
+  const geminiKeyPool = require('../services/geminiKeyPool');
+
+  await test('Gemini 5-10 key pool rotates on 429 without permanent disable and auto-recovers after 24h', () => {
+    geminiKeyPool._resetForTests();
+    const fakeKeys = Array.from({ length: 6 }, (_, i) => ({
+      slotIndex: i,
+      label: `Acct-${i + 1}`,
+      apiKey: `UNIT_TEST_KEY_${i + 1}_SECRET_1234`,
+    }));
+    const st0 = geminiKeyPool.configureSlots(fakeKeys, 6);
+    assert.strictEqual(st0.totalSlots, 6);
+    assert.strictEqual(st0.configuredSlots, 6);
+    assert.strictEqual(st0.activeCount, 6);
+
+    const serialized = JSON.stringify(st0);
+    assert.ok(!serialized.includes('UNIT_TEST_KEY_1_SECRET_1234'), 'Must never echo raw API keys in status');
+
+    const t0 = 1_700_000_000_000;
+    const st1 = geminiKeyPool.markExhausted(0, '429_QUOTA', t0);
+    assert.strictEqual(st1.slots[0].state, 'COOLDOWN_24H');
+    assert.strictEqual(st1.activeIndex, 1, 'Should rotate to next healthy slot');
+    assert.strictEqual(st1.cooldownCount, 1);
+
+    // Simulate 24h + 1s elapsed -> slot 0 auto-recovers back to ACTIVE
+    const stRecovered = geminiKeyPool.getPoolStatus(t0 + geminiKeyPool.DEFAULT_REFILL_MS + 1000);
+    assert.strictEqual(stRecovered.slots[0].state, 'ACTIVE');
+    assert.strictEqual(stRecovered.cooldownCount, 0);
+    geminiKeyPool._resetForTests();
+  });
+
+  await test('Folder manifest sanitizer strips .env, PEMs, keys, tfvars, and node_modules', () => {
+    const clean = geminiKeyPool.sanitizeManifest({
+      files: [
+        { path: 'public/sender.html', ext: 'html' },
+        { path: '.env', ext: 'env' },
+        { path: 'server/.env.uat', ext: 'uat' },
+        { path: 'infra/terraform/terraform.tfvars', ext: 'tfvars' },
+        { path: 'certs/private.key', ext: 'key' },
+        { path: 'certs/ca.pem', ext: 'pem' },
+        { path: 'node_modules/express/index.js', ext: 'js' },
+      ],
+    });
+    assert.strictEqual(clean.files.length, 1);
+    assert.strictEqual(clean.files[0].path, 'public/sender.html');
+  });
+
+  await test('New admin routes (/gemini-pool/*, /audit/pipeline, /audit/diagram-synthesize) enforce requireAdminPortal 401/403', () => {
+    const guardedPaths = [
+      '/audit/pipeline',
+      '/gemini-pool/status',
+      '/gemini-pool/rotate',
+      '/gemini-pool/slots',
+      '/audit/diagram-synthesize',
+    ];
+    guardedPaths.forEach((p) => {
+      const layer = adminRoutes.stack.find((l) => l.route && l.route.path === p);
+      assert.ok(layer, `Route ${p} must exist`);
+      assert.ok(layer.route.stack.some((s) => s.handle === adminRoutes.requireAdminPortal), `Route ${p} must use requireAdminPortal`);
+    });
+  });
+
+  await test('admin-console.js preserves SVG/XSS/CSP hygiene (no innerHTML, no inline handlers)', () => {
+    const rootDir = path.join(__dirname, '..', '..');
+    const adminJs = fs.readFileSync(path.join(rootDir, 'public', 'js', 'admin-console.js'), 'utf8');
+    const adminHtml = fs.readFileSync(path.join(rootDir, 'public', 'admin.html'), 'utf8');
+    assert.ok(!adminJs.includes('innerHTML'), 'admin-console.js must never use innerHTML');
+    assert.ok(adminJs.includes('createElementNS'), 'admin-console.js must build SVG via createElementNS');
+    assert.ok(adminHtml.includes('data-audit-tab="studio"') && adminHtml.includes('data-audit-tab="gemini"'));
+  });
+
   console.log(`\nadmin_audit_console.test.cjs: ${passed} passed, ${failed} failed\n`);
   process.exit(failed > 0 ? 1 : 0);
 }

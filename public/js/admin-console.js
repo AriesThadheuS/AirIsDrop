@@ -205,6 +205,350 @@
     ));
   }
 
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const SECRET_CLIENT_RE = /(^|\/)(\.env(\..*)?|.*\.pem|.*\.key|.*tfstate.*|terraform\.tfvars|.*service-account.*\.json|node_modules\/)/i;
+
+  function makeSvgEl(tag, attrs) {
+    const el = document.createElementNS(SVG_NS, tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      el.setAttribute(k, String(attrs[k]));
+    });
+    return el;
+  }
+
+  function redactClientFolderFiles(fileList) {
+    const files = [];
+    let skippedSecrets = 0;
+    Array.from(fileList || []).forEach(function (f) {
+      const rel = f.webkitRelativePath || f.name || '';
+      if (!rel || SECRET_CLIENT_RE.test(rel)) {
+        skippedSecrets += 1;
+        return;
+      }
+      if (files.length < 250) {
+        const dot = rel.lastIndexOf('.');
+        files.push({
+          path: rel.slice(0, 160),
+          ext: dot >= 0 ? rel.slice(dot + 1, dot + 12) : '',
+          role: rel.includes('server/') ? 'backend' : (rel.includes('public/') ? 'frontend' : 'config'),
+        });
+      }
+    });
+    return { files, skippedSecrets };
+  }
+
+  function renderStudioTab(data) {
+    clearEl(panelRoot);
+    const graph = data.graph || {};
+    const faults = data.faults || graph.faults || [];
+    const pool = data.geminiPool || {};
+
+    panelRoot.appendChild(renderKeyValueCards([
+      { label: 'Diagram Synthesis', value: (graph.source || 'deterministic').toUpperCase() },
+      { label: 'Scanned Files', value: graph.scannedFilesCount || 0 },
+      { label: 'Active Faults', value: faults.length },
+      { label: 'Gemini Pool', value: (pool.activeCount || 0) + '/' + (pool.configuredSlots || 0) + ' ACTIVE' },
+    ]));
+
+    // Controls: Folder Upload + Zoom + Pause/Replay
+    const toolbar = makeEl('div', 'flex flex-wrap items-center justify-between gap-3 mb-4 p-3 rounded-lg bg-slate-950 border border-slate-800');
+    const uploadWrap = makeEl('div', 'flex flex-wrap items-center gap-2');
+    const folderInput = document.createElement('input');
+    folderInput.type = 'file';
+    folderInput.multiple = true;
+    folderInput.setAttribute('webkitdirectory', '');
+    folderInput.className = 'hidden';
+    const uploadBtn = makeEl('button', 'px-3.5 py-2 min-h-[44px] rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition', 'Upload AirIsDrop Project Folder');
+    uploadBtn.type = 'button';
+    const uploadHint = makeEl('span', 'text-xs text-slate-400', 'Client-side strips .env, PEMs, keys & node_modules');
+    uploadWrap.appendChild(folderInput);
+    uploadWrap.appendChild(uploadBtn);
+    uploadWrap.appendChild(uploadHint);
+
+    const viewWrap = makeEl('div', 'flex flex-wrap items-center gap-2');
+    const pauseBtn = makeEl('button', 'px-3 py-2 min-h-[44px] rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold', 'Pause Pulses');
+    pauseBtn.type = 'button';
+    const zoomInBtn = makeEl('button', 'px-3 py-2 min-h-[44px] rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold', 'Zoom +');
+    zoomInBtn.type = 'button';
+    const zoomOutBtn = makeEl('button', 'px-3 py-2 min-h-[44px] rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold', 'Zoom -');
+    zoomOutBtn.type = 'button';
+    const zoomResetBtn = makeEl('button', 'px-3 py-2 min-h-[44px] rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold', 'Reset');
+    zoomResetBtn.type = 'button';
+    viewWrap.appendChild(pauseBtn);
+    viewWrap.appendChild(zoomInBtn);
+    viewWrap.appendChild(zoomOutBtn);
+    viewWrap.appendChild(zoomResetBtn);
+    toolbar.appendChild(uploadWrap);
+    toolbar.appendChild(viewWrap);
+    panelRoot.appendChild(toolbar);
+
+    // Fault Bar (Red pulse badges)
+    const inspector = makeEl('div', 'mt-4 p-4 rounded-xl bg-slate-950 border border-slate-800');
+    function showInspector(item, kind) {
+      clearEl(inspector);
+      inspector.appendChild(makeEl('div', 'text-xs uppercase tracking-wider ' + (item.fault ? 'text-rose-400 font-bold' : 'text-indigo-400 font-semibold'),
+        (kind === 'edge' ? 'Edge Inspector' : 'Node Inspector') + (item.fault ? ' — FAULT DETECTED' : '')));
+      inspector.appendChild(makeEl('h4', 'text-base font-bold text-white mt-1', item.label || item.id));
+      if (item.purpose) inspector.appendChild(makeEl('p', 'text-sm text-slate-300 mt-1', item.purpose));
+      if (Array.isArray(item.routes) && item.routes.length) {
+        inspector.appendChild(makeEl('div', 'text-xs font-semibold text-slate-400 mt-3', 'Active Routes / Modules'));
+        const ul = makeEl('ul', 'mt-1 space-y-1 text-xs font-mono text-cyan-300');
+        item.routes.forEach(function (r) { ul.appendChild(makeEl('li', '', '• ' + r)); });
+        inspector.appendChild(ul);
+      }
+      if (Array.isArray(item.formulas) && item.formulas.length) {
+        inspector.appendChild(makeEl('div', 'text-xs font-semibold text-slate-400 mt-3', 'Strategies & Formulas'));
+        const ulF = makeEl('ul', 'mt-1 space-y-1 text-xs font-mono text-emerald-300');
+        item.formulas.forEach(function (f) { ulF.appendChild(makeEl('li', '', '▸ ' + f)); });
+        inspector.appendChild(ulF);
+      }
+      const relatedFaults = faults.filter(function (flt) { return flt.nodeId === item.id; });
+      if (relatedFaults.length) {
+        inspector.appendChild(makeEl('div', 'text-xs font-semibold text-rose-400 mt-3', 'Active Fault Diagnostics'));
+        relatedFaults.forEach(function (flt) {
+          inspector.appendChild(makeEl('div', 'mt-1 p-2 rounded bg-rose-950/60 border border-rose-700 text-xs text-rose-200',
+            '[' + flt.severity + '] ' + flt.code + ': ' + flt.message));
+        });
+      }
+    }
+
+    if (faults.length > 0) {
+      const faultStrip = makeEl('div', 'flex flex-wrap gap-2 mb-4');
+      faults.forEach(function (flt) {
+        const badge = makeEl('button', 'px-3 py-1.5 rounded-full text-xs font-semibold border border-rose-500/60 bg-rose-950/70 text-rose-200 animate-pulse',
+          '⚠ ' + flt.code + ' (' + flt.nodeId + ')');
+        badge.type = 'button';
+        badge.addEventListener('click', function () {
+          const targetNode = (graph.nodes || []).find(function (n) { return n.id === flt.nodeId; });
+          if (targetNode) showInspector(targetNode, 'node');
+        });
+        faultStrip.appendChild(badge);
+      });
+      panelRoot.appendChild(faultStrip);
+    }
+
+    // Eraser.io-style Interactive SVG Canvas
+    const canvasWrap = makeEl('div', 'overflow-auto border border-slate-800 rounded-xl bg-slate-950 p-2');
+    const svg = makeSvgEl('svg', { viewBox: '0 0 1120 350', class: 'w-full min-w-[780px] h-auto select-none' });
+    const viewport = makeSvgEl('g', { transform: 'scale(1)' });
+    svg.appendChild(viewport);
+
+    (graph.lanes || []).forEach(function (lane) {
+      viewport.appendChild(makeSvgEl('rect', {
+        x: lane.x, y: 16, width: 244, height: 318, rx: 14,
+        fill: '#0f172a', stroke: '#1e293b', 'stroke-width': 1.5,
+      }));
+      const t = makeSvgEl('text', { x: lane.x + 14, y: 42, fill: '#94a3b8', 'font-size': 12, 'font-weight': 'bold' });
+      t.textContent = lane.title;
+      viewport.appendChild(t);
+    });
+
+    const nodeById = {};
+    (graph.nodes || []).forEach(function (n) { nodeById[n.id] = n; });
+    const animEls = [];
+
+    (graph.edges || []).forEach(function (edge) {
+      const a = nodeById[edge.from];
+      const b = nodeById[edge.to];
+      if (!a || !b) return;
+      const x1 = a.x + 200;
+      const y1 = a.y + 40;
+      const x2 = b.x;
+      const y2 = b.y + 40;
+      const mx = Math.round((x1 + x2) / 2);
+      const d = 'M ' + x1 + ' ' + y1 + ' C ' + mx + ' ' + y1 + ', ' + mx + ' ' + y2 + ', ' + x2 + ' ' + y2;
+      const pathEl = makeSvgEl('path', {
+        d: d, fill: 'none',
+        stroke: edge.fault ? '#f43f5e' : '#38bdf8',
+        'stroke-width': edge.fault ? 2.5 : 2,
+        'stroke-dasharray': '6 5',
+        class: 'cursor-pointer',
+      });
+      const anim = makeSvgEl('animate', {
+        attributeName: 'stroke-dashoffset', from: '22', to: '0', dur: edge.fault ? '0.7s' : '1.4s', repeatCount: 'indefinite',
+      });
+      pathEl.appendChild(anim);
+      animEls.push(anim);
+      pathEl.addEventListener('click', function () {
+        showInspector({
+          id: edge.id, label: edge.from + ' -> ' + edge.to + ' (' + edge.label + ')',
+          fault: edge.fault,
+          purpose: 'Animated data/control flow edge between ' + edge.from + ' and ' + edge.to + '.',
+          routes: [edge.label],
+          formulas: ['Click connected nodes for exact cryptographic/CV formulas'],
+        }, 'edge');
+      });
+      viewport.appendChild(pathEl);
+    });
+
+    (graph.nodes || []).forEach(function (node) {
+      const g = makeSvgEl('g', { class: 'cursor-pointer' });
+      const rect = makeSvgEl('rect', {
+        x: node.x, y: node.y, width: 200, height: 80, rx: 12,
+        fill: node.fault ? '#2d0a16' : '#111827',
+        stroke: node.fault ? '#f43f5e' : '#6366f1',
+        'stroke-width': node.fault ? 2.5 : 1.5,
+      });
+      if (node.fault) {
+        const pulse = makeSvgEl('animate', {
+          attributeName: 'stroke-opacity', values: '1;0.3;1', dur: '1.1s', repeatCount: 'indefinite',
+        });
+        rect.appendChild(pulse);
+        animEls.push(pulse);
+      }
+      const title = makeSvgEl('text', { x: node.x + 12, y: node.y + 30, fill: '#f8fafc', 'font-size': 13, 'font-weight': 'bold' });
+      title.textContent = node.label;
+      const sub = makeSvgEl('text', { x: node.x + 12, y: node.y + 52, fill: node.fault ? '#fda4af' : '#94a3b8', 'font-size': 11 });
+      sub.textContent = node.sublabel || '';
+      g.appendChild(rect);
+      g.appendChild(title);
+      g.appendChild(sub);
+      g.addEventListener('click', function () { showInspector(node, 'node'); });
+      viewport.appendChild(g);
+    });
+
+    canvasWrap.appendChild(svg);
+    panelRoot.appendChild(canvasWrap);
+
+    // Legend + Default Inspector
+    panelRoot.appendChild(makeEl('div', 'mt-2 text-xs text-slate-400', 'Legend: Cyan pulse = healthy flow | Red pulse = active fault/fallback | Click any node or edge to inspect routes & formulas.'));
+    if ((graph.nodes || []).length > 0) showInspector(graph.nodes[0], 'node');
+    panelRoot.appendChild(inspector);
+
+    let zoom = 1;
+    let paused = false;
+    zoomInBtn.addEventListener('click', function () { zoom = Math.min(1.6, zoom + 0.15); viewport.setAttribute('transform', 'scale(' + zoom.toFixed(2) + ')'); });
+    zoomOutBtn.addEventListener('click', function () { zoom = Math.max(0.7, zoom - 0.15); viewport.setAttribute('transform', 'scale(' + zoom.toFixed(2) + ')'); });
+    zoomResetBtn.addEventListener('click', function () { zoom = 1; viewport.setAttribute('transform', 'scale(1)'); });
+    pauseBtn.addEventListener('click', function () {
+      paused = !paused;
+      pauseBtn.textContent = paused ? 'Replay Pulses' : 'Pause Pulses';
+      if (paused && svg.pauseAnimations) svg.pauseAnimations();
+      else if (!paused && svg.unpauseAnimations) svg.unpauseAnimations();
+    });
+
+    uploadBtn.addEventListener('click', function () { folderInput.click(); });
+    folderInput.addEventListener('change', async function () {
+      const redacted = redactClientFolderFiles(folderInput.files);
+      showBanner('Synthesizing diagram from ' + redacted.files.length + ' redacted files (' + redacted.skippedSecrets + ' secret/excluded paths stripped locally)...');
+      try {
+        const res = await apiFetch('/api/admin/audit/diagram-synthesize', {
+          method: 'POST',
+          body: JSON.stringify({ files: redacted.files }),
+        });
+        state.cache.studio = res;
+        renderStudioTab(res);
+      } catch (err) {
+        showBanner('Diagram synthesis failed: ' + err.message);
+      }
+    });
+  }
+
+  function renderGeminiTab(data) {
+    clearEl(panelRoot);
+    const pool = data.pool || data;
+    panelRoot.appendChild(renderKeyValueCards([
+      { label: 'Configured Slots', value: (pool.configuredSlots || 0) + '/' + (pool.totalSlots || 5) },
+      { label: 'Active Keys', value: pool.activeCount || 0 },
+      { label: '24h Cooldown Keys', value: pool.cooldownCount || 0 },
+      { label: 'Current Slot', value: 'Slot #' + ((pool.activeIndex || 0) + 1) },
+    ]));
+
+    const ctrl = makeEl('div', 'flex flex-wrap items-center justify-between gap-3 mb-4 p-3 rounded-lg bg-slate-950 border border-slate-800');
+    const left = makeEl('div', 'flex items-center gap-2');
+    left.appendChild(makeEl('label', 'text-xs font-semibold text-slate-300', 'Pool Slot Count (5–10):'));
+    const countSel = document.createElement('select');
+    countSel.className = 'px-3 py-2 min-h-[44px] rounded-lg bg-slate-900 border border-slate-700 text-sm text-white';
+    for (let n = 5; n <= 10; n++) {
+      const opt = document.createElement('option');
+      opt.value = String(n);
+      opt.textContent = n + ' Slots';
+      if (n === (pool.totalSlots || 5)) opt.selected = true;
+      countSel.appendChild(opt);
+    }
+    left.appendChild(countSel);
+
+    const actions = makeEl('div', 'flex flex-wrap items-center gap-2');
+    const rotateBtn = makeEl('button', 'px-3.5 py-2 min-h-[44px] rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold', 'Rotate Active Key');
+    rotateBtn.type = 'button';
+    const saveBtn = makeEl('button', 'px-4 py-2 min-h-[44px] rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold', 'Save All Slots (Encrypted)');
+    saveBtn.type = 'button';
+    actions.appendChild(rotateBtn);
+    actions.appendChild(saveBtn);
+    ctrl.appendChild(left);
+    ctrl.appendChild(actions);
+    panelRoot.appendChild(ctrl);
+
+    const rowsWrap = makeEl('div', 'space-y-2.5');
+    const slotInputs = [];
+    function drawRows(count) {
+      clearEl(rowsWrap);
+      slotInputs.length = 0;
+      const existing = pool.slots || [];
+      for (let i = 0; i < count; i++) {
+        const s = existing[i] || { slotIndex: i, label: 'Account Slot ' + (i + 1), keyMask: 'unassigned', state: 'ACTIVE', remainingCooldownSec: 0 };
+        const isCooldown = s.state === 'COOLDOWN_24H';
+        const row = makeEl('div', 'grid grid-cols-1 md:grid-cols-12 gap-2 items-center p-3 rounded-lg border ' + (isCooldown ? 'border-rose-600/60 bg-rose-950/30' : 'border-slate-800 bg-slate-950'));
+        const badge = makeEl('div', 'md:col-span-2 text-xs font-bold ' + (s.isCurrent ? 'text-cyan-300' : 'text-slate-300'),
+          'Slot #' + (i + 1) + (s.isCurrent ? ' ★' : ''));
+        const labelInput = document.createElement('input');
+        labelInput.type = 'text';
+        labelInput.value = s.label || ('Account Slot ' + (i + 1));
+        labelInput.placeholder = 'Account label';
+        labelInput.className = 'md:col-span-3 px-3 py-2 min-h-[44px] rounded bg-slate-900 border border-slate-700 text-xs text-white';
+
+        const keyInput = document.createElement('input');
+        keyInput.type = 'password';
+        keyInput.autocomplete = 'new-password';
+        keyInput.placeholder = s.configured ? ('Assigned (' + s.keyMask + ') — leave blank to keep') : 'Paste Gemini API key for slot #' + (i + 1);
+        keyInput.className = 'md:col-span-4 px-3 py-2 min-h-[44px] rounded bg-slate-900 border border-slate-700 text-xs text-white';
+
+        const stateEl = makeEl('div', 'md:col-span-3 text-xs font-mono ' + (isCooldown ? 'text-rose-300' : 'text-emerald-300'),
+          isCooldown ? ('COOLDOWN_24H (' + s.remainingCooldownSec + 's) ' + (s.lastErrorCode || '')) : ('ACTIVE · ' + s.keyMask));
+
+        row.appendChild(badge);
+        row.appendChild(labelInput);
+        row.appendChild(keyInput);
+        row.appendChild(stateEl);
+        rowsWrap.appendChild(row);
+        slotInputs.push({ slotIndex: i, labelInput, keyInput });
+      }
+    }
+
+    drawRows(Number(countSel.value));
+    countSel.addEventListener('change', function () { drawRows(Number(countSel.value)); });
+    panelRoot.appendChild(rowsWrap);
+
+    saveBtn.addEventListener('click', async function () {
+      const payloadSlots = slotInputs.map(function (item) {
+        const keyVal = (item.keyInput.value || '').trim();
+        item.keyInput.value = '';
+        return { slotIndex: item.slotIndex, label: (item.labelInput.value || '').trim(), apiKey: keyVal || undefined };
+      });
+      try {
+        const res = await apiFetch('/api/admin/gemini-pool/slots', {
+          method: 'POST',
+          body: JSON.stringify({ slotCount: Number(countSel.value), slots: payloadSlots }),
+        });
+        state.cache.gemini = res;
+        showBanner('Saved ' + res.pool.configuredSlots + '/' + res.pool.totalSlots + ' Gemini slots (encrypted server-side; zero keys echoed).');
+        renderGeminiTab(res);
+      } catch (err) {
+        showBanner('Failed to save slots: ' + err.message);
+      }
+    });
+
+    rotateBtn.addEventListener('click', async function () {
+      try {
+        const res = await apiFetch('/api/admin/gemini-pool/rotate', { method: 'POST', body: '{}' });
+        state.cache.gemini = { pool: res.status };
+        renderGeminiTab({ pool: res.status });
+      } catch (err) {
+        showBanner('Rotate failed: ' + err.message);
+      }
+    });
+  }
+
   async function loadTab(tab, forceRefresh) {
     state.activeTab = tab;
     tabButtons.forEach(function (btn) {
@@ -219,15 +563,24 @@
     panelRoot.appendChild(makeEl('div', 'text-sm text-slate-400', 'Loading ' + tab + ' audit...'));
 
     try {
-      const data = (!forceRefresh && state.cache[tab])
-        ? state.cache[tab]
-        : await apiFetch('/api/admin/audit/' + tab);
+      let data;
+      if (!forceRefresh && state.cache[tab]) {
+        data = state.cache[tab];
+      } else if (tab === 'studio') {
+        data = await apiFetch('/api/admin/audit/diagram-synthesize', { method: 'POST', body: JSON.stringify({ files: [] }) });
+      } else if (tab === 'gemini') {
+        data = await apiFetch('/api/admin/gemini-pool/status');
+      } else {
+        data = await apiFetch('/api/admin/audit/' + tab);
+      }
       state.cache[tab] = data;
 
       if (tab === 'frontend') renderFrontendTab(data);
       else if (tab === 'backend') renderBackendTab(data);
       else if (tab === 'database') renderDatabaseTab(data);
       else if (tab === 'repo') renderRepoTab(data);
+      else if (tab === 'studio') renderStudioTab(data);
+      else if (tab === 'gemini') renderGeminiTab(data);
     } catch (err) {
       if (err.status === 401 || err.status === 403) {
         sessionStorage.removeItem(SESSION_TOKEN_KEY);

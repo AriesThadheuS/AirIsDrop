@@ -37,7 +37,66 @@ const {
 const { authLimiterMiddleware: authLimiter } = require('../middleware/rateLimiter');
 const { getRecentLogs, getObservabilityMetrics, logStructured } = require('../services/logger');
 const { getBiometricSummary } = require('../services/biometricTelemetry');
+const geminiKeyPool = require('../services/geminiKeyPool');
+const stagingAdapter = require('../storage/stagingAdapter');
 const { defaultWebhookQueue } = require('../utils/webhookRetryQueue');
+
+function _buildPipelineDiagnostics({ dbConnected, dbLatencyMs, metrics, bio, poolStatus }) {
+  const faults = [];
+  if (!dbConnected) {
+    faults.push({ nodeId: 'mysql-db', severity: 'CRITICAL', code: 'DB_DISCONNECTED', message: 'Aiven MySQL health check failed' });
+  }
+  const stagingBackend = stagingAdapter.getBackend();
+  if (stagingBackend === 'memory') {
+    faults.push({ nodeId: 'staging-store', severity: 'WARN', code: 'STAGING_MEMORY_FALLBACK', message: 'STAGING_S3_BUCKET / STAGING_GCS_BUCKET unset; blobs in-memory only' });
+  }
+  if (process.env.REDIS_ENABLED !== 'true') {
+    faults.push({ nodeId: 'ws-signal', severity: 'WARN', code: 'REDIS_SINGLE_POD', message: 'REDIS_ENABLED != true; signaling & nonces use process-local Map' });
+  }
+  if ((metrics.status5xx || 0) > 0 || (bio.pipelineTransitions?.expired_status_blocks || 0) > 0) {
+    faults.push({
+      nodeId: 'transfer-api',
+      severity: (metrics.status5xx || 0) > 0 ? 'CRITICAL' : 'WARN',
+      code: (metrics.status5xx || 0) > 0 ? 'HTTP_5XX_DETECTED' : 'EXPIRED_STATUS_BLOCKS',
+      message: `5xx=${metrics.status5xx || 0}, expiredBlocks=${bio.pipelineTransitions?.expired_status_blocks || 0}`,
+    });
+  }
+  if ((bio.lockoutTriggered || 0) > 0 || (bio.spoofBlocked || 0) > 0 || (bio.pipelineTransitions?.identity_mismatches || 0) > 0) {
+    faults.push({
+      nodeId: 'cv-sender',
+      severity: 'WARN',
+      code: 'BIOMETRIC_GUARDS_TRIPPED',
+      message: `spoofs=${bio.spoofBlocked || 0}, lockouts=${bio.lockoutTriggered || 0}, mismatches=${bio.pipelineTransitions?.identity_mismatches || 0}`,
+    });
+  }
+  if ((poolStatus.cooldownCount || 0) > 0) {
+    faults.push({
+      nodeId: 'gemini-telemetry',
+      severity: 'WARN',
+      code: 'GEMINI_KEY_COOLDOWN_24H',
+      message: `${poolStatus.cooldownCount}/${poolStatus.configuredSlots} Gemini key slot(s) in 24h refill cooldown`,
+    });
+  }
+
+  return {
+    render: {
+      serviceId: process.env.RENDER_SERVICE_ID || 'srv-dc6fr497lnhs73f1e7hg',
+      commit: process.env.RENDER_GIT_COMMIT || 'local',
+    },
+    database: {
+      connected: dbConnected,
+      latencyMs: dbLatencyMs,
+      ssl: process.env.DB_SSL !== 'false',
+    },
+    infrastructure: {
+      stagingBackend,
+      redisEnabled: process.env.REDIS_ENABLED === 'true',
+      biometricOnlyMode: process.env.BIOMETRIC_ONLY_MODE === 'true',
+      requireChallengeNonce: process.env.REQUIRE_CHALLENGE_NONCE === 'true',
+    },
+    faults,
+  };
+}
 
 const router = express.Router();
 
@@ -209,9 +268,18 @@ router.get('/audit/backend', requireAdminPortal, async (req, res) => {
   }
 
   const mem = process.memoryUsage();
+  const metrics = getObservabilityMetrics();
+  const bio = getBiometricSummary();
+  const poolStatus = geminiKeyPool.getPoolStatus();
+  const pipelineDiag = _buildPipelineDiagnostics({ dbConnected, dbLatencyMs, metrics, bio, poolStatus });
+
   return res.json({
     status: 'ok',
     generatedAt: new Date().toISOString(),
+    render: pipelineDiag.render,
+    infrastructure: pipelineDiag.infrastructure,
+    faults: pipelineDiag.faults,
+    geminiPool: poolStatus,
     runtime: {
       nodeVersion: process.version,
       uptimeSeconds: Math.round(process.uptime()),
@@ -223,17 +291,115 @@ router.get('/audit/backend', requireAdminPortal, async (req, res) => {
         unhandledRejectionListeners: process.listenerCount('unhandledRejection'),
       },
     },
-    database: {
-      connected: dbConnected,
-      latencyMs: dbLatencyMs,
-    },
-    metrics: getObservabilityMetrics(),
-    biometricTelemetry: getBiometricSummary(),
+    database: pipelineDiag.database,
+    metrics,
+    biometricTelemetry: bio,
     webhookRetryQueue: {
       stats: defaultWebhookQueue.getStats(),
       deadLetters: defaultWebhookQueue.getDeadLetters().slice(-20),
     },
     recentLogs: getRecentLogs(40),
+  });
+});
+
+/**
+ * GET /api/admin/audit/pipeline
+ * Live Express route inventory, Render/DB/Redis/staging status, and fault correlation.
+ */
+router.get('/audit/pipeline', requireAdminPortal, async (req, res) => {
+  let dbConnected = false;
+  let dbLatencyMs = null;
+  try {
+    const t0 = Date.now();
+    await pool.execute('SELECT 1');
+    dbLatencyMs = Date.now() - t0;
+    dbConnected = true;
+  } catch {
+    dbConnected = false;
+  }
+
+  const metrics = getObservabilityMetrics();
+  const bio = getBiometricSummary();
+  const poolStatus = geminiKeyPool.getPoolStatus();
+  const diag = _buildPipelineDiagnostics({ dbConnected, dbLatencyMs, metrics, bio, poolStatus });
+
+  return res.json({
+    status: 'ok',
+    generatedAt: new Date().toISOString(),
+    ...diag,
+    metrics,
+    biometricTelemetry: bio,
+    geminiPool: poolStatus,
+    activeRoutes: [
+      '/api/auth/signup', '/api/auth/login', '/api/auth/refresh', '/api/auth/verify',
+      '/api/v1/transfer/upload-staged', '/api/v1/transfer/biometric-challenge',
+      '/api/v1/transfer/grab', '/api/v1/transfer/ungrab', '/api/v1/transfer/download/:sessionId',
+      '/api/v1/transfer/pending-grabs', '/api/v1/transfer/telemetry-event',
+      '/api/admin/audit/backend', '/api/admin/audit/pipeline', '/api/admin/audit/diagram-synthesize',
+      '/api/admin/gemini-pool/status', '/api/admin/gemini-pool/rotate', '/api/admin/gemini-pool/slots',
+    ],
+  });
+});
+
+/**
+ * GET /api/admin/gemini-pool/status
+ */
+router.get('/gemini-pool/status', requireAdminPortal, (req, res) => {
+  return res.json({ status: 'ok', pool: geminiKeyPool.getPoolStatus() });
+});
+
+/**
+ * POST /api/admin/gemini-pool/rotate
+ */
+router.post('/gemini-pool/rotate', requireAdminPortal, (req, res) => {
+  const result = geminiKeyPool.rotateToNextKey();
+  return res.json({ status: 'ok', ...result });
+});
+
+/**
+ * POST /api/admin/gemini-pool/slots
+ * Assigns 5-10 Gemini API keys into encrypted server-side slots.
+ * Never echoes plaintext keys in responses or logs.
+ */
+router.post('/gemini-pool/slots', requireAdminPortal, (req, res) => {
+  const slotCount = Number(req.body?.slotCount) || 5;
+  const slots = Array.isArray(req.body?.slots) ? req.body.slots : [];
+  const poolStatus = geminiKeyPool.configureSlots(slots, slotCount);
+  logStructured('info', 'admin_gemini_slots_updated', {
+    totalSlots: poolStatus.totalSlots,
+    configuredSlots: poolStatus.configuredSlots,
+  });
+  return res.json({ status: 'ok', pool: poolStatus });
+});
+
+/**
+ * POST /api/admin/audit/diagram-synthesize
+ * Accepts a redacted folder manifest (never secrets) and returns an Eraser.io-style graph.
+ */
+router.post('/audit/diagram-synthesize', requireAdminPortal, async (req, res) => {
+  let dbConnected = false;
+  let dbLatencyMs = null;
+  try {
+    const t0 = Date.now();
+    await pool.execute('SELECT 1');
+    dbLatencyMs = Date.now() - t0;
+    dbConnected = true;
+  } catch {
+    dbConnected = false;
+  }
+
+  const metrics = getObservabilityMetrics();
+  const bio = getBiometricSummary();
+  const poolStatus = geminiKeyPool.getPoolStatus();
+  const diag = _buildPipelineDiagnostics({ dbConnected, dbLatencyMs, metrics, bio, poolStatus });
+
+  const graph = await geminiKeyPool.synthesizeArchitectureDiagram(req.body || {}, diag);
+  return res.json({
+    status: 'ok',
+    generatedAt: new Date().toISOString(),
+    graph,
+    faults: diag.faults,
+    geminiPool: geminiKeyPool.getPoolStatus(),
   });
 });
 
