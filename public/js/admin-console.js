@@ -17,6 +17,8 @@
 
   const state = {
     token: sessionStorage.getItem(SESSION_TOKEN_KEY) || '',
+    debugToken: '',
+    lastDiagnostic: null,
     activeTab: 'frontend',
     cache: {},
   };
@@ -33,6 +35,11 @@
   const sessionMeta = document.getElementById('admin-session-meta');
   const statusBanner = document.getElementById('audit-status-banner');
   const panelRoot = document.getElementById('audit-panel-root');
+  const debugTokenInput = document.getElementById('admin-debug-token');
+  const testRbacBtn = document.getElementById('btn-test-rbac');
+  const clearDebugBtn = document.getElementById('btn-clear-debug-token');
+  const copyDiagBtn = document.getElementById('btn-copy-admin-diag');
+  const diagStatusEl = document.getElementById('admin-diag-status');
   const tabButtons = Array.from(document.querySelectorAll('.audit-tab'));
 
   function clearEl(el) {
@@ -78,14 +85,48 @@
     const headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {});
     if (state.token) {
       headers.Authorization = 'Bearer ' + state.token;
+    } else if (state.debugToken) {
+      headers['X-Admin-Debug-Token'] = state.debugToken;
     }
-    const resp = await fetch(API_BASE + path, Object.assign({}, opts, { headers }));
-    const data = await resp.json().catch(() => ({}));
-    if (!resp.ok) {
-      const err = new Error(data.detail || data.error || ('HTTP ' + resp.status));
-      err.status = resp.status;
+    let resp;
+    try {
+      resp = await fetch(API_BASE + path, Object.assign({}, opts, { headers }));
+    } catch (netErr) {
+      state.lastDiagnostic = {
+        status: 0,
+        code: 'NETWORK_OR_CORS_ERROR',
+        timestamp: new Date().toISOString(),
+        serviceId: 'srv-dc6fr497lnhs73f1e7hg',
+        route: path,
+      };
+      const err = new Error('0 NETWORK_OR_CORS_ERROR: ' + (netErr?.message || 'Backend unreachable'));
+      err.status = 0;
+      err.code = 'NETWORK_OR_CORS_ERROR';
       throw err;
     }
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      const code = data.code || data.error_type || ('HTTP_' + resp.status);
+      state.lastDiagnostic = {
+        status: resp.status,
+        code: code,
+        timestamp: new Date().toISOString(),
+        serviceId: 'srv-dc6fr497lnhs73f1e7hg',
+        route: path,
+      };
+      const msg = resp.status + ' ' + code + (data.detail ? ' — ' + data.detail : '');
+      const err = new Error(msg);
+      err.status = resp.status;
+      err.code = code;
+      throw err;
+    }
+    state.lastDiagnostic = {
+      status: resp.status,
+      code: 'OK',
+      timestamp: new Date().toISOString(),
+      serviceId: 'srv-dc6fr497lnhs73f1e7hg',
+      route: path,
+    };
     return data;
   }
 
@@ -621,11 +662,81 @@
 
   logoutBtn.addEventListener('click', function () {
     state.token = '';
+    state.debugToken = '';
     state.cache = {};
+    if (debugTokenInput) debugTokenInput.value = '';
     sessionStorage.removeItem(SESSION_TOKEN_KEY);
     sessionStorage.removeItem(SESSION_ROLE_KEY);
     setAuthenticatedView(false);
   });
+
+  if (testRbacBtn && debugTokenInput) {
+    testRbacBtn.addEventListener('click', async function () {
+      const candidate = (debugTokenInput.value || '').trim();
+      if (!candidate) {
+        if (diagStatusEl) {
+          diagStatusEl.textContent = 'Enter a X-Admin-Debug-Token first (memory only).';
+          diagStatusEl.classList.remove('hidden');
+        }
+        return;
+      }
+      state.debugToken = candidate;
+      state.token = '';
+      try {
+        const res = await apiFetch('/api/admin/audit/backend');
+        if (diagStatusEl) {
+          diagStatusEl.textContent = 'RBAC OK (200) · authMode=' + (res.adminAuth?.authMode || 'debug_token') + ' · db=' + Boolean(res.database?.connected);
+          diagStatusEl.classList.remove('hidden');
+        }
+        setAuthenticatedView(true);
+        sessionMeta.textContent = 'Role: admin_auditor (Debug Token Memory Session) | Redacted Read-Only Audit Mode';
+        state.cache.backend = res;
+        renderBackendTab(res);
+      } catch (err) {
+        state.debugToken = '';
+        if (diagStatusEl) {
+          diagStatusEl.textContent = 'RBAC Check Failed: ' + err.message;
+          diagStatusEl.classList.remove('hidden');
+        }
+      }
+    });
+  }
+
+  if (clearDebugBtn) {
+    clearDebugBtn.addEventListener('click', function () {
+      state.debugToken = '';
+      if (debugTokenInput) debugTokenInput.value = '';
+      if (diagStatusEl) {
+        diagStatusEl.textContent = 'Debug token cleared from memory.';
+        diagStatusEl.classList.remove('hidden');
+      }
+    });
+  }
+
+  if (copyDiagBtn) {
+    copyDiagBtn.addEventListener('click', async function () {
+      const payload = state.lastDiagnostic || {
+        status: 0,
+        code: 'NO_REQUEST_YET',
+        timestamp: new Date().toISOString(),
+        serviceId: 'srv-dc6fr497lnhs73f1e7hg',
+        route: '/api/admin/login',
+      };
+      const text = JSON.stringify(payload, null, 2);
+      try {
+        await navigator.clipboard.writeText(text);
+        if (diagStatusEl) {
+          diagStatusEl.textContent = 'Copied safe diagnostic JSON (zero secrets).';
+          diagStatusEl.classList.remove('hidden');
+        }
+      } catch (_) {
+        if (diagStatusEl) {
+          diagStatusEl.textContent = text;
+          diagStatusEl.classList.remove('hidden');
+        }
+      }
+    });
+  }
 
   refreshBtn.addEventListener('click', function () {
     state.cache = {};

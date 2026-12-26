@@ -280,6 +280,35 @@ async function run() {
     assert.ok(!adminJs.includes('innerHTML'), 'admin-console.js must never use innerHTML');
     assert.ok(adminJs.includes('createElementNS'), 'admin-console.js must build SVG via createElementNS');
     assert.ok(adminHtml.includes('data-audit-tab="studio"') && adminHtml.includes('data-audit-tab="gemini"'));
+    assert.ok(adminHtml.includes('id="admin-debug-token"') && adminHtml.includes('id="btn-test-rbac"') && adminHtml.includes('id="btn-copy-admin-diag"'));
+    assert.ok(!adminJs.includes('localStorage.setItem') && !adminJs.includes('localStorage.getItem'), 'Debug token must never be persisted to localStorage');
+  });
+
+  await test('POST /api/admin/login returns 503 ADMIN_NOT_CONFIGURED when env missing and 401 INVALID_CREDENTIALS on bad password', async () => {
+    const loginLayer = adminRoutes.stack.find((l) => l.route && l.route.path === '/login' && l.route.methods.post);
+    assert.ok(loginLayer, 'POST /login route must exist');
+    const loginHandler = loginLayer.route.stack[loginLayer.route.stack.length - 1].handle;
+
+    // 1) Invalid password -> 401 INVALID_CREDENTIALS (no secret echoed)
+    const reqBad = { body: { email: 'test-operator@unit.local', password: 'wrong-password' }, headers: {}, requestId: 'req-bad' };
+    const resBad = mockRes();
+    await loginHandler(reqBad, resBad);
+    assert.strictEqual(resBad.statusCode, 401);
+    assert.strictEqual(resBad.body.code, 'INVALID_CREDENTIALS');
+    assert.ok(!JSON.stringify(resBad.body).includes('wrong-password'));
+
+    // 2) Missing ADMIN_PORTAL_EMAIL -> 503 ADMIN_NOT_CONFIGURED
+    const prevEmail = process.env.ADMIN_PORTAL_EMAIL;
+    delete process.env.ADMIN_PORTAL_EMAIL;
+    try {
+      const reqUnconf = { body: { email: 'test-operator@unit.local', password: 'unit-test-op-pass' }, headers: {}, requestId: 'req-unconf' };
+      const resUnconf = mockRes();
+      await loginHandler(reqUnconf, resUnconf);
+      assert.strictEqual(resUnconf.statusCode, 503);
+      assert.strictEqual(resUnconf.body.code, 'ADMIN_NOT_CONFIGURED');
+    } finally {
+      process.env.ADMIN_PORTAL_EMAIL = prevEmail;
+    }
   });
 
   console.log(`\nadmin_audit_console.test.cjs: ${passed} passed, ${failed} failed\n`);

@@ -123,18 +123,18 @@ function requireAdminPortal(req, res, next) {
       req.adminUser = { email: process.env.ADMIN_PORTAL_EMAIL || 'debug-operator', role: ADMIN_JWT_ROLE, authType: 'debug_token' };
       return next();
     }
-    return res.status(403).json({ error: 'Forbidden', error_type: 'INVALID_ADMIN_DEBUG_TOKEN' });
+    return res.status(403).json({ error: 'Forbidden', code: 'INVALID_ADMIN_DEBUG_TOKEN', error_type: 'INVALID_ADMIN_DEBUG_TOKEN' });
   }
 
   const authHeader = req.headers['authorization'] || '';
   if (!authHeader.startsWith('Bearer ')) {
-    return res.status(401).json({ error: 'Unauthorized', error_type: 'MISSING_ADMIN_TOKEN' });
+    return res.status(401).json({ error: 'Unauthorized', code: 'MISSING_ADMIN_TOKEN', error_type: 'MISSING_ADMIN_TOKEN' });
   }
 
   const token = authHeader.slice(7).trim();
   const secret = getAdminJwtSecret();
   if (!secret) {
-    return res.status(503).json({ error: 'Service Unavailable', error_type: 'ADMIN_JWT_UNCONFIGURED' });
+    return res.status(503).json({ error: 'Service Unavailable', code: 'ADMIN_NOT_CONFIGURED', error_type: 'ADMIN_JWT_UNCONFIGURED' });
   }
 
   try {
@@ -142,6 +142,7 @@ function requireAdminPortal(req, res, next) {
     if (decoded.purpose !== ADMIN_JWT_PURPOSE || decoded.role !== ADMIN_JWT_ROLE) {
       return res.status(403).json({
         error: 'Forbidden',
+        code: 'INSUFFICIENT_ROLE',
         error_type: 'INSUFFICIENT_ROLE',
         detail: 'Standard user tokens cannot access Admin Audit Console',
       });
@@ -149,7 +150,7 @@ function requireAdminPortal(req, res, next) {
     req.adminUser = { email: decoded.email, role: decoded.role, authType: 'admin_jwt' };
     return next();
   } catch {
-    return res.status(401).json({ error: 'Unauthorized', error_type: 'INVALID_OR_EXPIRED_ADMIN_TOKEN' });
+    return res.status(401).json({ error: 'Unauthorized', code: 'INVALID_OR_EXPIRED_ADMIN_TOKEN', error_type: 'INVALID_OR_EXPIRED_ADMIN_TOKEN' });
   }
 }
 
@@ -162,8 +163,10 @@ router.post('/login', authLimiter, async (req, res) => {
     const { email, password } = req.body || {};
 
     if (!isAdminPortalConfigured()) {
+      logStructured('WARN', 'admin_login_not_configured', { requestId: req.requestId || 'unknown' });
       return res.status(503).json({
         error: 'Service Unavailable',
+        code: 'ADMIN_NOT_CONFIGURED',
         error_type: 'ADMIN_PORTAL_NOT_CONFIGURED',
         detail: 'Set ADMIN_PORTAL_EMAIL, ADMIN_PORTAL_PASSWORD_HASH (or ADMIN_PORTAL_PASSWORD), and JWT_SECRET in environment.',
       });
@@ -171,15 +174,24 @@ router.post('/login', authLimiter, async (req, res) => {
 
     const candidateEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
     if (!candidateEmail || typeof password !== 'string' || !password) {
-      return res.status(400).json({ error: 'Bad Request', error_type: 'MISSING_CREDENTIALS' });
+      return res.status(400).json({ error: 'Bad Request', code: 'MISSING_CREDENTIALS', error_type: 'MISSING_CREDENTIALS' });
     }
 
     const emailOk = isAdminPortalEmail(candidateEmail);
     const passOk = await verifyAdminPassword(password);
 
     if (!emailOk || !passOk) {
-      logStructured('WARN', 'admin_login_failed', { requestId: req.requestId || 'unknown' });
-      return res.status(401).json({ error: 'Unauthorized', error_type: 'INVALID_ADMIN_CREDENTIALS' });
+      logStructured('WARN', 'admin_login_failed', {
+        requestId: req.requestId || 'unknown',
+        emailMatched: Boolean(emailOk),
+        passwordMatched: Boolean(passOk),
+      });
+      return res.status(401).json({
+        error: 'Unauthorized',
+        code: 'INVALID_CREDENTIALS',
+        error_type: 'INVALID_ADMIN_CREDENTIALS',
+        detail: 'Invalid operator email or password.',
+      });
     }
 
     const adminToken = issueAdminToken(candidateEmail);
@@ -277,6 +289,11 @@ router.get('/audit/backend', requireAdminPortal, async (req, res) => {
     status: 'ok',
     generatedAt: new Date().toISOString(),
     render: pipelineDiag.render,
+    adminAuth: {
+      configured: isAdminPortalConfigured(),
+      debugTokenConfigured: Boolean((process.env.ADMIN_DEBUG_TOKEN || '').trim()),
+      authMode: req.adminUser?.authType || 'unknown',
+    },
     infrastructure: pipelineDiag.infrastructure,
     faults: pipelineDiag.faults,
     geminiPool: poolStatus,
