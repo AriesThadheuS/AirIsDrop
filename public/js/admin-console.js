@@ -524,6 +524,7 @@
     panelRoot.appendChild(ctrl);
 
     const rowsWrap = makeEl('div', 'space-y-2.5');
+    rowsWrap.id = 'admin-gemini-slots';
     const slotInputs = [];
     function drawRows(count) {
       clearEl(rowsWrap);
@@ -537,22 +538,36 @@
           'Slot #' + (i + 1) + (s.isCurrent ? ' ★' : ''));
         const labelInput = document.createElement('input');
         labelInput.type = 'text';
+        labelInput.autocomplete = 'off';
+        labelInput.setAttribute('data-lpignore', 'true');
         labelInput.value = s.label || ('Account Slot ' + (i + 1));
         labelInput.placeholder = 'Account label';
-        labelInput.className = 'md:col-span-3 px-3 py-2 min-h-[44px] rounded bg-slate-900 border border-slate-700 text-xs text-white';
+        labelInput.className = 'admin-input md:col-span-3 px-3 py-2 min-h-[44px] rounded bg-slate-900 border border-slate-700 text-xs text-white';
 
+        const keyWrap = makeEl('div', 'md:col-span-4 flex items-center gap-1.5');
         const keyInput = document.createElement('input');
         keyInput.type = 'password';
-        keyInput.autocomplete = 'new-password';
+        keyInput.autocomplete = 'off';
+        keyInput.setAttribute('data-lpignore', 'true');
+        keyInput.setAttribute('data-1p-ignore', 'true');
         keyInput.placeholder = s.configured ? ('Assigned (' + s.keyMask + ') — leave blank to keep') : 'Paste Gemini API key for slot #' + (i + 1);
-        keyInput.className = 'md:col-span-4 px-3 py-2 min-h-[44px] rounded bg-slate-900 border border-slate-700 text-xs text-white';
+        keyInput.className = 'admin-input flex-1 px-3 py-2 min-h-[44px] rounded bg-slate-900 border border-slate-700 text-xs text-white';
+        const toggleBtn = makeEl('button', 'px-2.5 py-2 min-h-[44px] rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold shrink-0', 'Show');
+        toggleBtn.type = 'button';
+        toggleBtn.addEventListener('click', function () {
+          const showing = keyInput.type === 'text';
+          keyInput.type = showing ? 'password' : 'text';
+          toggleBtn.textContent = showing ? 'Show' : 'Hide';
+        });
+        keyWrap.appendChild(keyInput);
+        keyWrap.appendChild(toggleBtn);
 
         const stateEl = makeEl('div', 'md:col-span-3 text-xs font-mono ' + (isCooldown ? 'text-rose-300' : 'text-emerald-300'),
           isCooldown ? ('COOLDOWN_24H (' + s.remainingCooldownSec + 's) ' + (s.lastErrorCode || '')) : ('ACTIVE · ' + s.keyMask));
 
         row.appendChild(badge);
         row.appendChild(labelInput);
-        row.appendChild(keyInput);
+        row.appendChild(keyWrap);
         row.appendChild(stateEl);
         rowsWrap.appendChild(row);
         slotInputs.push({ slotIndex: i, labelInput, keyInput });

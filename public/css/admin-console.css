@@ -139,26 +139,66 @@ body.admin-body {
   color: #cbd5e1;
 }
 
-.admin-input {
+.admin-input,
+#admin-gemini-slots input[type="text"],
+#admin-gemini-slots input[type="password"],
+#audit-panel-root input[type="text"],
+#audit-panel-root input[type="password"],
+#audit-panel-root input[type="email"],
+#audit-panel-root select,
+.admin-card input,
+.admin-card select {
   width: 100%;
   height: 44px;
   padding: 0 14px;
   border-radius: 10px;
-  background: #020617;
-  border: 1px solid rgba(148, 163, 184, 0.3);
+  background-color: #0b1220;
+  border: 1px solid #334155;
   color: #f8fafc;
-  font-size: 0.92rem;
+  font-size: 0.9rem;
+  color-scheme: dark;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.admin-input::placeholder {
+.admin-input::placeholder,
+#admin-gemini-slots input::placeholder,
+#audit-panel-root input::placeholder {
   color: #64748b;
 }
 
-.admin-input:focus {
+.admin-input:focus,
+#admin-gemini-slots input:focus,
+#audit-panel-root input:focus,
+#audit-panel-root select:focus {
   outline: none;
   border-color: #38bdf8;
   box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.22);
+}
+
+#audit-panel-root select option,
+.admin-card select option {
+  background-color: #0f172a;
+  color: #f8fafc;
+}
+
+.admin-input:-webkit-autofill,
+.admin-input:-webkit-autofill:hover,
+.admin-input:-webkit-autofill:focus,
+.admin-input:-webkit-autofill:active,
+#admin-gemini-slots input:-webkit-autofill,
+#admin-gemini-slots input:-webkit-autofill:hover,
+#admin-gemini-slots input:-webkit-autofill:focus,
+#admin-gemini-slots input:-webkit-autofill:active,
+#audit-panel-root input:-webkit-autofill,
+#audit-panel-root input:-webkit-autofill:hover,
+#audit-panel-root input:-webkit-autofill:focus,
+#audit-panel-root input:-webkit-autofill:active {
+  -webkit-text-fill-color: #f8fafc !important;
+  caret-color: #f8fafc;
+  -webkit-box-shadow: 0 0 0 1000px #0b1220 inset !important;
+  box-shadow: 0 0 0 1000px #0b1220 inset !important;
+  border-color: #334155 !important;
+  transition: background-color 5000s ease-in-out 0s;
 }
 
 .admin-btn-primary {

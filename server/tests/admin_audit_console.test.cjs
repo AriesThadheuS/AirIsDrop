@@ -283,6 +283,11 @@ async function run() {
     assert.ok(adminHtml.includes('css/admin-console.css') && adminHtml.includes('admin-login-card') && adminHtml.includes('id="admin-api-status-dot"'));
     assert.ok(adminHtml.includes('id="admin-debug-token"') && adminHtml.includes('id="btn-test-rbac"') && adminHtml.includes('id="btn-copy-admin-diag"'));
     assert.ok(!adminJs.includes('localStorage.setItem') && !adminJs.includes('localStorage.getItem'), 'Debug token must never be persisted to localStorage');
+
+    const adminCss = fs.readFileSync(path.join(rootDir, 'public', 'css', 'admin-console.css'), 'utf8');
+    assert.ok(adminCss.includes('-webkit-autofill') && adminCss.includes('-webkit-text-fill-color: #f8fafc'), 'admin-console.css must override browser autofill contrast');
+    assert.ok(adminCss.includes('#admin-gemini-slots') && adminCss.includes('select option'), 'admin-console.css must style Gemini slots and select options');
+    assert.ok(adminJs.includes("id = 'admin-gemini-slots'") && adminJs.includes("data-lpignore") && adminJs.includes("'Show'"), 'admin-console.js must set slot ID, lpignore, and Show/Hide toggle');
   });
 
   await test('POST /api/admin/login returns 503 ADMIN_NOT_CONFIGURED when env missing and 401 INVALID_CREDENTIALS on bad password', async () => {
