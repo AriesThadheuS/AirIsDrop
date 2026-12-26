@@ -286,13 +286,44 @@
     const graph = data.graph || {};
     const faults = data.faults || graph.faults || [];
     const pool = data.geminiPool || {};
+    const synthesisMode = data.synthesisMode || graph.synthesisMode || 'deterministic-fallback';
+    const fallbackReason = data.fallbackReason || graph.fallbackReason || null;
+    const attemptedSlots = data.attemptedSlots || graph.attemptedSlots || [];
+    const isGeminiLive = synthesisMode === 'gemini-live' || synthesisMode === 'gemini-rotated';
+    const slotNum = typeof graph.geminiSlotUsed === 'number' ? (graph.geminiSlotUsed + 1) : ((pool.activeIndex || 0) + 1);
 
     panelRoot.appendChild(renderKeyValueCards([
-      { label: 'Diagram Synthesis', value: (graph.source || 'deterministic').toUpperCase() },
+      { label: 'Synthesis Provenance', value: isGeminiLive ? ('LIVE GEMINI POOL · SLOT #' + slotNum) : ('FALLBACK ONLY · ' + (fallbackReason || 'OFFLINE')) },
       { label: 'Scanned Files', value: graph.scannedFilesCount || 0 },
       { label: 'Active Faults', value: faults.length },
-      { label: 'Gemini Pool', value: (pool.activeCount || 0) + '/' + (pool.configuredSlots || 0) + ' ACTIVE' },
+      { label: 'Gemini Pool', value: (pool.activeCount || 0) + '/' + (pool.configuredSlots || 0) + ' ACTIVE (' + (pool.cooldownCount || 0) + ' cooldown)' },
     ]));
+
+    // Synthesis Provenance & Active Slot / 24h Refill Strip
+    const provBar = makeEl('div', 'mb-4 p-3 rounded-lg border flex flex-wrap items-center justify-between gap-3 ' +
+      (isGeminiLive ? 'bg-emerald-950/30 border-emerald-600/50 text-emerald-200' : 'bg-amber-950/40 border-amber-600/60 text-amber-200'));
+    const provText = makeEl('div', 'text-xs font-mono space-y-0.5');
+    provText.appendChild(makeEl('div', 'font-bold',
+      isGeminiLive
+        ? ('SYNTHESIS: ' + synthesisMode.toUpperCase() + ' (Slot #' + slotNum + ')')
+        : ('FALLBACK ONLY — Reason: ' + (fallbackReason || 'UNCONFIGURED'))));
+    if (attemptedSlots.length > 0) {
+      provText.appendChild(makeEl('div', 'text-[11px] opacity-85', 'Attempted: ' + attemptedSlots.join(' -> ')));
+    }
+    const synthNowBtn = makeEl('button', 'px-3.5 py-2 min-h-[44px] rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold transition', 'Synthesize via Gemini Pool');
+    synthNowBtn.type = 'button';
+    provBar.appendChild(provText);
+    provBar.appendChild(synthNowBtn);
+    panelRoot.appendChild(provBar);
+
+    if (Array.isArray(graph.geminiInsights) && graph.geminiInsights.length > 0) {
+      const insBox = makeEl('div', 'mb-4 p-3 rounded-lg bg-slate-950 border border-cyan-500/30 space-y-1');
+      insBox.appendChild(makeEl('div', 'text-xs font-bold uppercase tracking-wider text-cyan-300', 'Gemini Live Architecture Insights'));
+      graph.geminiInsights.forEach(function (line) {
+        insBox.appendChild(makeEl('div', 'text-xs text-slate-200', '• ' + line));
+      });
+      panelRoot.appendChild(insBox);
+    }
 
     // Controls: Folder Upload + Zoom + Pause/Replay
     const toolbar = makeEl('div', 'flex flex-wrap items-center justify-between gap-3 mb-4 p-3 rounded-lg bg-slate-950 border border-slate-800');
@@ -334,6 +365,7 @@
         (kind === 'edge' ? 'Edge Inspector' : 'Node Inspector') + (item.fault ? ' — FAULT DETECTED' : '')));
       inspector.appendChild(makeEl('h4', 'text-base font-bold text-white mt-1', item.label || item.id));
       if (item.purpose) inspector.appendChild(makeEl('p', 'text-sm text-slate-300 mt-1', item.purpose));
+      if (item.geminiNote) inspector.appendChild(makeEl('p', 'text-xs text-cyan-300 mt-1 font-mono', 'Gemini Note: ' + item.geminiNote));
       if (Array.isArray(item.routes) && item.routes.length) {
         inspector.appendChild(makeEl('div', 'text-xs font-semibold text-slate-400 mt-3', 'Active Routes / Modules'));
         const ul = makeEl('ul', 'mt-1 space-y-1 text-xs font-mono text-cyan-300');
@@ -472,19 +504,27 @@
     });
 
     uploadBtn.addEventListener('click', function () { folderInput.click(); });
-    folderInput.addEventListener('change', async function () {
-      const redacted = redactClientFolderFiles(folderInput.files);
-      showBanner('Synthesizing diagram from ' + redacted.files.length + ' redacted files (' + redacted.skippedSecrets + ' secret/excluded paths stripped locally)...');
+    async function runSynthesis(filesList) {
       try {
         const res = await apiFetch('/api/admin/audit/diagram-synthesize', {
           method: 'POST',
-          body: JSON.stringify({ files: redacted.files }),
+          body: JSON.stringify({ files: filesList || state.lastManifestFiles || [] }),
         });
         state.cache.studio = res;
         renderStudioTab(res);
       } catch (err) {
         showBanner('Diagram synthesis failed: ' + err.message);
       }
+    }
+    synthNowBtn.addEventListener('click', function () {
+      showBanner('Synthesizing live architecture via Gemini 24h Key Pool...');
+      runSynthesis(state.lastManifestFiles || []);
+    });
+    folderInput.addEventListener('change', async function () {
+      const redacted = redactClientFolderFiles(folderInput.files);
+      state.lastManifestFiles = redacted.files;
+      showBanner('Synthesizing diagram from ' + redacted.files.length + ' redacted files (' + redacted.skippedSecrets + ' secret/excluded paths stripped locally)...');
+      await runSynthesis(redacted.files);
     });
   }
 

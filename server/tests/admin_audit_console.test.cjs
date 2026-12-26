@@ -390,6 +390,55 @@ async function run() {
     }
   });
 
+  await test('synthesizeArchitectureDiagram executes live Gemini failover on 429 and reports honest fallbackReason', async () => {
+    geminiKeyPool._resetForTests();
+
+    // 1) Unconfigured -> deterministic-fallback + NO_KEYS_CONFIGURED
+    const emptyGraph = await geminiKeyPool.synthesizeArchitectureDiagram({ files: [] }, { faults: [] });
+    assert.strictEqual(emptyGraph.synthesisMode, 'deterministic-fallback');
+    assert.strictEqual(emptyGraph.fallbackReason, 'NO_KEYS_CONFIGURED');
+
+    // 2) Configure 5 slots, Slot #1 returns 429 -> rotates to Slot #2 (200 JSON)
+    const keys = Array.from({ length: 5 }, (_, i) => ({
+      slotIndex: i, label: `G-${i + 1}`, apiKey: `SYNTH_TEST_KEY_${i + 1}_XYZ`,
+    }));
+    geminiKeyPool.configureSlots(keys, 5);
+    let callIdx = 0;
+    geminiKeyPool._setFetchForTests(async () => {
+      callIdx += 1;
+      if (callIdx === 1) {
+        return { ok: false, status: 429, json: async () => ({}) };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [{ content: { parts: [{ text: JSON.stringify({ insights: ['Slot 2 synthesized live'], nodeNotes: { 'cv-sender': 'Healthy FSM' } }) }] } }],
+        }),
+      };
+    });
+
+    const rotGraph = await geminiKeyPool.synthesizeArchitectureDiagram({ files: [{ path: 'public/sender.html' }] }, { faults: [] });
+    assert.strictEqual(rotGraph.synthesisMode, 'gemini-rotated');
+    assert.strictEqual(rotGraph.geminiSlotUsed, 1);
+    assert.strictEqual(rotGraph.fallbackReason, null);
+    assert.ok(rotGraph.attemptedSlots[0].includes('429 -> COOLDOWN_24H'));
+    assert.ok(rotGraph.attemptedSlots[1].includes('ACTIVE'));
+    assert.ok(!JSON.stringify(rotGraph).includes('SYNTH_TEST_KEY_'));
+
+    // 3) All slots exhausted -> ALL_SLOTS_IN_COOLDOWN_24H
+    for (let i = 0; i < 5; i++) geminiKeyPool.markExhausted(i, '429_QUOTA');
+    const cdGraph = await geminiKeyPool.synthesizeArchitectureDiagram({ files: [] }, { faults: [] });
+    assert.strictEqual(cdGraph.synthesisMode, 'deterministic-fallback');
+    assert.strictEqual(cdGraph.fallbackReason, 'ALL_SLOTS_IN_COOLDOWN_24H');
+
+    // 4) UI provenance wiring
+    const rootDir = path.join(__dirname, '..', '..');
+    const adminJs = fs.readFileSync(path.join(rootDir, 'public', 'js', 'admin-console.js'), 'utf8');
+    assert.ok(adminJs.includes('LIVE GEMINI POOL') && adminJs.includes('FALLBACK ONLY') && adminJs.includes('Synthesize via Gemini Pool'));
+    geminiKeyPool._resetForTests();
+  });
+
   console.log(`\nadmin_audit_console.test.cjs: ${passed} passed, ${failed} failed\n`);
   process.exit(failed > 0 ? 1 : 0);
 }

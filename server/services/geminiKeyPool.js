@@ -422,53 +422,185 @@ function buildDeterministicDiagram(manifest = {}, diagnostics = {}) {
   };
 }
 
+let _overrideFetch = null;
+function _setFetchForTests(fn) {
+  _overrideFetch = typeof fn === 'function' ? fn : null;
+}
+
+function _extractJsonObject(rawText) {
+  const txt = String(rawText || '').trim();
+  if (!txt) return null;
+  const cleaned = txt.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/```\s*$/i, '').trim();
+  try {
+    return JSON.parse(cleaned);
+  } catch (_) {
+    const start = cleaned.indexOf('{');
+    const end = cleaned.lastIndexOf('}');
+    if (start >= 0 && end > start) {
+      try { return JSON.parse(cleaned.slice(start, end + 1)); } catch (_) { return null; }
+    }
+    return null;
+  }
+}
+
 async function synthesizeArchitectureDiagram(manifest = {}, diagnostics = {}) {
   const baseGraph = buildDeterministicDiagram(manifest, diagnostics);
-  const slot = selectActiveSlot();
-  if (!slot || process.env.NODE_ENV === 'test') {
-    return baseGraph;
+  const attemptedSlots = [];
+  const poolBefore = getPoolStatus();
+  const contextCompaction = summarizeContextWindow(manifest.history || []);
+
+  if (manifest.offlinePreview === true) {
+    return {
+      ...baseGraph,
+      source: 'deterministic',
+      synthesisMode: 'deterministic-fallback',
+      attemptedSlots,
+      fallbackReason: 'OFFLINE_PREVIEW_REQUESTED',
+      contextCompaction,
+    };
   }
 
-  // Optional live Gemini enrichment when an active key slot is configured
-  const apiKey = _unsealSecret(slot.sealedKey);
-  if (!apiKey) return baseGraph;
+  if (poolBefore.configuredSlots === 0) {
+    return {
+      ...baseGraph,
+      source: 'deterministic',
+      synthesisMode: 'deterministic-fallback',
+      attemptedSlots,
+      fallbackReason: 'NO_KEYS_CONFIGURED',
+      contextCompaction,
+    };
+  }
+
+  if (poolBefore.activeCount === 0) {
+    return {
+      ...baseGraph,
+      source: 'deterministic',
+      synthesisMode: 'deterministic-fallback',
+      attemptedSlots,
+      fallbackReason: 'ALL_SLOTS_IN_COOLDOWN_24H',
+      contextCompaction,
+    };
+  }
+
+  const fetchFn = _overrideFetch || (typeof fetch === 'function' ? fetch : null);
+  if (!fetchFn || (process.env.NODE_ENV === 'test' && !_overrideFetch)) {
+    return {
+      ...baseGraph,
+      source: 'deterministic',
+      synthesisMode: 'deterministic-fallback',
+      attemptedSlots,
+      fallbackReason: 'TEST_SANDBOX_OFFLINE',
+      contextCompaction,
+    };
+  }
 
   const safe = sanitizeManifest(manifest);
+  const faultSummary = (diagnostics.faults || []).map((f) => `${f.nodeId}:${f.code}`).join(', ') || 'none';
   const prompt = [
-    'Summarize the provided redacted AirIsDrop architecture manifest into a JSON object with a single key "insights" (array of up to 4 concise strings).',
-    `Files (${safe.files.length}): ${safe.files.slice(0, 40).map((f) => f.path).join(', ')}`,
-  ].join('\n');
+    'Analyze this redacted AirIsDrop architecture manifest and live runtime faults.',
+    'Return ONLY valid JSON with keys: "insights" (array of 3-5 concise architectural/fault strings) and "nodeNotes" (object mapping nodeId -> short note).',
+    `Active Faults: ${faultSummary}`,
+    `Routes (${safe.routes.length}): ${safe.routes.slice(0, 25).join(', ')}`,
+    `Files (${safe.files.length}): ${safe.files.slice(0, 60).map((f) => f.path).join(', ')}`,
+    contextCompaction.summary ? `Context: ${contextCompaction.summary}` : '',
+  ].filter(Boolean).join('\n');
 
-  try {
+  let lastReason = 'UPSTREAM_ERROR';
+  const maxAttempts = _state.slots.length;
+
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const slot = selectActiveSlot();
+    if (!slot) {
+      lastReason = 'ALL_SLOTS_IN_COOLDOWN_24H';
+      break;
+    }
+    const apiKey = _unsealSecret(slot.sealedKey);
+    if (!apiKey) {
+      attemptedSlots.push(`Slot #${slot.slotIndex + 1} (UNSEAL_ERR)`);
+      continue;
+    }
+
     slot.requestsCount += 1;
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const resp = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
-    });
-    if (resp.status === 429 || resp.status === 403) {
-      markExhausted(slot.slotIndex, `HTTP_${resp.status}`);
-      return baseGraph;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 15000);
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const resp = await fetchFn(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: ctrl.signal,
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { responseMimeType: 'application/json' },
+        }),
+      });
+      clearTimeout(timer);
+
+      if (resp.status === 429 || resp.status === 403) {
+        markExhausted(slot.slotIndex, `HTTP_${resp.status}`);
+        attemptedSlots.push(`Slot #${slot.slotIndex + 1} (${resp.status} -> COOLDOWN_24H)`);
+        lastReason = 'ALL_SLOTS_IN_COOLDOWN_24H';
+        continue;
+      }
+      if (!resp.ok) {
+        slot.lastErrorCode = `HTTP_${resp.status}`;
+        attemptedSlots.push(`Slot #${slot.slotIndex + 1} (HTTP_${resp.status})`);
+        lastReason = `HTTP_${resp.status}`;
+        break;
+      }
+
+      const data = await resp.json().catch(() => ({}));
+      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      const parsed = _extractJsonObject(rawText);
+      if (!parsed || !Array.isArray(parsed.insights)) {
+        slot.lastErrorCode = 'INVALID_JSON_SCHEMA';
+        attemptedSlots.push(`Slot #${slot.slotIndex + 1} (INVALID_JSON_SCHEMA)`);
+        lastReason = 'INVALID_JSON_SCHEMA';
+        break;
+      }
+
+      attemptedSlots.push(`Slot #${slot.slotIndex + 1} (ACTIVE)`);
+      const nodeNotes = parsed.nodeNotes && typeof parsed.nodeNotes === 'object' ? parsed.nodeNotes : {};
+      const enrichedNodes = baseGraph.nodes.map((n) => (
+        typeof nodeNotes[n.id] === 'string' && nodeNotes[n.id].trim()
+          ? { ...n, geminiNote: nodeNotes[n.id].trim().slice(0, 240) }
+          : n
+      ));
+
+      return {
+        ...baseGraph,
+        nodes: enrichedNodes,
+        source: 'gemini',
+        synthesisMode: attempt > 0 ? 'gemini-rotated' : 'gemini-live',
+        geminiSlotUsed: slot.slotIndex,
+        attemptedSlots,
+        fallbackReason: null,
+        geminiInsights: parsed.insights.slice(0, 5).map((s) => String(s).slice(0, 280)),
+        contextCompaction,
+      };
+    } catch (err) {
+      clearTimeout(timer);
+      const isAbort = err && err.name === 'AbortError';
+      slot.lastErrorCode = isAbort ? 'UPSTREAM_TIMEOUT' : 'NETWORK_ERR';
+      attemptedSlots.push(`Slot #${slot.slotIndex + 1} (${slot.lastErrorCode})`);
+      lastReason = slot.lastErrorCode;
+      break;
     }
-    if (!resp.ok) {
-      slot.lastErrorCode = `HTTP_${resp.status}`;
-      return baseGraph;
-    }
-    const data = await resp.json().catch(() => ({}));
-    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-    baseGraph.source = 'gemini';
-    baseGraph.geminiSlotUsed = slot.slotIndex;
-    baseGraph.geminiSummary = text.slice(0, 600);
-    return baseGraph;
-  } catch (err) {
-    slot.lastErrorCode = 'NETWORK_ERR';
-    return baseGraph;
   }
+
+  return {
+    ...baseGraph,
+    source: 'deterministic',
+    synthesisMode: 'deterministic-fallback',
+    attemptedSlots,
+    fallbackReason: lastReason,
+    contextCompaction,
+  };
 }
 
 function _resetForTests() {
   _state.activeIndex = 0;
+  _overrideFetch = null;
   _loadEnvKeys();
 }
 
@@ -485,5 +617,6 @@ module.exports = {
   sanitizeManifest,
   buildDeterministicDiagram,
   synthesizeArchitectureDiagram,
+  _setFetchForTests,
   _resetForTests,
 };

@@ -430,11 +430,23 @@ router.post('/audit/diagram-synthesize', requireAdminPortal, async (req, res) =>
   const diag = _buildPipelineDiagnostics({ dbConnected, dbLatencyMs, metrics, bio, poolStatus });
 
   const graph = await geminiKeyPool.synthesizeArchitectureDiagram(req.body || {}, diag);
+  const faults = [...diag.faults];
+  if (graph.synthesisMode === 'deterministic-fallback' && poolStatus.configuredSlots > 0) {
+    faults.push({
+      nodeId: 'gemini-telemetry',
+      severity: 'WARN',
+      code: graph.fallbackReason || 'GEMINI_FALLBACK',
+      message: `Gemini pool fallback (${graph.fallbackReason || 'unknown'}); attempted: ${(graph.attemptedSlots || []).join(', ') || 'none'}`,
+    });
+  }
   return res.json({
     status: 'ok',
     generatedAt: new Date().toISOString(),
+    synthesisMode: graph.synthesisMode,
+    attemptedSlots: graph.attemptedSlots || [],
+    fallbackReason: graph.fallbackReason || null,
     graph,
-    faults: diag.faults,
+    faults,
     geminiPool: geminiKeyPool.getPoolStatus(),
   });
 });
