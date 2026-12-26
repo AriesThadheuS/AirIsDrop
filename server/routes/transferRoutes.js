@@ -2890,7 +2890,8 @@ router.get('/download/:sessionId', verifyToken, async (req, res) => {
     if (!sessionId) return err(res, 400, 'MISSING_PARAMS', 'sessionId required');
 
     // 1. Verify the caller is the confirmed receiver of this TRANSFERRED session
-    const [sessionRows] = await pool.execute(
+    let identityIds = [String(userId)];
+    let [sessionRows] = await pool.execute(
       `SELECT session_id, receiver_id, receiver_verified, status,
               file_name, file_size_bytes, mime_type
        FROM encrypted_sessions
@@ -2898,6 +2899,32 @@ router.get('/download/:sessionId', verifyToken, async (req, res) => {
        LIMIT 1`,
       [sessionId, userId, userId]
     );
+
+    // Dual-identity fallback (users.id OR users.firebase_uid) only if direct match missed
+    if (sessionRows.length === 0) {
+      try {
+        const [idRows] = await pool.execute(
+          `SELECT id, firebase_uid FROM users WHERE id = ? OR firebase_uid = ? LIMIT 1`,
+          [userId, String(userId)]
+        );
+        if (idRows.length > 0) {
+          if (idRows[0].id != null) identityIds.push(String(idRows[0].id));
+          if (idRows[0].firebase_uid) identityIds.push(String(idRows[0].firebase_uid));
+          identityIds = [...new Set(identityIds)];
+          if (identityIds.length > 1) {
+            const idPlaceholders = identityIds.map(() => '?').join(', ');
+            [sessionRows] = await pool.execute(
+              `SELECT session_id, receiver_id, receiver_verified, status,
+                      file_name, file_size_bytes, mime_type
+               FROM encrypted_sessions
+               WHERE session_id = ? AND (receiver_id IN (${idPlaceholders}) OR sender_id IN (${idPlaceholders}))
+               LIMIT 1`,
+              [sessionId, ...identityIds, ...identityIds]
+            );
+          }
+        }
+      } catch (_) {}
+    }
 
     if (sessionRows.length === 0) {
       return err(res, 404, 'SESSION_NOT_FOUND', 'Transfer session not found or access denied');
@@ -2912,7 +2939,7 @@ router.get('/download/:sessionId', verifyToken, async (req, res) => {
     // So we accept the caller if EITHER:
     //   (a) they are the named receiver_id on the session (FREE path), OR
     //   (b) they have a row in transfer_downloads for this session (PRO path).
-    const isSessionReceiver = session.receiver_id !== null && String(session.receiver_id) === String(userId);
+    const isSessionReceiver = session.receiver_id !== null && identityIds.includes(String(session.receiver_id));
 
     if (!isSessionReceiver) {
       // Check PRO path: transfer_downloads row confirms UNGRAB was verified

@@ -306,6 +306,131 @@ test('Redis adapter: biometricTelemetry persists challenges & lockouts across po
   telemetry._resetForTests();
 });
 
+test('N-3/N-4/N-5: file-decrypt handles missing #dek=, AAD tamper, 410 SESSION_EXPIRED, 503 STAGING_UNAVAILABLE, and chunk sorting', async () => {
+  const cryptoNode = require('crypto');
+  const vm = require('vm');
+  const root = path.resolve(__dirname, '../..');
+  const decryptSrc = fs.readFileSync(path.join(root, 'public/js/file-decrypt.js'), 'utf8');
+  const receiverSrc = fs.readFileSync(path.join(root, 'public/receiver.html'), 'utf8');
+  assert.ok(receiverSrc.includes('extractDekFromHash'), 'receiver.html must fall back to extractDekFromHash');
+  assert.ok(receiverSrc.includes('DECRYPT_AAD_MISMATCH'), 'receiver.html must handle DECRYPT_AAD_MISMATCH');
+
+  const keyRaw = cryptoNode.randomBytes(32);
+  const keyB64 = keyRaw.toString('base64');
+  const sessionId = 'sess_n5_test';
+
+  function encryptChunk(idx, text) {
+    const iv = cryptoNode.randomBytes(12);
+    const cipher = cryptoNode.createCipheriv('aes-256-gcm', keyRaw, iv);
+    cipher.setAAD(Buffer.from(`${sessionId}:${idx}`));
+    const ct = Buffer.concat([cipher.update(Buffer.from(text, 'utf8')), cipher.final(), cipher.getAuthTag()]);
+    return { index: idx, ivB64: iv.toString('base64'), ciphertextB64: ct.toString('base64') };
+  }
+
+  const c0 = encryptChunk(0, 'Hello ');
+  const c1 = encryptChunk(1, 'World!');
+  let mockResponse = null;
+  let downloadedText = null;
+
+  const sandbox = {
+    window: { location: { origin: 'https://airisdrop.web.app', hash: '', pathname: '/receiver.html', search: '' } },
+    sessionStorage: { getItem: () => 'tok' },
+    localStorage: { getItem: () => null },
+    TextEncoder,
+    Uint8Array,
+    Blob: class MockBlob {
+      constructor(parts) { this.buf = Buffer.concat(parts.map((p) => Buffer.from(p))); }
+      async arrayBuffer() { return this.buf; }
+    },
+    URL: { createObjectURL: () => 'blob:mock', revokeObjectURL: () => {} },
+    document: { createElement: () => ({ click() {}, remove() {} }), body: { appendChild() {} } },
+    atob: (s) => Buffer.from(s, 'base64').toString('binary'),
+    crypto: cryptoNode.webcrypto,
+    fetch: async () => mockResponse,
+    setTimeout,
+  };
+  sandbox.global = sandbox;
+  vm.runInNewContext(decryptSrc, sandbox);
+  const mod = sandbox.window.AirIsDropFileDecrypt;
+
+  // Override document.createElement + Blob capture via URL.createObjectURL
+  sandbox.URL.createObjectURL = (b) => { downloadedText = b.buf.toString('utf8'); return 'blob:mock'; };
+
+  // 1) Missing #dek= / key -> fallbackToP2P: true
+  mockResponse = { ok: true, status: 200, json: async () => ({ data: { chunks: [c0], fileName: 'a.txt' } }) };
+  const noKey = await mod.downloadFromLink(sessionId, null, { apiBase: 'https://airisdrop.web.app', token: 't' });
+  assert.strictEqual(noKey.ok, false);
+  assert.strictEqual(noKey.fallbackToP2P, true);
+
+  // 2) 410 SESSION_EXPIRED -> error_type: SESSION_EXPIRED, fallbackToP2P: false
+  mockResponse = { ok: false, status: 410, json: async () => ({ message: 'expired' }) };
+  const exp = await mod.downloadFromLink(sessionId, keyB64, { apiBase: 'https://airisdrop.web.app', token: 't' });
+  assert.strictEqual(exp.error_type, 'SESSION_EXPIRED');
+  assert.strictEqual(exp.fallbackToP2P, false);
+
+  // 3) 503 STAGING_UNAVAILABLE -> fallbackToP2P: true
+  mockResponse = { ok: false, status: 503, json: async () => ({ message: 'down' }) };
+  const stg = await mod.downloadFromLink(sessionId, keyB64, { apiBase: 'https://airisdrop.web.app', token: 't' });
+  assert.strictEqual(stg.error_type, 'STAGING_UNAVAILABLE');
+  assert.strictEqual(stg.fallbackToP2P, true);
+
+  // 4) AAD tamper (wrong index) -> DECRYPT_AAD_MISMATCH
+  mockResponse = { ok: true, status: 200, json: async () => ({ data: { chunks: [{ ...c0, index: 99 }], fileName: 'a.txt' } }) };
+  const aadFail = await mod.downloadFromLink(sessionId, keyB64, { apiBase: 'https://airisdrop.web.app', token: 't' });
+  assert.strictEqual(aadFail.error_type, 'DECRYPT_AAD_MISMATCH');
+  assert.strictEqual(aadFail.fallbackToP2P, false);
+
+  // 5) Out-of-order chunks [c1, c0] sorted and decrypted cleanly
+  mockResponse = { ok: true, status: 200, json: async () => ({ data: { chunks: [c1, c0], fileName: 'a.txt' } }) };
+  const okRes = await mod.downloadFromLink(sessionId, keyB64, { apiBase: 'https://airisdrop.web.app', token: 't' });
+  assert.strictEqual(okRes.ok, true);
+  assert.strictEqual(downloadedText, 'Hello World!');
+});
+
+test('N-6: GET /download/:sessionId resolves dual-identity (id OR firebase_uid)', async () => {
+  const layer = transferRouter.stack.find(
+    (l) => l.route && l.route.path === '/download/:sessionId' && l.route.methods.get
+  );
+  assert.ok(layer, 'GET /download/:sessionId route must exist');
+  const handler = layer.route.stack[layer.route.stack.length - 1].handle;
+
+  const origExec = pool.execute;
+  pool.execute = async (sql, params) => {
+    if (sql.includes('SELECT id, firebase_uid FROM users')) {
+      return [[{ id: 42, firebase_uid: 'fb_uid_42' }]];
+    }
+    if (sql.includes('FROM encrypted_sessions')) {
+      // First direct call only has fb_uid_42 -> return empty to trigger dual-identity fallback
+      if (!params.includes('42')) return [[]];
+      return [[{
+        session_id: 'sess_dual_id',
+        receiver_id: '42',
+        receiver_verified: true,
+        status: 'TRANSFERRED',
+        file_name: 'dual.txt',
+        file_size_bytes: 5,
+        mime_type: 'text/plain',
+      }]];
+    }
+    if (sql.includes('FROM encrypted_file_links')) {
+      return [[]]; // 404 ENCRYPTED_LINK_NOT_AVAILABLE proves ownership check passed
+    }
+    return [[]];
+  };
+
+  try {
+    const req = { params: { sessionId: 'sess_dual_id' }, user: { uid: 'fb_uid_42' }, headers: {} };
+    const res = await new Promise((resolve) => {
+      const r = { statusCode: 200, status(c) { this.statusCode = c; return this; }, json(b) { resolve({ status: this.statusCode, body: b }); return this; } };
+      Promise.resolve(handler(req, r)).catch((e) => resolve({ status: 500, body: { message: e.message } }));
+    });
+    assert.strictEqual(res.status, 404);
+    assert.strictEqual(res.body.error_type, 'ENCRYPTED_LINK_NOT_AVAILABLE');
+  } finally {
+    pool.execute = origExec;
+  }
+});
+
 test('REQUIRE_CHALLENGE_NONCE=true rejects missing challengeNonce on POST /ungrab with 400', async () => {
   const prev = process.env.REQUIRE_CHALLENGE_NONCE;
   process.env.REQUIRE_CHALLENGE_NONCE = 'true';

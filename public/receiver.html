@@ -695,7 +695,9 @@ document.addEventListener('DOMContentLoaded', () => {
           : 'INCOMING BIOMETRIC PAYLOAD DETECTED!';
         window._rxPipelineFsm?.transition('WAITING_GESTURE', { sessionId: best.stagingSessionId });
       }
-    } catch (_) { /* poll errors are non-fatal */ }
+    } catch (pollErr) {
+      console.warn('[Receiver] Poll error (will retry):', pollErr?.message || pollErr);
+    }
   }
   if (typeof window.ReceiverPipelineFSM === 'function' && !window._rxPipelineFsm) {
     window._rxPipelineFsm = new window.ReceiverPipelineFSM((nextState) => {
@@ -1118,8 +1120,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
       // ── Decrypt-to-download: try encrypted link first, fall back to P2P ─
       // The session key was sent by the sender via the WebRTC METADATA frame
-      // and stored at window._receivedSessionKey by p2p-encrypted.js.
-      const sessionKeyB64 = window._receivedSessionKey || null;
+      // (window._receivedSessionKey) or preserved in the URL #dek= fragment.
+      const sessionKeyB64 = window._receivedSessionKey
+        || window.AirIsDropFileDecrypt?.extractDekFromHash?.()
+        || null;
       let usedEncryptedLink = false;
 
       if (window.AirIsDropFileDecrypt && sessionKeyB64) {
@@ -1144,15 +1148,29 @@ document.addEventListener('DOMContentLoaded', () => {
             // Dispatch event so P2P engine can skip DataChannel transfer if present
             window.dispatchEvent(new CustomEvent('encryptedLinkDownloadComplete', { detail: { sessionId } }));
           } else if (!dlResult.fallbackToP2P) {
-            // Hard failure (wrong key, tampered file, expired) — do not fall back
+            // Hard failure (wrong key, AAD mismatch, tampered file, expired) — do not fall back
+            const errType = dlResult.error_type || 'DOWNLOAD_FAILED';
+            if (errType === 'SESSION_EXPIRED') {
+              window._rxPipelineFsm?.transition('SESSION_EXPIRED');
+              if (statusEl2) statusEl2.textContent = '⏱ SESSION EXPIRED — TIMED OUT';
+            } else if (errType === 'DECRYPT_AAD_MISMATCH') {
+              window._rxPipelineFsm?.transition('DECRYPT_AAD_MISMATCH');
+              if (statusEl2) statusEl2.textContent = '⚠️ DECRYPT AAD/KEY MISMATCH';
+            } else {
+              if (statusEl2) statusEl2.textContent = 'DOWNLOAD FAILED';
+            }
             window.showToast?.(`Download failed: ${dlResult.reason}`, 'error', 8000);
-            if (statusEl2) statusEl2.textContent = 'DOWNLOAD FAILED';
             if (panel2) panel2.classList.add('hidden');
             return;
+          } else if (dlResult.error_type === 'STAGING_UNAVAILABLE') {
+            window.showToast?.('Encrypted staging unavailable — falling back to P2P DataChannel…', 'info', 4000);
+            if (statusEl2) statusEl2.textContent = 'STAGING UNAVAILABLE — FALLING BACK TO P2P…';
           }
           // If fallbackToP2P === true, continue to P2P path below
         } catch (dlErr) {
           console.warn('[Receiver] Encrypted link download error (falling back to P2P):', dlErr.message);
+          window.showToast?.('Encrypted link error — falling back to P2P DataChannel…', 'warning', 5000);
+          if (statusEl2) statusEl2.textContent = 'STAGING ERROR — SWITCHING TO P2P…';
         }
       }
 

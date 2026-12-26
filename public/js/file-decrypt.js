@@ -105,17 +105,25 @@
 
       if (res.status === 404) {
         // Link not stored — file was too large for DB path or storage failed
-        return { ok: false, reason: 'Encrypted link not available for this session.', fallbackToP2P: true };
+        return { ok: false, error_type: 'STAGING_UNAVAILABLE', reason: 'Encrypted link not available for this session.', fallbackToP2P: true };
+      }
+      if (res.status === 410) {
+        const body = await res.json().catch(() => ({}));
+        return { ok: false, error_type: 'SESSION_EXPIRED', reason: body.message || 'Encrypted link expired.', fallbackToP2P: false };
+      }
+      if (res.status === 502 || res.status === 503) {
+        const body = await res.json().catch(() => ({}));
+        return { ok: false, error_type: 'STAGING_UNAVAILABLE', reason: body.message || `Staging unavailable (${res.status})`, fallbackToP2P: true };
       }
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        return { ok: false, reason: body.message || `Server returned ${res.status}`, fallbackToP2P: false };
+        return { ok: false, error_type: body.error_type || 'DOWNLOAD_ERROR', reason: body.message || `Server returned ${res.status}`, fallbackToP2P: false };
       }
 
       const body = await res.json();
       payload = body?.data || body;
     } catch (fetchErr) {
-      return { ok: false, reason: `Fetch failed: ${fetchErr.message}`, fallbackToP2P: true };
+      return { ok: false, error_type: 'STAGING_UNAVAILABLE', reason: `Fetch failed: ${fetchErr.message}`, fallbackToP2P: true };
     }
 
     const { encryptedPayload, ivB64, chunks, fileName, mimeType, fileMd5 } = payload;
@@ -144,8 +152,9 @@
     let totalBytes = 0;
     try {
       if (Array.isArray(chunks) && chunks.length > 0) {
-        for (let i = 0; i < chunks.length; i++) {
-          const ch = chunks[i];
+        const orderedChunks = [...chunks].sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+        for (let i = 0; i < orderedChunks.length; i++) {
+          const ch = orderedChunks[i];
           const idx = typeof ch.index === 'number' ? ch.index : i;
           const iv = b64ToBytes(ch.ivB64 || ch.iv);
           const ct = b64ToBytes(ch.ciphertextB64 || ch.ciphertext);
@@ -181,10 +190,11 @@
         totalBytes = dec.byteLength;
       }
     } catch (decErr) {
-      // AES-GCM decrypt failure = authentication tag mismatch (file tampered or wrong key)
+      // AES-GCM decrypt failure = authentication tag mismatch (file tampered, AAD mismatch, or wrong key)
       return {
         ok: false,
-        reason: `Decryption failed — file may be corrupted or the session key is incorrect. (${decErr.message})`,
+        error_type: 'DECRYPT_AAD_MISMATCH',
+        reason: `Decryption failed (AAD/key mismatch) — file may be corrupted or the session key is incorrect. (${decErr.message})`,
         fallbackToP2P: false,
       };
     }
