@@ -203,7 +203,7 @@ router.post('/login', authLimiter, async (req, res) => {
       logStructured('WARN', 'admin_login_failed', {
         requestId: req.requestId || 'unknown',
         emailMatched: Boolean(emailOk),
-        passwordMatched: Boolean(passOk),
+        secretMatched: Boolean(passOk),
       });
       return res.status(401).json({
         error: 'Unauthorized',

@@ -370,6 +370,21 @@ async function run() {
     }
   });
 
+  await test('verifyAdminPassword supports bare 64-hex SHA-256 and quoted env values', async () => {
+    const { verifyAdminPassword, isAdminPortalEmail } = require('../utils/adminAuth');
+    const prevEmail = process.env.ADMIN_PORTAL_EMAIL;
+    const prevHash = process.env.ADMIN_PORTAL_PASSWORD_HASH;
+    try {
+      process.env.ADMIN_PORTAL_EMAIL = '"test-operator@unit.local"';
+      process.env.ADMIN_PORTAL_PASSWORD_HASH = crypto.createHash('sha256').update('unit-test-op-pass').digest('hex');
+      assert.strictEqual(isAdminPortalEmail('test-operator@unit.local'), true);
+      assert.strictEqual(await verifyAdminPassword('unit-test-op-pass'), true);
+    } finally {
+      process.env.ADMIN_PORTAL_EMAIL = prevEmail;
+      process.env.ADMIN_PORTAL_PASSWORD_HASH = prevHash;
+    }
+  });
+
   console.log(`\nadmin_audit_console.test.cjs: ${passed} passed, ${failed} failed\n`);
   process.exit(failed > 0 ? 1 : 0);
 }
