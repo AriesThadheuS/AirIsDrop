@@ -37,6 +37,7 @@ const {
   consumeBiometricChallenge,
   checkBiometricLockout,
   recordBiometricAttempt,
+  recordPipelineEvent,
 } = require('../services/biometricTelemetry');
 
 const router = express.Router();
@@ -885,6 +886,7 @@ router.post('/upload-staged', verifyToken, (req, res, next) => {
       createdAt: new Date().toISOString(),
       expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
       status: 'STAGED',
+      statusActive: true,
       message: 'File staged successfully',
       // Encrypted link info — sender passes sessionKey to receiver via WebRTC METADATA
       encryptedLinkStored,
@@ -1196,6 +1198,16 @@ router.put('/update-pin', verifyToken, superUser.middleware, async (req, res) =>
 //   4. If match: Lock file to sender, broadcast session to receivers
 // ─────────────────────────────────────────────────────────────────────────────
 
+// ─── POST /api/v1/transfer/telemetry-event ───────────────────────────────────
+// Records masked pipeline transition counters (zero PII, zero embeddings).
+router.post('/telemetry-event', verifyToken, (req, res) => {
+  const userId = req.user?.id || req.user?.uid;
+  if (!userId) return err(res, 401, 'UNAUTHORIZED', 'Authentication required');
+  const recorded = recordPipelineEvent(req.body?.eventType);
+  if (!recorded) return err(res, 400, 'INVALID_EVENT', 'Unsupported pipeline telemetry event');
+  return res.json({ success: true });
+});
+
 // ─── GET /api/v1/transfer/biometric-challenge ────────────────────────────────
 // Issues a single-use, 60s TTL challenge nonce bound to (userId, sessionId)
 // to prevent replay of captured biometric landmark payloads.
@@ -1309,6 +1321,7 @@ router.post('/grab', verifyToken, biometricLimiter, async (req, res) => {
       // ── PART 1B-5: Ownership verification — strict check ────────────────
       if (similarity < BIOMETRIC_THRESHOLD) {
         recordBiometricAttempt(senderUserId, false, similarity, Date.now() - _grabStartMs, similarity === 0);
+        recordPipelineEvent('identity_mismatch');
         console.warn(
           `[TransferAPI] GRAB DENIED: Wrong hand for user ${senderUserId}. ` +
           `Similarity ${(similarity * 100).toFixed(1)}% < threshold ${(BIOMETRIC_THRESHOLD * 100).toFixed(0)}%`
@@ -1316,7 +1329,7 @@ router.post('/grab', verifyToken, biometricLimiter, async (req, res) => {
         
         // Return 403 WRONG_USER_HAND — covers both "wrong person's hand" and "below threshold"
         return err(res, 403, 'WRONG_USER_HAND', 
-          `⚠️ WRONG HAND: This hand does not match the registered biometric for this account. ` +
+          `⚠️ WRONG HAND: No data grabbed — unauthorized biometric for this account. ` +
           `Transfer blocked. (Similarity: ${(similarity * 100).toFixed(1)}%, required ≥${(BIOMETRIC_THRESHOLD * 100).toFixed(0)}%)`
         );
       }
@@ -1388,6 +1401,7 @@ router.post('/grab', verifyToken, biometricLimiter, async (req, res) => {
 
       return ok(res, {
         status: 'GRABBED',
+        statusActive: true,
         similarity: parseFloat((similarity * 100).toFixed(1)),
         senderVerified: true,
         senderPlanTier: effectiveGrabTier,
@@ -1417,12 +1431,15 @@ router.post('/grab', verifyToken, biometricLimiter, async (req, res) => {
 // ─────────────────────────────────────────────────────────────────────────────
 
 router.post('/ungrab', verifyToken, biometricLimiter, async (req, res) => {
+  const _ungrabStartMs = Date.now();
   try {
     const {
       stagingSessionId,
       openHandHash,         // SHA-256 hash of open hand landmarks
       openHandLandmarks,    // 21-point MediaPipe landmarks for verification
       pin,                  // SEC-PIN: optional 4-8 digit PIN to verify against stored pin_hash
+      challengeNonce,       // Optional single-use replay-defense nonce
+      releaseTransition,    // Optional 'CLOSED_FIST->OPEN_PALM' FSM latch marker
     } = req.body;
 
     // SECURITY FIX: Extract userId from authenticated user, not request body
@@ -1431,8 +1448,22 @@ router.post('/ungrab', verifyToken, biometricLimiter, async (req, res) => {
       return err(res, 401, 'UNAUTHORIZED', 'Authentication required');
     }
 
+    const lockout = checkBiometricLockout(receiverUserId);
+    if (lockout.locked) {
+      return err(res, 429, 'BIOMETRIC_LOCKED_OUT',
+        `Too many failed biometric attempts. Retry in ${lockout.retryAfterSeconds}s.`
+      );
+    }
+
     if (!stagingSessionId || !openHandHash) {
       return err(res, 400, 'MISSING_PARAMS', 'stagingSessionId and openHandHash required');
+    }
+
+    if (challengeNonce) {
+      const challengeRes = consumeBiometricChallenge(challengeNonce, receiverUserId, stagingSessionId);
+      if (!challengeRes.valid) {
+        return err(res, 403, 'BIOMETRIC_CHALLENGE_INVALID', `Challenge verification failed (${challengeRes.reason}).`);
+      }
     }
 
     // CULPRIT 7 FIX: Verify receiver's registered biometric against current UNGRAB gesture
@@ -1477,11 +1508,18 @@ router.post('/ungrab', verifyToken, biometricLimiter, async (req, res) => {
       }
 
       if (similarity < BIOMETRIC_THRESHOLD) {
+        recordBiometricAttempt(receiverUserId, false, similarity, Date.now() - _ungrabStartMs, similarity === 0);
+        recordPipelineEvent('identity_mismatch');
         console.warn(`[TransferAPI] UNGRAB: Wrong hand for user ${receiverUserId}, similarity ${similarity} < threshold ${BIOMETRIC_THRESHOLD}`);
         return err(res, 403, 'WRONG_USER_HAND',
-          `⚠️ WRONG HAND: This hand does not match the registered biometric for receiver account. ` +
+          `⚠️ WRONG HAND: No data grabbed — unauthorized biometric for receiver account. ` +
           `(Similarity: ${(similarity * 100).toFixed(1)}%, required ≥${(BIOMETRIC_THRESHOLD * 100).toFixed(0)}%)`
         );
+      }
+
+      recordBiometricAttempt(receiverUserId, true, similarity, Date.now() - _ungrabStartMs, false);
+      if (releaseTransition === 'CLOSED_FIST->OPEN_PALM') {
+        recordPipelineEvent('gesture_release');
       }
 
       // ── SEC-PIN: Verify PIN if one was set on this session ────────────────────
@@ -1503,11 +1541,11 @@ router.post('/ungrab', verifyToken, biometricLimiter, async (req, res) => {
         }
       }
 
-      // Similarity passed — fetch session and initiate transfer
+      // Similarity passed — re-verify DB status === 'GRABBED' (server-authoritative)
       const [sessions] = await pool.execute(
-        `SELECT session_id, sender_id, file_name, file_size_bytes, status,
+        `SELECT session_id, sender_id, file_name, file_size_bytes, status, expires_at,
                 sender_plan_tier, pro_window_expires_at
-         FROM encrypted_sessions WHERE session_id = ? AND status = 'GRABBED'`,
+         FROM encrypted_sessions WHERE session_id = ? LIMIT 1`,
         [stagingSessionId]
       );
 
@@ -1516,6 +1554,14 @@ router.post('/ungrab', verifyToken, biometricLimiter, async (req, res) => {
       }
 
       const session = sessions[0];
+      const isRowExpired = session.status === 'EXPIRED' || (session.expires_at && new Date(session.expires_at) < new Date());
+      if (isRowExpired) {
+        recordPipelineEvent('expired_status_block');
+        return err(res, 410, 'SESSION_EXPIRED', 'Transfer session expired or timed out before decryption unlock');
+      }
+      if (session.status !== 'GRABBED') {
+        return err(res, 404, 'SESSION_NOT_GRABBED', 'Transfer session not in GRABBED status (sender may not have verified)');
+      }
 
       // ── G1 FIX: PRO multi-receiver vs FREE single-receiver ───────────────
       // FREE: atomic TRANSFERRED transition (original behaviour, one receiver locks it)
@@ -1606,6 +1652,7 @@ router.post('/ungrab', verifyToken, biometricLimiter, async (req, res) => {
 
         return ok(res, {
           status: 'PRO_DOWNLOAD',
+          statusActive: true,
           senderPlanTier:     dbPlanTier,
           isProWindow:        true,
           proWindowExpiresAt: dbWindowExpiry ? dbWindowExpiry.toISOString() : null,
@@ -1648,6 +1695,7 @@ router.post('/ungrab', verifyToken, biometricLimiter, async (req, res) => {
 
         return ok(res, {
           status:        'TRANSFERRED',
+          statusActive:  true,
           senderPlanTier: dbPlanTier,
           isProWindow:   false,
           similarity:    (similarity * 100).toFixed(1),

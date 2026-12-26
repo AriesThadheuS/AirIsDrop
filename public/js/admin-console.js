@@ -149,6 +149,7 @@
     const dlq = data.webhookRetryQueue?.stats || {};
     const bio = data.biometricTelemetry || {};
     const bands = bio.matchBands || {};
+    const pt = bio.pipelineTransitions || {};
     panelRoot.appendChild(renderKeyValueCards([
       { label: 'MySQL Connected', value: data.database?.connected ? 'OK (' + data.database.latencyMs + 'ms)' : 'DOWN' },
       { label: 'Uptime / RSS', value: (rt.uptimeSeconds || 0) + 's / ' + (rt.rssMb || 0) + ' MB' },
@@ -158,6 +159,7 @@
       { label: 'Match Bands (<70/85/95/+)', value: [bands.lt_0_70 || 0, bands['0_70_to_0_85'] || 0, bands['0_85_to_0_95'] || 0, bands.gte_0_95 || 0].join(' / ') },
       { label: 'Bio Avg Latency', value: (bio.avgLatencyMs || 0) + ' ms' },
       { label: 'Lockouts / Replays', value: (bio.lockoutTriggered || 0) + ' / ' + (bio.replayBlocked || 0) },
+      { label: 'Pipeline (Hib/Rel/Mis/Exp)', value: [pt.hibernate_waits || 0, pt.gesture_releases || 0, pt.identity_mismatches || 0, pt.expired_status_blocks || 0].join(' / ') },
     ]));
     panelRoot.appendChild(makeEl('h3', 'text-sm font-semibold text-slate-300 mb-2', 'Recent Redacted Logs'));
     panelRoot.appendChild(renderTable(

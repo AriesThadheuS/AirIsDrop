@@ -286,6 +286,7 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
 <script src="js/e2e-crypto.js"></script>
 <script src="js/signaling-init.js"></script>
 <script src="js/p2p-encrypted.js"></script>
+<script src="js/hand-fsm.js"></script>
 <script src="js/hand-tracking.js"></script>
 <script src="js/ultrasonic.js"></script>
 <script src="js/ux-engine.js"></script>
@@ -630,6 +631,18 @@ document.addEventListener('DOMContentLoaded', () => {
         window._activeSessionKey = stageData.data.sessionKey;
         window._activeSessionId  = sessionId;
       }
+      window._senderDbStatusActive = false;
+
+      let challengeNonce = null;
+      try {
+        const chRes = await fetch(apiBase + "/api/v1/transfer/biometric-challenge?sessionId=" + encodeURIComponent(sessionId), {
+          headers: token ? { "Authorization": "Bearer " + token } : {}
+        });
+        if (chRes.ok) {
+          const chData = await chRes.json().catch(() => ({}));
+          challengeNonce = chData.nonce || null;
+        }
+      } catch (_) {}
 
       window.showToast?.("Verifying GRAB biometric…", "info");
       if (statusEl) statusEl.textContent = "VERIFYING BIOMETRIC GRAB…";
@@ -643,7 +656,8 @@ document.addEventListener('DOMContentLoaded', () => {
         body: JSON.stringify({
           stagingSessionId: sessionId,
           closedFistHash: gestureDetail.hash || "grab_verified",
-          closedFistLandmarks: gestureDetail.landmarks || []
+          closedFistLandmarks: gestureDetail.landmarks || [],
+          ...(challengeNonce ? { challengeNonce } : {})
         })
       });
 
@@ -992,19 +1006,31 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  /* — Gesture event from hand-tracking.js — */
+  /* — Gesture event from hand-tracking.js (with FSM hysteresis + status=true latch) — */
   let _grabInProgress = false;
+  if (typeof window.HandGestureFSM === "function" && !window._senderReleaseFsm) {
+    window._senderReleaseFsm = new window.HandGestureFSM(null, { minHoldFrames: 2 });
+  }
   window.addEventListener("handGesture", async (e) => {
+    window._senderReleaseFsm?.processLandmarks(e.detail?.landmarks, { handedness: e.detail?.handedness });
     if (e.detail?.gesture === "closed_fist" && !_grabInProgress) {
       if (stagedFiles.length > 0 || textArea?.value.trim()) {
         _grabInProgress = true;
-        try { await performGrab(e.detail); } finally { _grabInProgress = false; }
+        try {
+          await performGrab(e.detail);
+          if (window._activeSessionId) { window._senderDbStatusActive = true; window._senderReleaseFsm?.resetReleaseSequence(); window._senderReleaseFsm?.setState("CLOSED_FIST"); }
+        } finally { _grabInProgress = false; }
       } else {
         // DEADFALL R-08 FIX: explicit warning when gesture fires with no staged payload
         window.showToast?.('Stage at least one file or enter text before grabbing', 'warning', 5000);
         const statusEl = document.getElementById('beacon-status-top');
         if (statusEl) statusEl.textContent = '⚠ STAGE A FILE FIRST — nothing to send';
       }
+      return;
+    }
+    if (e.detail?.gesture === "open_hand" && window._senderDbStatusActive && window._senderReleaseFsm?.consumeReleaseSequence()) {
+      const statusEl = document.getElementById('beacon-status-top');
+      if (statusEl) statusEl.textContent = 'OPEN PALM RELEASE LATCHED ✓ — Ready for Receiver';
     }
   });
 });

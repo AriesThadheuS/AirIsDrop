@@ -34,6 +34,12 @@ const _telemetry = {
     '0_85_to_0_95': 0,
     gte_0_95: 0,
   },
+  pipelineTransitions: {
+    hibernate_waits: 0,
+    gesture_releases: 0,
+    identity_mismatches: 0,
+    expired_status_blocks: 0,
+  },
 };
 
 function issueBiometricChallenge(userId, sessionId = 'global') {
@@ -114,6 +120,20 @@ function recordBiometricAttempt(userId, success, similarity = 0, latencyMs = 0, 
   return { locked: lockedUntil > 0, failures, lockedUntil };
 }
 
+const PIPELINE_EVENT_MAP = {
+  hibernate_wait: 'hibernate_waits',
+  gesture_release: 'gesture_releases',
+  identity_mismatch: 'identity_mismatches',
+  expired_status_block: 'expired_status_blocks',
+};
+
+function recordPipelineEvent(eventType) {
+  const key = PIPELINE_EVENT_MAP[String(eventType || '')];
+  if (!key) return false;
+  _telemetry.pipelineTransitions[key] += 1;
+  return true;
+}
+
 function getBiometricSummary() {
   const avgLatencyMs = _telemetry.totalVerifications > 0
     ? Math.round(_telemetry.latencySumMs / _telemetry.totalVerifications)
@@ -125,6 +145,7 @@ function getBiometricSummary() {
     replayBlocked: _telemetry.replayBlocked,
     avgLatencyMs,
     matchBands: { ..._telemetry.matchBands },
+    pipelineTransitions: { ..._telemetry.pipelineTransitions },
   };
 }
 
@@ -140,6 +161,10 @@ function _resetForTests() {
   _telemetry.matchBands['0_70_to_0_85'] = 0;
   _telemetry.matchBands['0_85_to_0_95'] = 0;
   _telemetry.matchBands.gte_0_95 = 0;
+  _telemetry.pipelineTransitions.hibernate_waits = 0;
+  _telemetry.pipelineTransitions.gesture_releases = 0;
+  _telemetry.pipelineTransitions.identity_mismatches = 0;
+  _telemetry.pipelineTransitions.expired_status_blocks = 0;
 }
 
 module.exports = {
@@ -147,6 +172,7 @@ module.exports = {
   consumeBiometricChallenge,
   checkBiometricLockout,
   recordBiometricAttempt,
+  recordPipelineEvent,
   getBiometricSummary,
   _resetForTests,
 };

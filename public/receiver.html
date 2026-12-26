@@ -345,6 +345,7 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
 <script src="js/ultrasonic.js"></script>
 <script src="js/ux-engine.js"></script>
 <script src="js/trusted-senders.js"></script>
+<script src="js/hand-fsm.js"></script>
 <script src="js/hand-tracking.js"></script>
 <script src="js/receiver-handshake-v6.js"></script>
 <!-- v6 Modules -->
@@ -692,17 +693,51 @@ document.addEventListener('DOMContentLoaded', () => {
         if (statusEl) statusEl.textContent = best.status === 'GRABBED'
           ? 'SENDER GRAB LOCKED — SHOW OPEN PALM'
           : 'INCOMING BIOMETRIC PAYLOAD DETECTED!';
+        window._rxPipelineFsm?.transition('WAITING_GESTURE', { sessionId: best.stagingSessionId });
       }
     } catch (_) { /* poll errors are non-fatal */ }
   }
-  pollIncomingTransfer();
-  const _rxPollTimer = setInterval(pollIncomingTransfer, 2000);
+  if (typeof window.ReceiverPipelineFSM === 'function' && !window._rxPipelineFsm) {
+    window._rxPipelineFsm = new window.ReceiverPipelineFSM((nextState) => {
+      if (nextState === 'HIBERNATING') {
+        const apiBase = (window.__AIRISDROP_API_BASE || window._API_BASE || window.location.origin).replace(/\/+$/, '');
+        const token = sessionStorage.getItem('airisdrop_token') || localStorage.getItem('airisdrop_token');
+        if (token) {
+          fetch(`${apiBase}/api/v1/transfer/telemetry-event`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+            body: JSON.stringify({ eventType: 'hibernate_wait' })
+          }).catch(() => {});
+        }
+      }
+    });
+  }
+  let _rxPollTimer = null;
+  function _scheduleRxPoll() {
+    if (_rxPollTimer) clearTimeout(_rxPollTimer);
+    const delay = window._rxPipelineFsm
+      ? window._rxPipelineFsm.getRecommendedPollMs(document.hidden)
+      : (document.hidden ? 15000 : 2000);
+    if (delay > 0) {
+      _rxPollTimer = setTimeout(async () => {
+        await pollIncomingTransfer();
+        _scheduleRxPoll();
+      }, delay);
+    }
+  }
+  pollIncomingTransfer().finally(_scheduleRxPoll);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && !window._activeStagingSessionId) {
+      pollIncomingTransfer().finally(_scheduleRxPoll);
+    }
+  });
   window.addEventListener('grabActive', () => {
     window._activeStagingSessionId = null;
-    pollIncomingTransfer();
+    window._rxPipelineFsm?.transition('HIBERNATING');
+    pollIncomingTransfer().finally(_scheduleRxPoll);
   });
   window.addEventListener('pagehide', () => {
-    clearInterval(_rxPollTimer);
+    if (_rxPollTimer) { clearInterval(_rxPollTimer); clearTimeout(_rxPollTimer); }
     // Stop microphone and clean up AudioContext on page unload
     if (window._rxUltrasonicFSK) {
       try { window._rxUltrasonicFSK.stop(); } catch (_) {}
@@ -933,6 +968,18 @@ document.addEventListener('DOMContentLoaded', () => {
         }
       }
 
+      window._rxPipelineFsm?.transition('STATUS_CHECK', { sessionId });
+      let challengeNonce = null;
+      try {
+        const chRes = await fetch(`${apiBase}/api/v1/transfer/biometric-challenge?sessionId=${encodeURIComponent(sessionId)}`, {
+          headers: token ? { "Authorization": "Bearer " + token } : {}
+        });
+        if (chRes.ok) {
+          const chData = await chRes.json().catch(() => ({}));
+          challengeNonce = chData.nonce || null;
+        }
+      } catch (_) {}
+
       let response = await fetch(`${apiBase}/api/v1/transfer/ungrab`, {
         method: "POST",
         headers: {
@@ -943,6 +990,8 @@ document.addEventListener('DOMContentLoaded', () => {
           stagingSessionId: sessionId,
           openHandHash:      ungrabHash,
           openHandLandmarks: ungrabLandmarks,
+          releaseTransition: 'CLOSED_FIST->OPEN_PALM',
+          ...(challengeNonce ? { challengeNonce } : {})
         })
       });
 
@@ -983,13 +1032,26 @@ document.addEventListener('DOMContentLoaded', () => {
             setTimeout(() => rxBanner.remove(), 12000);
           }
         } else if (isWrongUser) {
-          window.showToast?.('⚠️ WRONG HAND: This hand does not match the registered biometric for your account.', 'error', 8000);
-          if (statusEl) statusEl.textContent = '⚠️ WRONG USER HAND — RETRY';
+          window._rxPipelineFsm?.transition('UNAUTHORIZED_BIOMETRIC');
+          window.showToast?.('⚠️ No data grabbed — unauthorized biometric for your account.', 'error', 8000);
+          if (statusEl) statusEl.textContent = '⚠️ NO DATA GRABBED — UNAUTHORIZED BIOMETRIC';
         } else {
+          window._rxPipelineFsm?.transition('UNAUTHORIZED_BIOMETRIC');
           window.showToast?.('UNGRAB Rejected: ' + (data.message || raw.message), 'error', 8000);
           if (statusEl) statusEl.textContent = '⚠️ BIOMETRIC MISMATCH — RETRY';
         }
         console.warn('[Receiver] UNGRAB biometric verification failed:', data.message || raw.message);
+        return;
+      }
+
+      if (response.status === 410 || (data.error_type || raw.error_type) === 'SESSION_EXPIRED') {
+        window._rxPipelineFsm?.transition('SESSION_EXPIRED');
+        window.showToast?.('⏱ SESSION EXPIRED — Transfer timed out before decryption unlock.', 'warning', 7000);
+        const statusEl = document.getElementById('transfer-status-label');
+        if (statusEl) statusEl.textContent = '⏱ SESSION EXPIRED — TIMED OUT';
+        window._activeStagingSessionId = null;
+        window._activeIsProWindow = false;
+        window._activeProWindowExpiresAt = null;
         return;
       }
 
@@ -1002,6 +1064,8 @@ document.addEventListener('DOMContentLoaded', () => {
         window._activeProWindowExpiresAt = null;
         return;
       }
+
+      window._rxPipelineFsm?.transition('DECRYPT_READY', { sessionId });
 
       window.showToast?.('UNGRAB Verified ✓ — Transfer initiated (' + data.similarity + '% biometric match)', 'success', 5000);
       console.log('[Receiver] UNGRAB successful:', data);
