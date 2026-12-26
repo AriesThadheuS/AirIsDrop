@@ -311,6 +311,64 @@ async function run() {
     }
   });
 
+  await test('POST /api/admin/admins & POST/GET /api/admin/users enforce RBAC, validate input, and redact secrets', async () => {
+    const pool = require('../config/mysql');
+    const origExec = pool.execute;
+    const queries = [];
+    pool.execute = async (sql, params) => {
+      queries.push({ sql, params });
+      if (sql.includes('INSERT INTO users')) return [{ insertId: 901 }];
+      if (sql.includes('FROM users')) {
+        return [[{ id: 901, username: 'alice_test', email: 'alice@unit.test', plan_tier: 'PRO', role: 'user', created_at: new Date().toISOString() }]];
+      }
+      return [[]];
+    };
+
+    try {
+      const addAdminLayer = adminRoutes.stack.find((l) => l.route && l.route.path === '/admins' && l.route.methods.post);
+      const addUserLayer = adminRoutes.stack.find((l) => l.route && l.route.path === '/users' && l.route.methods.post);
+      const listUsersLayer = adminRoutes.stack.find((l) => l.route && l.route.path === '/users' && l.route.methods.get);
+      assert.ok(addAdminLayer && addUserLayer && listUsersLayer, 'Provisioning routes must exist');
+      assert.ok(addAdminLayer.route.stack.some((s) => s.handle === adminRoutes.requireAdminPortal));
+      assert.ok(addUserLayer.route.stack.some((s) => s.handle === adminRoutes.requireAdminPortal));
+      assert.ok(listUsersLayer.route.stack.some((s) => s.handle === adminRoutes.requireAdminPortal));
+
+      const addAdminHandler = addAdminLayer.route.stack[addAdminLayer.route.stack.length - 1].handle;
+      const addUserHandler = addUserLayer.route.stack[addUserLayer.route.stack.length - 1].handle;
+      const listUsersHandler = listUsersLayer.route.stack[listUsersLayer.route.stack.length - 1].handle;
+
+      // 1) POST /admins -> 201 and never echoes password/hash
+      const resAdm = mockRes();
+      await addAdminHandler({ body: { email: 'newop@unit.test', password: 'StrongUnitPassword123', label: 'SecOps' }, adminUser: { email: 'test-operator@unit.local' } }, resAdm);
+      assert.strictEqual(resAdm.statusCode, 201);
+      assert.strictEqual(resAdm.body.status, 'created');
+      assert.ok(!JSON.stringify(resAdm.body).includes('StrongUnitPassword123'));
+
+      // 2) POST /users weak password -> 400 WEAK_PASSWORD
+      const resWeak = mockRes();
+      await addUserHandler({ body: { email: 'alice@unit.test', password: '123' } }, resWeak);
+      assert.strictEqual(resWeak.statusCode, 400);
+      assert.strictEqual(resWeak.body.code, 'WEAK_PASSWORD');
+
+      // 3) POST /users valid -> 201 and masked email, no password_hash
+      const resUsr = mockRes();
+      await addUserHandler({ body: { username: 'alice_test', email: 'alice@unit.test', password: 'UserUnitPass123', planTier: 'PRO', role: 'user' } }, resUsr);
+      assert.strictEqual(resUsr.statusCode, 201);
+      assert.strictEqual(resUsr.body.user.id, 901);
+      assert.ok(!JSON.stringify(resUsr.body).includes('UserUnitPass123'));
+      assert.ok(!JSON.stringify(resUsr.body).includes('password_hash'));
+
+      // 4) GET /users?q=alice -> masked email list
+      const resList = mockRes();
+      await listUsersHandler({ query: { q: 'alice' } }, resList);
+      assert.strictEqual(resList.statusCode, 200);
+      assert.strictEqual(resList.body.users.length, 1);
+      assert.strictEqual(resList.body.users[0].emailMasked, 'al***@unit.test');
+    } finally {
+      pool.execute = origExec;
+    }
+  });
+
   console.log(`\nadmin_audit_console.test.cjs: ${passed} passed, ${failed} failed\n`);
   process.exit(failed > 0 ? 1 : 0);
 }

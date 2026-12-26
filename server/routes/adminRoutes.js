@@ -177,8 +177,27 @@ router.post('/login', authLimiter, async (req, res) => {
       return res.status(400).json({ error: 'Bad Request', code: 'MISSING_CREDENTIALS', error_type: 'MISSING_CREDENTIALS' });
     }
 
-    const emailOk = isAdminPortalEmail(candidateEmail);
-    const passOk = await verifyAdminPassword(password);
+    let emailOk = isAdminPortalEmail(candidateEmail);
+    let passOk = emailOk ? await verifyAdminPassword(password) : false;
+
+    // Fallback: verify against provisioned DB admin_users if not matched by primary env operator
+    if (!emailOk || !passOk) {
+      try {
+        const [adminRows] = await pool.execute(
+          `SELECT email, password_hash, role FROM admin_users WHERE LOWER(email) = ? LIMIT 1`,
+          [candidateEmail]
+        );
+        if (adminRows.length > 0 && adminRows[0].password_hash) {
+          const dbMatch = await bcrypt.compare(password, adminRows[0].password_hash);
+          if (dbMatch) {
+            emailOk = true;
+            passOk = true;
+          }
+        }
+      } catch (_) {
+        // admin_users table may not exist yet in unit-test or fresh DB; non-fatal
+      }
+    }
 
     if (!emailOk || !passOk) {
       logStructured('WARN', 'admin_login_failed', {
@@ -534,5 +553,179 @@ router.get('/audit/repo', requireAdminPortal, (req, res) => {
 router.maskEmail = maskEmail;
 router.requireAdminPortal = requireAdminPortal;
 router.verifyAdminPassword = verifyAdminPassword;
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+async function ensureAdminUsersTable() {
+  await pool.execute(`
+    CREATE TABLE IF NOT EXISTS admin_users (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      email VARCHAR(255) NOT NULL UNIQUE,
+      password_hash VARCHAR(255) NOT NULL,
+      label VARCHAR(100) DEFAULT 'Admin Operator',
+      role VARCHAR(50) NOT NULL DEFAULT 'admin_auditor',
+      created_by VARCHAR(255) DEFAULT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci
+  `);
+}
+
+/**
+ * POST /api/admin/admins
+ * RBAC-protected Add Admin workflow. Hashes password with bcrypt, persists to MySQL admin_users,
+ * and never mutates production Render env or echoes plaintext secrets.
+ */
+router.post('/admins', requireAdminPortal, async (req, res) => {
+  try {
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const label = typeof req.body?.label === 'string' && req.body.label.trim()
+      ? req.body.label.trim().slice(0, 100)
+      : 'Admin Operator';
+
+    if (!EMAIL_RE.test(email)) {
+      return res.status(400).json({ error: 'Bad Request', code: 'INVALID_EMAIL', detail: 'Valid admin email is required.' });
+    }
+    if (password.length < 8) {
+      return res.status(400).json({ error: 'Bad Request', code: 'WEAK_PASSWORD', detail: 'Admin password must be at least 8 characters.' });
+    }
+
+    await ensureAdminUsersTable();
+    const passwordHash = await bcrypt.hash(password, 12);
+    await pool.execute(
+      `INSERT INTO admin_users (email, password_hash, label, role, created_by)
+       VALUES (?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE password_hash = VALUES(password_hash), label = VALUES(label), updated_at = NOW()`,
+      [email, passwordHash, label, ADMIN_JWT_ROLE, maskEmail(req.adminUser?.email || 'admin')]
+    );
+
+    logStructured('INFO', 'admin_provisioned', {
+      emailMasked: maskEmail(email),
+      role: ADMIN_JWT_ROLE,
+    });
+
+    const allowLocalSync = process.env.ALLOW_LOCAL_ENV_ADMIN_SYNC === 'true' && process.env.NODE_ENV !== 'production';
+    return res.status(201).json({
+      status: 'created',
+      admin: {
+        emailMasked: maskEmail(email),
+        label,
+        role: ADMIN_JWT_ROLE,
+      },
+      ...(allowLocalSync ? {
+        localEnvSyncHint: {
+          enabled: true,
+          envKeys: ['ADMIN_PORTAL_EMAIL', 'ADMIN_PORTAL_PASSWORD_HASH'],
+          note: 'Local non-production env sync enabled; update local .env manually if promoting primary env operator.',
+        },
+      } : {}),
+    });
+  } catch (err) {
+    logStructured('ERROR', 'admin_provision_failed', { errorMessage: err?.message || 'unknown' });
+    return res.status(500).json({ error: 'Internal Server Error', code: 'ADMIN_PROVISION_FAILED' });
+  }
+});
+
+/**
+ * POST /api/admin/users
+ * RBAC-protected Add User workflow. Creates a user in MySQL users table with bcrypt password hash.
+ */
+router.post('/users', requireAdminPortal, async (req, res) => {
+  try {
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    const rawUsername = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
+    const username = (rawUsername || email.split('@')[0] || 'user').slice(0, 64);
+    const allowedPlans = new Set(['FREE', 'PRO', 'ENTERPRISE']);
+    const planTier = allowedPlans.has(String(req.body?.planTier || '').toUpperCase())
+      ? String(req.body.planTier).toUpperCase()
+      : 'FREE';
+    const allowedRoles = new Set(['user', 'supervisor']);
+    const role = allowedRoles.has(String(req.body?.role || '').toLowerCase())
+      ? String(req.body.role).toLowerCase()
+      : 'user';
+
+    if (!EMAIL_RE.test(email)) {
+      return res.status(400).json({ error: 'Bad Request', code: 'INVALID_EMAIL', detail: 'Valid user email is required.' });
+    }
+    if (password.length < 6) {
+      return res.status(400).json({ error: 'Bad Request', code: 'WEAK_PASSWORD', detail: 'User password must be at least 6 characters.' });
+    }
+
+    const passwordHash = await bcrypt.hash(password, 10);
+    const [result] = await pool.execute(
+      `INSERT INTO users (username, email, password_hash, plan_tier, role)
+       VALUES (?, ?, ?, ?, ?)`,
+      [username, email, passwordHash, planTier, role]
+    );
+
+    logStructured('INFO', 'admin_user_provisioned', {
+      emailMasked: maskEmail(email),
+      planTier,
+      role,
+    });
+
+    return res.status(201).json({
+      status: 'created',
+      user: {
+        id: result?.insertId ?? null,
+        username,
+        emailMasked: maskEmail(email),
+        planTier,
+        role,
+      },
+    });
+  } catch (err) {
+    if (err?.code === 'ER_DUP_ENTRY') {
+      return res.status(409).json({ error: 'Conflict', code: 'EMAIL_ALREADY_EXISTS', detail: 'A user with that email already exists.' });
+    }
+    logStructured('ERROR', 'admin_user_provision_failed', { errorMessage: err?.message || 'unknown' });
+    return res.status(500).json({ error: 'Internal Server Error', code: 'USER_PROVISION_FAILED' });
+  }
+});
+
+/**
+ * GET /api/admin/users
+ * Lists masked users with optional ?q= search filter (zero passwords/hashes).
+ */
+router.get('/users', requireAdminPortal, async (req, res) => {
+  try {
+    const q = typeof req.query?.q === 'string' ? req.query.q.trim() : '';
+    let rows;
+    if (q) {
+      const like = `%${q.slice(0, 64)}%`;
+      [rows] = await pool.execute(
+        `SELECT id, username, email, plan_tier, role, created_at
+         FROM users
+         WHERE email LIKE ? OR username LIKE ?
+         ORDER BY created_at DESC
+         LIMIT 50`,
+        [like, like]
+      );
+    } else {
+      [rows] = await pool.execute(
+        `SELECT id, username, email, plan_tier, role, created_at
+         FROM users
+         ORDER BY created_at DESC
+         LIMIT 50`
+      );
+    }
+
+    return res.json({
+      status: 'ok',
+      users: (rows || []).map((u) => ({
+        id: u.id,
+        username: u.username || 'user',
+        emailMasked: maskEmail(u.email),
+        planTier: u.plan_tier || 'FREE',
+        role: u.role || 'user',
+        createdAt: u.created_at,
+      })),
+    });
+  } catch (err) {
+    return res.status(500).json({ error: 'Internal Server Error', code: 'USER_LIST_FAILED', detail: err?.message || 'unknown' });
+  }
+});
 
 module.exports = router;

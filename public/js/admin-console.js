@@ -590,6 +590,179 @@
     });
   }
 
+  function renderProvisioningTab(data) {
+    clearEl(panelRoot);
+    const users = data.users || [];
+    panelRoot.appendChild(renderKeyValueCards([
+      { label: 'Visible Users', value: users.length },
+      { label: 'Provisioning RBAC', value: 'admin_auditor' },
+      { label: 'Password Hashing', value: 'bcrypt (10/12)' },
+      { label: 'PII Masking', value: 'ACTIVE' },
+    ]));
+
+    const grid = makeEl('div', 'grid grid-cols-1 lg:grid-cols-2 gap-5 mb-6');
+
+    // Card 1: Add Admin Form
+    const adminCard = makeEl('form', 'p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3');
+    adminCard.setAttribute('autocomplete', 'off');
+    adminCard.appendChild(makeEl('h3', 'text-sm font-bold text-white', 'Add Admin Operator (MySQL admin_users)'));
+    const admEmail = document.createElement('input');
+    admEmail.type = 'email';
+    admEmail.required = true;
+    admEmail.placeholder = 'new-operator@domain';
+    admEmail.className = 'w-full px-3 py-2 min-h-[44px] rounded-lg bg-slate-900 border border-slate-700 text-xs text-white';
+    const admPass = document.createElement('input');
+    admPass.type = 'password';
+    admPass.required = true;
+    admPass.autocomplete = 'new-password';
+    admPass.placeholder = 'Temporary password (min 8 chars)';
+    admPass.className = 'w-full px-3 py-2 min-h-[44px] rounded-lg bg-slate-900 border border-slate-700 text-xs text-white';
+    const admLabel = document.createElement('input');
+    admLabel.type = 'text';
+    admLabel.placeholder = 'Role label (e.g. Security Auditor)';
+    admLabel.className = 'w-full px-3 py-2 min-h-[44px] rounded-lg bg-slate-900 border border-slate-700 text-xs text-white';
+    const admBtn = makeEl('button', 'px-4 py-2 min-h-[44px] rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold', 'Provision Admin');
+    admBtn.type = 'submit';
+    const admMsg = makeEl('div', 'text-xs text-slate-300 font-mono hidden');
+    adminCard.appendChild(admEmail);
+    adminCard.appendChild(admPass);
+    adminCard.appendChild(admLabel);
+    adminCard.appendChild(admBtn);
+    adminCard.appendChild(admMsg);
+
+    adminCard.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      const email = (admEmail.value || '').trim();
+      const password = admPass.value || '';
+      const label = (admLabel.value || '').trim();
+      admPass.value = '';
+      admMsg.classList.remove('hidden');
+      try {
+        const res = await apiFetch('/api/admin/admins', {
+          method: 'POST',
+          body: JSON.stringify({ email, password, label }),
+        });
+        admMsg.className = 'text-xs text-emerald-300 font-mono';
+        admMsg.textContent = '201 CREATED: ' + res.admin.emailMasked + ' (' + res.admin.role + ')';
+        admEmail.value = '';
+        admLabel.value = '';
+      } catch (err) {
+        admMsg.className = 'text-xs text-rose-300 font-mono';
+        admMsg.textContent = 'Provision Admin Failed: ' + err.message;
+        showBanner('Add Admin failed: ' + err.message);
+      }
+    });
+
+    // Card 2: Add User Form
+    const userCard = makeEl('form', 'p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3');
+    userCard.setAttribute('autocomplete', 'off');
+    userCard.appendChild(makeEl('h3', 'text-sm font-bold text-white', 'Add User (Aiven MySQL defaultdb.users)'));
+    const usrName = document.createElement('input');
+    usrName.type = 'text';
+    usrName.placeholder = 'Username (optional)';
+    usrName.className = 'w-full px-3 py-2 min-h-[44px] rounded-lg bg-slate-900 border border-slate-700 text-xs text-white';
+    const usrEmail = document.createElement('input');
+    usrEmail.type = 'email';
+    usrEmail.required = true;
+    usrEmail.placeholder = 'user@domain';
+    usrEmail.className = 'w-full px-3 py-2 min-h-[44px] rounded-lg bg-slate-900 border border-slate-700 text-xs text-white';
+    const usrPass = document.createElement('input');
+    usrPass.type = 'password';
+    usrPass.required = true;
+    usrPass.autocomplete = 'new-password';
+    usrPass.placeholder = 'Initial password (min 6 chars)';
+    usrPass.className = 'w-full px-3 py-2 min-h-[44px] rounded-lg bg-slate-900 border border-slate-700 text-xs text-white';
+    const selRow = makeEl('div', 'grid grid-cols-2 gap-2');
+    const usrPlan = document.createElement('select');
+    usrPlan.className = 'px-3 py-2 min-h-[44px] rounded-lg bg-slate-900 border border-slate-700 text-xs text-white';
+    ['FREE', 'PRO', 'ENTERPRISE'].forEach(function (p) {
+      const opt = document.createElement('option');
+      opt.value = p;
+      opt.textContent = 'Plan: ' + p;
+      usrPlan.appendChild(opt);
+    });
+    const usrRole = document.createElement('select');
+    usrRole.className = 'px-3 py-2 min-h-[44px] rounded-lg bg-slate-900 border border-slate-700 text-xs text-white';
+    ['user', 'supervisor'].forEach(function (r) {
+      const opt = document.createElement('option');
+      opt.value = r;
+      opt.textContent = 'Role: ' + r;
+      usrRole.appendChild(opt);
+    });
+    selRow.appendChild(usrPlan);
+    selRow.appendChild(usrRole);
+    const usrBtn = makeEl('button', 'px-4 py-2 min-h-[44px] rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold', 'Provision User');
+    usrBtn.type = 'submit';
+    const usrMsg = makeEl('div', 'text-xs text-slate-300 font-mono hidden');
+    userCard.appendChild(usrName);
+    userCard.appendChild(usrEmail);
+    userCard.appendChild(usrPass);
+    userCard.appendChild(selRow);
+    userCard.appendChild(usrBtn);
+    userCard.appendChild(usrMsg);
+
+    userCard.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      const username = (usrName.value || '').trim();
+      const email = (usrEmail.value || '').trim();
+      const password = usrPass.value || '';
+      const planTier = usrPlan.value;
+      const role = usrRole.value;
+      usrPass.value = '';
+      usrMsg.classList.remove('hidden');
+      try {
+        const res = await apiFetch('/api/admin/users', {
+          method: 'POST',
+          body: JSON.stringify({ username, email, password, planTier, role }),
+        });
+        usrMsg.className = 'text-xs text-emerald-300 font-mono';
+        usrMsg.textContent = '201 CREATED: ' + res.user.username + ' (' + res.user.emailMasked + ')';
+        usrName.value = '';
+        usrEmail.value = '';
+        const refreshed = await apiFetch('/api/admin/users');
+        state.cache.provisioning = refreshed;
+        renderProvisioningTab(refreshed);
+      } catch (err) {
+        usrMsg.className = 'text-xs text-rose-300 font-mono';
+        usrMsg.textContent = 'Provision User Failed: ' + err.message;
+        showBanner('Add User failed: ' + err.message);
+      }
+    });
+
+    grid.appendChild(adminCard);
+    grid.appendChild(userCard);
+    panelRoot.appendChild(grid);
+
+    // Filterable Masked Users Directory
+    const filterBar = makeEl('div', 'flex flex-wrap items-center gap-2 mb-3');
+    const filterInput = document.createElement('input');
+    filterInput.type = 'text';
+    filterInput.placeholder = 'Filter users by username or email...';
+    filterInput.className = 'flex-1 min-w-[200px] px-3 py-2 min-h-[44px] rounded-lg bg-slate-950 border border-slate-700 text-xs text-white';
+    const filterBtn = makeEl('button', 'px-4 py-2 min-h-[44px] rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold', 'Filter Users');
+    filterBtn.type = 'button';
+    filterBtn.addEventListener('click', async function () {
+      try {
+        const q = encodeURIComponent((filterInput.value || '').trim());
+        const res = await apiFetch('/api/admin/users' + (q ? '?q=' + q : ''));
+        state.cache.provisioning = res;
+        renderProvisioningTab(res);
+      } catch (err) {
+        showBanner('User filter failed: ' + err.message);
+      }
+    });
+    filterBar.appendChild(filterInput);
+    filterBar.appendChild(filterBtn);
+    panelRoot.appendChild(filterBar);
+
+    panelRoot.appendChild(renderTable(
+      ['ID', 'Username', 'Masked Email', 'Plan', 'Role'],
+      users.map(function (u) {
+        return [u.id, u.username, u.emailMasked, u.planTier, u.role];
+      })
+    ));
+  }
+
   async function loadTab(tab, forceRefresh) {
     state.activeTab = tab;
     tabButtons.forEach(function (btn) {
@@ -611,6 +784,8 @@
         data = await apiFetch('/api/admin/audit/diagram-synthesize', { method: 'POST', body: JSON.stringify({ files: [] }) });
       } else if (tab === 'gemini') {
         data = await apiFetch('/api/admin/gemini-pool/status');
+      } else if (tab === 'provisioning') {
+        data = await apiFetch('/api/admin/users');
       } else {
         data = await apiFetch('/api/admin/audit/' + tab);
       }
@@ -622,6 +797,7 @@
       else if (tab === 'repo') renderRepoTab(data);
       else if (tab === 'studio') renderStudioTab(data);
       else if (tab === 'gemini') renderGeminiTab(data);
+      else if (tab === 'provisioning') renderProvisioningTab(data);
     } catch (err) {
       if (err.status === 401 || err.status === 403) {
         sessionStorage.removeItem(SESSION_TOKEN_KEY);
