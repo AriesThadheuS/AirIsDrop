@@ -9,90 +9,74 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/tailwind-compiled.css">
+  <link rel="stylesheet" href="css/admin-console.css">
   <script src="js/api-config.js"></script>
   <script src="js/tailwind-config.js"></script>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen overflow-x-hidden font-sans antialiased">
-  <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
-      <div class="flex items-center gap-3 min-w-0">
-        <a href="landingpage.html" class="text-xl font-bold tracking-tight text-white">AirIsDrop</a>
-        <span class="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-          Admin Audit Console
+<body class="admin-body bg-slate-950 text-slate-100 min-h-screen overflow-x-hidden font-sans antialiased">
+  <header class="admin-topbar">
+    <div class="admin-topbar-inner">
+      <div class="admin-brand-group">
+        <a href="landingpage.html" class="admin-brand-link">AirIsDrop</a>
+        <span class="admin-pill">Admin Audit Console</span>
+        <span class="admin-status-pill" title="Live Render Backend Status">
+          <span id="admin-api-status-dot" class="admin-status-dot"></span>
+          <span id="admin-api-status-text">Checking API…</span>
         </span>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <div id="admin-guest-links" class="flex flex-wrap items-center gap-2">
-          <a href="login.html" class="px-3 py-2 min-h-[44px] inline-flex items-center text-sm font-medium text-slate-300 hover:text-white rounded-lg border border-slate-700 hover:border-slate-500 transition">
-            Back to Login
-          </a>
+      <div class="admin-brand-group">
+        <div id="admin-guest-links">
+          <a href="login.html" class="admin-btn-ghost">Back to Login</a>
         </div>
-        <button id="btn-admin-logout" type="button" class="hidden px-3 py-2 min-h-[44px] text-sm font-medium rounded-lg bg-rose-600/20 text-rose-300 border border-rose-500/40 hover:bg-rose-600/30 transition">
+        <button id="btn-admin-logout" type="button" class="hidden admin-btn-ghost">
           Sign Out Admin
         </button>
       </div>
     </div>
   </header>
 
-  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-8">
+  <main class="admin-main">
     <!-- Admin Login Panel -->
-    <section id="admin-login-section" class="max-w-md mx-auto bg-slate-900/90 border border-slate-800 rounded-2xl p-6 shadow-2xl">
-      <h1 class="text-2xl font-bold text-white mb-1">Operator Sign In</h1>
-      <p class="text-sm text-slate-400 mb-6">
-        Restricted RBAC console for Frontend, Backend, MySQL &amp; Repository auditing. Standard user sessions are rejected.
+    <section id="admin-login-section" class="admin-login-card">
+      <h1 class="admin-card-title">Operator Sign In</h1>
+      <p class="admin-card-subtitle">
+        Restricted RBAC console for Frontend, Backend, MySQL, Studio &amp; Gemini Pool auditing. Standard user sessions are rejected.
       </p>
 
-      <form id="admin-login-form" class="space-y-4" novalidate autocomplete="off">
-        <div>
-          <label for="admin-email" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
-            Operator Email
-          </label>
+      <form id="admin-login-form" novalidate autocomplete="off">
+        <div class="admin-field">
+          <label for="admin-email" class="admin-label">Operator Email</label>
           <input id="admin-email" type="email" required autocomplete="username"
-            placeholder="operator@domain"
-            class="w-full px-3.5 py-2.5 min-h-[44px] rounded-lg bg-slate-950 border border-slate-700 text-slate-100 focus:outline-none focus:border-indigo-500">
+            placeholder="operator@domain" class="admin-input">
         </div>
 
-        <div>
-          <label for="admin-password" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
-            Operator Password
-          </label>
+        <div class="admin-field">
+          <label for="admin-password" class="admin-label">Operator Password</label>
           <input id="admin-password" type="password" required autocomplete="current-password"
-            placeholder="Enter operator password"
-            class="w-full px-3.5 py-2.5 min-h-[44px] rounded-lg bg-slate-950 border border-slate-700 text-slate-100 focus:outline-none focus:border-indigo-500">
+            placeholder="Enter operator password" class="admin-input">
         </div>
 
-        <div id="admin-login-error" role="alert" class="hidden p-3 rounded-lg bg-rose-950/70 border border-rose-700 text-rose-200 text-sm"></div>
+        <div id="admin-login-error" role="alert" class="hidden admin-alert-error"></div>
 
-        <button id="btn-admin-submit" type="submit"
-          class="w-full py-3 px-4 min-h-[44px] rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition">
+        <button id="btn-admin-submit" type="submit" class="admin-btn-primary">
           Authenticate Admin Session
         </button>
       </form>
 
-      <!-- Debug Token Fallback & Safe Diagnostics (memory-only, never persisted) -->
-      <div class="mt-6 pt-5 border-t border-slate-800 space-y-3">
-        <div class="flex items-center justify-between gap-2">
-          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Debug Token Fallback (X-Admin-Debug-Token)</span>
-          <button id="btn-copy-admin-diag" type="button"
-            class="px-2.5 py-1.5 min-h-[36px] rounded border border-slate-700 hover:border-slate-500 text-xs text-slate-300 hover:text-white transition">
-            Copy Safe Diagnostic JSON
-          </button>
-        </div>
-        <div class="flex flex-wrap gap-2">
+      <!-- Collapsible Debug Token Fallback & Safe Diagnostics (memory-only, never persisted) -->
+      <details class="admin-debug-drawer">
+        <summary class="admin-debug-summary">Debug Token Fallback (X-Admin-Debug-Token) &amp; Diagnostics</summary>
+        <div class="admin-debug-body">
           <input id="admin-debug-token" type="password" autocomplete="off"
-            placeholder="Optional X-Admin-Debug-Token (memory only)"
-            class="flex-1 min-w-[180px] px-3 py-2 min-h-[44px] rounded-lg bg-slate-950 border border-slate-700 text-slate-100 text-xs focus:outline-none focus:border-indigo-500">
-          <button id="btn-test-rbac" type="button"
-            class="px-3.5 py-2 min-h-[44px] rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition">
-            Test RBAC
-          </button>
-          <button id="btn-clear-debug-token" type="button"
-            class="px-3 py-2 min-h-[44px] rounded-lg border border-slate-700 hover:border-rose-500/60 text-slate-300 hover:text-rose-200 text-xs transition">
-            Clear
-          </button>
+            placeholder="Optional X-Admin-Debug-Token (memory only)" class="admin-input">
+          <div class="admin-debug-actions">
+            <button id="btn-test-rbac" type="button" class="admin-btn-secondary">Test RBAC</button>
+            <button id="btn-clear-debug-token" type="button" class="admin-btn-ghost">Clear</button>
+            <button id="btn-copy-admin-diag" type="button" class="admin-btn-ghost">Copy Safe Diagnostic JSON</button>
+          </div>
+          <div id="admin-diag-status" class="hidden admin-diag-box"></div>
         </div>
-        <div id="admin-diag-status" class="hidden p-2.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-300 font-mono break-all"></div>
-      </div>
+      </details>
     </section>
 
     <!-- Authenticated Audit Dashboard -->

@@ -26,6 +26,9 @@
   const loginSection = document.getElementById('admin-login-section');
   const dashboardSection = document.getElementById('admin-dashboard-section');
   const loginForm = document.getElementById('admin-login-form');
+  const submitBtn = document.getElementById('btn-admin-submit');
+  const apiDot = document.getElementById('admin-api-status-dot');
+  const apiText = document.getElementById('admin-api-status-text');
   const emailInput = document.getElementById('admin-email');
   const passwordInput = document.getElementById('admin-password');
   const loginError = document.getElementById('admin-login-error');
@@ -819,6 +822,10 @@
     const email = (emailInput.value || '').trim();
     const password = passwordInput.value || '';
     passwordInput.value = ''; // clear immediately; never keep plaintext password in DOM
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Authenticating…';
+    }
 
     try {
       const res = await apiFetch('/api/admin/login', {
@@ -833,8 +840,31 @@
     } catch (err) {
       loginError.textContent = err.message || 'Authentication failed';
       loginError.classList.remove('hidden');
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Authenticate Admin Session';
+      }
     }
   });
+
+  // Live Render/API health dot check (non-blocking)
+  (async function checkApiStatus() {
+    if (!apiDot || !apiText) return;
+    try {
+      const resp = await fetch(API_BASE + '/api/health');
+      if (resp.ok) {
+        apiDot.className = 'admin-status-dot is-online';
+        apiText.textContent = 'API Online';
+      } else {
+        apiDot.className = 'admin-status-dot is-offline';
+        apiText.textContent = 'API ' + resp.status;
+      }
+    } catch (_) {
+      apiDot.className = 'admin-status-dot is-offline';
+      apiText.textContent = 'API Unreachable';
+    }
+  })();
 
   logoutBtn.addEventListener('click', function () {
     state.token = '';

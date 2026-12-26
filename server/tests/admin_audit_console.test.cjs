@@ -279,7 +279,8 @@ async function run() {
     const adminHtml = fs.readFileSync(path.join(rootDir, 'public', 'admin.html'), 'utf8');
     assert.ok(!adminJs.includes('innerHTML'), 'admin-console.js must never use innerHTML');
     assert.ok(adminJs.includes('createElementNS'), 'admin-console.js must build SVG via createElementNS');
-    assert.ok(adminHtml.includes('data-audit-tab="studio"') && adminHtml.includes('data-audit-tab="gemini"'));
+    assert.ok(adminHtml.includes('data-audit-tab="studio"') && adminHtml.includes('data-audit-tab="gemini"') && adminHtml.includes('data-audit-tab="provisioning"'));
+    assert.ok(adminHtml.includes('css/admin-console.css') && adminHtml.includes('admin-login-card') && adminHtml.includes('id="admin-api-status-dot"'));
     assert.ok(adminHtml.includes('id="admin-debug-token"') && adminHtml.includes('id="btn-test-rbac"') && adminHtml.includes('id="btn-copy-admin-diag"'));
     assert.ok(!adminJs.includes('localStorage.setItem') && !adminJs.includes('localStorage.getItem'), 'Debug token must never be persisted to localStorage');
   });
