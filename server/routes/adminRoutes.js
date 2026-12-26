@@ -36,6 +36,7 @@ const {
 } = require('../utils/adminAuth');
 const { authLimiterMiddleware: authLimiter } = require('../middleware/rateLimiter');
 const { getRecentLogs, getObservabilityMetrics, logStructured } = require('../services/logger');
+const { getBiometricSummary } = require('../services/biometricTelemetry');
 const { defaultWebhookQueue } = require('../utils/webhookRetryQueue');
 
 const router = express.Router();
@@ -227,6 +228,7 @@ router.get('/audit/backend', requireAdminPortal, async (req, res) => {
       latencyMs: dbLatencyMs,
     },
     metrics: getObservabilityMetrics(),
+    biometricTelemetry: getBiometricSummary(),
     webhookRetryQueue: {
       stats: defaultWebhookQueue.getStats(),
       deadLetters: defaultWebhookQueue.getDeadLetters().slice(-20),

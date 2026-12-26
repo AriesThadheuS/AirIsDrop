@@ -32,6 +32,12 @@ const verifyToken = require('../middleware/verifyToken');
 const superUser   = require('../middleware/superUser');
 const { biometricLimiter } = require('../middleware/rateLimiter'); // SEC-P2C
 const stagingAdapter = require('../storage/stagingAdapter');      // SRE: persistent staging store
+const {
+  issueBiometricChallenge,
+  consumeBiometricChallenge,
+  checkBiometricLockout,
+  recordBiometricAttempt,
+} = require('../services/biometricTelemetry');
 
 const router = express.Router();
 
@@ -1190,12 +1196,27 @@ router.put('/update-pin', verifyToken, superUser.middleware, async (req, res) =>
 //   4. If match: Lock file to sender, broadcast session to receivers
 // ─────────────────────────────────────────────────────────────────────────────
 
+// ─── GET /api/v1/transfer/biometric-challenge ────────────────────────────────
+// Issues a single-use, 60s TTL challenge nonce bound to (userId, sessionId)
+// to prevent replay of captured biometric landmark payloads.
+router.get('/biometric-challenge', verifyToken, (req, res) => {
+  const userId = req.user?.id || req.user?.uid;
+  if (!userId) {
+    return err(res, 401, 'UNAUTHORIZED', 'Authentication required');
+  }
+  const sessionId = String(req.query.sessionId || 'global').slice(0, 128);
+  const challenge = issueBiometricChallenge(userId, sessionId);
+  return res.json({ success: true, ...challenge });
+});
+
 router.post('/grab', verifyToken, biometricLimiter, async (req, res) => {
+  const _grabStartMs = Date.now();
   try {
     const { 
       stagingSessionId,
       closedFistHash,       // SHA-256 hash of closed hand landmarks
-      closedFistLandmarks   // 21-point MediaPipe landmarks for verification
+      closedFistLandmarks,  // 21-point MediaPipe landmarks for verification
+      challengeNonce        // Optional single-use replay-defense nonce
     } = req.body;
 
     // SECURITY FIX: Extract userId from authenticated user, not request body
@@ -1204,8 +1225,22 @@ router.post('/grab', verifyToken, biometricLimiter, async (req, res) => {
       return err(res, 401, 'UNAUTHORIZED', 'Authentication required');
     }
 
+    const lockout = checkBiometricLockout(senderUserId);
+    if (lockout.locked) {
+      return err(res, 429, 'BIOMETRIC_LOCKED_OUT',
+        `Too many failed biometric attempts. Retry in ${lockout.retryAfterSeconds}s.`
+      );
+    }
+
     if (!stagingSessionId || !closedFistHash) {
       return err(res, 400, 'MISSING_PARAMS', 'stagingSessionId and closedFistHash required');
+    }
+
+    if (challengeNonce) {
+      const challengeRes = consumeBiometricChallenge(challengeNonce, senderUserId, stagingSessionId);
+      if (!challengeRes.valid) {
+        return err(res, 403, 'BIOMETRIC_CHALLENGE_INVALID', `Challenge verification failed (${challengeRes.reason}).`);
+      }
     }
 
     // ── PART 1B-1: Validate incoming landmarks ─────────────────────────────
@@ -1273,6 +1308,7 @@ router.post('/grab', verifyToken, biometricLimiter, async (req, res) => {
 
       // ── PART 1B-5: Ownership verification — strict check ────────────────
       if (similarity < BIOMETRIC_THRESHOLD) {
+        recordBiometricAttempt(senderUserId, false, similarity, Date.now() - _grabStartMs, similarity === 0);
         console.warn(
           `[TransferAPI] GRAB DENIED: Wrong hand for user ${senderUserId}. ` +
           `Similarity ${(similarity * 100).toFixed(1)}% < threshold ${(BIOMETRIC_THRESHOLD * 100).toFixed(0)}%`
@@ -1284,6 +1320,8 @@ router.post('/grab', verifyToken, biometricLimiter, async (req, res) => {
           `Transfer blocked. (Similarity: ${(similarity * 100).toFixed(1)}%, required ≥${(BIOMETRIC_THRESHOLD * 100).toFixed(0)}%)`
         );
       }
+
+      recordBiometricAttempt(senderUserId, true, similarity, Date.now() - _grabStartMs, false);
 
       // ── PART 1B-6: Ownership verified — lock file to sender ─────────────
       // For PRO/ENTERPRISE: register a 60s multi-receiver window and persist
@@ -2704,7 +2742,9 @@ router.get('/pending-grabs', verifyToken, async (req, res) => {
       // locationAvailable = true only when BOTH sides provided GPS — false means proximity is unverified
       const locationAvailable = sLat !== null && sLon !== null && rxLat !== null && rxLon !== null;
 
-      if (locationAvailable) {
+      if (process.env.BIOMETRIC_ONLY_MODE === 'true') {
+        withinProximity = true;
+      } else if (locationAvailable) {
         distanceMetres = parseFloat(haversineMetres(rxLat, rxLon, sLat, sLon).toFixed(2));
         withinProximity = distanceMetres <= PROXIMITY_METRES;
       }
@@ -2717,6 +2757,7 @@ router.get('/pending-grabs', verifyToken, async (req, res) => {
         mimeType:         row.mime_type || 'application/octet-stream',
         status:           row.status,
         withinProximity,
+        biometricOnlyMode: process.env.BIOMETRIC_ONLY_MODE === 'true',
         locationAvailable, // NEW: false = GPS unavailable on sender or receiver; proximity is unverified
         distanceMetres,
         createdAt:        row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,

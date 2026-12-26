@@ -147,11 +147,17 @@
     const rt = data.runtime || {};
     const m = data.metrics || {};
     const dlq = data.webhookRetryQueue?.stats || {};
+    const bio = data.biometricTelemetry || {};
+    const bands = bio.matchBands || {};
     panelRoot.appendChild(renderKeyValueCards([
       { label: 'MySQL Connected', value: data.database?.connected ? 'OK (' + data.database.latencyMs + 'ms)' : 'DOWN' },
       { label: 'Uptime / RSS', value: (rt.uptimeSeconds || 0) + 's / ' + (rt.rssMb || 0) + ' MB' },
       { label: '401 / 403 / 413 / 5xx', value: [m.status401 || 0, m.status403 || 0, m.status413 || 0, m.status5xx || 0].join(' / ') },
       { label: 'Webhook Queue / DLQ', value: (dlq.pending || 0) + ' pending / ' + (dlq.dlq || 0) + ' DLQ' },
+      { label: 'Biometric Checks / Spoofs', value: (bio.totalVerifications || 0) + ' checks / ' + (bio.spoofBlocked || 0) + ' spoof' },
+      { label: 'Match Bands (<70/85/95/+)', value: [bands.lt_0_70 || 0, bands['0_70_to_0_85'] || 0, bands['0_85_to_0_95'] || 0, bands.gte_0_95 || 0].join(' / ') },
+      { label: 'Bio Avg Latency', value: (bio.avgLatencyMs || 0) + ' ms' },
+      { label: 'Lockouts / Replays', value: (bio.lockoutTriggered || 0) + ' / ' + (bio.replayBlocked || 0) },
     ]));
     panelRoot.appendChild(makeEl('h3', 'text-sm font-semibold text-slate-300 mb-2', 'Recent Redacted Logs'));
     panelRoot.appendChild(renderTable(

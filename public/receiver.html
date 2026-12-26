@@ -487,10 +487,20 @@ document.addEventListener('DOMContentLoaded', () => {
   window._activeStagingSessionId = null;
   window._activeGrabWithinProximity = true; // updated per grab
 
-  // Try to get receiver's geolocation for proximity gate (non-blocking, best-effort)
+  // Try to get receiver's geolocation for proximity gate (skipped in Biometric-Only Mode)
   let _rxLat = null, _rxLon = null;
   const _rxGpsChip = document.getElementById('rx-gps-status-chip');
-  if (navigator.geolocation) {
+  const _biometricOnlyMode = Boolean(
+    window.__AIRISDROP_BIOMETRIC_ONLY ||
+    new URLSearchParams(window.location.search).get('biometricOnly') === '1'
+  );
+  if (_biometricOnlyMode) {
+    if (_rxGpsChip) {
+      _rxGpsChip.textContent = '🖐 Biometric-Only Mode (No GPS/BLE)';
+      _rxGpsChip.classList.add('text-tertiary-container');
+      _rxGpsChip.classList.remove('text-outline');
+    }
+  } else if (navigator.geolocation) {
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         _rxLat = pos.coords.latitude;
