@@ -100,6 +100,7 @@ function _makeEmptySlot(idx) {
     cooldownUntil: null,
     requestsCount: 0,
     lastErrorCode: null,
+    verifiedAt: null,
     updatedAt: null,
   };
 }
@@ -291,16 +292,20 @@ function _recoverExpiredCooldowns(now = Date.now()) {
 }
 
 function configureSlots(slotEntries = [], slotCount = MIN_SLOTS) {
-  _ensureSlotCount(slotCount);
+  const maxRequested = Array.isArray(slotEntries)
+    ? Math.max(0, ...slotEntries.map((e) => (Number.isInteger(Number(e?.slotIndex)) ? Number(e.slotIndex) + 1 : 0)))
+    : 0;
+  _ensureSlotCount(Math.max(Number(slotCount) || MIN_SLOTS, maxRequested));
   for (const entry of slotEntries) {
-    const idx = Number(entry?.slotIndex);
+    const rawIdx = entry?.slotIndex !== undefined ? entry.slotIndex : (entry?.slot !== undefined ? Number(entry.slot) - 1 : NaN);
+    const idx = Number(rawIdx);
     if (!Number.isInteger(idx) || idx < 0 || idx >= _state.slotCount) continue;
     const slot = _state.slots[idx];
     if (typeof entry.label === 'string' && entry.label.trim()) {
       slot.label = entry.label.trim().slice(0, 64);
     }
-    if (typeof entry.apiKey === 'string' && entry.apiKey.trim()) {
-      const clean = entry.apiKey.trim();
+    const clean = typeof entry.apiKey === 'string' ? _cleanEnvValue(entry.apiKey) : '';
+    if (clean) {
       slot.sealedKey = _sealSecret(clean);
       slot.keyMask = _maskKey(clean);
       slot.fingerprint = _fingerprintKey(clean);
@@ -308,6 +313,7 @@ function configureSlots(slotEntries = [], slotCount = MIN_SLOTS) {
       slot.state = 'ACTIVE';
       slot.cooldownUntil = null;
       slot.lastErrorCode = null;
+      slot.verifiedAt = null;
       slot.updatedAt = new Date().toISOString();
     } else if (entry.clearKey === true) {
       slot.sealedKey = null;
@@ -317,6 +323,7 @@ function configureSlots(slotEntries = [], slotCount = MIN_SLOTS) {
       slot.state = 'ACTIVE';
       slot.cooldownUntil = null;
       slot.lastErrorCode = null;
+      slot.verifiedAt = null;
       slot.updatedAt = new Date().toISOString();
     }
   }
@@ -325,22 +332,48 @@ function configureSlots(slotEntries = [], slotCount = MIN_SLOTS) {
 
 async function configureSlotsAsync(slotEntries = [], slotCount = MIN_SLOTS) {
   await ensureHydratedFromVault();
-  const hasNewKey = Array.isArray(slotEntries) && slotEntries.some((e) => typeof e?.apiKey === 'string' && e.apiKey.trim());
+  const hasNewKey = Array.isArray(slotEntries) && slotEntries.some((e) => typeof e?.apiKey === 'string' && _cleanEnvValue(e.apiKey).length > 0);
   if (process.env.NODE_ENV === 'production' && hasNewKey && !isVaultKeyConfigured()) {
     throw new Error('GEMINI_KEY_VAULT_SECRET_MISSING');
   }
   configureSlots(slotEntries, slotCount);
+
+  let savedSlotsCount = 0;
+  let persistedCount = 0;
+  let vaultError = null;
+  const slotResults = [];
+
   for (const entry of slotEntries) {
-    const idx = Number(entry?.slotIndex);
+    const rawIdx = entry?.slotIndex !== undefined ? entry.slotIndex : (entry?.slot !== undefined ? Number(entry.slot) - 1 : NaN);
+    const idx = Number(rawIdx);
     if (!Number.isInteger(idx) || idx < 0 || idx >= _state.slotCount) continue;
     const slot = _state.slots[idx];
+    const hasKeyInput = typeof entry?.apiKey === 'string' && _cleanEnvValue(entry.apiKey).length > 0;
     if (slot && (slot.sealedKey || entry.clearKey === true)) {
+      if (hasKeyInput) savedSlotsCount += 1;
       try {
         await _persistSlotToVault(slot);
+        persistedCount += 1;
+        slotResults.push({
+          slotIndex: idx,
+          status: slot.sealedKey ? 'ASSIGNED' : 'CLEARED',
+          keyMask: slot.keyMask,
+          fingerprint: slot.fingerprint,
+          persisted: true,
+        });
       } catch (err) {
         if (err.message === 'GEMINI_KEY_VAULT_SECRET_MISSING') {
           throw err;
         }
+        vaultError = vaultError || (err?.code || err?.message || 'MYSQL_VAULT_WRITE_FAILED');
+        slotResults.push({
+          slotIndex: idx,
+          status: 'FAILED',
+          keyMask: slot.keyMask,
+          fingerprint: slot.fingerprint,
+          persisted: false,
+          reason: err?.code || err?.message || 'MYSQL_VAULT_WRITE_FAILED',
+        });
       }
     }
   }
@@ -349,11 +382,18 @@ async function configureSlotsAsync(slotEntries = [], slotCount = MIN_SLOTS) {
   } catch (_) {
     // Ignore when DB is offline in unit tests
   }
-  return getPoolStatus();
+  const status = getPoolStatus();
+  return {
+    ...status,
+    savedSlotsCount,
+    persistedCount,
+    vaultError,
+    slotResults,
+  };
 }
 
-async function getPoolStatusAsync(now = Date.now()) {
-  await ensureHydratedFromVault(false, now);
+async function getPoolStatusAsync(now = Date.now(), opts = {}) {
+  await ensureHydratedFromVault(Boolean(opts?.forceHydrate), now);
   return getPoolStatus(now);
 }
 
@@ -449,6 +489,8 @@ function getPoolStatus(now = Date.now()) {
       slotIndex: s.slotIndex,
       label: s.label,
       configured,
+      hasKey: configured,
+      assigned: configured,
       keyMask: s.keyMask,
       fingerprint: s.fingerprint || null,
       source: s.source || (configured ? 'env' : 'unassigned'),
@@ -458,6 +500,7 @@ function getPoolStatus(now = Date.now()) {
       remainingCooldownSec,
       requestsCount: s.requestsCount,
       lastErrorCode: s.lastErrorCode,
+      verifiedAt: s.verifiedAt || null,
       isCurrent: s.slotIndex === _state.activeIndex,
     };
   });
@@ -957,6 +1000,56 @@ async function runAdminAiDiagnosis({ tab = 'backend', summary = {}, faults = [] 
   return buildFallback(lastReason, attemptedSlots);
 }
 
+async function testSlotAsync(slotIndex) {
+  await ensureHydratedFromVault(true);
+  const idx = Number(slotIndex);
+  const slot = Number.isInteger(idx) && idx >= 0 && idx < _state.slots.length ? _state.slots[idx] : null;
+  if (!slot || !slot.sealedKey) {
+    return { ok: false, slotIndex: idx, code: 'SLOT_UNASSIGNED', message: 'No key assigned to this slot.' };
+  }
+  const apiKey = _unsealSecret(slot.sealedKey);
+  if (!apiKey) {
+    return { ok: false, slotIndex: idx, code: 'UNSEAL_FAILED', message: 'Failed to unseal slot key with current vault secret.' };
+  }
+  const fetchFn = _overrideFetch || (typeof fetch === 'function' ? fetch : null);
+  if (!fetchFn || (process.env.NODE_ENV === 'test' && !_overrideFetch)) {
+    return { ok: false, slotIndex: idx, code: 'TEST_SANDBOX_OFFLINE', keyMask: slot.keyMask, fingerprint: slot.fingerprint, message: 'Live Gemini ping skipped in offline test mode.' };
+  }
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 12000);
+  try {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const resp = await fetchFn(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: ctrl.signal,
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: 'Reply with OK' }] }],
+        generationConfig: { maxOutputTokens: 8 },
+      }),
+    });
+    clearTimeout(timer);
+    if (resp.status === 429 || resp.status === 403) {
+      await markExhaustedAsync(idx, `HTTP_${resp.status}`);
+      return { ok: false, slotIndex: idx, code: `HTTP_${resp.status}`, state: 'COOLDOWN_24H', keyMask: slot.keyMask, fingerprint: slot.fingerprint, message: `Gemini returned HTTP ${resp.status}; slot moved to COOLDOWN_24H.` };
+    }
+    if (!resp.ok) {
+      slot.lastErrorCode = `HTTP_${resp.status}`;
+      return { ok: false, slotIndex: idx, code: `HTTP_${resp.status}`, keyMask: slot.keyMask, fingerprint: slot.fingerprint, message: `Gemini ping failed with HTTP ${resp.status}.` };
+    }
+    slot.verifiedAt = new Date().toISOString();
+    slot.lastErrorCode = null;
+    slot.state = 'ACTIVE';
+    slot.cooldownUntil = null;
+    return { ok: true, slotIndex: idx, code: 'OK', verifiedAt: slot.verifiedAt, keyMask: slot.keyMask, fingerprint: slot.fingerprint, status: getPoolStatus() };
+  } catch (err) {
+    clearTimeout(timer);
+    const code = err?.name === 'AbortError' ? 'UPSTREAM_TIMEOUT' : 'NETWORK_ERR';
+    slot.lastErrorCode = code;
+    return { ok: false, slotIndex: idx, code, keyMask: slot.keyMask, fingerprint: slot.fingerprint, message: `Gemini ping error: ${code}` };
+  }
+}
+
 function _resetForTests() {
   _state.activeIndex = 0;
   _state.hydratedFromDb = false;
@@ -979,6 +1072,7 @@ module.exports = {
   resetCooldownsAsync,
   getPoolStatus,
   getPoolStatusAsync,
+  testSlotAsync,
   summarizeContextWindow,
   sanitizeManifest,
   buildDeterministicDiagram,

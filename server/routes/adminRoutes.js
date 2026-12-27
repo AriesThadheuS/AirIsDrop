@@ -384,7 +384,7 @@ router.get('/audit/pipeline', requireAdminPortal, async (req, res) => {
  * GET /api/admin/gemini-pool/status
  */
 router.get('/gemini-pool/status', requireAdminPortal, async (req, res) => {
-  const poolStatus = await geminiKeyPool.getPoolStatusAsync();
+  const poolStatus = await geminiKeyPool.getPoolStatusAsync(Date.now(), { forceHydrate: true });
   return res.json({ status: 'ok', pool: poolStatus });
 });
 
@@ -420,19 +420,29 @@ router.post('/gemini-pool/slots', requireAdminPortal, async (req, res) => {
   try {
     const slotCount = Number(req.body?.slotCount) || 5;
     const slots = Array.isArray(req.body?.slots) ? req.body.slots : [];
-    const poolStatus = await geminiKeyPool.configureSlotsAsync(slots, slotCount);
+    const poolResult = await geminiKeyPool.configureSlotsAsync(slots, slotCount);
     logStructured('info', 'admin_gemini_slots_updated', {
-      totalSlots: poolStatus.totalSlots,
-      configuredSlots: poolStatus.configuredSlots,
-      storageMode: poolStatus.storageMode,
+      totalSlots: poolResult.totalSlots,
+      configuredSlots: poolResult.configuredSlots,
+      savedSlotsCount: poolResult.savedSlotsCount,
+      persistedCount: poolResult.persistedCount,
+      storageMode: poolResult.storageMode,
+      vaultError: poolResult.vaultError || null,
     });
     deepFlowAgent.emitAuditEvent('gemini_pool_updated', {
       via: 'admin_console',
-      configuredSlots: poolStatus.configuredSlots,
-      activeCount: poolStatus.activeCount,
-      storageMode: poolStatus.storageMode,
+      configuredSlots: poolResult.configuredSlots,
+      activeCount: poolResult.activeCount,
+      storageMode: poolResult.storageMode,
     });
-    return res.json({ status: 'ok', pool: poolStatus });
+    return res.json({
+      status: 'ok',
+      savedSlotsCount: poolResult.savedSlotsCount,
+      persistedCount: poolResult.persistedCount,
+      vaultError: poolResult.vaultError || null,
+      slotResults: poolResult.slotResults || [],
+      pool: poolResult,
+    });
   } catch (err) {
     if (err && err.message === 'GEMINI_KEY_VAULT_SECRET_MISSING') {
       return res.status(503).json({
@@ -445,6 +455,20 @@ router.post('/gemini-pool/slots', requireAdminPortal, async (req, res) => {
     logStructured('ERROR', 'admin_gemini_slots_update_failed', { errorMessage: err?.message || 'unknown' });
     return res.status(500).json({ error: 'Internal Server Error', code: 'GEMINI_POOL_UPDATE_FAILED' });
   }
+});
+
+/**
+ * POST /api/admin/gemini-pool/test-slot
+ * Performs a live Gemini API ping using the sealed key for a specific slot.
+ * Never echoes the raw key.
+ */
+router.post('/gemini-pool/test-slot', requireAdminPortal, async (req, res) => {
+  const slotIndex = Number(req.body?.slotIndex);
+  const result = await geminiKeyPool.testSlotAsync(slotIndex);
+  return res.status(result.ok ? 200 : (result.code === 'SLOT_UNASSIGNED' ? 400 : 200)).json({
+    status: result.ok ? 'ok' : 'error',
+    ...result,
+  });
 });
 
 /**

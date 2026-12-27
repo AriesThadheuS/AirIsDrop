@@ -633,7 +633,8 @@
         keyInput.setAttribute('data-lpignore', 'true');
         keyInput.setAttribute('data-1p-ignore', 'true');
         keyInput.setAttribute('data-form-type', 'other');
-        keyInput.placeholder = s.configured ? ('Assigned (' + s.keyMask + ') — leave blank to keep') : 'Paste Gemini API key for slot #' + (i + 1);
+        const hasKey = Boolean(s.hasKey || s.configured || s.assigned);
+        keyInput.placeholder = hasKey ? ('Saved in Vault (' + s.keyMask + ') — paste to replace') : 'Paste Gemini API key for slot #' + (i + 1);
         keyInput.className = 'admin-input flex-1 px-3 py-2 min-h-[44px] rounded bg-slate-900 border border-slate-700 text-xs text-white';
         const toggleBtn = makeEl('button', 'px-2.5 py-2 min-h-[44px] rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold shrink-0', 'Show');
         toggleBtn.type = 'button';
@@ -644,13 +645,48 @@
         });
         keyWrap.appendChild(keyInput);
         keyWrap.appendChild(toggleBtn);
+        if (hasKey) {
+          const pingBtn = makeEl('button', 'px-2.5 py-2 min-h-[44px] rounded bg-cyan-900/70 hover:bg-cyan-800 border border-cyan-600/50 text-cyan-100 text-xs font-semibold shrink-0', 'Test Slot');
+          pingBtn.type = 'button';
+          pingBtn.addEventListener('click', async function () {
+            pingBtn.disabled = true;
+            pingBtn.textContent = 'Pinging…';
+            try {
+              const pingRes = await apiFetch('/api/admin/gemini-pool/test-slot', {
+                method: 'POST',
+                body: JSON.stringify({ slotIndex: i }),
+              });
+              if (pingRes.ok) {
+                showBanner('Slot #' + (i + 1) + ' Gemini Ping OK (' + pingRes.keyMask + ', verifiedAt=' + (pingRes.verifiedAt || 'now') + ')');
+                if (pingRes.status) {
+                  state.cache.gemini = { pool: pingRes.status };
+                  renderGeminiTab({ pool: pingRes.status });
+                }
+              } else {
+                showBanner('Slot #' + (i + 1) + ' Gemini Ping: ' + (pingRes.code || 'ERROR') + ' — ' + (pingRes.message || 'Check key'));
+                const refreshed = await apiFetch('/api/admin/gemini-pool/status');
+                state.cache.gemini = refreshed;
+                renderGeminiTab(refreshed);
+              }
+            } catch (err) {
+              showBanner('Slot #' + (i + 1) + ' ping failed: ' + err.message);
+            } finally {
+              pingBtn.disabled = false;
+              pingBtn.textContent = 'Test Slot';
+            }
+          });
+          keyWrap.appendChild(pingBtn);
+        }
 
         const slotMetaParts = [
-          isCooldown ? ('COOLDOWN_24H (' + s.remainingCooldownSec + 's) ' + (s.lastErrorCode || '')) : ('ACTIVE · ' + s.keyMask),
+          isCooldown
+            ? ('COOLDOWN_24H (' + s.remainingCooldownSec + 's) ' + (s.lastErrorCode || ''))
+            : (hasKey ? ('ACTIVE · assigned (' + s.keyMask + ')') : 'ACTIVE · unassigned'),
         ];
         if (s.source && s.source !== 'unassigned') slotMetaParts.push('src=' + s.source);
         if (s.fingerprint) slotMetaParts.push('fp=' + s.fingerprint);
-        const stateEl = makeEl('div', 'md:col-span-3 text-xs font-mono ' + (isCooldown ? 'text-rose-300' : 'text-emerald-300'), slotMetaParts.join(' · '));
+        if (s.verifiedAt) slotMetaParts.push('verified');
+        const stateEl = makeEl('div', 'md:col-span-3 text-xs font-mono ' + (isCooldown ? 'text-rose-300' : (hasKey ? 'text-emerald-300' : 'text-slate-400')), slotMetaParts.join(' · '));
 
         row.appendChild(badge);
         row.appendChild(labelInput);
@@ -668,16 +704,26 @@
     saveBtn.addEventListener('click', async function () {
       const payloadSlots = slotInputs.map(function (item) {
         const keyVal = (item.keyInput.value || '').trim();
-        item.keyInput.value = '';
         return { slotIndex: item.slotIndex, label: (item.labelInput.value || '').trim(), apiKey: keyVal || undefined };
       });
       try {
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'Saving Encrypted Vault…';
         const res = await apiFetch('/api/admin/gemini-pool/slots', {
           method: 'POST',
           body: JSON.stringify({ slotCount: Number(countSel.value), slots: payloadSlots }),
         });
+        slotInputs.forEach(function (item) { item.keyInput.value = ''; });
         state.cache.gemini = res;
-        showBanner('Saved ' + res.pool.configuredSlots + '/' + res.pool.totalSlots + ' Gemini slots (encrypted server-side; zero keys echoed).');
+        state.latestPool = res.pool;
+        const slotSummary = (res.slotResults || []).map(function (r) {
+          return '#' + (r.slotIndex + 1) + ':' + r.status + (r.status === 'FAILED' ? '(' + (r.reason || 'ERR') + ')' : '·' + r.keyMask);
+        }).join(', ');
+        showBanner('HTTP 200 OK · storageMode=' + (res.pool?.storageMode || 'unknown') +
+          ' · persistedCount=' + (res.persistedCount ?? 0) +
+          (res.vaultError ? ' · vaultError=' + res.vaultError : '') +
+          (slotSummary ? ' · [' + slotSummary + ']' : '') +
+          ' (zero raw keys echoed).');
         renderGeminiTab(res);
       } catch (err) {
         if (err.code === 'GEMINI_KEY_VAULT_SECRET_MISSING') {
@@ -685,6 +731,9 @@
         } else {
           showBanner('Failed to save slots: ' + err.message);
         }
+      } finally {
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Save Pool Keys (Encrypted Vault)';
       }
     });
 

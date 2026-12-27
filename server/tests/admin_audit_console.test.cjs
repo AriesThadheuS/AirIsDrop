@@ -809,7 +809,103 @@ async function run() {
     const adminHtml = fs.readFileSync(path.join(rootDir, 'public', 'admin.html'), 'utf8');
     const adminJs = fs.readFileSync(path.join(rootDir, 'public', 'js', 'admin-console.js'), 'utf8');
     assert.ok(adminHtml.includes('id="admin-deploy-strip"') && adminHtml.includes('id="btn-audit-with-ai"') && adminHtml.includes('id="btn-fix-with-ai"'));
-    assert.ok(adminJs.includes('Save Pool Keys (Encrypted Vault)') && adminJs.includes('Reset Cooldowns'));
+    assert.ok(adminJs.includes('Save Pool Keys (Encrypted Vault)') && adminJs.includes('Reset Cooldowns') && adminJs.includes('Test Slot'));
+  });
+
+  await test('POST /gemini-pool/slots saves Slot #1 with hasKey/assigned, blank Slot #2 does not wipe Slot #1, and test-slot verifies key', async () => {
+    const pool = require('../config/mysql');
+    const origExec = pool.execute;
+    const prevVault = process.env.GEMINI_KEY_VAULT_SECRET;
+    process.env.GEMINI_KEY_VAULT_SECRET = 'unit-test-vault-secret-32-bytes!!';
+
+    const vaultRows = new Map();
+    pool.execute = async (sql, params = []) => {
+      if (sql.includes('CREATE TABLE IF NOT EXISTS gemini_key_pool_slots')) return [[]];
+      if (sql.includes('FROM gemini_key_pool_slots')) {
+        return [Array.from(vaultRows.values()).sort((a, b) => a.slot_index - b.slot_index)];
+      }
+      if (sql.includes('INSERT INTO gemini_key_pool_slots')) {
+        const [slot_index, label, key_mask, fingerprint, ciphertext, iv, auth_tag, state, cooldown_until, requests_count, last_error_code, source] = params;
+        vaultRows.set(slot_index, { slot_index, label, key_mask, fingerprint, ciphertext, iv, auth_tag, state, cooldown_until, requests_count, last_error_code, source });
+        return [{ affectedRows: 1 }];
+      }
+      if (sql.includes('DELETE FROM gemini_key_pool_slots WHERE slot_index >= ?')) return [{ affectedRows: 0 }];
+      return [[]];
+    };
+
+    try {
+      geminiKeyPool._resetForTests();
+      const postLayer = adminRoutes.stack.find((l) => l.route && l.route.path === '/gemini-pool/slots' && l.route.methods.post);
+      const getLayer = adminRoutes.stack.find((l) => l.route && l.route.path === '/gemini-pool/status' && l.route.methods.get);
+      const testLayer = adminRoutes.stack.find((l) => l.route && l.route.path === '/gemini-pool/test-slot' && l.route.methods.post);
+      assert.ok(postLayer && getLayer && testLayer);
+
+      const postHandler = postLayer.route.stack[postLayer.route.stack.length - 1].handle;
+      const getHandler = getLayer.route.stack[getLayer.route.stack.length - 1].handle;
+      const testHandler = testLayer.route.stack[testLayer.route.stack.length - 1].handle;
+
+      // 1) Save Slot #1
+      const rSave1 = mockRes();
+      await postHandler({
+        body: {
+          slotCount: 5,
+          slots: [
+            { slotIndex: 0, label: 'Primary Slot', apiKey: 'AIzaSyUNIT_SLOT1_SECRET_9876' },
+            { slotIndex: 1, label: 'Account Slot 2' },
+          ],
+        },
+      }, rSave1);
+      assert.strictEqual(rSave1.statusCode, 200);
+      assert.strictEqual(rSave1.body.savedSlotsCount, 1);
+      assert.strictEqual(rSave1.body.persistedCount, 1);
+      assert.strictEqual(rSave1.body.vaultError, null);
+      assert.strictEqual(rSave1.body.slotResults[0].status, 'ASSIGNED');
+      assert.strictEqual(rSave1.body.pool.slots[0].hasKey, true);
+      assert.strictEqual(rSave1.body.pool.slots[0].assigned, true);
+      assert.strictEqual(rSave1.body.pool.slots[0].keyMask, 'AIza••••9876');
+      assert.ok(!JSON.stringify(rSave1.body).includes('AIzaSyUNIT_SLOT1_SECRET_9876'));
+
+      // 2) Save blank Slot #2 -> must NOT wipe Slot #1
+      const rSave2 = mockRes();
+      await postHandler({
+        body: {
+          slotCount: 5,
+          slots: [
+            { slotIndex: 0, label: 'Primary Slot' },
+            { slotIndex: 1, label: 'Blank Slot 2' },
+          ],
+        },
+      }, rSave2);
+      assert.strictEqual(rSave2.statusCode, 200);
+      assert.strictEqual(rSave2.body.pool.slots[0].hasKey, true);
+      assert.strictEqual(rSave2.body.pool.slots[0].keyMask, 'AIza••••9876');
+
+      // 3) GET /gemini-pool/status force-hydrates and preserves Slot #1
+      geminiKeyPool._resetForTests();
+      const rGet = mockRes();
+      await getHandler({}, rGet);
+      assert.strictEqual(rGet.statusCode, 200);
+      assert.strictEqual(rGet.body.pool.slots[0].hasKey, true);
+      assert.strictEqual(rGet.body.pool.slots[0].assigned, true);
+      assert.strictEqual(rGet.body.pool.slots[0].keyMask, 'AIza••••9876');
+      assert.ok(!JSON.stringify(rGet.body).includes('AIzaSyUNIT_SLOT1_SECRET_9876'));
+
+      // 4) POST /gemini-pool/test-slot pings Gemini without leaking key
+      geminiKeyPool._setFetchForTests(async (url) => {
+        assert.ok(url.includes('AIzaSyUNIT_SLOT1_SECRET_9876'));
+        return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: 'OK' }] } }] }) };
+      });
+      const rPing = mockRes();
+      await testHandler({ body: { slotIndex: 0 } }, rPing);
+      assert.strictEqual(rPing.statusCode, 200);
+      assert.strictEqual(rPing.body.ok, true);
+      assert.ok(rPing.body.verifiedAt);
+      assert.ok(!JSON.stringify(rPing.body).includes('AIzaSyUNIT_SLOT1_SECRET_9876'));
+    } finally {
+      pool.execute = origExec;
+      if (prevVault === undefined) delete process.env.GEMINI_KEY_VAULT_SECRET; else process.env.GEMINI_KEY_VAULT_SECRET = prevVault;
+      geminiKeyPool._resetForTests();
+    }
   });
 
   console.log(`\nadmin_audit_console.test.cjs: ${passed} passed, ${failed} failed\n`);
