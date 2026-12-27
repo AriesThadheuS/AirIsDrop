@@ -86,10 +86,16 @@
           <h2 class="text-lg font-bold text-white">Full-Stack Audit Overview</h2>
           <p id="admin-session-meta" class="text-xs text-slate-400 break-all"></p>
         </div>
-        <button id="btn-refresh-audit" type="button"
-          class="px-4 py-2 min-h-[44px] rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition">
-          Refresh All Audits
-        </button>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-telegram-toggle" type="button"
+            class="px-3.5 py-2 min-h-[44px] rounded-lg border border-cyan-500/40 bg-cyan-950/40 text-cyan-200 text-xs font-semibold transition">
+            Telegram Remote: Checking…
+          </button>
+          <button id="btn-refresh-audit" type="button"
+            class="px-4 py-2 min-h-[44px] rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition">
+            Refresh All Audits
+          </button>
+        </div>
       </div>
 
       <!-- Tab Navigation -->
@@ -114,6 +120,9 @@
         </button>
         <button type="button" data-audit-tab="provisioning" class="audit-tab px-4 py-2 min-h-[44px] rounded-lg text-sm font-semibold bg-slate-800 text-slate-300 hover:text-white">
           Identity &amp; Provisioning
+        </button>
+        <button type="button" data-audit-tab="deepflow" class="audit-tab px-4 py-2 min-h-[44px] rounded-lg text-sm font-semibold bg-slate-800 text-slate-300 hover:text-white">
+          Deep-Flow &amp; Onion Agent
         </button>
       </nav>
 

@@ -370,6 +370,7 @@ app.use('/api/transfer-logs', apiLimiter, auditRoutes);
 app.use('/api/v1/transfer', apiLimiter, require('./routes/transferRoutes'));  // Transfer endpoints
 app.use('/api/v1/payments', apiLimiter, require('./routes/paymentRoutes'));  // v7 Payment system
 app.use('/api/admin', apiLimiter, require('./routes/adminRoutes'));          // Admin Audit Console (RBAC-protected)
+app.use('/api/telegram', apiLimiter, require('./routes/telegramRoutes'));    // Telegram Admin Bot Webhook (secret-verified)
 
 // P1-A4: Express error boundary with structured redacted JSON logging
 app.use((err, req, res, next) => {

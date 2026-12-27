@@ -35,6 +35,7 @@
   const logoutBtn = document.getElementById('btn-admin-logout');
   const guestLinks = document.getElementById('admin-guest-links');
   const refreshBtn = document.getElementById('btn-refresh-audit');
+  const telegramToggleBtn = document.getElementById('btn-telegram-toggle');
   const sessionMeta = document.getElementById('admin-session-meta');
   const statusBanner = document.getElementById('audit-status-banner');
   const panelRoot = document.getElementById('audit-panel-root');
@@ -821,6 +822,195 @@
     ));
   }
 
+  function updateTelegramToggleUi(tg) {
+    if (!telegramToggleBtn || !tg) return;
+    state.telegramRemoteEnabled = Boolean(tg.remoteEnabled);
+    telegramToggleBtn.textContent = tg.remoteEnabled
+      ? 'Telegram Remote: ON (@AirIsDrop_Admin_bot)'
+      : 'Telegram Remote: OFF (Desktop Monitor Only)';
+    telegramToggleBtn.className = tg.remoteEnabled
+      ? 'px-3.5 py-2 min-h-[44px] rounded-lg border border-emerald-500/50 bg-emerald-950/50 text-emerald-200 text-xs font-semibold transition'
+      : 'px-3.5 py-2 min-h-[44px] rounded-lg border border-rose-500/50 bg-rose-950/50 text-rose-200 text-xs font-semibold transition';
+  }
+
+  async function syncTelegramAndEvents() {
+    if (!state.token && !state.debugToken) return;
+    try {
+      const res = await apiFetch('/api/admin/audit/events?mode=poll');
+      if (res.telegram) updateTelegramToggleUi(res.telegram);
+      if (res.geminiPool) state.latestPool = res.geminiPool;
+    } catch (_) {}
+  }
+
+  if (telegramToggleBtn) {
+    telegramToggleBtn.addEventListener('click', async function () {
+      try {
+        const nextEnabled = !state.telegramRemoteEnabled;
+        const res = await apiFetch('/api/admin/telegram/toggle', {
+          method: 'POST',
+          body: JSON.stringify({ enabled: nextEnabled }),
+        });
+        updateTelegramToggleUi(res.telegram);
+        showBanner('Telegram Remote Access updated: ' + res.telegram.modeLabel);
+      } catch (err) {
+        showBanner('Telegram toggle failed: ' + err.message);
+      }
+    });
+  }
+
+  function renderDeepFlowTab(data) {
+    clearEl(panelRoot);
+    const wiring = data.wiring || {};
+    const deepFlows = data.deepFlows || {};
+    const flows = deepFlows.flows || [];
+    const summary = deepFlows.summary || {};
+
+    panelRoot.appendChild(renderKeyValueCards([
+      { label: 'End-to-End Wiring', value: (wiring.perfectCount || 0) + '/' + (wiring.totalCount || 0) + ' HEALTHY' },
+      { label: 'Deep-Flow Checks', value: (summary.perfect || 0) + ' PERFECT / ' + (summary.error || 0) + ' ERROR' },
+      { label: 'Commit Audit', value: state.lastCommitJob ? (state.lastCommitJob.synthesisMode || 'DONE') : 'READY' },
+      { label: 'Onion Probe', value: state.lastProbe ? (state.lastProbe.passed ? 'PASSED' : state.lastProbe.failedCount + ' FAULT(S)') : 'NOT RUN' },
+    ]));
+
+    // Action Bar: Commit & Gemini Pipeline Audit + Test Current Workflow (Playwright/Crypto Probe)
+    const bar = makeEl('div', 'flex flex-wrap items-center justify-between gap-3 mb-5 p-3 rounded-lg bg-slate-950 border border-slate-800');
+    const left = makeEl('div', 'flex flex-wrap items-center gap-2');
+    const commitBtn = makeEl('button', 'px-3.5 py-2 min-h-[44px] rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold', 'Run Commit & Gemini Audit');
+    commitBtn.type = 'button';
+
+    const fixtureSel = document.createElement('select');
+    fixtureSel.className = 'px-3 py-2 min-h-[44px] rounded-lg bg-slate-900 border border-slate-700 text-xs text-white';
+    ['image', 'pdf', 'video'].forEach(function (f) {
+      const opt = document.createElement('option');
+      opt.value = f;
+      opt.textContent = 'Fixture: ' + f.toUpperCase();
+      fixtureSel.appendChild(opt);
+    });
+    const probeBtn = makeEl('button', 'px-3.5 py-2 min-h-[44px] rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold', 'Test Current Workflow');
+    probeBtn.type = 'button';
+    left.appendChild(commitBtn);
+    left.appendChild(fixtureSel);
+    left.appendChild(probeBtn);
+    bar.appendChild(left);
+    panelRoot.appendChild(bar);
+
+    // GitHub-Commit-Style Deep-Flow Checks + Policy-Gated Auto-Fix
+    panelRoot.appendChild(makeEl('h3', 'text-sm font-semibold text-slate-300 mb-2', 'GitHub-Style Deep-Flow Status Checks & Autonomous Agent'));
+    const flowGrid = makeEl('div', 'space-y-2 mb-6');
+    flows.forEach(function (fl) {
+      const isOk = fl.status === 'perfect';
+      const row = makeEl('div', 'flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg border ' +
+        (isOk ? 'border-emerald-700/50 bg-emerald-950/20' : 'border-rose-600/60 bg-rose-950/30'));
+      const info = makeEl('div', 'min-w-0 flex-1');
+      info.appendChild(makeEl('div', 'text-xs font-bold ' + (isOk ? 'text-emerald-300' : 'text-rose-300'),
+        (isOk ? '✓ PERFECT · ' : '✕ ERROR · ') + fl.name));
+      info.appendChild(makeEl('div', 'text-[11px] font-mono text-slate-400 mt-0.5', fl.route + ' | ' + fl.formula));
+      if (fl.rootCause) {
+        info.appendChild(makeEl('div', 'text-xs text-rose-200 mt-1', 'Root Cause: ' + fl.rootCause));
+      }
+      row.appendChild(info);
+      if (!isOk) {
+        const fixBtn = makeEl('button', 'px-3 py-1.5 min-h-[36px] rounded bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold shrink-0', 'Agent Auto-Fix');
+        fixBtn.type = 'button';
+        fixBtn.addEventListener('click', async function () {
+          try {
+            const res = await apiFetch('/api/admin/audit/agent/remediate', {
+              method: 'POST',
+              body: JSON.stringify({ flowId: fl.id }),
+            });
+            showBanner('Deep-Flow Agent (' + res.mode + '): ' + (res.detail || res.message));
+          } catch (err) {
+            showBanner('Agent remediation failed: ' + err.message);
+          }
+        });
+        row.appendChild(fixBtn);
+      }
+      flowGrid.appendChild(row);
+    });
+    panelRoot.appendChild(flowGrid);
+
+    // Interactive Onion (🧅) Concentric Fault Visualizer
+    const onionSection = makeEl('div', 'p-4 rounded-xl bg-slate-950 border border-slate-800 mb-5');
+    onionSection.appendChild(makeEl('h3', 'text-sm font-bold text-white mb-2', 'Onion (🧅) Concentric Fault Drill-Down Visualizer'));
+    const onionDetail = makeEl('div', 'p-3 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-200 font-mono', 'Click "Test Current Workflow" or any concentric ring to inspect route, formula & remediation.');
+    const probe = state.lastProbe;
+    if (probe && Array.isArray(probe.onionLayers)) {
+      const onionWrap = makeEl('div', 'grid grid-cols-1 lg:grid-cols-2 gap-4 items-center');
+      const svg = makeSvgEl('svg', { viewBox: '0 0 320 320', class: 'w-full max-w-[300px] mx-auto select-none' });
+      const layers = probe.onionLayers;
+      layers.forEach(function (layer, idx) {
+        const radius = 148 - idx * 21;
+        const circle = makeSvgEl('circle', {
+          cx: 160, cy: 160, r: radius,
+          fill: layer.fault ? 'rgba(244, 63, 94, 0.16)' : 'rgba(16, 185, 129, 0.08)',
+          stroke: layer.fault ? '#f43f5e' : '#10b981',
+          'stroke-width': layer.fault ? 2.5 : 1.5,
+          class: 'cursor-pointer',
+        });
+        if (layer.fault) {
+          circle.appendChild(makeSvgEl('animate', {
+            attributeName: 'stroke-opacity', values: '1;0.3;1', dur: '1s', repeatCount: 'indefinite',
+          }));
+        }
+        circle.addEventListener('click', function () {
+          clearEl(onionDetail);
+          onionDetail.appendChild(makeEl('div', 'font-bold ' + (layer.fault ? 'text-rose-300' : 'text-emerald-300'),
+            'Ring ' + layer.ring + ': ' + layer.label + (layer.errorCode ? ' [' + layer.errorCode + ']' : ' [OK]')));
+          onionDetail.appendChild(makeEl('div', 'mt-1 text-cyan-300', 'Route: ' + layer.route));
+          onionDetail.appendChild(makeEl('div', 'mt-1 text-emerald-300', 'Formula: ' + layer.formula));
+          onionDetail.appendChild(makeEl('div', 'mt-1 text-slate-300', 'Remediation: ' + layer.remediation));
+        });
+        svg.appendChild(circle);
+      });
+      onionWrap.appendChild(svg);
+      onionWrap.appendChild(onionDetail);
+      onionSection.appendChild(onionWrap);
+    } else {
+      onionSection.appendChild(onionDetail);
+    }
+    panelRoot.appendChild(onionSection);
+
+    // Wiring Matrix Table
+    panelRoot.appendChild(makeEl('h3', 'text-sm font-semibold text-slate-300 mb-2', 'End-to-End Codebase Wiring Matrix'));
+    panelRoot.appendChild(renderTable(
+      ['ID', 'Layer', 'Target', 'Status'],
+      (wiring.matrix || []).map(function (m) {
+        return [m.id, m.layer, m.target, m.status === 'perfect' ? 'PERFECT' : 'ERROR'];
+      })
+    ));
+
+    commitBtn.addEventListener('click', async function () {
+      showBanner('Running Commit & Gemini 24h Pool Pipeline Audit...');
+      try {
+        const res = await apiFetch('/api/admin/audit/commit-run', {
+          method: 'POST',
+          body: JSON.stringify({ files: state.lastManifestFiles || [] }),
+        });
+        state.lastCommitJob = res;
+        state.cache.deepflow = { wiring: res.wiring, deepFlows: res.deepFlows };
+        showBanner('Commit Audit ' + res.jobId + ' complete (' + res.synthesisMode + (res.failingHop ? ' | Failing Hop: ' + res.failingHop.hop : ' | All Hops Healthy') + ').');
+        renderDeepFlowTab(state.cache.deepflow);
+      } catch (err) {
+        showBanner('Commit Audit failed: ' + err.message);
+      }
+    });
+
+    probeBtn.addEventListener('click', async function () {
+      showBanner('Running Test Current Workflow (' + fixtureSel.value.toUpperCase() + ' AES-256-GCM probe)...');
+      try {
+        const res = await apiFetch('/api/admin/audit/workflow-test', {
+          method: 'POST',
+          body: JSON.stringify({ fixtureType: fixtureSel.value }),
+        });
+        state.lastProbe = res;
+        showBanner('Workflow Probe ' + res.probeId + ': ' + (res.passed ? 'PASSED' : res.failedCount + ' Onion Ring Fault(s)'));
+        renderDeepFlowTab(data);
+      } catch (err) {
+        showBanner('Workflow Probe failed: ' + err.message);
+      }
+    });
+  }
+
   async function loadTab(tab, forceRefresh) {
     state.activeTab = tab;
     tabButtons.forEach(function (btn) {
@@ -844,6 +1034,14 @@
         data = await apiFetch('/api/admin/gemini-pool/status');
       } else if (tab === 'provisioning') {
         data = await apiFetch('/api/admin/users');
+      } else if (tab === 'deepflow') {
+        const [wiring, deepFlows, tg] = await Promise.all([
+          apiFetch('/api/admin/audit/wiring'),
+          apiFetch('/api/admin/audit/deep-flows'),
+          apiFetch('/api/admin/telegram/status'),
+        ]);
+        updateTelegramToggleUi(tg.telegram);
+        data = { wiring, deepFlows };
       } else {
         data = await apiFetch('/api/admin/audit/' + tab);
       }
@@ -856,6 +1054,7 @@
       else if (tab === 'studio') renderStudioTab(data);
       else if (tab === 'gemini') renderGeminiTab(data);
       else if (tab === 'provisioning') renderProvisioningTab(data);
+      else if (tab === 'deepflow') renderDeepFlowTab(data);
     } catch (err) {
       if (err.status === 401 || err.status === 403) {
         sessionStorage.removeItem(SESSION_TOKEN_KEY);
@@ -891,7 +1090,7 @@
       sessionStorage.setItem(SESSION_TOKEN_KEY, res.adminToken);
       sessionStorage.setItem(SESSION_ROLE_KEY, res.role || 'admin_auditor');
       setAuthenticatedView(true);
-      await loadTab('frontend', true);
+      await Promise.all([loadTab('frontend', true), syncTelegramAndEvents()]);
     } catch (err) {
       loginError.textContent = err.message || 'Authentication failed';
       loginError.classList.remove('hidden');
@@ -1014,7 +1213,9 @@
   if (state.token) {
     setAuthenticatedView(true);
     loadTab('frontend', true);
+    syncTelegramAndEvents();
   } else {
     setAuthenticatedView(false);
   }
+  setInterval(syncTelegramAndEvents, 8000);
 })();

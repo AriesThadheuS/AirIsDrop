@@ -439,6 +439,112 @@ async function run() {
     geminiKeyPool._resetForTests();
   });
 
+  console.log('\n── Deep-Flow Agent, Onion Workflow Probe & Telegram Bridge ──');
+  const deepFlowAgent = require('../services/deepFlowAgent');
+  const telegramBridge = require('../services/telegramAdminBridge');
+  const telegramRoutes = require('../routes/telegramRoutes');
+
+  await test('computeWiringAudit, runCommitPipelineAudit & runWorkflowProbe (Onion fault rings) work end-to-end', async () => {
+    const pool = require('../config/mysql');
+    const origExec = pool.execute;
+    pool.execute = async () => [[{ '1': 1 }]];
+    geminiKeyPool.configureSlots([{ slotIndex: 0, label: 'TestSlot', apiKey: 'WIRING_TEST_KEY_1234' }], 5);
+    try {
+      const wiring = await deepFlowAgent.computeWiringAudit();
+      assert.strictEqual(wiring.wired, true, 'All core files and adapters must be wired');
+      assert.ok(wiring.totalCount >= 10);
+
+      const job = await deepFlowAgent.runCommitPipelineAudit({ commitSha: 'testsha1', files: [{ path: 'public/admin.html' }] });
+      assert.ok(job.jobId.startsWith('job_'));
+      assert.ok(Array.isArray(job.hops) && job.hops.length === 5);
+      assert.strictEqual(job.deepFlows.summary.total, 10);
+
+      const okProbe = await deepFlowAgent.runWorkflowProbe({ fixtureType: 'pdf' });
+      assert.strictEqual(okProbe.decryptOk, true);
+      assert.strictEqual(okProbe.onionLayers.length, 6);
+
+      const cryptoFaultProbe = await deepFlowAgent.runWorkflowProbe({ fixtureType: 'video', simulateFaultLayer: 'crypto' });
+      assert.strictEqual(cryptoFaultProbe.decryptOk, false);
+      assert.strictEqual(cryptoFaultProbe.onionLayers.find((l) => l.id === 'render-api-auth').errorCode, 'DECRYPT_AAD_MISMATCH');
+    } finally {
+      pool.execute = origExec;
+      geminiKeyPool._resetForTests();
+    }
+  });
+
+  await test('remediateDeepFlow respects DEEP_FLOW_AUTO_REMEDIATE policy gate', async () => {
+    const prev = process.env.DEEP_FLOW_AUTO_REMEDIATE;
+    delete process.env.DEEP_FLOW_AUTO_REMEDIATE;
+    try {
+      const guarded = await deepFlowAgent.remediateDeepFlow({ flowId: 'gemini-24h-pool' });
+      assert.strictEqual(guarded.mode, 'approval-required');
+
+      process.env.DEEP_FLOW_AUTO_REMEDIATE = 'true';
+      const executed = await deepFlowAgent.remediateDeepFlow({ flowId: 'recheck-wiring' });
+      assert.strictEqual(executed.mode, 'executed');
+    } finally {
+      if (prev === undefined) delete process.env.DEEP_FLOW_AUTO_REMEDIATE;
+      else process.env.DEEP_FLOW_AUTO_REMEDIATE = prev;
+    }
+  });
+
+  await test('Telegram webhook verifies secret, allowlist, ON/OFF toggle, and /addkey hot-swap without leaking keys', async () => {
+    const prevSec = process.env.TELEGRAM_WEBHOOK_SECRET;
+    const prevChats = process.env.TELEGRAM_ALLOWED_CHAT_IDS;
+    process.env.TELEGRAM_WEBHOOK_SECRET = 'tg-unit-secret-32chars';
+    process.env.TELEGRAM_ALLOWED_CHAT_IDS = '999001';
+    telegramBridge._resetForTests();
+    geminiKeyPool._resetForTests();
+
+    try {
+      const whLayer = telegramRoutes.stack.find((l) => l.route && l.route.path === '/webhook' && l.route.methods.post);
+      assert.ok(whLayer);
+      const whHandler = whLayer.route.stack[whLayer.route.stack.length - 1].handle;
+
+      // 1) Wrong webhook secret -> 403
+      const rBadSec = mockRes();
+      await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'wrong' }, body: { message: { chat: { id: 999001 }, text: '/status' } } }, rBadSec);
+      assert.strictEqual(rBadSec.statusCode, 403);
+
+      // 2) Unauthorized chat -> 403
+      const rBadChat = mockRes();
+      await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { message: { chat: { id: 111111 }, text: '/status' } } }, rBadChat);
+      assert.strictEqual(rBadChat.statusCode, 403);
+
+      // 3) /addkey hot-swap -> activates Slot #1 without echoing raw key
+      const rAdd = mockRes();
+      await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { message: { chat: { id: 999001 }, text: '/addkey 1 TG_HOTSWAP_KEY_9999' } } }, rAdd);
+      assert.strictEqual(rAdd.statusCode, 200);
+      assert.ok(!JSON.stringify(rAdd.body).includes('TG_HOTSWAP_KEY_9999'));
+      assert.strictEqual(geminiKeyPool.getPoolStatus().activeCount >= 1, true);
+
+      // 4) Toggle OFF -> rejects remote commands with 403 TELEGRAM_REMOTE_OFF
+      telegramBridge.setTelegramRemoteEnabled(false, 'unit-admin');
+      const rOff = mockRes();
+      await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { message: { chat: { id: 999001 }, text: '/status' } } }, rOff);
+      assert.strictEqual(rOff.statusCode, 403);
+      assert.strictEqual(rOff.body.code, 'TELEGRAM_REMOTE_OFF');
+    } finally {
+      telegramBridge._resetForTests();
+      geminiKeyPool._resetForTests();
+      if (prevSec === undefined) delete process.env.TELEGRAM_WEBHOOK_SECRET; else process.env.TELEGRAM_WEBHOOK_SECRET = prevSec;
+      if (prevChats === undefined) delete process.env.TELEGRAM_ALLOWED_CHAT_IDS; else process.env.TELEGRAM_ALLOWED_CHAT_IDS = prevChats;
+    }
+  });
+
+  await test('New Deep-Flow & Telegram admin routes enforce requireAdminPortal', () => {
+    const guarded = [
+      '/audit/wiring', '/audit/commit-run', '/audit/deep-flows',
+      '/audit/workflow-test', '/audit/agent/remediate',
+      '/telegram/status', '/telegram/toggle', '/audit/events',
+    ];
+    guarded.forEach((p) => {
+      const layer = adminRoutes.stack.find((l) => l.route && l.route.path === p);
+      assert.ok(layer, `Route ${p} must exist`);
+      assert.ok(layer.route.stack.some((s) => s.handle === adminRoutes.requireAdminPortal), `Route ${p} must enforce requireAdminPortal`);
+    });
+  });
+
   console.log(`\nadmin_audit_console.test.cjs: ${passed} passed, ${failed} failed\n`);
   process.exit(failed > 0 ? 1 : 0);
 }

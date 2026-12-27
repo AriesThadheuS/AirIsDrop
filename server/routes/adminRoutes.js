@@ -38,6 +38,8 @@ const { authLimiterMiddleware: authLimiter } = require('../middleware/rateLimite
 const { getRecentLogs, getObservabilityMetrics, logStructured } = require('../services/logger');
 const { getBiometricSummary } = require('../services/biometricTelemetry');
 const geminiKeyPool = require('../services/geminiKeyPool');
+const deepFlowAgent = require('../services/deepFlowAgent');
+const telegramAdminBridge = require('../services/telegramAdminBridge');
 const stagingAdapter = require('../storage/stagingAdapter');
 const { defaultWebhookQueue } = require('../utils/webhookRetryQueue');
 
@@ -738,6 +740,104 @@ router.get('/users', requireAdminPortal, async (req, res) => {
   } catch (err) {
     return res.status(500).json({ error: 'Internal Server Error', code: 'USER_LIST_FAILED', detail: err?.message || 'unknown' });
   }
+});
+
+/**
+ * GET /api/admin/audit/wiring
+ * Verifies end-to-end Frontend -> Render -> MySQL -> Staging -> Redis -> Gemini wiring.
+ */
+router.get('/audit/wiring', requireAdminPortal, async (_req, res) => {
+  const wiring = await deepFlowAgent.computeWiringAudit();
+  return res.json({ status: 'ok', generatedAt: new Date().toISOString(), ...wiring });
+});
+
+/**
+ * POST /api/admin/audit/commit-run
+ * Runs a Commit & Gemini 24h Pool Pipeline Audit Job.
+ */
+router.post('/audit/commit-run', requireAdminPortal, async (req, res) => {
+  const result = await deepFlowAgent.runCommitPipelineAudit({
+    commitSha: req.body?.commitSha || 'HEAD',
+    files: Array.isArray(req.body?.files) ? req.body.files : [],
+    offlinePreview: Boolean(req.body?.offlinePreview),
+  });
+  return res.json({ status: 'ok', ...result });
+});
+
+/**
+ * GET /api/admin/audit/deep-flows & POST /api/admin/audit/deep-flows
+ */
+router.get('/audit/deep-flows', requireAdminPortal, async (_req, res) => {
+  const data = await deepFlowAgent.runDeepFlowChecks();
+  return res.json({ status: 'ok', ...data });
+});
+
+router.post('/audit/deep-flows', requireAdminPortal, async (_req, res) => {
+  const data = await deepFlowAgent.runDeepFlowChecks();
+  return res.json({ status: 'ok', ...data });
+});
+
+/**
+ * POST /api/admin/audit/workflow-test
+ * Runs AES-GCM encrypt -> transfer -> decrypt workflow probe and returns Onion rings.
+ */
+router.post('/audit/workflow-test', requireAdminPortal, async (req, res) => {
+  const report = await deepFlowAgent.runWorkflowProbe({
+    fixtureType: req.body?.fixtureType || 'image',
+    simulateFaultLayer: req.body?.simulateFaultLayer || null,
+  });
+  return res.json({ status: 'ok', ...report });
+});
+
+/**
+ * POST /api/admin/audit/agent/remediate
+ * Policy-gated autonomous Deep-Flow remediation playbook runner.
+ */
+router.post('/audit/agent/remediate', requireAdminPortal, async (req, res) => {
+  const outcome = await deepFlowAgent.remediateDeepFlow({
+    flowId: req.body?.flowId || 'recheck-wiring',
+    dryRun: Boolean(req.body?.dryRun),
+    actor: maskEmail(req.adminUser?.email || 'admin'),
+  });
+  return res.json({ status: 'ok', ...outcome });
+});
+
+/**
+ * GET /api/admin/telegram/status & POST /api/admin/telegram/toggle
+ */
+router.get('/telegram/status', requireAdminPortal, (_req, res) => {
+  return res.json({ status: 'ok', telegram: telegramAdminBridge.getTelegramStatus() });
+});
+
+router.post('/telegram/toggle', requireAdminPortal, (req, res) => {
+  const enabled = Boolean(req.body?.enabled);
+  const telegram = telegramAdminBridge.setTelegramRemoteEnabled(enabled, maskEmail(req.adminUser?.email || 'admin'));
+  return res.json({ status: 'ok', telegram });
+});
+
+/**
+ * GET /api/admin/audit/events
+ * Supports ?mode=poll JSON or live SSE stream for Telegram <-> Admin sync.
+ */
+router.get('/audit/events', requireAdminPortal, (req, res) => {
+  if (req.query?.mode === 'poll') {
+    return res.json({
+      status: 'ok',
+      events: deepFlowAgent.getRecentEvents(25),
+      telegram: telegramAdminBridge.getTelegramStatus(),
+      geminiPool: geminiKeyPool.getPoolStatus(),
+    });
+  }
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.write(`data: ${JSON.stringify({ type: 'connected', telegram: telegramAdminBridge.getTelegramStatus() })}\n\n`);
+  const unsubscribe = deepFlowAgent.subscribeEvents((evt) => {
+    res.write(`data: ${JSON.stringify(evt)}\n\n`);
+  });
+  req.on('close', () => {
+    unsubscribe();
+  });
 });
 
 module.exports = router;
