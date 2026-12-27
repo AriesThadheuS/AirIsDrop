@@ -545,6 +545,45 @@ async function run() {
     });
   });
 
+  await test('8-Pillar observabilityEngine detects RUM crash, reconciliation drift, and exposes /audit/observability', async () => {
+    const obs = require('../services/observabilityEngine');
+    const pool = require('../config/mysql');
+    const origExec = pool.execute;
+    obs._resetForTests();
+
+    pool.execute = async (sql) => {
+      if (sql.includes('SELECT 1')) return [[{ '1': 1 }]];
+      if (sql.includes("status IN ('STAGED', 'GRABBED')")) return [[{ cnt: 1 }]];
+      if (sql.includes("status = 'TRANSFERRED'")) return [[{ cnt: 5 }]];
+      if (sql.includes('transfer_audit_history')) return [[{ cnt: 0 }]];
+      return [[]];
+    };
+
+    try {
+      obs.recordHttpSample(200, 42);
+      obs.recordHttpSample(500, 120);
+      obs.recordRumEvent({ type: 'js_error', page: '/receiver.html', message: 'Uncaught TestError' });
+
+      const report = await obs.buildEightPillarReport();
+      assert.strictEqual(report.pillar2_health.ready, true);
+      assert.strictEqual(report.pillar6_reconciliation.reconciliationDriftDetected, true);
+      assert.strictEqual(report.pillar7_edgeRum.rumErrors, 1);
+      assert.ok(report.pillar8_incidentPlaybook.silentFailures.some((s) => s.triggered && s.pattern.includes('reconciliation drift')));
+      assert.ok(report.pillar8_incidentPlaybook.silentFailures.some((s) => s.triggered && s.pattern.includes('RUM')));
+
+      const obsLayer = adminRoutes.stack.find((l) => l.route && l.route.path === '/audit/observability');
+      assert.ok(obsLayer && obsLayer.route.stack.some((s) => s.handle === adminRoutes.requireAdminPortal));
+
+      const rootDir = path.join(__dirname, '..', '..');
+      const adminHtml = fs.readFileSync(path.join(rootDir, 'public', 'admin.html'), 'utf8');
+      const adminJs = fs.readFileSync(path.join(rootDir, 'public', 'js', 'admin-console.js'), 'utf8');
+      assert.ok(adminHtml.includes('data-audit-tab="observability"') && adminJs.includes('renderObservabilityTab'));
+    } finally {
+      pool.execute = origExec;
+      obs._resetForTests();
+    }
+  });
+
   console.log(`\nadmin_audit_console.test.cjs: ${passed} passed, ${failed} failed\n`);
   process.exit(failed > 0 ? 1 : 0);
 }

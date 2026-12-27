@@ -16,6 +16,7 @@
 const { timingSafeTokenEqual } = require('../middleware/authMiddleware');
 const geminiKeyPool = require('./geminiKeyPool');
 const deepFlowAgent = require('./deepFlowAgent');
+const observabilityEngine = require('./observabilityEngine');
 const { logStructured } = require('./logger');
 
 const _state = {
@@ -198,6 +199,24 @@ async function handleUpdate(update = {}) {
   } else if (cmd === '/autofix') {
     const res = await deepFlowAgent.remediateDeepFlow({ flowId: parts[1] || 'gemini-24h-pool', actor: 'telegram_bot' });
     reply = `🤖 Agent (${res.mode}): ${res.detail || res.message}`;
+  } else if (cmd === '/telemetry') {
+    const obs = await observabilityEngine.buildEightPillarReport();
+    const triggered = obs.pillar8_incidentPlaybook.silentFailures.filter((s) => s.triggered);
+    reply = [
+      '📊 8-Pillar Observability',
+      `• RPS=${obs.pillar1_redUse.rps} | 5xx=${obs.pillar1_redUse.errorRatePct}% | p95=${obs.pillar1_redUse.p95LatencyMs}ms`,
+      `• Ready=${obs.pillar2_health.ready} | DLQ=${obs.pillar3_fallbacks.webhookQueue.dlq || 0}`,
+      `• RUM Errors=${obs.pillar7_edgeRum.rumErrors} | 429=${obs.pillar7_edgeRum.status429Count}`,
+      `• Silent Failures: ${triggered.length ? triggered.map((t) => t.pattern).join('; ') : 'None'}`,
+    ].join('\n');
+  } else if (cmd === '/reconcile') {
+    const rec = await observabilityEngine.runReconciliationAudit();
+    reply = [
+      '🧾 Reconciliation Audit',
+      `• Staged/Grabbed=${rec.stagedOrGrabbed} | Transferred=${rec.completedTransfers} | AuditRows=${rec.auditHistoryRows}`,
+      `• Drift Detected=${rec.reconciliationDriftDetected ? 'YES ⚠' : 'NO ✅'}`,
+      `• Note: ${rec.note}`,
+    ].join('\n');
   } else if (cmd === '/toggle') {
     if ((parts[1] || '').toLowerCase() === 'off') {
       setTelegramRemoteEnabled(false, 'telegram_bot');

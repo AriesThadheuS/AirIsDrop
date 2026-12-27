@@ -1,0 +1,266 @@
+'use strict';
+
+/**
+ * ============================================================
+ * AirIsDrop — 8-Pillar Observability, Silent-Failure & Anti-Stress Engine
+ * ============================================================
+ * Pillars:
+ *   1. RED & USE metrics + traceId-correlated log summary
+ *   2. Liveness (/health/live) vs Readiness (/health/ready) + dependency map
+ *   3. Fallback & Degradation counters + DLQ/retry visibility
+ *   4. Synthetic & Canary verification hooks
+ *   5. SLO / SLI error-budget burn-rate & symptom-based alerts
+ *   6. Data Integrity & Silent-Failure reconciliation audits
+ *   7. Edge / Rate-Limit / Auth-burst & Client RUM ingestion
+ *   8. Single-pane Incident Readiness & Silent-Failure Matrix + Runbook
+ * ============================================================
+ */
+
+const os = require('os');
+const pool = require('../config/mysql');
+const stagingAdapter = require('../storage/stagingAdapter');
+const geminiKeyPool = require('./geminiKeyPool');
+const { getBiometricSummary } = require('./biometricTelemetry');
+const { getObservabilityMetrics, getRecentLogs } = require('./logger');
+const { defaultWebhookQueue } = require('../utils/webhookRetryQueue');
+
+const _rumBuffer = [];
+const _latencies = [];
+const _counters = {
+  totalRequests: 0,
+  total5xx: 0,
+  total429: 0,
+  totalAuthFails: 0,
+  cacheHits: 0,
+  cacheMisses: 0,
+  staleServes: 0,
+  circuitBreakerOpens: 0,
+  rumErrors: 0,
+  rumSlowNet: 0,
+};
+
+function recordHttpSample(statusCode, latencyMs) {
+  _counters.totalRequests += 1;
+  if (statusCode >= 500) _counters.total5xx += 1;
+  if (statusCode === 429) _counters.total429 += 1;
+  if (statusCode === 401 || statusCode === 403) _counters.totalAuthFails += 1;
+  if (Number.isFinite(latencyMs) && latencyMs >= 0) {
+    _latencies.push(latencyMs);
+    if (_latencies.length > 500) _latencies.shift();
+  }
+}
+
+function recordRumEvent(evt = {}) {
+  const safe = {
+    type: String(evt.type || 'js_error').slice(0, 32),
+    page: String(evt.page || 'unknown').slice(0, 80),
+    message: String(evt.message || 'client_event').slice(0, 180),
+    networkRttMs: Number.isFinite(Number(evt.networkRttMs)) ? Number(evt.networkRttMs) : null,
+    timestamp: new Date().toISOString(),
+  };
+  if (safe.type === 'js_error' || safe.type === 'crash') _counters.rumErrors += 1;
+  if (safe.type === 'slow_network' || (safe.networkRttMs !== null && safe.networkRttMs > 2500)) {
+    _counters.rumSlowNet += 1;
+  }
+  _rumBuffer.push(safe);
+  if (_rumBuffer.length > 50) _rumBuffer.shift();
+  return safe;
+}
+
+function _percentile(arr, p) {
+  if (!arr.length) return 0;
+  const sorted = [...arr].sort((a, b) => a - b);
+  const idx = Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length));
+  return Math.round(sorted[idx]);
+}
+
+async function getReadinessReport() {
+  let dbOk = false;
+  let dbLatencyMs = null;
+  try {
+    const t0 = Date.now();
+    await pool.execute('SELECT 1');
+    dbLatencyMs = Date.now() - t0;
+    dbOk = true;
+  } catch (_) {
+    dbOk = false;
+  }
+
+  const stagingBackend = stagingAdapter.getBackend();
+  const redisEnabled = process.env.REDIS_ENABLED === 'true';
+  const poolSt = geminiKeyPool.getPoolStatus();
+
+  const dependencies = {
+    mysql: { status: dbOk ? 'UP' : 'DOWN', latencyMs: dbLatencyMs },
+    redis: { status: redisEnabled ? 'UP' : 'DEGRADED_MEMORY_FALLBACK' },
+    signaling: { status: redisEnabled ? 'MULTI_POD_REDIS' : 'SINGLE_POD_MAP' },
+    staging: { status: stagingBackend === 'memory' ? 'DEGRADED_MEMORY_FALLBACK' : `DURABLE_${stagingBackend.toUpperCase()}` },
+    auth: { status: Boolean((process.env.JWT_SECRET || '').trim()) ? 'CONFIGURED' : 'UNCONFIGURED' },
+    geminiPool: { status: poolSt.activeCount > 0 ? 'ACTIVE' : (poolSt.configuredSlots > 0 ? 'COOLDOWN_24H' : 'UNCONFIGURED'), active: poolSt.activeCount, total: poolSt.configuredSlots },
+  };
+
+  return {
+    live: true,
+    ready: dbOk,
+    dependencies,
+  };
+}
+
+async function runReconciliationAudit() {
+  let stagedCount = 0;
+  let completedCount = 0;
+  let auditLogCount = 0;
+  let dbReachable = false;
+
+  try {
+    const [sRows] = await pool.execute(`SELECT COUNT(*) AS cnt FROM encrypted_sessions WHERE status IN ('STAGED', 'GRABBED')`);
+    const [cRows] = await pool.execute(`SELECT COUNT(*) AS cnt FROM encrypted_sessions WHERE status = 'TRANSFERRED'`);
+    const [aRows] = await pool.execute(`SELECT COUNT(*) AS cnt FROM transfer_audit_history`);
+    stagedCount = Number(sRows?.[0]?.cnt || 0);
+    completedCount = Number(cRows?.[0]?.cnt || 0);
+    auditLogCount = Number(aRows?.[0]?.cnt || 0);
+    dbReachable = true;
+  } catch (_) {
+    dbReachable = false;
+  }
+
+  const poolSt = geminiKeyPool.getPoolStatus();
+  const poolDrift = poolSt.slots.filter((s) => s.configured && s.state !== 'ACTIVE' && s.state !== 'COOLDOWN_24H').length;
+  const countGap = dbReachable && completedCount > 0 && auditLogCount === 0;
+
+  return {
+    generatedAt: new Date().toISOString(),
+    dbReachable,
+    stagedOrGrabbed: stagedCount,
+    completedTransfers: completedCount,
+    auditHistoryRows: auditLogCount,
+    geminiPoolDriftCount: poolDrift,
+    reconciliationDriftDetected: countGap || poolDrift > 0,
+    note: !dbReachable
+      ? 'DB unreachable — reconciliation deferred'
+      : (countGap ? 'HTTP 200 completed transfers exist with 0 transfer_audit_history rows' : 'Reconciliation balanced'),
+  };
+}
+
+async function buildEightPillarReport() {
+  const readiness = await getReadinessReport();
+  const reconciliation = await runReconciliationAudit();
+  const loggerMetrics = getObservabilityMetrics();
+  const bio = getBiometricSummary();
+  const dlqStats = defaultWebhookQueue.getStats();
+  const mem = process.memoryUsage();
+  const uptimeSec = Math.max(1, Math.round(process.uptime()));
+
+  const totalReq = Math.max(_counters.totalRequests, loggerMetrics.totalRequests || 0);
+  const count5xx = Math.max(_counters.total5xx, loggerMetrics.status5xx || 0);
+  const errorRatePct = totalReq > 0 ? Number(((count5xx / totalReq) * 100).toFixed(2)) : 0;
+  const rps = Number((totalReq / uptimeSec).toFixed(3));
+  const p95Ms = _percentile(_latencies, 95);
+  const p99Ms = _percentile(_latencies, 99);
+
+  const stagingDegraded = readiness.dependencies.staging.status === 'DEGRADED_MEMORY_FALLBACK';
+  const redisDegraded = readiness.dependencies.redis.status !== 'UP';
+  const dlqJump = (dlqStats.dlq || 0) > 0;
+  const rumUp = _counters.rumErrors > 0;
+
+  const silentFailures = [
+    {
+      pattern: 'Sudden latency drop + stale/fallback serve',
+      triggered: _counters.staleServes > 0 || stagingDegraded || redisDegraded,
+      severity: stagingDegraded || redisDegraded ? 'WARN' : 'OK',
+      detail: `staleServes=${_counters.staleServes}, staging=${readiness.dependencies.staging.status}, redis=${readiness.dependencies.redis.status}`,
+    },
+    {
+      pattern: 'DLQ jump / silent message drop',
+      triggered: dlqJump,
+      severity: dlqJump ? 'CRITICAL' : 'OK',
+      detail: `pending=${dlqStats.pending || 0}, dlq=${dlqStats.dlq || 0}`,
+    },
+    {
+      pattern: 'HTTP 200 + DB/audit count gap (reconciliation drift)',
+      triggered: reconciliation.reconciliationDriftDetected,
+      severity: reconciliation.reconciliationDriftDetected ? 'CRITICAL' : 'OK',
+      detail: reconciliation.note,
+    },
+    {
+      pattern: 'Backend green + Client RUM crash/errors up',
+      triggered: readiness.ready && rumUp,
+      severity: rumUp ? 'WARN' : 'OK',
+      detail: `rumErrors=${_counters.rumErrors}, rumSlowNet=${_counters.rumSlowNet}`,
+    },
+  ];
+
+  const sloAlerts = [];
+  if (errorRatePct > 1) {
+    sloAlerts.push({ severity: 'CRITICAL', code: 'SLO_5XX_BURN_RATE', detail: `5xx rate ${errorRatePct}% > 1.0% threshold` });
+  }
+  if (dlqJump) {
+    sloAlerts.push({ severity: 'CRITICAL', code: 'WEBHOOK_DLQ_GROWTH', detail: `${dlqStats.dlq} event(s) in DLQ` });
+  }
+  if ((loggerMetrics.status401 || 0) + (loggerMetrics.status403 || 0) > 25) {
+    sloAlerts.push({ severity: 'WARN', code: 'AUTH_FAILURE_BURST', detail: `401/403 count=${(loggerMetrics.status401 || 0) + (loggerMetrics.status403 || 0)}` });
+  }
+
+  return {
+    generatedAt: new Date().toISOString(),
+    pillar1_redUse: {
+      rps,
+      totalRequests: totalReq,
+      errorRatePct,
+      p95LatencyMs: p95Ms,
+      p99LatencyMs: p99Ms,
+      rssMb: Math.round(mem.rss / (1024 * 1024)),
+      heapUsedMb: Math.round(mem.heapUsed / (1024 * 1024)),
+      loadAvg1m: Number((os.loadavg?.()[0] || 0).toFixed(2)),
+      recentTraceLogs: getRecentLogs(10).map((l) => ({ timestamp: l.timestamp, level: l.level, message: l.message, requestId: l.requestId })),
+    },
+    pillar2_health: readiness,
+    pillar3_fallbacks: {
+      cacheHits: _counters.cacheHits,
+      cacheMisses: _counters.cacheMisses,
+      staleServes: _counters.staleServes,
+      circuitBreakerOpens: _counters.circuitBreakerOpens,
+      stagingDegraded,
+      redisDegraded,
+      webhookQueue: dlqStats,
+      geminiPool: readiness.dependencies.geminiPool,
+    },
+    pillar4_canary: {
+      biometricLockouts: bio.lockoutTriggered || 0,
+      spoofBlocked: bio.spoofBlocked || 0,
+      replayBlocked: bio.replayBlocked || 0,
+    },
+    pillar5_sloAlerts: {
+      targetAvailabilityPct: 99.9,
+      currentErrorRatePct: errorRatePct,
+      alerts: sloAlerts,
+    },
+    pillar6_reconciliation: reconciliation,
+    pillar7_edgeRum: {
+      status429Count: Math.max(_counters.total429, loggerMetrics.status429 || 0),
+      authFailureCount: (loggerMetrics.status401 || 0) + (loggerMetrics.status403 || 0),
+      rumErrors: _counters.rumErrors,
+      rumSlowNet: _counters.rumSlowNet,
+      recentRum: _rumBuffer.slice(-10),
+    },
+    pillar8_incidentPlaybook: {
+      rollbackThreshold: 'Rollback deploy if 5xx > 1% for 5m OR readiness=false OR reconciliation drift persists.',
+      silentFailures,
+    },
+  };
+}
+
+function _resetForTests() {
+  _rumBuffer.length = 0;
+  _latencies.length = 0;
+  Object.keys(_counters).forEach((k) => { _counters[k] = 0; });
+}
+
+module.exports = {
+  recordHttpSample,
+  recordRumEvent,
+  getReadinessReport,
+  runReconciliationAudit,
+  buildEightPillarReport,
+  _resetForTests,
+};

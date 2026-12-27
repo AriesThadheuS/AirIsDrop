@@ -372,6 +372,20 @@ app.use('/api/v1/payments', apiLimiter, require('./routes/paymentRoutes'));  // 
 app.use('/api/admin', apiLimiter, require('./routes/adminRoutes'));          // Admin Audit Console (RBAC-protected)
 app.use('/api/telegram', apiLimiter, require('./routes/telegramRoutes'));    // Telegram Admin Bot Webhook (secret-verified)
 
+// 8-Pillar Liveness / Readiness & Client RUM Ingestion
+const observabilityEngine = require('./services/observabilityEngine');
+app.get('/health/live', healthLimiter, (_req, res) => {
+  return res.status(200).json({ live: true, timestamp: new Date().toISOString() });
+});
+app.get('/health/ready', healthLimiter, async (_req, res) => {
+  const report = await observabilityEngine.getReadinessReport();
+  return res.status(report.ready ? 200 : 503).json(report);
+});
+app.post('/api/telemetry/rum', apiLimiter, (req, res) => {
+  const saved = observabilityEngine.recordRumEvent(req.body || {});
+  return res.status(202).json({ ok: true, recordedAt: saved.timestamp });
+});
+
 // P1-A4: Express error boundary with structured redacted JSON logging
 app.use((err, req, res, next) => {
     if (res.headersSent) return next(err);

@@ -1011,6 +1011,50 @@
     });
   }
 
+  function renderObservabilityTab(data) {
+    clearEl(panelRoot);
+    const p1 = data.pillar1_redUse || {};
+    const p2 = data.pillar2_health || {};
+    const p3 = data.pillar3_fallbacks || {};
+    const p5 = data.pillar5_sloAlerts || {};
+    const p6 = data.pillar6_reconciliation || {};
+    const p7 = data.pillar7_edgeRum || {};
+    const p8 = data.pillar8_incidentPlaybook || {};
+
+    panelRoot.appendChild(renderKeyValueCards([
+      { label: 'RED (RPS / 5xx / p95)', value: (p1.rps || 0) + ' / ' + (p1.errorRatePct || 0) + '% / ' + (p1.p95LatencyMs || 0) + 'ms' },
+      { label: 'Readiness / Live', value: (p2.ready ? 'READY' : 'NOT READY') + ' (live=' + Boolean(p2.live) + ')' },
+      { label: 'Reconciliation Drift', value: p6.reconciliationDriftDetected ? 'DRIFT DETECTED' : 'BALANCED' },
+      { label: 'Edge 429 / RUM Errs', value: (p7.status429Count || 0) + ' / ' + (p7.rumErrors || 0) },
+    ]));
+
+    if (p3.stagingDegraded || p3.redisDegraded || (p5.alerts || []).length > 0) {
+      const alertBox = makeEl('div', 'mb-4 p-3 rounded-lg border border-amber-600/60 bg-amber-950/40 text-amber-200 text-xs font-mono');
+      alertBox.textContent = 'FALLBACK / SLO ALERT: stagingDegraded=' + Boolean(p3.stagingDegraded) +
+        ' | redisDegraded=' + Boolean(p3.redisDegraded) +
+        ' | sloAlerts=' + (p5.alerts || []).length +
+        ' | Rollback Rule: ' + (p8.rollbackThreshold || '');
+      panelRoot.appendChild(alertBox);
+    }
+
+    panelRoot.appendChild(makeEl('h3', 'text-sm font-semibold text-slate-300 mb-2', 'Silent-Failure Detector Matrix (Pillar 8)'));
+    panelRoot.appendChild(renderTable(
+      ['Pattern', 'Status', 'Detail'],
+      (p8.silentFailures || []).map(function (sf) {
+        return [sf.pattern, sf.triggered ? sf.severity : 'OK', sf.detail];
+      })
+    ));
+
+    panelRoot.appendChild(makeEl('h3', 'text-sm font-semibold text-slate-300 mt-5 mb-2', 'Dependency Health Map (Pillar 2)'));
+    const deps = p2.dependencies || {};
+    panelRoot.appendChild(renderTable(
+      ['Dependency', 'Status'],
+      Object.keys(deps).map(function (k) {
+        return [k, deps[k]?.status || JSON.stringify(deps[k])];
+      })
+    ));
+  }
+
   async function loadTab(tab, forceRefresh) {
     state.activeTab = tab;
     tabButtons.forEach(function (btn) {
@@ -1042,6 +1086,8 @@
         ]);
         updateTelegramToggleUi(tg.telegram);
         data = { wiring, deepFlows };
+      } else if (tab === 'observability') {
+        data = await apiFetch('/api/admin/audit/observability');
       } else {
         data = await apiFetch('/api/admin/audit/' + tab);
       }
@@ -1055,6 +1101,7 @@
       else if (tab === 'gemini') renderGeminiTab(data);
       else if (tab === 'provisioning') renderProvisioningTab(data);
       else if (tab === 'deepflow') renderDeepFlowTab(data);
+      else if (tab === 'observability') renderObservabilityTab(data);
     } catch (err) {
       if (err.status === 401 || err.status === 403) {
         sessionStorage.removeItem(SESSION_TOKEN_KEY);

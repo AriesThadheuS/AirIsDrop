@@ -40,6 +40,7 @@ const { getBiometricSummary } = require('../services/biometricTelemetry');
 const geminiKeyPool = require('../services/geminiKeyPool');
 const deepFlowAgent = require('../services/deepFlowAgent');
 const telegramAdminBridge = require('../services/telegramAdminBridge');
+const observabilityEngine = require('../services/observabilityEngine');
 const stagingAdapter = require('../storage/stagingAdapter');
 const { defaultWebhookQueue } = require('../utils/webhookRetryQueue');
 
@@ -838,6 +839,15 @@ router.get('/audit/events', requireAdminPortal, (req, res) => {
   req.on('close', () => {
     unsubscribe();
   });
+});
+
+/**
+ * GET /api/admin/audit/observability
+ * Full 8-Pillar Observability, Silent-Failure, Reconciliation & RUM Report.
+ */
+router.get('/audit/observability', requireAdminPortal, async (_req, res) => {
+  const report = await observabilityEngine.buildEightPillarReport();
+  return res.json({ status: 'ok', ...report });
 });
 
 module.exports = router;
