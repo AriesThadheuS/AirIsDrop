@@ -979,6 +979,81 @@ async function run() {
     }
   });
 
+  await test('Telegram /start menu, /frontend & /backend live Gemini prompts, and /prompt_audit 14+ yr report work with zero key leakage', async () => {
+    const prevSec = process.env.TELEGRAM_WEBHOOK_SECRET;
+    const prevChats = process.env.TELEGRAM_ALLOWED_CHAT_IDS;
+    process.env.TELEGRAM_WEBHOOK_SECRET = 'tg-unit-secret-32chars';
+    process.env.TELEGRAM_ALLOWED_CHAT_IDS = '999001';
+    telegramBridge._resetForTests();
+    geminiKeyPool._resetForTests();
+
+    try {
+      const whLayer = telegramRoutes.stack.find((l) => l.route && l.route.path === '/webhook' && l.route.methods.post);
+      const whHandler = whLayer.route.stack[whLayer.route.stack.length - 1].handle;
+
+      // 1) /start returns rich Admin Remote Console card without failing silently
+      const rStart = mockRes();
+      await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { message: { chat: { id: 999001 }, text: '/start' } } }, rStart);
+      assert.strictEqual(rStart.statusCode, 200);
+      assert.ok(rStart.body.reply.includes('AirIsDrop Admin Remote Console'));
+
+      // 2) Configure vaulted Gemini key & verify /frontend + /backend + /prompt_audit use it
+      geminiKeyPool.configureSlots([{ slotIndex: 0, label: 'Vault #1', apiKey: 'AIzaSyTG_VAULT_KEY_7777' }], 5);
+      geminiKeyPool._setFetchForTests(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [{
+            content: {
+              parts: [{
+                text: JSON.stringify({
+                  summary: 'Verified tab architecture and security invariants.',
+                  severity: 'INFO',
+                  positives: ['RBAC enforced', 'No Tailwind CDN'],
+                  negatives: [],
+                  culpritCheck: { status: 'PASS', risks: [] },
+                  flowComparison: { expectedFlow: 'Client -> Firebase -> Render', actualFlow: 'Client -> Firebase -> Render', mismatchDetected: false, diagramDelta: 'Aligned' },
+                  generatedPrompt: 'Verify AirIsDrop frontend/backend invariants with zero regressions.',
+                  readyToBuildPrompt: 'Build feature with requireAdminPortal RBAC, parameterized SQL, and Deadfall 0 CULPRIT.',
+                }),
+              }],
+            },
+          }],
+        }),
+      }));
+
+      const rFe = mockRes();
+      await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { message: { chat: { id: 999001 }, text: '/frontend' } } }, rFe);
+      assert.strictEqual(rFe.statusCode, 200);
+      assert.ok(rFe.body.reply.includes('Live Gemini AUDIT [frontend]') && rFe.body.reply.includes('14+ yr Prompt'));
+      assert.ok(!rFe.body.reply.includes('AIzaSyTG_VAULT_KEY_7777'));
+
+      const rBe = mockRes();
+      await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { message: { chat: { id: 999001 }, text: '/backend' } } }, rBe);
+      assert.strictEqual(rBe.statusCode, 200);
+      assert.ok(rBe.body.reply.includes('Live Gemini AUDIT [backend]'));
+
+      const rPa = mockRes();
+      await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { message: { chat: { id: 999001 }, text: '/prompt_audit Add RBAC-protected CSV export' } } }, rPa);
+      assert.strictEqual(rPa.statusCode, 200);
+      assert.ok(rPa.body.reply.includes('14+ yr Requirement/Prompt Audit') && rPa.body.reply.includes('Culprit Check: PASS') && rPa.body.reply.includes('Ready-to-Build Agent Prompt'));
+      assert.ok(!rPa.body.reply.includes('AIzaSyTG_VAULT_KEY_7777'));
+
+      // 3) Admin /ai/prompt-audit route RBAC & response check
+      const paLayer = adminRoutes.stack.find((l) => l.route && l.route.path === '/ai/prompt-audit');
+      assert.ok(paLayer && paLayer.route.stack.some((s) => s.handle === adminRoutes.requireAdminPortal));
+      const rAdminPa = mockRes();
+      await paLayer.route.stack[paLayer.route.stack.length - 1].handle({ body: { requirementText: 'Add RBAC-protected audit export' } }, rAdminPa);
+      assert.strictEqual(rAdminPa.statusCode, 200);
+      assert.strictEqual(rAdminPa.body.report.culpritCheck.status, 'PASS');
+    } finally {
+      telegramBridge._resetForTests();
+      geminiKeyPool._resetForTests();
+      if (prevSec === undefined) delete process.env.TELEGRAM_WEBHOOK_SECRET; else process.env.TELEGRAM_WEBHOOK_SECRET = prevSec;
+      if (prevChats === undefined) delete process.env.TELEGRAM_ALLOWED_CHAT_IDS; else process.env.TELEGRAM_ALLOWED_CHAT_IDS = prevChats;
+    }
+  });
+
   console.log(`\nadmin_audit_console.test.cjs: ${passed} passed, ${failed} failed\n`);
   process.exit(failed > 0 ? 1 : 0);
 }

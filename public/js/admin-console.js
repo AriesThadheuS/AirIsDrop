@@ -52,6 +52,7 @@
   const aiProvenanceEl = document.getElementById('admin-ai-provenance');
   const aiAuditBtn = document.getElementById('btn-audit-with-ai');
   const aiFixBtn = document.getElementById('btn-fix-with-ai');
+  const aiPromptAuditBtn = document.getElementById('btn-prompt-audit');
   const aiOutputEl = document.getElementById('admin-ai-output');
   const tabButtons = Array.from(document.querySelectorAll('.audit-tab'));
 
@@ -951,10 +952,16 @@
       const res = await apiFetch('/api/admin/audit/events?mode=poll');
       if (res.telegram) updateTelegramToggleUi(res.telegram);
       if (res.geminiPool) {
-        const prevSig = getPoolSignature(state.latestPool);
-        const nextSig = getPoolSignature(res.geminiPool);
-        state.latestPool = res.geminiPool;
-        state.cache.gemini = { pool: res.geminiPool };
+        const incoming = res.geminiPool;
+        const prev = state.latestPool;
+        // Never wipe already-hydrated slots with an unhydrated 0-slot snapshot during transient reload races
+        if (prev && prev.hydratedFromVault && prev.configuredSlots > 0 && !incoming.hydratedFromVault && incoming.configuredSlots === 0) {
+          return;
+        }
+        const prevSig = getPoolSignature(prev);
+        const nextSig = getPoolSignature(incoming);
+        state.latestPool = incoming;
+        state.cache.gemini = { pool: incoming };
         if (state.activeTab === 'gemini' && prevSig !== nextSig) {
           const slotsWrap = document.getElementById('admin-gemini-slots');
           const userEditing = slotsWrap && (
@@ -962,7 +969,7 @@
             Array.from(slotsWrap.querySelectorAll('input[type="password"], input[name^="gemini_slot_key_"]')).some((el) => Boolean(el.value && el.value.trim()))
           );
           if (!userEditing) {
-            renderGeminiTab({ pool: res.geminiPool });
+            renderGeminiTab({ pool: incoming });
           }
         }
       }
@@ -1444,8 +1451,68 @@
     });
   }
 
+  function openPromptAuditPanel() {
+    if (!aiOutputEl) return;
+    stopAiTimer();
+    clearEl(aiOutputEl);
+    aiOutputEl.classList.remove('hidden');
+    aiOutputEl.appendChild(makeEl('div', 'font-bold text-indigo-300 mb-2', '14+ yr Requirement & Prompt Audit Engine'));
+    const ta = document.createElement('textarea');
+    ta.rows = 4;
+    ta.placeholder = 'Paste a feature requirement or agent prompt to audit against AirIsDrop RBAC, MySQL, XSS, and Deadfall invariants...';
+    ta.className = 'w-full p-2.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white mb-2';
+    const runBtn = makeEl('button', 'admin-btn-ai', 'Run Prompt Audit');
+    runBtn.type = 'button';
+    aiOutputEl.appendChild(ta);
+    aiOutputEl.appendChild(runBtn);
+
+    runBtn.addEventListener('click', async function executePromptAudit() {
+      const requirementText = (ta.value || '').trim();
+      if (!requirementText) {
+        showBanner('Enter a requirement or prompt text first.');
+        return;
+      }
+      const ctrl = showAiAgentRunning('prompt_audit', executePromptAudit);
+      try {
+        const res = await apiFetch('/api/admin/ai/prompt-audit', {
+          method: 'POST',
+          signal: ctrl.signal,
+          body: JSON.stringify({ requirementText }),
+        });
+        const rep = res.report || {};
+        stopAiTimer();
+        clearEl(aiOutputEl);
+        if (aiProvenanceEl) aiProvenanceEl.textContent = rep.provenance + ' · Slot #' + (rep.slotNumber || 1) + ' · ' + (rep.latencyMs || 0) + 'ms';
+        aiOutputEl.appendChild(makeEl('div', 'font-bold text-cyan-300 mb-2',
+          'Prompt Audit Report (' + rep.provenance + ', Slot #' + (rep.slotNumber || 1) + ')'));
+        aiOutputEl.appendChild(makeEl('div', 'text-slate-100 text-xs mb-2', rep.summary || ''));
+        aiOutputEl.appendChild(makeEl('div', 'text-xs font-mono mb-2 ' + (rep.culpritCheck?.status === 'RISK_DETECTED' ? 'text-rose-300' : 'text-emerald-300'),
+          'Culprit Check: ' + (rep.culpritCheck?.status || 'PASS') + ((rep.culpritCheck?.risks || []).length ? ' — ' + rep.culpritCheck.risks.join('; ') : '')));
+        const fc = rep.flowComparison || {};
+        aiOutputEl.appendChild(makeEl('div', 'p-2 rounded bg-slate-950 border border-slate-800 text-xs font-mono mb-2 text-slate-300',
+          'Expected: ' + (fc.expectedFlow || '-') + ' | Actual: ' + (fc.actualFlow || '-') + ' | Delta: ' + (fc.diagramDelta || '-')));
+        const pWrap = makeEl('div', 'p-3 rounded-lg bg-slate-950 border border-indigo-700/50');
+        const pHead = makeEl('div', 'flex items-center justify-between gap-2 mb-2');
+        pHead.appendChild(makeEl('div', 'text-xs font-bold text-indigo-300', 'Ready-to-Build Agent Prompt'));
+        const cpBtn = makeEl('button', 'px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold', 'Copy Prompt');
+        cpBtn.type = 'button';
+        cpBtn.addEventListener('click', async function () {
+          try { await navigator.clipboard.writeText(rep.readyToBuildPrompt || ''); cpBtn.textContent = 'Copied!'; } catch (_) {}
+        });
+        pHead.appendChild(cpBtn);
+        pWrap.appendChild(pHead);
+        pWrap.appendChild(makeEl('pre', 'text-[11px] font-mono text-slate-200 whitespace-pre-wrap break-words', rep.readyToBuildPrompt || ''));
+        aiOutputEl.appendChild(pWrap);
+      } catch (err) {
+        if (err?.name === 'AbortError') return;
+        renderAiErrorCard(err, 'prompt_audit', executePromptAudit);
+      }
+    });
+  }
+
   if (aiAuditBtn) aiAuditBtn.addEventListener('click', runAiAudit);
   if (aiFixBtn) aiFixBtn.addEventListener('click', runAiFixPreview);
+  if (aiPromptAuditBtn) aiPromptAuditBtn.addEventListener('click', openPromptAuditPanel);
 
   async function loadTab(tab, forceRefresh) {
     state.activeTab = tab;

@@ -546,6 +546,10 @@ Promise.all([
     require('./services/geminiKeyPool').ensureHydratedFromVault().catch((err) => {
       logStructured('WARN', 'gemini_pool_boot_hydration_failed', { errorMessage: err?.message || 'unknown' });
     });
+    // Register Telegram webhook & command menu if configured in production (non-blocking)
+    require('./services/telegramAdminBridge').ensureTelegramWebhookRegistered().catch((err) => {
+      logStructured('WARN', 'telegram_webhook_boot_register_failed', { errorMessage: err?.message || 'unknown' });
+    });
   });
 
   // Optional startup migrations: only execute when RUN_STARTUP_MIGRATIONS=true AND script exists.

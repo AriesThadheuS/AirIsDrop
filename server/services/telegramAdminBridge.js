@@ -24,6 +24,10 @@ const _state = {
   lastUpdatedAt: new Date().toISOString(),
   lastUpdatedBy: 'system',
   awaitingKeyChats: new Set(),
+  awaitingPromptAuditChats: new Set(),
+  webhookRegistered: false,
+  lastWebhookError: null,
+  lastUpdateAt: null,
 };
 
 function _cleanEnvStr(val) {
@@ -69,8 +73,11 @@ function getTelegramStatus() {
     botHandle: '@AirIsDrop_Admin_bot',
     remoteEnabled: _state.remoteEnabled,
     modeLabel: _state.remoteEnabled ? 'ON (Remote Control Active)' : 'OFF (Desktop Monitor Only)',
-    botTokenConfigured: Boolean((process.env.TELEGRAM_BOT_TOKEN || '').trim()),
-    webhookSecretConfigured: Boolean((process.env.TELEGRAM_WEBHOOK_SECRET || '').trim()),
+    botTokenConfigured: Boolean(_cleanEnvStr(process.env.TELEGRAM_BOT_TOKEN || '')),
+    webhookSecretConfigured: Boolean(_cleanEnvStr(process.env.TELEGRAM_WEBHOOK_SECRET || '')),
+    webhookRegistered: Boolean(_state.webhookRegistered),
+    lastWebhookError: _state.lastWebhookError || null,
+    lastUpdateAt: _state.lastUpdateAt || null,
     allowedChatsCount: allowed.size,
     lastUpdatedAt: _state.lastUpdatedAt,
     lastUpdatedBy: _state.lastUpdatedBy,
@@ -92,16 +99,83 @@ function buildInlineKeyboard() {
   return {
     inline_keyboard: [
       [
-        { text: '📡 Status', callback_data: '/status' },
-        { text: '✅ Checks', callback_data: '/checks' },
-        { text: '🔑 Pool', callback_data: '/pool' },
+        { text: 'Frontend', callback_data: '/frontend' },
+        { text: 'Backend', callback_data: '/backend' },
+        { text: 'MySQL', callback_data: '/mysql' },
       ],
       [
-        { text: '🚀 Commit Audit', callback_data: '/commit' },
-        { text: '🧅 Workflow Probe', callback_data: '/workflow' },
+        { text: 'Invariants', callback_data: '/invariants' },
+        { text: 'Engine-Bay', callback_data: '/enginebay' },
+        { text: 'Key Pool', callback_data: '/pool' },
+      ],
+      [
+        { text: 'Identity', callback_data: '/identity' },
+        { text: 'Deep-Flow', callback_data: '/deepflow' },
+        { text: 'Observability', callback_data: '/observability' },
+      ],
+      [
+        { text: 'Audit with AI', callback_data: '/audit backend' },
+        { text: 'Fix with AI', callback_data: '/fix backend' },
+        { text: 'Prompt Audit (14+ yr)', callback_data: '/prompt_audit' },
+      ],
+      [
+        { text: 'Reconcile', callback_data: '/reconcile' },
+        { text: 'Toggle Remote', callback_data: '/toggle off' },
       ],
     ],
   };
+}
+
+async function _telegramApiCall(method, payload) {
+  const token = _cleanEnvStr(process.env.TELEGRAM_BOT_TOKEN || '');
+  if (!token || process.env.NODE_ENV === 'test') return { ok: false, skipped: true };
+  try {
+    const resp = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await resp.json().catch(() => ({}));
+    return { ok: resp.ok, status: resp.status, data };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+}
+
+async function answerCallbackQuery(callbackQueryId) {
+  if (!callbackQueryId || process.env.NODE_ENV === 'test') return;
+  await _telegramApiCall('answerCallbackQuery', { callback_query_id: callbackQueryId });
+}
+
+async function ensureTelegramWebhookRegistered(webhookUrl = null) {
+  const token = _cleanEnvStr(process.env.TELEGRAM_BOT_TOKEN || '');
+  const secret = _cleanEnvStr(process.env.TELEGRAM_WEBHOOK_SECRET || '');
+  if (!token || !secret || process.env.NODE_ENV === 'test') {
+    return { registered: false, reason: 'SKIPPED_TEST_OR_MISSING_ENV' };
+  }
+  const targetUrl = webhookUrl || process.env.TELEGRAM_WEBHOOK_URL || 'https://airisdrop-1.onrender.com/api/telegram/webhook';
+  const whRes = await _telegramApiCall('setWebhook', {
+    url: targetUrl,
+    secret_token: secret,
+    allowed_updates: ['message', 'callback_query'],
+  });
+  await _telegramApiCall('setMyCommands', {
+    commands: [
+      { command: 'start', description: 'Open Admin Remote Console menu' },
+      { command: 'status', description: 'Wiring & Gemini key pool status' },
+      { command: 'pool', description: 'Masked Gemini 24h key pool slots' },
+      { command: 'audit', description: 'Live Gemini AI audit for any tab' },
+      { command: 'fix', description: 'Live Gemini AI fix plan + 14+ yr prompt' },
+      { command: 'prompt_audit', description: '14+ yr Requirement/Prompt Audit' },
+      { command: 'addkey', description: 'Hot-swap Gemini key into vault slot' },
+      { command: 'reconcile', description: 'MySQL transfer reconciliation audit' },
+      { command: 'toggle', description: 'Disable Telegram remote control (/toggle off)' },
+      { command: 'help', description: 'List all admin bot commands' },
+    ],
+  });
+  _state.webhookRegistered = Boolean(whRes.ok);
+  _state.lastWebhookError = whRes.ok ? null : (whRes.error || whRes.data?.description || `HTTP_${whRes.status || 0}`);
+  return { registered: _state.webhookRegistered, error: _state.lastWebhookError };
 }
 
 async function sendTelegramMessage(chatId, text, replyMarkup = null) {
@@ -123,60 +197,170 @@ async function sendTelegramMessage(chatId, text, replyMarkup = null) {
   }
 }
 
+const TAB_COMMAND_MAP = {
+  '/frontend': 'frontend',
+  '/backend': 'backend',
+  '/mysql': 'database',
+  '/invariants': 'repo',
+  '/enginebay': 'studio',
+  '/identity': 'provisioning',
+  '/deepflow': 'deepflow',
+  '/observability': 'observability',
+};
+
+function _formatAiDiagnosisForTelegram(diag) {
+  if (!diag.ok) {
+    return [
+      `⚠ Live Gemini ${String(diag.mode || 'audit').toUpperCase()} [${diag.tab}]: ${diag.status}`,
+      `• Reason: ${diag.fallbackReason || 'UNAVAILABLE'}`,
+      `• Action: ${diag.actionRequired || 'Use /addkey [slot] <key> or /admin.'}`,
+    ].join('\n');
+  }
+  const fc = diag.flowComparison || {};
+  return [
+    `🤖 Live Gemini ${String(diag.mode || 'audit').toUpperCase()} [${diag.tab}] (${diag.provenance}, Slot #${diag.slotNumber}, ${diag.latencyMs}ms)`,
+    `• Summary: ${diag.summary}`,
+    `• Positives: ${(diag.positives || []).slice(0, 3).join(' | ') || 'None'}`,
+    `• Negatives: ${(diag.negatives || []).slice(0, 3).join(' | ') || 'None'}`,
+    `• Flow: Expected [${fc.expectedFlow}] vs Actual [${fc.actualFlow}]${fc.mismatchDetected ? ' ⚠ MISMATCH' : ' ✅'}`,
+    `• 14+ yr Prompt:\n${diag.generatedPrompt}`,
+  ].join('\n');
+}
+
+function _formatPromptAuditForTelegram(rep) {
+  if (!rep.ok) {
+    return [
+      `⚠ Prompt Audit Blocked: ${rep.status}`,
+      `• Reason: ${rep.fallbackReason || 'UNAVAILABLE'}`,
+      `• Action: ${rep.actionRequired || 'Use /addkey [slot] <key>.'}`,
+    ].join('\n');
+  }
+  const fc = rep.flowComparison || {};
+  const cc = rep.culpritCheck || {};
+  return [
+    `🏛 14+ yr Requirement/Prompt Audit (${rep.provenance}, Slot #${rep.slotNumber}, ${rep.latencyMs}ms)`,
+    `• Summary: ${rep.summary}`,
+    `• Positives: ${(rep.positives || []).slice(0, 3).join(' | ') || 'None'}`,
+    `• Negatives/Risks: ${(rep.negatives || []).slice(0, 3).join(' | ') || 'None'}`,
+    `• Culprit Check: ${cc.status || 'PASS'}${(cc.risks || []).length ? ' (' + cc.risks.slice(0, 2).join('; ') + ')' : ''}`,
+    `• Expected vs Actual: [${fc.expectedFlow}] vs [${fc.actualFlow}]`,
+    `• Ready-to-Build Agent Prompt:\n${rep.readyToBuildPrompt}`,
+  ].join('\n');
+}
+
 async function handleUpdate(update = {}) {
-  const msg = update.message || update.callback_query?.message || {};
-  const chatId = msg.chat?.id ?? update.callback_query?.from?.id;
-  const rawText = (update.callback_query?.data || update.message?.text || '').trim();
-
-  if (!chatId) {
-    return { ok: false, status: 400, reply: 'Missing chat_id' };
-  }
-  if (!isChatAuthorized(chatId)) {
-    logStructured('WARN', 'telegram_unauthorized_chat', { chatId: String(chatId).slice(0, 4) + '***' });
-    return { ok: false, status: 403, reply: 'Unauthorized Telegram chat ID.' };
-  }
-
-  // Allow "/toggle on" even when remoteEnabled is false? No — per security policy,
-  // when OFF, remote control commands are rejected with explicit Desktop Monitor Only message.
-  if (!_state.remoteEnabled) {
-    const offReply = '🔒 Telegram Remote Access: OFF (Desktop Monitor Only). Enable it from /admin to resume remote commands.';
-    await sendTelegramMessage(chatId, offReply);
-    return { ok: false, status: 403, code: 'TELEGRAM_REMOTE_OFF', reply: offReply };
-  }
-
-  const chatKey = String(chatId);
-  if (_state.awaitingKeyChats.has(chatKey) && rawText && !rawText.startsWith('/')) {
-    _state.awaitingKeyChats.delete(chatKey);
-    try {
-      const currentPool = await geminiKeyPool.getPoolStatusAsync();
-      const poolRes = await geminiKeyPool.configureSlotsAsync(
-        [{ slotIndex: 0, label: 'Telegram Hot-Swap', apiKey: rawText, source: 'telegram' }],
-        currentPool.totalSlots
-      );
-      deepFlowAgent.emitAuditEvent('gemini_key_hotswap', {
-        via: 'telegram',
-        slotIndex: 0,
-        activeCount: poolRes.activeCount,
-        configuredSlots: poolRes.configuredSlots,
-        storageMode: poolRes.storageMode,
-      });
-      const okMsg = `🔑 Key encrypted & activated in Slot #1 (${poolRes.activeCount}/${poolRes.totalSlots} ACTIVE, store=${poolRes.storageMode}). Reflected on /admin.`;
-      await sendTelegramMessage(chatId, okMsg, buildInlineKeyboard());
-      return { ok: true, status: 200, action: 'addkey_guided', reply: okMsg, pool: poolRes };
-    } catch (err) {
-      const errMsg = err?.message === 'GEMINI_KEY_VAULT_SECRET_MISSING'
-        ? '⛔ Cannot persist key: GEMINI_KEY_VAULT_SECRET is unset in production.'
-        : '⛔ Failed to persist hot-swapped key.';
-      await sendTelegramMessage(chatId, errMsg);
-      return { ok: false, status: 503, code: err?.message || 'KEY_PERSIST_FAILED', reply: errMsg };
+  try {
+    _state.lastUpdateAt = new Date().toISOString();
+    const msg = update.message || update.callback_query?.message || {};
+    const chatId = msg.chat?.id ?? update.callback_query?.from?.id;
+    const rawText = (update.callback_query?.data || update.message?.text || '').trim();
+    if (update.callback_query?.id) {
+      answerCallbackQuery(update.callback_query.id).catch(() => {});
     }
-  }
 
-  const parts = rawText.split(/\s+/);
-  const cmd = (parts[0] || '/help').toLowerCase().split('@')[0];
-  let reply = '';
+    if (!chatId) {
+      return { ok: false, status: 400, reply: 'Missing chat_id' };
+    }
+    if (!isChatAuthorized(chatId)) {
+      logStructured('WARN', 'telegram_unauthorized_chat', { chatId: String(chatId).slice(0, 4) + '***' });
+      return { ok: false, status: 403, reply: 'Unauthorized Telegram chat ID.' };
+    }
 
-  if (cmd === '/status') {
+    if (!_state.remoteEnabled) {
+      const offReply = '🔒 Telegram Remote Access: OFF (Desktop Monitor Only). Enable it from /admin to resume remote commands.';
+      await sendTelegramMessage(chatId, offReply);
+      return { ok: false, status: 403, code: 'TELEGRAM_REMOTE_OFF', reply: offReply };
+    }
+
+    const chatKey = String(chatId);
+    if (_state.awaitingPromptAuditChats.has(chatKey) && rawText && !rawText.startsWith('/')) {
+      _state.awaitingPromptAuditChats.delete(chatKey);
+      const rep = await geminiKeyPool.runPromptRequirementAudit({ requirementText: rawText, source: 'telegram' });
+      const formatted = _formatPromptAuditForTelegram(rep);
+      await sendTelegramMessage(chatId, formatted, buildInlineKeyboard());
+      return { ok: rep.ok, status: rep.ok ? 200 : 428, action: 'prompt_audit_guided', reply: formatted, report: rep };
+    }
+
+    if (_state.awaitingKeyChats.has(chatKey) && rawText && !rawText.startsWith('/')) {
+      _state.awaitingKeyChats.delete(chatKey);
+      try {
+        const currentPool = await geminiKeyPool.getPoolStatusAsync(Date.now(), { forceHydrate: true });
+        const poolRes = await geminiKeyPool.configureSlotsAsync(
+          [{ slotIndex: 0, label: 'Telegram Hot-Swap', apiKey: rawText, source: 'telegram' }],
+          currentPool.totalSlots
+        );
+        deepFlowAgent.emitAuditEvent('gemini_key_hotswap', {
+          via: 'telegram',
+          slotIndex: 0,
+          activeCount: poolRes.activeCount,
+          configuredSlots: poolRes.configuredSlots,
+          storageMode: poolRes.storageMode,
+        });
+        const okMsg = `🔑 Key encrypted & activated in Slot #1 (${poolRes.activeCount}/${poolRes.totalSlots} ACTIVE, store=${poolRes.storageMode}). Reflected on /admin.`;
+        await sendTelegramMessage(chatId, okMsg, buildInlineKeyboard());
+        return { ok: true, status: 200, action: 'addkey_guided', reply: okMsg, pool: poolRes };
+      } catch (err) {
+        const errMsg = err?.message === 'GEMINI_KEY_VAULT_SECRET_MISSING'
+          ? '⛔ Cannot persist key: GEMINI_KEY_VAULT_SECRET is unset in production.'
+          : '⛔ Failed to persist hot-swapped key.';
+        await sendTelegramMessage(chatId, errMsg);
+        return { ok: false, status: 503, code: err?.message || 'KEY_PERSIST_FAILED', reply: errMsg };
+      }
+    }
+
+    const parts = rawText.split(/\s+/);
+    const cmd = (parts[0] || '/help').toLowerCase().split('@')[0];
+    let reply = '';
+
+    if (cmd === '/start') {
+      const pool = await geminiKeyPool.getPoolStatusAsync(Date.now(), { forceHydrate: true });
+      const wiring = await deepFlowAgent.computeWiringAudit();
+      reply = [
+        '🛸 AirIsDrop Admin Remote Console (@AirIsDrop_Admin_bot)',
+        `• RBAC: Allowlisted Operator | Remote=${_state.remoteEnabled ? 'ON' : 'OFF'}`,
+        `• Wiring: ${wiring.perfectCount}/${wiring.totalCount} healthy`,
+        `• Gemini Vault: ${pool.activeCount}/${pool.configuredSlots} ACTIVE (${pool.storageMode})`,
+        'Select any /admin tab or AI action below:',
+      ].join('\n');
+    } else if (TAB_COMMAND_MAP[cmd]) {
+      const tab = TAB_COMMAND_MAP[cmd];
+      const diag = await geminiKeyPool.runAdminAiDiagnosis({
+        tab,
+        mode: 'audit',
+        summary: { tab, source: 'telegram' },
+        faults: [],
+        flowContext: {
+          expectedFlow: `Client -> Firebase -> Render -> ${tab}`,
+          actualFlow: `Client -> Firebase -> Render -> ${tab}`,
+          mismatchDetected: false,
+        },
+      });
+      reply = _formatAiDiagnosisForTelegram(diag);
+    } else if (cmd === '/audit' || cmd === '/fix') {
+      const mode = cmd === '/fix' ? 'fix' : 'audit';
+      const targetTab = (parts[1] || 'backend').toLowerCase();
+      const diag = await geminiKeyPool.runAdminAiDiagnosis({
+        tab: targetTab,
+        mode,
+        summary: { tab: targetTab, source: 'telegram' },
+        faults: [],
+        flowContext: {
+          expectedFlow: `Client -> Firebase -> Render -> ${targetTab}`,
+          actualFlow: `Client -> Firebase -> Render -> ${targetTab}`,
+          mismatchDetected: false,
+        },
+      });
+      reply = _formatAiDiagnosisForTelegram(diag);
+    } else if (cmd === '/prompt_audit') {
+      const reqText = rawText.replace(/^\/prompt_audit(?:@\S+)?\s*/i, '').trim();
+      if (!reqText) {
+        _state.awaitingPromptAuditChats.add(chatKey);
+        reply = '📝 Send your requirement or prompt text as the next message for a 14+ yr Security & Architecture Audit.';
+      } else {
+        const rep = await geminiKeyPool.runPromptRequirementAudit({ requirementText: reqText, source: 'telegram' });
+        reply = _formatPromptAuditForTelegram(rep);
+      }
+    } else if (cmd === '/status') {
     const wiring = await deepFlowAgent.computeWiringAudit();
     const pool = await geminiKeyPool.getPoolStatusAsync();
     reply = [
@@ -273,24 +457,32 @@ async function handleUpdate(update = {}) {
   } else {
     reply = [
       '🤖 @AirIsDrop_Admin_bot Commands:',
+      '/start — Admin Remote Console inline menu',
       '/status — Wiring & pool summary',
-      '/pipeline | /commit [sha] — Gemini pipeline audit',
-      '/checks — GitHub-style Deep-Flow checks',
+      '/frontend | /backend | /mysql | /invariants | /enginebay | /identity | /deepflow | /observability',
+      '/audit <tab> | /fix <tab> — Live Gemini audit/fix + 14+ yr prompt',
+      '/prompt_audit <text> — 14+ yr Requirement/Prompt Audit',
       '/pool — Masked 5–10 key slot states',
       '/addkey [slot] <key> — Hot-swap Gemini key',
-      '/workflow [image|pdf|video] — E2E Onion probe',
-      '/autofix <flowId> — Policy-gated remediation',
+      '/reconcile — MySQL transfer reconciliation audit',
       '/toggle off — Disable remote bot control',
     ].join('\n');
   }
 
-  await sendTelegramMessage(chatId, reply, buildInlineKeyboard());
-  return { ok: true, status: 200, reply };
+    await sendTelegramMessage(chatId, reply, buildInlineKeyboard());
+    return { ok: true, status: 200, cmd, reply };
+  } catch (err) {
+    logStructured('ERROR', 'telegram_handle_update_error', { errorMessage: err?.message || 'unknown' });
+    return { ok: false, status: 500, code: 'TELEGRAM_HANDLER_ERROR', reply: 'Internal Telegram handler error.' };
+  }
 }
 
 function _resetForTests() {
   _state.remoteEnabled = true;
   _state.awaitingKeyChats.clear();
+  _state.awaitingPromptAuditChats.clear();
+  _state.webhookRegistered = false;
+  _state.lastWebhookError = null;
 }
 
 module.exports = {
@@ -299,6 +491,7 @@ module.exports = {
   verifyWebhookSecret,
   getTelegramStatus,
   setTelegramRemoteEnabled,
+  ensureTelegramWebhookRegistered,
   handleUpdate,
   _resetForTests,
 };

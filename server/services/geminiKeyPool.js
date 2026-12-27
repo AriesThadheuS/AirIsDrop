@@ -85,6 +85,7 @@ const _state = {
   activeIndex: 0,
   slots: [],
   hydratedFromDb: false,
+  persistedCount: 0,
   storageMode: 'memory-ephemeral',
 };
 
@@ -507,6 +508,7 @@ function getPoolStatus(now = Date.now()) {
 
   return {
     totalSlots: _state.slotCount,
+    slotCount: _state.slotCount,
     configuredSlots,
     keyCount: configuredSlots,
     activeCount,
@@ -516,6 +518,8 @@ function getPoolStatus(now = Date.now()) {
     storageMode: _state.storageMode,
     persistenceSource: _state.storageMode,
     vaultKeyConfigured: isVaultKeyConfigured(),
+    hydratedFromVault: Boolean(_state.hydratedFromDb),
+    persistedCount: _state.slots.filter((s) => Boolean(s.sealedKey) && s.source !== 'env').length,
     unsealFailures: _state.unsealFailures || 0,
     slots,
   };
@@ -1146,6 +1150,152 @@ async function testSlotAsync(slotIndex) {
   }
 }
 
+async function runPromptRequirementAudit({ requirementText = '', source = 'admin' } = {}) {
+  const cleanReq = String(requirementText || '').trim().slice(0, 3000);
+  if (!cleanReq) {
+    return {
+      ok: false,
+      status: 'INVALID_INPUT',
+      fallbackReason: 'EMPTY_REQUIREMENT_TEXT',
+      actionRequired: 'Provide a requirement or prompt text to audit.',
+    };
+  }
+  await ensureHydratedFromVault(true);
+  const poolBefore = getPoolStatus();
+  if (poolBefore.configuredSlots === 0) {
+    return {
+      ok: false,
+      status: 'KEY_REQUIRED',
+      provenance: 'key-required',
+      fallbackReason: 'NO_KEYS_CONFIGURED',
+      actionRequired: 'Assign a Gemini API key in /admin -> Gemini 24h Key Pool or via Telegram /addkey.',
+    };
+  }
+  if (poolBefore.activeCount === 0) {
+    return {
+      ok: false,
+      status: 'ALL_SLOTS_COOLDOWN',
+      provenance: 'cooldown-exhausted',
+      fallbackReason: 'ALL_SLOTS_IN_COOLDOWN_24H',
+      actionRequired: 'All Gemini slots are in COOLDOWN_24H. Reset Cooldowns or hot-swap via /addkey.',
+    };
+  }
+  const fetchFn = _overrideFetch || (typeof fetch === 'function' ? fetch : null);
+  if (!fetchFn || (process.env.NODE_ENV === 'test' && !_overrideFetch)) {
+    return {
+      ok: false,
+      status: 'KEY_REQUIRED',
+      provenance: 'offline-blocked',
+      fallbackReason: 'TEST_SANDBOX_OFFLINE',
+      actionRequired: 'Live Gemini API calls require network access or an active Gemini slot key.',
+    };
+  }
+
+  const prompt = [
+    'You are a Principal Full-Stack Security Architect (14+ years production experience) auditing a proposed requirement/prompt for AirIsDrop.',
+    'Check against AirIsDrop invariants: requireAdminPortal RBAC (401/403), parameterized SQL (WHERE id = ? OR firebase_uid = ?), utf8mb4_0900_ai_ci, createElement+textContent XSS hygiene (zero innerHTML, zero inline handlers, zero Tailwind CDN), Deadfall 0 CULPRIT, and zero raw secret exposure.',
+    'Return ONLY valid JSON with exact keys:',
+    '- "summary": concise 1-2 sentence assessment',
+    '- "positives": array of 2-4 strengths/aligned invariants',
+    '- "negatives": array of 0-4 risks, missing edge cases, or security gaps',
+    '- "culpritCheck": { "status": "PASS" | "RISK_DETECTED", "risks": array of strings }',
+    '- "flowComparison": { "expectedFlow": string, "actualFlow": string, "mismatchDetected": boolean, "diagramDelta": string }',
+    '- "readyToBuildPrompt": formatted 14+ year-grade execution agent prompt with exact security rules, files, and verification commands',
+    `Source: ${source}`,
+    `Requirement / Prompt:\n${cleanReq}`,
+  ].join('\n');
+
+  let lastReason = 'UPSTREAM_ERROR';
+  const attemptedSlots = [];
+  for (let attempt = 0; attempt < _state.slots.length; attempt++) {
+    const slot = selectActiveSlot();
+    if (!slot) {
+      lastReason = 'ALL_SLOTS_IN_COOLDOWN_24H';
+      break;
+    }
+    const apiKey = _unsealSecret(slot.sealedKey);
+    if (!apiKey) continue;
+    slot.requestsCount += 1;
+    const startedAt = Date.now();
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 15000);
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const resp = await fetchFn(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: ctrl.signal,
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { responseMimeType: 'application/json' },
+        }),
+      });
+      clearTimeout(timer);
+      const latencyMs = Date.now() - startedAt;
+      if (resp.status === 429 || resp.status === 403) {
+        await markExhaustedAsync(slot.slotIndex, `HTTP_${resp.status}`);
+        attemptedSlots.push(`Slot #${slot.slotIndex + 1} (${resp.status} -> COOLDOWN_24H)`);
+        lastReason = 'ALL_SLOTS_IN_COOLDOWN_24H';
+        continue;
+      }
+      if (!resp.ok) {
+        lastReason = `HTTP_${resp.status}`;
+        attemptedSlots.push(`Slot #${slot.slotIndex + 1} (${lastReason})`);
+        break;
+      }
+      const data = await resp.json().catch(() => ({}));
+      const parsed = _extractJsonObject(data?.candidates?.[0]?.content?.parts?.[0]?.text || '');
+      if (!parsed || typeof parsed.summary !== 'string') {
+        lastReason = 'INVALID_JSON_SCHEMA';
+        attemptedSlots.push(`Slot #${slot.slotIndex + 1} (${lastReason})`);
+        break;
+      }
+      const cc = parsed.culpritCheck && typeof parsed.culpritCheck === 'object' ? parsed.culpritCheck : {};
+      const fc = parsed.flowComparison && typeof parsed.flowComparison === 'object' ? parsed.flowComparison : {};
+      return {
+        ok: true,
+        status: 'OK',
+        provenance: attempt > 0 ? 'gemini-rotated' : 'gemini-live',
+        slotUsed: slot.slotIndex,
+        slotNumber: slot.slotIndex + 1,
+        model: 'gemini-2.5-flash',
+        latencyMs,
+        attemptedSlots,
+        summary: String(parsed.summary).slice(0, 400),
+        positives: (Array.isArray(parsed.positives) ? parsed.positives : []).map((s) => String(s).slice(0, 240)).slice(0, 6),
+        negatives: (Array.isArray(parsed.negatives) ? parsed.negatives : []).map((s) => String(s).slice(0, 240)).slice(0, 6),
+        culpritCheck: {
+          status: cc.status === 'RISK_DETECTED' ? 'RISK_DETECTED' : 'PASS',
+          risks: (Array.isArray(cc.risks) ? cc.risks : []).map((s) => String(s).slice(0, 220)).slice(0, 5),
+        },
+        flowComparison: {
+          expectedFlow: String(fc.expectedFlow || 'Client -> Firebase -> Render -> Aiven MySQL').slice(0, 240),
+          actualFlow: String(fc.actualFlow || 'Client -> Firebase -> Render -> Aiven MySQL').slice(0, 240),
+          mismatchDetected: Boolean(fc.mismatchDetected),
+          diagramDelta: String(fc.diagramDelta || 'Aligned with AirIsDrop invariants.').slice(0, 320),
+        },
+        readyToBuildPrompt: String(parsed.readyToBuildPrompt || cleanReq).slice(0, 2400),
+      };
+    } catch (err) {
+      clearTimeout(timer);
+      lastReason = err?.name === 'AbortError' ? 'UPSTREAM_TIMEOUT' : 'NETWORK_ERR';
+      attemptedSlots.push(`Slot #${slot.slotIndex + 1} (${lastReason})`);
+      break;
+    }
+  }
+  const isCooldown = lastReason === 'ALL_SLOTS_IN_COOLDOWN_24H';
+  return {
+    ok: false,
+    status: isCooldown ? 'ALL_SLOTS_COOLDOWN' : 'UPSTREAM_ERROR',
+    provenance: isCooldown ? 'cooldown-exhausted' : 'upstream-error',
+    fallbackReason: lastReason,
+    actionRequired: isCooldown
+      ? 'All Gemini slots hit 429/403. Reset Cooldowns or hot-swap via /addkey.'
+      : `Prompt audit failed (${lastReason}).`,
+    attemptedSlots,
+  };
+}
+
 function _resetForTests() {
   _state.activeIndex = 0;
   _state.hydratedFromDb = false;
@@ -1174,6 +1324,7 @@ module.exports = {
   buildDeterministicDiagram,
   synthesizeArchitectureDiagram,
   runAdminAiDiagnosis,
+  runPromptRequirementAudit,
   _setFetchForTests,
   _resetForTests,
 };

@@ -996,6 +996,11 @@ router.post('/telegram/toggle', requireAdminPortal, (req, res) => {
   return res.json({ status: 'ok', telegram });
 });
 
+router.post('/telegram/register-webhook', requireAdminPortal, async (req, res) => {
+  const reg = await telegramAdminBridge.ensureTelegramWebhookRegistered(req.body?.webhookUrl || null);
+  return res.json({ status: reg.registered ? 'ok' : 'skipped', ...reg, telegram: telegramAdminBridge.getTelegramStatus() });
+});
+
 /**
  * GET /api/admin/audit/events
  * Supports ?mode=poll JSON or live SSE stream for Telegram <-> Admin sync.
@@ -1006,7 +1011,7 @@ router.get('/audit/events', requireAdminPortal, async (req, res) => {
       status: 'ok',
       events: deepFlowAgent.getRecentEvents(25),
       telegram: telegramAdminBridge.getTelegramStatus(),
-      geminiPool: await geminiKeyPool.getPoolStatusAsync(),
+      geminiPool: await geminiKeyPool.getPoolStatusAsync(Date.now(), { forceHydrate: true }),
     });
   }
   res.setHeader('Content-Type', 'text/event-stream');
@@ -1297,6 +1302,27 @@ router.post('/ai/fix-tab', requireAdminPortal, async (req, res) => {
     plan,
     outcome,
   });
+});
+
+/**
+ * POST /api/admin/ai/prompt-audit
+ * Runs 14+ yr Requirement/Prompt Audit using the vaulted Gemini 24h Key Pool.
+ */
+router.post('/ai/prompt-audit', requireAdminPortal, async (req, res) => {
+  const requirementText = typeof req.body?.requirementText === 'string' ? req.body.requirementText : '';
+  const report = await geminiKeyPool.runPromptRequirementAudit({ requirementText, source: 'admin' });
+  if (!report.ok) {
+    const httpCode = report.status === 'INVALID_INPUT' ? 400
+      : (report.status === 'ALL_SLOTS_COOLDOWN' ? 429 : (report.status === 'KEY_REQUIRED' ? 428 : 502));
+    return res.status(httpCode).json({
+      status: report.status,
+      code: report.fallbackReason,
+      fallbackReason: report.fallbackReason,
+      actionRequired: report.actionRequired,
+      report,
+    });
+  }
+  return res.json({ status: 'ok', report });
 });
 
 module.exports = router;
