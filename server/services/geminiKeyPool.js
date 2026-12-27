@@ -409,6 +409,26 @@ async function markExhaustedAsync(slotIndex, errorCode = '429_QUOTA', now = Date
   return status;
 }
 
+async function resetCooldownsAsync() {
+  await ensureHydratedFromVault();
+  let resetCount = 0;
+  for (const slot of _state.slots) {
+    if (slot.sealedKey && slot.state === 'COOLDOWN_24H') {
+      slot.state = 'ACTIVE';
+      slot.cooldownUntil = null;
+      slot.lastErrorCode = null;
+      slot.updatedAt = new Date().toISOString();
+      resetCount += 1;
+      try {
+        await _persistSlotToVault(slot);
+      } catch (_) {
+        // Non-fatal in offline/test mode
+      }
+    }
+  }
+  return { resetCount, status: getPoolStatus() };
+}
+
 function getPoolStatus(now = Date.now()) {
   _recoverExpiredCooldowns(now);
   let configuredSlots = 0;
@@ -822,6 +842,121 @@ async function synthesizeArchitectureDiagram(manifest = {}, diagnostics = {}) {
   };
 }
 
+async function runAdminAiDiagnosis({ tab = 'backend', summary = {}, faults = [] } = {}) {
+  await ensureHydratedFromVault();
+  const poolBefore = getPoolStatus();
+  const cleanTab = String(tab || 'backend').slice(0, 32);
+  const deterministicPlan = {
+    id: `remediate-${cleanTab}`,
+    title: `Safe Non-Destructive Remediation (${cleanTab})`,
+    safeToApply: true,
+    steps: [
+      'Verify live service health, RBAC guardrails, and parameterized SQL invariants.',
+      'Apply idempotent runtime check or state refresh only after explicit admin confirmation.',
+    ],
+    patchPreview: `// Target tab: ${cleanTab}\n// Mode: non-destructive runtime check & schema/vault verification`,
+  };
+
+  const buildFallback = (reason, attemptedSlots = []) => ({
+    tab: cleanTab,
+    provenance: 'fallback-only',
+    fallbackReason: reason,
+    geminiSlotUsed: null,
+    attemptedSlots,
+    severity: faults.length > 0 ? 'WARN' : 'INFO',
+    summary: `Deterministic 14y+ SRE audit for '${cleanTab}': ${faults.length} active fault(s) detected; pool=${poolBefore.activeCount}/${poolBefore.configuredSlots} ACTIVE (${poolBefore.storageMode}).`,
+    rootCauses: faults.length > 0
+      ? faults.slice(0, 5).map((f) => `[${f.code || 'FAULT'}] ${f.message || 'Check required'}`)
+      : [`No critical faults observed on '${cleanTab}' during deterministic inspection.`],
+    remediationPlan: deterministicPlan,
+  });
+
+  if (poolBefore.configuredSlots === 0) return buildFallback('NO_KEYS_CONFIGURED');
+  if (poolBefore.activeCount === 0) return buildFallback('ALL_SLOTS_IN_COOLDOWN_24H');
+
+  const fetchFn = _overrideFetch || (typeof fetch === 'function' ? fetch : null);
+  if (!fetchFn || (process.env.NODE_ENV === 'test' && !_overrideFetch)) {
+    return buildFallback('TEST_SANDBOX_OFFLINE');
+  }
+
+  const prompt = [
+    'You are a Principal Full-Stack Security & SRE Architect reviewing redacted telemetry for AirIsDrop.',
+    'Return ONLY valid JSON with keys: "summary" (string), "severity" ("INFO"|"WARN"|"CRITICAL"), "rootCauses" (array of 1-4 strings), and "remediationSteps" (array of 1-4 safe non-destructive steps).',
+    `Tab: ${cleanTab}`,
+    `Faults: ${JSON.stringify(faults.slice(0, 8))}`,
+    `Redacted Summary: ${JSON.stringify(summary).slice(0, 1200)}`,
+  ].join('\n');
+
+  const attemptedSlots = [];
+  let lastReason = 'UPSTREAM_ERROR';
+  for (let attempt = 0; attempt < _state.slots.length; attempt++) {
+    const slot = selectActiveSlot();
+    if (!slot) {
+      lastReason = 'ALL_SLOTS_IN_COOLDOWN_24H';
+      break;
+    }
+    const apiKey = _unsealSecret(slot.sealedKey);
+    if (!apiKey) continue;
+    slot.requestsCount += 1;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 12000);
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const resp = await fetchFn(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: ctrl.signal,
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { responseMimeType: 'application/json' },
+        }),
+      });
+      clearTimeout(timer);
+      if (resp.status === 429 || resp.status === 403) {
+        await markExhaustedAsync(slot.slotIndex, `HTTP_${resp.status}`);
+        attemptedSlots.push(`Slot #${slot.slotIndex + 1} (${resp.status} -> COOLDOWN_24H)`);
+        lastReason = 'ALL_SLOTS_IN_COOLDOWN_24H';
+        continue;
+      }
+      if (!resp.ok) {
+        lastReason = `HTTP_${resp.status}`;
+        attemptedSlots.push(`Slot #${slot.slotIndex + 1} (${lastReason})`);
+        break;
+      }
+      const data = await resp.json().catch(() => ({}));
+      const parsed = _extractJsonObject(data?.candidates?.[0]?.content?.parts?.[0]?.text || '');
+      if (!parsed || typeof parsed.summary !== 'string') {
+        lastReason = 'INVALID_JSON_SCHEMA';
+        attemptedSlots.push(`Slot #${slot.slotIndex + 1} (${lastReason})`);
+        break;
+      }
+      attemptedSlots.push(`Slot #${slot.slotIndex + 1} (ACTIVE)`);
+      return {
+        tab: cleanTab,
+        provenance: attempt > 0 ? 'gemini-rotated' : 'gemini-live',
+        fallbackReason: null,
+        geminiSlotUsed: slot.slotIndex,
+        attemptedSlots,
+        severity: ['INFO', 'WARN', 'CRITICAL'].includes(parsed.severity) ? parsed.severity : 'INFO',
+        summary: String(parsed.summary).slice(0, 400),
+        rootCauses: Array.isArray(parsed.rootCauses) ? parsed.rootCauses.slice(0, 4).map((s) => String(s).slice(0, 240)) : [],
+        remediationPlan: {
+          ...deterministicPlan,
+          steps: Array.isArray(parsed.remediationSteps) && parsed.remediationSteps.length > 0
+            ? parsed.remediationSteps.slice(0, 4).map((s) => String(s).slice(0, 240))
+            : deterministicPlan.steps,
+        },
+      };
+    } catch (err) {
+      clearTimeout(timer);
+      lastReason = err?.name === 'AbortError' ? 'UPSTREAM_TIMEOUT' : 'NETWORK_ERR';
+      attemptedSlots.push(`Slot #${slot.slotIndex + 1} (${lastReason})`);
+      break;
+    }
+  }
+  return buildFallback(lastReason, attemptedSlots);
+}
+
 function _resetForTests() {
   _state.activeIndex = 0;
   _state.hydratedFromDb = false;
@@ -841,12 +976,14 @@ module.exports = {
   rotateToNextKey,
   markExhausted,
   markExhaustedAsync,
+  resetCooldownsAsync,
   getPoolStatus,
   getPoolStatusAsync,
   summarizeContextWindow,
   sanitizeManifest,
   buildDeterministicDiagram,
   synthesizeArchitectureDiagram,
+  runAdminAiDiagnosis,
   _setFetchForTests,
   _resetForTests,
 };

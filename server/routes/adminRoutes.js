@@ -398,6 +398,20 @@ router.post('/gemini-pool/rotate', requireAdminPortal, async (req, res) => {
 });
 
 /**
+ * POST /api/admin/gemini-pool/reset-cooldowns
+ * Clears COOLDOWN_24H flags across configured slots and persists to MySQL vault.
+ */
+router.post('/gemini-pool/reset-cooldowns', requireAdminPortal, async (req, res) => {
+  const result = await geminiKeyPool.resetCooldownsAsync();
+  deepFlowAgent.emitAuditEvent('gemini_pool_cooldowns_reset', {
+    via: 'admin_console',
+    resetCount: result.resetCount,
+    activeCount: result.status.activeCount,
+  });
+  return res.json({ status: 'ok', resetCount: result.resetCount, pool: result.status });
+});
+
+/**
  * POST /api/admin/gemini-pool/slots
  * Assigns 5-10 Gemini API keys into encrypted server-side slots.
  * Persists encrypted keys to Aiven MySQL vault and never echoes plaintext keys.
@@ -518,11 +532,22 @@ router.get('/audit/database', requireAdminPortal, async (req, res) => {
     }
 
     let maskedUsers = [];
+    let userCaps = { roleColumnPresent: false, planTierColumnPresent: false, usernameColumnPresent: true, createdAtColumnPresent: true };
     try {
+      userCaps = await getUsersTableCapabilities();
+      const selectCols = [
+        'id',
+        userCaps.usernameColumnPresent ? 'username' : "'user' AS username",
+        'email',
+        userCaps.planTierColumnPresent ? 'plan_tier' : "'FREE' AS plan_tier",
+        userCaps.roleColumnPresent ? 'role' : "'user' AS role",
+        userCaps.createdAtColumnPresent ? 'created_at' : 'NULL AS created_at',
+      ].join(', ');
+      const orderCol = userCaps.createdAtColumnPresent ? 'created_at DESC' : 'id DESC';
       const [userRows] = await pool.execute(
-        `SELECT id, username, email, plan_tier, role, created_at
+        `SELECT ${selectCols}
          FROM users
-         ORDER BY created_at DESC
+         ORDER BY ${orderCol}
          LIMIT 25`
       );
       maskedUsers = userRows.map((u) => ({
@@ -542,6 +567,7 @@ router.get('/audit/database', requireAdminPortal, async (req, res) => {
       generatedAt: new Date().toISOString(),
       tableCounts,
       collations,
+      capabilities: { roleColumnPresent: userCaps.roleColumnPresent, planTierColumnPresent: userCaps.planTierColumnPresent },
       maskedUsers,
     });
   } catch (err) {
@@ -590,8 +616,84 @@ router.get('/audit/repo', requireAdminPortal, (req, res) => {
 router.maskEmail = maskEmail;
 router.requireAdminPortal = requireAdminPortal;
 router.verifyAdminPassword = verifyAdminPassword;
+router.getUsersTableCapabilities = getUsersTableCapabilities;
+router._resetUsersSchemaCacheForTests = _resetUsersSchemaCacheForTests;
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const USERS_SCHEMA_CACHE_TTL_MS = 60_000;
+let _usersSchemaCache = { checkedAt: 0, caps: null };
+
+function _resetUsersSchemaCacheForTests() {
+  _usersSchemaCache = { checkedAt: 0, caps: null };
+}
+
+async function getUsersTableCapabilities(forceRefresh = false) {
+  const now = Date.now();
+  if (!forceRefresh && _usersSchemaCache.caps && (now - _usersSchemaCache.checkedAt) < USERS_SCHEMA_CACHE_TTL_MS) {
+    return _usersSchemaCache.caps;
+  }
+  const caps = {
+    roleColumnPresent: false,
+    planTierColumnPresent: false,
+    usernameColumnPresent: false,
+    createdAtColumnPresent: false,
+  };
+  let inspected = false;
+  try {
+    const [colRows] = await pool.execute(
+      `SELECT COLUMN_NAME AS columnName
+       FROM information_schema.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users'`
+    );
+    if (Array.isArray(colRows) && colRows.length > 0) {
+      inspected = true;
+      const colSet = new Set(colRows.map((r) => String(r.columnName || r.COLUMN_NAME || r.Field || '').toLowerCase()).filter(Boolean));
+      caps.roleColumnPresent = colSet.has('role');
+      caps.planTierColumnPresent = colSet.has('plan_tier');
+      caps.usernameColumnPresent = colSet.has('username');
+      caps.createdAtColumnPresent = colSet.has('created_at');
+    }
+  } catch (_) {
+    // Fallback to SHOW COLUMNS below
+  }
+  if (!inspected) {
+    try {
+      const [showRows] = await pool.execute(`SHOW COLUMNS FROM users`);
+      if (Array.isArray(showRows) && showRows.length > 0) {
+        inspected = true;
+        const colSet = new Set(showRows.map((r) => String(r.Field || r.columnName || '').toLowerCase()).filter(Boolean));
+        caps.roleColumnPresent = colSet.has('role');
+        caps.planTierColumnPresent = colSet.has('plan_tier');
+        caps.usernameColumnPresent = colSet.has('username');
+        caps.createdAtColumnPresent = colSet.has('created_at');
+      }
+    } catch (_) {
+      // Conservative defaults if DB unavailable
+    }
+  }
+  if (inspected) {
+    _usersSchemaCache = { checkedAt: now, caps };
+  }
+  return caps;
+}
+
+async function ensureUsersRoleColumn() {
+  const caps = await getUsersTableCapabilities(true);
+  if (caps.roleColumnPresent) return { altered: false, roleColumnPresent: true };
+  try {
+    await pool.execute(`ALTER TABLE users ADD COLUMN role VARCHAR(50) NOT NULL DEFAULT 'user'`);
+    _usersSchemaCache = { checkedAt: 0, caps: null };
+    const refreshed = await getUsersTableCapabilities(true);
+    return { altered: true, roleColumnPresent: refreshed.roleColumnPresent };
+  } catch (err) {
+    if (err?.code === 'ER_DUP_FIELDNAME') {
+      _usersSchemaCache = { checkedAt: 0, caps: null };
+      return { altered: false, roleColumnPresent: true };
+    }
+    return { altered: false, roleColumnPresent: false, errorCode: err?.code || 'ALTER_FAILED' };
+  }
+}
 
 async function ensureAdminUsersTable() {
   await pool.execute(`
@@ -691,26 +793,39 @@ router.post('/users', requireAdminPortal, async (req, res) => {
     }
 
     const passwordHash = await bcrypt.hash(password, 10);
+    const caps = await getUsersTableCapabilities();
+    const cols = ['username', 'email', 'password_hash'];
+    const vals = [username, email, passwordHash];
+    if (caps.planTierColumnPresent) {
+      cols.push('plan_tier');
+      vals.push(planTier);
+    }
+    if (caps.roleColumnPresent) {
+      cols.push('role');
+      vals.push(role);
+    }
+    const placeholders = cols.map(() => '?').join(', ');
     const [result] = await pool.execute(
-      `INSERT INTO users (username, email, password_hash, plan_tier, role)
-       VALUES (?, ?, ?, ?, ?)`,
-      [username, email, passwordHash, planTier, role]
+      `INSERT INTO users (${cols.join(', ')}) VALUES (${placeholders})`,
+      vals
     );
 
     logStructured('INFO', 'admin_user_provisioned', {
       emailMasked: maskEmail(email),
       planTier,
-      role,
+      role: caps.roleColumnPresent ? role : 'user',
+      roleColumnPresent: caps.roleColumnPresent,
     });
 
     return res.status(201).json({
       status: 'created',
+      roleColumnPresent: caps.roleColumnPresent,
       user: {
         id: result?.insertId ?? null,
         username,
         emailMasked: maskEmail(email),
         planTier,
-        role,
+        role: caps.roleColumnPresent ? role : 'user',
       },
     });
   } catch (err) {
@@ -729,28 +844,46 @@ router.post('/users', requireAdminPortal, async (req, res) => {
 router.get('/users', requireAdminPortal, async (req, res) => {
   try {
     const q = typeof req.query?.q === 'string' ? req.query.q.trim() : '';
+    const caps = await getUsersTableCapabilities();
+    const selectCols = [
+      'id',
+      caps.usernameColumnPresent ? 'username' : "'user' AS username",
+      'email',
+      caps.planTierColumnPresent ? 'plan_tier' : "'FREE' AS plan_tier",
+      caps.roleColumnPresent ? 'role' : "'user' AS role",
+      caps.createdAtColumnPresent ? 'created_at' : 'NULL AS created_at',
+    ].join(', ');
+    const orderCol = caps.createdAtColumnPresent ? 'created_at DESC' : 'id DESC';
+
     let rows;
     if (q) {
       const like = `%${q.slice(0, 64)}%`;
+      const whereClause = caps.usernameColumnPresent ? 'email LIKE ? OR username LIKE ?' : 'email LIKE ?';
+      const params = caps.usernameColumnPresent ? [like, like] : [like];
       [rows] = await pool.execute(
-        `SELECT id, username, email, plan_tier, role, created_at
+        `SELECT ${selectCols}
          FROM users
-         WHERE email LIKE ? OR username LIKE ?
-         ORDER BY created_at DESC
+         WHERE ${whereClause}
+         ORDER BY ${orderCol}
          LIMIT 50`,
-        [like, like]
+        params
       );
     } else {
       [rows] = await pool.execute(
-        `SELECT id, username, email, plan_tier, role, created_at
+        `SELECT ${selectCols}
          FROM users
-         ORDER BY created_at DESC
+         ORDER BY ${orderCol}
          LIMIT 50`
       );
     }
 
     return res.json({
       status: 'ok',
+      roleColumnPresent: caps.roleColumnPresent,
+      capabilities: {
+        roleColumnPresent: caps.roleColumnPresent,
+        planTierColumnPresent: caps.planTierColumnPresent,
+      },
       users: (rows || []).map((u) => ({
         id: u.id,
         username: u.username || 'user',
@@ -761,6 +894,7 @@ router.get('/users', requireAdminPortal, async (req, res) => {
       })),
     });
   } catch (err) {
+    _usersSchemaCache = { checkedAt: 0, caps: null };
     return res.status(500).json({ error: 'Internal Server Error', code: 'USER_LIST_FAILED', detail: err?.message || 'unknown' });
   }
 });
@@ -870,6 +1004,211 @@ router.get('/audit/events', requireAdminPortal, async (req, res) => {
 router.get('/audit/observability', requireAdminPortal, async (_req, res) => {
   const report = await observabilityEngine.buildEightPillarReport();
   return res.json({ status: 'ok', ...report });
+});
+
+/**
+ * GET /api/admin/deploy/status
+ * Render-style Latest Deploy metadata for the persistent /admin status strip.
+ */
+router.get('/deploy/status', requireAdminPortal, async (_req, res) => {
+  const rootDir = path.join(__dirname, '..', '..');
+  let headCommit = process.env.RENDER_GIT_COMMIT || 'unknown';
+  let commitTimestamp = null;
+  try {
+    headCommit = execSync('git rev-parse --short HEAD', { cwd: rootDir, encoding: 'utf8' }).trim();
+    commitTimestamp = execSync('git log -1 --format=%cI', { cwd: rootDir, encoding: 'utf8' }).trim();
+  } catch {
+    // fallback to env/runtime
+  }
+  return res.json({
+    status: 'ok',
+    serviceId: process.env.RENDER_SERVICE_ID || 'srv-dc6fr497lnhs73f1e7hg',
+    headCommit,
+    deployedAt: process.env.RENDER_DEPLOYED_AT || commitTimestamp || new Date().toISOString(),
+    firebaseHostingUrl: 'https://airisdrop.web.app',
+    renderBackendUrl: 'https://airisdrop-1.onrender.com',
+    uptimeSeconds: Math.round(process.uptime()),
+  });
+});
+
+const ALLOWED_AUDIT_TABS = new Set([
+  'frontend', 'backend', 'database', 'repo', 'studio', 'gemini', 'provisioning', 'deepflow', 'observability',
+]);
+
+async function _buildTabAiContext(tab) {
+  let dbConnected = false;
+  let dbLatencyMs = null;
+  try {
+    const t0 = Date.now();
+    await pool.execute('SELECT 1');
+    dbLatencyMs = Date.now() - t0;
+    dbConnected = true;
+  } catch {
+    dbConnected = false;
+  }
+  const metrics = getObservabilityMetrics();
+  const bio = getBiometricSummary();
+  const poolStatus = await geminiKeyPool.getPoolStatusAsync();
+  const diag = _buildPipelineDiagnostics({ dbConnected, dbLatencyMs, metrics, bio, poolStatus });
+  const userCaps = await getUsersTableCapabilities().catch(() => ({ roleColumnPresent: false }));
+  const faults = [...diag.faults];
+  if (!userCaps.roleColumnPresent && (tab === 'database' || tab === 'provisioning')) {
+    faults.push({
+      nodeId: 'mysql-db',
+      severity: 'WARN',
+      code: 'USERS_ROLE_COLUMN_MISSING',
+      message: 'users.role column missing in defaultdb.users; runtime fallback projection active',
+    });
+  }
+  if (!poolStatus.vaultKeyConfigured && tab === 'gemini') {
+    faults.push({
+      nodeId: 'gemini-telemetry',
+      severity: 'WARN',
+      code: 'GEMINI_KEY_VAULT_SECRET_MISSING',
+      message: 'GEMINI_KEY_VAULT_SECRET is unset; production vault persistence will fail closed (503)',
+    });
+  }
+  return {
+    faults,
+    summary: {
+      tab,
+      dbConnected,
+      roleColumnPresent: userCaps.roleColumnPresent,
+      poolStorageMode: poolStatus.storageMode,
+      vaultKeyConfigured: poolStatus.vaultKeyConfigured,
+      activeKeys: poolStatus.activeCount,
+      configuredSlots: poolStatus.configuredSlots,
+      status5xx: metrics.status5xx || 0,
+    },
+  };
+}
+
+/**
+ * POST /api/admin/ai/audit-tab
+ * Runs 14y+ SRE root-cause diagnosis for any of the 9 Admin Audit tabs.
+ */
+router.post('/ai/audit-tab', requireAdminPortal, async (req, res) => {
+  const rawTab = typeof req.body?.tab === 'string' ? req.body.tab.trim().toLowerCase() : 'backend';
+  const tab = ALLOWED_AUDIT_TABS.has(rawTab) ? rawTab : 'backend';
+  const ctx = await _buildTabAiContext(tab);
+  const diagnosis = await geminiKeyPool.runAdminAiDiagnosis({
+    tab,
+    summary: ctx.summary,
+    faults: ctx.faults,
+  });
+  return res.json({ status: 'ok', diagnosis });
+});
+
+/**
+ * POST /api/admin/ai/fix-tab
+ * Returns a safe non-destructive remediation preview, and applies only when confirm === true.
+ */
+router.post('/ai/fix-tab', requireAdminPortal, async (req, res) => {
+  const rawTab = typeof req.body?.tab === 'string' ? req.body.tab.trim().toLowerCase() : 'backend';
+  const tab = ALLOWED_AUDIT_TABS.has(rawTab) ? rawTab : 'backend';
+  const confirm = req.body?.confirm === true;
+  const ctx = await _buildTabAiContext(tab);
+
+  const planByTab = {
+    database: {
+      actionId: 'ensure-users-role-column',
+      title: 'Idempotent MySQL users.role Schema Guard',
+      safeToApply: true,
+      steps: [
+        'Inspect information_schema.COLUMNS for defaultdb.users.',
+        'If role column is missing, run ALTER TABLE users ADD COLUMN role VARCHAR(50) NOT NULL DEFAULT \'user\'.',
+      ],
+      patchPreview: "ALTER TABLE users ADD COLUMN role VARCHAR(50) NOT NULL DEFAULT 'user';",
+    },
+    provisioning: {
+      actionId: 'ensure-users-role-column',
+      title: 'Provisioning Schema & Role Projection Repair',
+      safeToApply: true,
+      steps: [
+        'Verify defaultdb.users columns and add missing role column if permitted.',
+        'Refresh cached users table capability flags.',
+      ],
+      patchPreview: "ALTER TABLE users ADD COLUMN role VARCHAR(50) NOT NULL DEFAULT 'user';",
+    },
+    gemini: {
+      actionId: 'hydrate-and-recover-pool',
+      title: 'Hydrate MySQL Vault & Recover Expired Cooldowns',
+      safeToApply: true,
+      steps: [
+        'Re-hydrate encrypted slots from gemini_key_pool_slots.',
+        'Recover any expired COOLDOWN_24H slots back to ACTIVE.',
+      ],
+      patchPreview: 'await geminiKeyPool.ensureHydratedFromVault(true);',
+    },
+    deepflow: {
+      actionId: 'recheck-wiring',
+      title: 'Run Deep-Flow Non-Destructive Wiring Reverification',
+      safeToApply: true,
+      steps: ['Re-verify all 10 Deep-Flow invariants and emit audit event.'],
+      patchPreview: "await deepFlowAgent.remediateDeepFlow({ flowId: 'recheck-wiring', dryRun: false });",
+    },
+  };
+
+  const plan = planByTab[tab] || {
+    actionId: `verify-${tab}`,
+    title: `Non-Destructive Verification & Audit Refresh (${tab})`,
+    safeToApply: true,
+    steps: [
+      `Re-run live diagnostics for '${tab}' without mutating source files.`,
+      'Surface any remaining configuration or env requirements.',
+    ],
+    patchPreview: `// Read-only verification for '${tab}' — zero destructive mutations`,
+  };
+
+  if (!confirm) {
+    return res.json({
+      status: 'preview',
+      requiresConfirmation: true,
+      tab,
+      plan,
+      faults: ctx.faults,
+    });
+  }
+
+  let outcome = { applied: true, detail: `Verified '${tab}' diagnostics.` };
+  if (tab === 'database' || tab === 'provisioning') {
+    const schemaRes = await ensureUsersRoleColumn();
+    outcome = {
+      applied: true,
+      schemaRes,
+      detail: schemaRes.roleColumnPresent
+        ? (schemaRes.altered ? 'Added missing users.role column safely.' : 'users.role column already present.')
+        : `Safe fallback projection active (ALTER skipped: ${schemaRes.errorCode || 'READ_ONLY'}).`,
+    };
+  } else if (tab === 'gemini') {
+    const poolRes = await geminiKeyPool.ensureHydratedFromVault(true);
+    outcome = {
+      applied: true,
+      pool: poolRes,
+      detail: `Vault hydrated (${poolRes.storageMode}, ${poolRes.activeCount}/${poolRes.configuredSlots} ACTIVE).`,
+    };
+  } else if (tab === 'deepflow') {
+    const rem = await deepFlowAgent.remediateDeepFlow({
+      flowId: 'recheck-wiring',
+      dryRun: false,
+      actor: maskEmail(req.adminUser?.email || 'admin'),
+    });
+    outcome = { applied: true, remediation: rem, detail: rem.detail || rem.message || 'Wiring reverified.' };
+  }
+
+  logStructured('INFO', 'admin_ai_fix_applied', {
+    tab,
+    actionId: plan.actionId,
+    actor: maskEmail(req.adminUser?.email || 'admin'),
+  });
+
+  return res.json({
+    status: 'applied',
+    requiresConfirmation: false,
+    tab,
+    plan,
+    outcome,
+  });
 });
 
 module.exports = router;

@@ -98,6 +98,17 @@
         </div>
       </div>
 
+      <!-- Render-Style Latest Deploy Strip -->
+      <div id="admin-deploy-strip" class="admin-deploy-strip">
+        <div class="admin-deploy-meta">
+          <span class="admin-pill">Latest Deploy</span>
+          <span id="deploy-commit-sha" class="admin-deploy-chip">commit: checking…</span>
+          <span id="deploy-timestamp" class="admin-deploy-chip">deployed: checking…</span>
+          <span id="deploy-health-badge" class="admin-deploy-chip">Render + Firebase: checking…</span>
+        </div>
+        <button id="btn-deploy-refresh" type="button" class="admin-btn-ghost">Quick Refresh</button>
+      </div>
+
       <!-- Tab Navigation -->
       <nav aria-label="Audit Sections" class="flex flex-wrap gap-2">
         <button type="button" data-audit-tab="frontend" class="audit-tab px-4 py-2 min-h-[44px] rounded-lg text-sm font-semibold bg-indigo-600 text-white">
@@ -130,6 +141,20 @@
       </nav>
 
       <div id="audit-status-banner" class="hidden p-3 rounded-lg bg-amber-950/60 border border-amber-700 text-amber-200 text-sm"></div>
+
+      <!-- Persistent Per-Tab AI Audit & Remediation Bar -->
+      <div id="admin-ai-bar" class="admin-ai-bar">
+        <div class="admin-deploy-meta">
+          <span class="text-xs font-semibold text-slate-300">Active Tab SRE Copilot:</span>
+          <span id="admin-ai-tab-label" class="admin-deploy-chip">frontend</span>
+          <span id="admin-ai-provenance" class="admin-deploy-chip">ready</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-audit-with-ai" type="button" class="admin-btn-ai">Audit with AI</button>
+          <button id="btn-fix-with-ai" type="button" class="admin-btn-fix">Fix with AI</button>
+        </div>
+      </div>
+      <div id="admin-ai-output" class="hidden admin-ai-card"></div>
 
       <!-- Audit Output Container (populated strictly via createElement + textContent) -->
       <div id="audit-panel-root" class="bg-slate-900/80 border border-slate-800 rounded-xl p-5 min-w-0 overflow-x-auto"></div>

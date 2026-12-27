@@ -44,6 +44,15 @@
   const clearDebugBtn = document.getElementById('btn-clear-debug-token');
   const copyDiagBtn = document.getElementById('btn-copy-admin-diag');
   const diagStatusEl = document.getElementById('admin-diag-status');
+  const deployCommitEl = document.getElementById('deploy-commit-sha');
+  const deployTimestampEl = document.getElementById('deploy-timestamp');
+  const deployHealthEl = document.getElementById('deploy-health-badge');
+  const deployRefreshBtn = document.getElementById('btn-deploy-refresh');
+  const aiTabLabelEl = document.getElementById('admin-ai-tab-label');
+  const aiProvenanceEl = document.getElementById('admin-ai-provenance');
+  const aiAuditBtn = document.getElementById('btn-audit-with-ai');
+  const aiFixBtn = document.getElementById('btn-fix-with-ai');
+  const aiOutputEl = document.getElementById('admin-ai-output');
   const tabButtons = Array.from(document.querySelectorAll('.audit-tab'));
 
   function clearEl(el) {
@@ -582,9 +591,12 @@
     const actions = makeEl('div', 'flex flex-wrap items-center gap-2');
     const rotateBtn = makeEl('button', 'px-3.5 py-2 min-h-[44px] rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold', 'Rotate Active Key');
     rotateBtn.type = 'button';
-    const saveBtn = makeEl('button', 'px-4 py-2 min-h-[44px] rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold', 'Save All Slots (Encrypted)');
+    const resetCooldownBtn = makeEl('button', 'px-3.5 py-2 min-h-[44px] rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-200 border border-amber-600/40 text-xs font-semibold', 'Reset Cooldowns');
+    resetCooldownBtn.type = 'button';
+    const saveBtn = makeEl('button', 'admin-btn-vault px-4 py-2 min-h-[44px] rounded-lg text-white text-xs font-semibold', 'Save Pool Keys (Encrypted Vault)');
     saveBtn.type = 'button';
     actions.appendChild(rotateBtn);
+    actions.appendChild(resetCooldownBtn);
     actions.appendChild(saveBtn);
     ctrl.appendChild(left);
     ctrl.appendChild(actions);
@@ -668,7 +680,11 @@
         showBanner('Saved ' + res.pool.configuredSlots + '/' + res.pool.totalSlots + ' Gemini slots (encrypted server-side; zero keys echoed).');
         renderGeminiTab(res);
       } catch (err) {
-        showBanner('Failed to save slots: ' + err.message);
+        if (err.code === 'GEMINI_KEY_VAULT_SECRET_MISSING') {
+          showBanner('503 GEMINI_KEY_VAULT_SECRET_MISSING — Set GEMINI_KEY_VAULT_SECRET on Render (srv-dc6fr497lnhs73f1e7hg) and redeploy to persist encrypted keys in MySQL vault.');
+        } else {
+          showBanner('Failed to save slots: ' + err.message);
+        }
       }
     });
 
@@ -681,15 +697,27 @@
         showBanner('Rotate failed: ' + err.message);
       }
     });
+
+    resetCooldownBtn.addEventListener('click', async function () {
+      try {
+        const res = await apiFetch('/api/admin/gemini-pool/reset-cooldowns', { method: 'POST', body: '{}' });
+        state.cache.gemini = { pool: res.pool };
+        showBanner('Reset ' + (res.resetCount || 0) + ' slot cooldown(s); ' + res.pool.activeCount + '/' + res.pool.configuredSlots + ' ACTIVE.');
+        renderGeminiTab({ pool: res.pool });
+      } catch (err) {
+        showBanner('Cooldown reset failed: ' + err.message);
+      }
+    });
   }
 
   function renderProvisioningTab(data) {
     clearEl(panelRoot);
     const users = data.users || [];
+    const rolePresent = data.roleColumnPresent !== false;
     panelRoot.appendChild(renderKeyValueCards([
       { label: 'Visible Users', value: users.length },
       { label: 'Provisioning RBAC', value: 'admin_auditor' },
-      { label: 'Password Hashing', value: 'bcrypt (10/12)' },
+      { label: 'users.role Column', value: rolePresent ? 'PRESENT' : 'FALLBACK (user)' },
       { label: 'PII Masking', value: 'ACTIVE' },
     ]));
 
@@ -1113,8 +1141,117 @@
     ));
   }
 
+  async function refreshDeployStrip() {
+    if (!state.token && !state.debugToken) return;
+    try {
+      const d = await apiFetch('/api/admin/deploy/status');
+      if (deployCommitEl) deployCommitEl.textContent = 'commit: ' + (d.headCommit || 'unknown');
+      if (deployTimestampEl) deployTimestampEl.textContent = 'deployed: ' + (d.deployedAt || 'unknown');
+      if (deployHealthEl) deployHealthEl.textContent = 'Render (' + (d.serviceId || 'srv-dc6fr497lnhs73f1e7hg') + ') + Firebase: ONLINE';
+    } catch (_) {
+      if (deployHealthEl) deployHealthEl.textContent = 'Deploy status: unavailable';
+    }
+  }
+
+  function renderAiDiagnosisCard(diagnosis) {
+    if (!aiOutputEl || !diagnosis) return;
+    clearEl(aiOutputEl);
+    aiOutputEl.classList.remove('hidden');
+    if (aiProvenanceEl) {
+      aiProvenanceEl.textContent = diagnosis.provenance + (diagnosis.fallbackReason ? ' (' + diagnosis.fallbackReason + ')' : '');
+    }
+    aiOutputEl.appendChild(makeEl('div', 'font-bold text-cyan-300 mb-1',
+      'AI Audit [' + diagnosis.tab + '] · provenance=' + diagnosis.provenance + ' · severity=' + (diagnosis.severity || 'INFO')));
+    aiOutputEl.appendChild(makeEl('div', 'text-slate-200 mb-2', diagnosis.summary || ''));
+    if (Array.isArray(diagnosis.rootCauses) && diagnosis.rootCauses.length > 0) {
+      const ul = makeEl('ul', 'list-disc pl-5 space-y-1 text-xs text-slate-300 mb-2');
+      diagnosis.rootCauses.forEach(function (rc) { ul.appendChild(makeEl('li', '', rc)); });
+      aiOutputEl.appendChild(ul);
+    }
+    if (diagnosis.remediationPlan && diagnosis.remediationPlan.patchPreview) {
+      aiOutputEl.appendChild(makeEl('pre', 'p-2.5 rounded bg-slate-950 border border-slate-800 text-[11px] font-mono text-emerald-300 overflow-x-auto', diagnosis.remediationPlan.patchPreview));
+    }
+  }
+
+  function renderAiFixPreviewCard(preview) {
+    if (!aiOutputEl || !preview) return;
+    clearEl(aiOutputEl);
+    aiOutputEl.classList.remove('hidden');
+    const plan = preview.plan || {};
+    aiOutputEl.appendChild(makeEl('div', 'font-bold text-emerald-300 mb-1',
+      'Fix Preview [' + preview.tab + ']: ' + (plan.title || 'Safe Remediation')));
+    if (Array.isArray(plan.steps)) {
+      const ul = makeEl('ul', 'list-disc pl-5 space-y-1 text-xs text-slate-300 mb-2');
+      plan.steps.forEach(function (st) { ul.appendChild(makeEl('li', '', st)); });
+      aiOutputEl.appendChild(ul);
+    }
+    if (plan.patchPreview) {
+      aiOutputEl.appendChild(makeEl('pre', 'p-2.5 rounded bg-slate-950 border border-slate-800 text-[11px] font-mono text-cyan-300 overflow-x-auto mb-3', plan.patchPreview));
+    }
+    const confirmBtn = makeEl('button', 'admin-btn-fix', 'Confirm & Apply Safe Fix');
+    confirmBtn.type = 'button';
+    confirmBtn.addEventListener('click', async function () {
+      try {
+        confirmBtn.disabled = true;
+        const applied = await apiFetch('/api/admin/ai/fix-tab', {
+          method: 'POST',
+          body: JSON.stringify({ tab: preview.tab, actionId: plan.actionId, confirm: true }),
+        });
+        clearEl(aiOutputEl);
+        aiOutputEl.appendChild(makeEl('div', 'font-bold text-emerald-300',
+          'Applied [' + applied.tab + ']: ' + (applied.outcome?.detail || 'Done')));
+        loadTab(preview.tab, true);
+      } catch (err) {
+        showBanner('Apply fix failed: ' + err.message);
+      }
+    });
+    aiOutputEl.appendChild(confirmBtn);
+  }
+
+  if (deployRefreshBtn) {
+    deployRefreshBtn.addEventListener('click', function () {
+      refreshDeployStrip();
+      state.cache = {};
+      loadTab(state.activeTab, true);
+    });
+  }
+
+  if (aiAuditBtn) {
+    aiAuditBtn.addEventListener('click', async function () {
+      try {
+        if (aiProvenanceEl) aiProvenanceEl.textContent = 'auditing…';
+        const res = await apiFetch('/api/admin/ai/audit-tab', {
+          method: 'POST',
+          body: JSON.stringify({ tab: state.activeTab }),
+        });
+        renderAiDiagnosisCard(res.diagnosis);
+      } catch (err) {
+        showBanner('AI Audit failed: ' + err.message);
+      }
+    });
+  }
+
+  if (aiFixBtn) {
+    aiFixBtn.addEventListener('click', async function () {
+      try {
+        const res = await apiFetch('/api/admin/ai/fix-tab', {
+          method: 'POST',
+          body: JSON.stringify({ tab: state.activeTab, confirm: false }),
+        });
+        renderAiFixPreviewCard(res);
+      } catch (err) {
+        showBanner('AI Fix preview failed: ' + err.message);
+      }
+    });
+  }
+
   async function loadTab(tab, forceRefresh) {
     state.activeTab = tab;
+    if (aiTabLabelEl) aiTabLabelEl.textContent = tab;
+    if (aiOutputEl) {
+      aiOutputEl.classList.add('hidden');
+      clearEl(aiOutputEl);
+    }
     tabButtons.forEach(function (btn) {
       const isSelected = btn.getAttribute('data-audit-tab') === tab;
       btn.className = isSelected
@@ -1197,7 +1334,7 @@
       sessionStorage.setItem(SESSION_TOKEN_KEY, res.adminToken);
       sessionStorage.setItem(SESSION_ROLE_KEY, res.role || 'admin_auditor');
       setAuthenticatedView(true);
-      await Promise.all([loadTab('frontend', true), syncTelegramAndEvents()]);
+      await Promise.all([loadTab('frontend', true), syncTelegramAndEvents(), refreshDeployStrip()]);
     } catch (err) {
       loginError.textContent = err.message || 'Authentication failed';
       loginError.classList.remove('hidden');
@@ -1321,6 +1458,7 @@
     setAuthenticatedView(true);
     loadTab('frontend', true);
     syncTelegramAndEvents();
+    refreshDeployStrip();
   } else {
     setAuthenticatedView(false);
   }

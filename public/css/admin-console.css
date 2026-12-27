@@ -320,6 +320,74 @@ body.admin-body {
   word-break: break-word;
 }
 
+.admin-deploy-strip,
+.admin-ai-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+}
+
+.admin-deploy-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.admin-deploy-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.72rem;
+  color: #e2e8f0;
+  background: rgba(2, 6, 23, 0.75);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+}
+
+.admin-btn-ai,
+.admin-btn-fix,
+.admin-btn-vault {
+  min-height: 40px;
+  padding: 8px 14px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  color: #ffffff;
+  transition: transform 0.12s ease, opacity 0.15s ease;
+}
+
+.admin-btn-ai {
+  background: linear-gradient(135deg, #4f46e5, #0891b2);
+}
+
+.admin-btn-fix {
+  background: linear-gradient(135deg, #059669, #0d9488);
+}
+
+.admin-btn-vault {
+  background: linear-gradient(135deg, #4f46e5, #2563eb);
+  box-shadow: 0 6px 18px rgba(37, 99, 235, 0.35);
+}
+
+.admin-ai-card {
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: rgba(2, 6, 23, 0.9);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  font-size: 0.8rem;
+  color: #e2e8f0;
+}
+
 .hidden {
   display: none !important;
 }

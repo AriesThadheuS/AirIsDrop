@@ -741,6 +741,77 @@ async function run() {
     }
   });
 
+  await test('GET /api/admin/users handles missing users.role column without 500 USER_LIST_FAILED', async () => {
+    const pool = require('../config/mysql');
+    const origExec = pool.execute;
+    const usersGetLayer = adminRoutes.stack.find((l) => l.route && l.route.path === '/users' && l.route.methods.get);
+    assert.ok(usersGetLayer);
+    const handler = usersGetLayer.route.stack[usersGetLayer.route.stack.length - 1].handle;
+
+    // 1) users table WITHOUT role column
+    adminRoutes._resetUsersSchemaCacheForTests();
+    pool.execute = async (sql) => {
+      if (sql.includes('information_schema.COLUMNS')) {
+        return [[{ columnName: 'id' }, { columnName: 'username' }, { columnName: 'email' }, { columnName: 'plan_tier' }, { columnName: 'created_at' }]];
+      }
+      assert.ok(!/\brole\b/i.test(sql.split('FROM')[0].replace(/'user' AS role/g, '')), 'Must not select raw role column when absent');
+      return [[{ id: 1, username: 'alice', email: 'alice@unit.test', plan_tier: 'FREE', role: 'user', created_at: '2026-12-27' }]];
+    };
+    try {
+      const rNoRole = mockRes();
+      await handler({ query: {} }, rNoRole);
+      assert.strictEqual(rNoRole.statusCode, 200);
+      assert.strictEqual(rNoRole.body.roleColumnPresent, false);
+      assert.strictEqual(rNoRole.body.capabilities.roleColumnPresent, false);
+      assert.strictEqual(rNoRole.body.users[0].role, 'user');
+
+      // 2) users table WITH role column
+      adminRoutes._resetUsersSchemaCacheForTests();
+      pool.execute = async (sql) => {
+        if (sql.includes('information_schema.COLUMNS')) {
+          return [[{ columnName: 'id' }, { columnName: 'username' }, { columnName: 'email' }, { columnName: 'plan_tier' }, { columnName: 'role' }, { columnName: 'created_at' }]];
+        }
+        return [[{ id: 2, username: 'bob', email: 'bob@unit.test', plan_tier: 'PRO', role: 'supervisor', created_at: '2026-12-27' }]];
+      };
+      const rWithRole = mockRes();
+      await handler({ query: {} }, rWithRole);
+      assert.strictEqual(rWithRole.statusCode, 200);
+      assert.strictEqual(rWithRole.body.roleColumnPresent, true);
+      assert.strictEqual(rWithRole.body.users[0].role, 'supervisor');
+    } finally {
+      pool.execute = origExec;
+      adminRoutes._resetUsersSchemaCacheForTests();
+    }
+  });
+
+  await test('Deploy status, reset-cooldowns, and AI audit/fix endpoints enforce RBAC & confirmation gate', async () => {
+    const guarded = ['/deploy/status', '/ai/audit-tab', '/ai/fix-tab', '/gemini-pool/reset-cooldowns'];
+    guarded.forEach((p) => {
+      const layer = adminRoutes.stack.find((l) => l.route && l.route.path === p);
+      assert.ok(layer, `Route ${p} must exist`);
+      assert.ok(layer.route.stack.some((s) => s.handle === adminRoutes.requireAdminPortal), `Route ${p} must enforce requireAdminPortal`);
+    });
+
+    const auditLayer = adminRoutes.stack.find((l) => l.route && l.route.path === '/ai/audit-tab');
+    const fixLayer = adminRoutes.stack.find((l) => l.route && l.route.path === '/ai/fix-tab');
+    const auditRes = mockRes();
+    await auditLayer.route.stack[auditLayer.route.stack.length - 1].handle({ body: { tab: 'database' } }, auditRes);
+    assert.strictEqual(auditRes.statusCode, 200);
+    assert.strictEqual(auditRes.body.diagnosis.provenance, 'fallback-only');
+
+    const fixPreviewRes = mockRes();
+    await fixLayer.route.stack[fixLayer.route.stack.length - 1].handle({ body: { tab: 'gemini', confirm: false } }, fixPreviewRes);
+    assert.strictEqual(fixPreviewRes.statusCode, 200);
+    assert.strictEqual(fixPreviewRes.body.status, 'preview');
+    assert.strictEqual(fixPreviewRes.body.requiresConfirmation, true);
+
+    const rootDir = path.join(__dirname, '..', '..');
+    const adminHtml = fs.readFileSync(path.join(rootDir, 'public', 'admin.html'), 'utf8');
+    const adminJs = fs.readFileSync(path.join(rootDir, 'public', 'js', 'admin-console.js'), 'utf8');
+    assert.ok(adminHtml.includes('id="admin-deploy-strip"') && adminHtml.includes('id="btn-audit-with-ai"') && adminHtml.includes('id="btn-fix-with-ai"'));
+    assert.ok(adminJs.includes('Save Pool Keys (Encrypted Vault)') && adminJs.includes('Reset Cooldowns'));
+  });
+
   console.log(`\nadmin_audit_console.test.cjs: ${passed} passed, ${failed} failed\n`);
   process.exit(failed > 0 ? 1 : 0);
 }
