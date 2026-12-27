@@ -584,6 +584,48 @@ async function run() {
     }
   });
 
+  await test('Production Telegram webhook fails closed (503) when TELEGRAM_WEBHOOK_SECRET is unset & GET /webhook returns 405', async () => {
+    const prevEnv = process.env.NODE_ENV;
+    const prevSec = process.env.TELEGRAM_WEBHOOK_SECRET;
+    process.env.NODE_ENV = 'production';
+    delete process.env.TELEGRAM_WEBHOOK_SECRET;
+    try {
+      assert.strictEqual(telegramBridge.isWebhookSecretMissingInProd(), true);
+      assert.strictEqual(telegramBridge.verifyWebhookSecret('any'), false);
+
+      const postLayer = telegramRoutes.stack.find((l) => l.route && l.route.path === '/webhook' && l.route.methods.post);
+      const getLayer = telegramRoutes.stack.find((l) => l.route && l.route.path === '/webhook' && l.route.methods.get);
+      assert.ok(postLayer && getLayer);
+
+      const rProd = mockRes();
+      await postLayer.route.stack[postLayer.route.stack.length - 1].handle({ headers: {}, body: {} }, rProd);
+      assert.strictEqual(rProd.statusCode, 503);
+      assert.strictEqual(rProd.body.code, 'TELEGRAM_WEBHOOK_SECRET_UNCONFIGURED');
+
+      const rGet = mockRes();
+      await getLayer.route.stack[getLayer.route.stack.length - 1].handle({}, rGet);
+      assert.strictEqual(rGet.statusCode, 405);
+      assert.strictEqual(rGet.body.code, 'METHOD_NOT_ALLOWED');
+    } finally {
+      process.env.NODE_ENV = prevEnv;
+      if (prevSec === undefined) delete process.env.TELEGRAM_WEBHOOK_SECRET; else process.env.TELEGRAM_WEBHOOK_SECRET = prevSec;
+    }
+  });
+
+  await test('geminiKeyPool strips surrounding quotes from GEMINI_API_KEYS env values', () => {
+    const prev = process.env.GEMINI_API_KEYS;
+    process.env.GEMINI_API_KEYS = '"QUOTED_KEY_A_1234, QUOTED_KEY_B_5678"';
+    try {
+      geminiKeyPool._resetForTests();
+      const st = geminiKeyPool.getPoolStatus();
+      assert.strictEqual(st.configuredSlots, 2);
+      assert.strictEqual(st.slots[0].keyMask, 'QUOT••••1234');
+    } finally {
+      if (prev === undefined) delete process.env.GEMINI_API_KEYS; else process.env.GEMINI_API_KEYS = prev;
+      geminiKeyPool._resetForTests();
+    }
+  });
+
   console.log(`\nadmin_audit_console.test.cjs: ${passed} passed, ${failed} failed\n`);
   process.exit(failed > 0 ? 1 : 0);
 }

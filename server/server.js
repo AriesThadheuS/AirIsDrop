@@ -223,6 +223,15 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 // Order matters: cookies â†’ correlation â†’ telemetry â†’ refresh token extraction
 app.use(cookieParser());                               // Parse HTTP-Only cookies
 app.use(correlationMiddleware);                        // Attach correlation ID to all requests
+app.use((req, res, next) => {
+  const startedAt = Date.now();
+  res.on('finish', () => {
+    try {
+      require('./services/observabilityEngine').recordHttpSample(res.statusCode, Date.now() - startedAt);
+    } catch (_) {}
+  });
+  next();
+});
 app.use(requestLoggingMiddleware);                     // P1-A4: Structured JSON request logs with requestId/traceId
 app.use(requestValidationMiddleware);                  // P2-A4: Global request boundary & Content-Type validation
 app.use((req, res, next) => {                         // Log sanitized requests (telemetry)

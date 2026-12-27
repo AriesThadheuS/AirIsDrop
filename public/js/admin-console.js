@@ -834,12 +834,21 @@
   }
 
   async function syncTelegramAndEvents() {
-    if (!state.token && !state.debugToken) return;
+    if (document.hidden || (!state.token && !state.debugToken)) return;
     try {
       const res = await apiFetch('/api/admin/audit/events?mode=poll');
       if (res.telegram) updateTelegramToggleUi(res.telegram);
       if (res.geminiPool) state.latestPool = res.geminiPool;
-    } catch (_) {}
+    } catch (err) {
+      if (err.status === 401 || err.status === 403) {
+        sessionStorage.removeItem(SESSION_TOKEN_KEY);
+        sessionStorage.removeItem(SESSION_ROLE_KEY);
+        state.token = '';
+        state.debugToken = '';
+        if (debugTokenInput) debugTokenInput.value = '';
+        setAuthenticatedView(false);
+      }
+    }
   }
 
   if (telegramToggleBtn) {
@@ -1107,6 +1116,8 @@
         sessionStorage.removeItem(SESSION_TOKEN_KEY);
         sessionStorage.removeItem(SESSION_ROLE_KEY);
         state.token = '';
+        state.debugToken = '';
+        if (debugTokenInput) debugTokenInput.value = '';
         setAuthenticatedView(false);
         return;
       }

@@ -26,11 +26,20 @@ const _state = {
   awaitingKeyChats: new Set(),
 };
 
+function _cleanEnvStr(val) {
+  if (typeof val !== 'string') return '';
+  let s = val.trim();
+  if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
+    s = s.slice(1, -1).trim();
+  }
+  return s;
+}
+
 function _getAllowedChatIds() {
   return new Set(
-    String(process.env.TELEGRAM_ALLOWED_CHAT_IDS || '')
+    _cleanEnvStr(process.env.TELEGRAM_ALLOWED_CHAT_IDS || '')
       .split(',')
-      .map((s) => s.trim())
+      .map((s) => _cleanEnvStr(s))
       .filter(Boolean)
   );
 }
@@ -41,9 +50,15 @@ function isChatAuthorized(chatId) {
   return allowed.has(String(chatId || '').trim());
 }
 
+function isWebhookSecretMissingInProd() {
+  return process.env.NODE_ENV === 'production' && !_cleanEnvStr(process.env.TELEGRAM_WEBHOOK_SECRET || '');
+}
+
 function verifyWebhookSecret(headerToken) {
-  const expected = String(process.env.TELEGRAM_WEBHOOK_SECRET || '').trim();
-  if (!expected) return true; // optional in local dev when unset
+  const expected = _cleanEnvStr(process.env.TELEGRAM_WEBHOOK_SECRET || '');
+  if (!expected) {
+    return process.env.NODE_ENV !== 'production';
+  }
   if (typeof headerToken !== 'string' || !headerToken) return false;
   return timingSafeTokenEqual(headerToken.trim(), expected);
 }
@@ -249,6 +264,7 @@ function _resetForTests() {
 
 module.exports = {
   isChatAuthorized,
+  isWebhookSecretMissingInProd,
   verifyWebhookSecret,
   getTelegramStatus,
   setTelegramRemoteEnabled,

@@ -89,21 +89,30 @@ function _ensureSlotCount(count) {
   }
 }
 
+function _cleanEnvValue(val) {
+  if (typeof val !== 'string') return '';
+  let s = val.trim();
+  if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
+    s = s.slice(1, -1).trim();
+  }
+  return s;
+}
+
 function _loadEnvKeys() {
   const keys = [];
-  const csv = process.env.GEMINI_API_KEYS;
+  const csv = _cleanEnvValue(process.env.GEMINI_API_KEYS || '');
   if (csv) {
     try {
-      const parsed = csv.trim().startsWith('[') ? JSON.parse(csv) : csv.split(',');
+      const parsed = csv.startsWith('[') ? JSON.parse(csv) : csv.split(',');
       if (Array.isArray(parsed)) {
-        parsed.map((k) => String(k || '').trim()).filter(Boolean).forEach((k) => keys.push(k));
+        parsed.map((k) => _cleanEnvValue(String(k || ''))).filter(Boolean).forEach((k) => keys.push(k));
       }
     } catch (_) {
-      csv.split(',').map((k) => k.trim()).filter(Boolean).forEach((k) => keys.push(k));
+      csv.split(',').map((k) => _cleanEnvValue(k)).filter(Boolean).forEach((k) => keys.push(k));
     }
   }
   for (let i = 1; i <= MAX_SLOTS; i++) {
-    const k = (process.env[`GEMINI_API_KEY_${i}`] || '').trim();
+    const k = _cleanEnvValue(process.env[`GEMINI_API_KEY_${i}`] || '');
     if (k && !keys.includes(k)) keys.push(k);
   }
   const initialCount = Math.max(MIN_SLOTS, Math.min(MAX_SLOTS, keys.length || MIN_SLOTS));
