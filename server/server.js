@@ -542,6 +542,10 @@ Promise.all([
   httpServer.listen(PORT, () => {
     logStructured('INFO', 'server_listening', { port: PORT });
     startSessionCleanup();
+    // Hydrate Gemini 24h Key Pool from Aiven MySQL vault on boot (non-blocking)
+    require('./services/geminiKeyPool').ensureHydratedFromVault().catch((err) => {
+      logStructured('WARN', 'gemini_pool_boot_hydration_failed', { errorMessage: err?.message || 'unknown' });
+    });
   });
 
   // Optional startup migrations: only execute when RUN_STARTUP_MIGRATIONS=true AND script exists.

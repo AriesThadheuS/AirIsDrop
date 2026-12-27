@@ -147,11 +147,29 @@ async function handleUpdate(update = {}) {
   const chatKey = String(chatId);
   if (_state.awaitingKeyChats.has(chatKey) && rawText && !rawText.startsWith('/')) {
     _state.awaitingKeyChats.delete(chatKey);
-    const poolRes = geminiKeyPool.configureSlots([{ slotIndex: 0, label: 'Telegram Hot-Swap', apiKey: rawText }], geminiKeyPool.getPoolStatus().totalSlots);
-    deepFlowAgent.emitAuditEvent('gemini_key_hotswap', { via: 'telegram', activeCount: poolRes.activeCount });
-    const okMsg = `🔑 Key encrypted & activated in Slot #1 (ACTIVE ${poolRes.activeCount}/${poolRes.totalSlots}). Reflected on /admin.`;
-    await sendTelegramMessage(chatId, okMsg, buildInlineKeyboard());
-    return { ok: true, status: 200, action: 'addkey_guided', reply: okMsg, pool: poolRes };
+    try {
+      const currentPool = await geminiKeyPool.getPoolStatusAsync();
+      const poolRes = await geminiKeyPool.configureSlotsAsync(
+        [{ slotIndex: 0, label: 'Telegram Hot-Swap', apiKey: rawText, source: 'telegram' }],
+        currentPool.totalSlots
+      );
+      deepFlowAgent.emitAuditEvent('gemini_key_hotswap', {
+        via: 'telegram',
+        slotIndex: 0,
+        activeCount: poolRes.activeCount,
+        configuredSlots: poolRes.configuredSlots,
+        storageMode: poolRes.storageMode,
+      });
+      const okMsg = `🔑 Key encrypted & activated in Slot #1 (${poolRes.activeCount}/${poolRes.totalSlots} ACTIVE, store=${poolRes.storageMode}). Reflected on /admin.`;
+      await sendTelegramMessage(chatId, okMsg, buildInlineKeyboard());
+      return { ok: true, status: 200, action: 'addkey_guided', reply: okMsg, pool: poolRes };
+    } catch (err) {
+      const errMsg = err?.message === 'GEMINI_KEY_VAULT_SECRET_MISSING'
+        ? '⛔ Cannot persist key: GEMINI_KEY_VAULT_SECRET is unset in production.'
+        : '⛔ Failed to persist hot-swapped key.';
+      await sendTelegramMessage(chatId, errMsg);
+      return { ok: false, status: 503, code: err?.message || 'KEY_PERSIST_FAILED', reply: errMsg };
+    }
   }
 
   const parts = rawText.split(/\s+/);
@@ -160,11 +178,11 @@ async function handleUpdate(update = {}) {
 
   if (cmd === '/status') {
     const wiring = await deepFlowAgent.computeWiringAudit();
-    const pool = geminiKeyPool.getPoolStatus();
+    const pool = await geminiKeyPool.getPoolStatusAsync();
     reply = [
       '🛸 AirIsDrop Admin Status',
       `• Wiring: ${wiring.perfectCount}/${wiring.totalCount} healthy`,
-      `• Gemini Pool: ${pool.activeCount}/${pool.configuredSlots} ACTIVE (${pool.cooldownCount} in 24h cooldown)`,
+      `• Gemini Pool: ${pool.activeCount}/${pool.configuredSlots} ACTIVE (${pool.cooldownCount} in 24h cooldown, store=${pool.storageMode})`,
       `• Remote Bridge: ON`,
     ].join('\n');
   } else if (cmd === '/checks') {
@@ -172,7 +190,7 @@ async function handleUpdate(update = {}) {
     const lines = df.flows.map((f) => `${f.status === 'perfect' ? '✅ PERFECT' : '❌ ERROR'} · ${f.name}`);
     reply = [`🧪 Deep-Flow Checks (${df.summary.perfect}/${df.summary.total} PERFECT)`, ...lines].join('\n');
   } else if (cmd === '/pool') {
-    const pool = geminiKeyPool.getPoolStatus();
+    const pool = await geminiKeyPool.getPoolStatusAsync();
     const lines = pool.slots.map((s) =>
       `#${s.slotIndex + 1} [${s.state}] ${s.keyMask}${s.remainingCooldownSec ? ` (${s.remainingCooldownSec}s)` : ''}`
     );
@@ -180,7 +198,7 @@ async function handleUpdate(update = {}) {
       _state.awaitingKeyChats.add(chatKey);
       lines.push('⚠ All slots exhausted/unassigned. Reply with a replacement Gemini API key to hot-swap Slot #1.');
     }
-    reply = ['🔑 Gemini 24h Key Pool', ...lines].join('\n');
+    reply = [`🔑 Gemini 24h Key Pool (${pool.storageMode})`, ...lines].join('\n');
   } else if (cmd === '/addkey') {
     let slotIdx = 0;
     let candidateKey = parts[1] || '';
@@ -192,12 +210,25 @@ async function handleUpdate(update = {}) {
       _state.awaitingKeyChats.add(chatKey);
       reply = 'Send your replacement Gemini API key as the next message (encrypted via AES-256-GCM; never logged).';
     } else {
-      const poolRes = geminiKeyPool.configureSlots(
-        [{ slotIndex: slotIdx, label: `Telegram Slot #${slotIdx + 1}`, apiKey: candidateKey }],
-        Math.max(geminiKeyPool.getPoolStatus().totalSlots, slotIdx + 1)
-      );
-      deepFlowAgent.emitAuditEvent('gemini_key_hotswap', { via: 'telegram', slotIndex: slotIdx, activeCount: poolRes.activeCount });
-      reply = `✅ Slot #${slotIdx + 1} activated (${poolRes.activeCount}/${poolRes.totalSlots} ACTIVE).`;
+      try {
+        const currentPool = await geminiKeyPool.getPoolStatusAsync();
+        const poolRes = await geminiKeyPool.configureSlotsAsync(
+          [{ slotIndex: slotIdx, label: `Telegram Slot #${slotIdx + 1}`, apiKey: candidateKey, source: 'telegram' }],
+          Math.max(currentPool.totalSlots, slotIdx + 1)
+        );
+        deepFlowAgent.emitAuditEvent('gemini_key_hotswap', {
+          via: 'telegram',
+          slotIndex: slotIdx,
+          activeCount: poolRes.activeCount,
+          configuredSlots: poolRes.configuredSlots,
+          storageMode: poolRes.storageMode,
+        });
+        reply = `✅ Slot #${slotIdx + 1} activated (${poolRes.activeCount}/${poolRes.totalSlots} ACTIVE, store=${poolRes.storageMode}).`;
+      } catch (err) {
+        reply = err?.message === 'GEMINI_KEY_VAULT_SECRET_MISSING'
+          ? '⛔ Cannot persist key: GEMINI_KEY_VAULT_SECRET is unset in production.'
+          : '⛔ Failed to persist hot-swapped key.';
+      }
     }
   } else if (cmd === '/commit' || cmd === '/pipeline') {
     const audit = await deepFlowAgent.runCommitPipelineAudit({ commitSha: parts[1] || 'HEAD' });

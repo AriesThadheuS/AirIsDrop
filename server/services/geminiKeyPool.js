@@ -17,20 +17,35 @@
  */
 
 const crypto = require('crypto');
+const pool = require('../config/mysql');
 
 const DEFAULT_REFILL_MS = 24 * 60 * 60 * 1000;
 const MIN_SLOTS = 5;
 const MAX_SLOTS = 10;
 
-// Ephemeral/env-derived 256-bit key for encrypting stored slot keys in memory
-const _sealKey = crypto
-  .createHash('sha256')
-  .update(String(process.env.JWT_SECRET || crypto.randomBytes(32).toString('hex')))
-  .digest();
+// Ephemeral fallback key used ONLY when no env vault/JWT secret is set (dev/test)
+const _ephemeralFallback = crypto.randomBytes(32).toString('hex');
+
+function _getVaultSecretRaw() {
+  return _cleanEnvValue(
+    process.env.GEMINI_KEY_VAULT_SECRET ||
+    process.env.ADMIN_VAULT_KEY ||
+    (process.env.NODE_ENV !== 'production' ? (process.env.JWT_SECRET || '') : '')
+  );
+}
+
+function isVaultKeyConfigured() {
+  return Boolean(_cleanEnvValue(process.env.GEMINI_KEY_VAULT_SECRET || process.env.ADMIN_VAULT_KEY || ''));
+}
+
+function _getSealKey() {
+  const raw = _getVaultSecretRaw() || _ephemeralFallback;
+  return crypto.createHash('sha256').update(String(raw)).digest();
+}
 
 function _sealSecret(plaintext) {
   const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv('aes-256-gcm', _sealKey, iv);
+  const cipher = crypto.createCipheriv('aes-256-gcm', _getSealKey(), iv);
   const enc = Buffer.concat([cipher.update(String(plaintext), 'utf8'), cipher.final()]);
   const tag = cipher.getAuthTag();
   return { iv, enc, tag };
@@ -38,9 +53,19 @@ function _sealSecret(plaintext) {
 
 function _unsealSecret(sealed) {
   if (!sealed || !sealed.iv || !sealed.enc || !sealed.tag) return '';
-  const decipher = crypto.createDecipheriv('aes-256-gcm', _sealKey, sealed.iv);
-  decipher.setAuthTag(sealed.tag);
-  return Buffer.concat([decipher.update(sealed.enc), decipher.final()]).toString('utf8');
+  try {
+    const decipher = crypto.createDecipheriv('aes-256-gcm', _getSealKey(), sealed.iv);
+    decipher.setAuthTag(sealed.tag);
+    return Buffer.concat([decipher.update(sealed.enc), decipher.final()]).toString('utf8');
+  } catch (_) {
+    return '';
+  }
+}
+
+function _fingerprintKey(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return null;
+  return crypto.createHash('sha256').update(s).digest('hex').slice(0, 8);
 }
 
 function _maskKey(raw) {
@@ -59,6 +84,8 @@ const _state = {
   slotCount: MIN_SLOTS,
   activeIndex: 0,
   slots: [],
+  hydratedFromDb: false,
+  storageMode: 'memory-ephemeral',
 };
 
 function _makeEmptySlot(idx) {
@@ -67,6 +94,8 @@ function _makeEmptySlot(idx) {
     label: `Account Slot ${idx + 1}`,
     sealedKey: null,
     keyMask: 'unassigned',
+    fingerprint: null,
+    source: 'unassigned',
     state: 'ACTIVE', // ACTIVE | COOLDOWN_24H
     cooldownUntil: null,
     requestsCount: 0,
@@ -121,11 +150,135 @@ function _loadEnvKeys() {
   keys.slice(0, MAX_SLOTS).forEach((raw, idx) => {
     _state.slots[idx].sealedKey = _sealSecret(raw);
     _state.slots[idx].keyMask = _maskKey(raw);
+    _state.slots[idx].fingerprint = _fingerprintKey(raw);
+    _state.slots[idx].source = 'env';
     _state.slots[idx].updatedAt = new Date().toISOString();
   });
+  _state.unsealFailures = 0;
+  _state.storageMode = keys.length > 0 ? 'env-only' : 'memory-ephemeral';
 }
 
 _loadEnvKeys();
+
+async function _ensureVaultTable() {
+  await pool.execute(`
+    CREATE TABLE IF NOT EXISTS gemini_key_pool_slots (
+      slot_index INT PRIMARY KEY,
+      label VARCHAR(100) NOT NULL,
+      key_mask VARCHAR(32) NOT NULL,
+      fingerprint VARCHAR(16) NULL,
+      ciphertext TEXT NOT NULL,
+      iv VARCHAR(32) NOT NULL,
+      auth_tag VARCHAR(32) NOT NULL,
+      state VARCHAR(24) NOT NULL DEFAULT 'ACTIVE',
+      cooldown_until BIGINT NULL,
+      requests_count INT NOT NULL DEFAULT 0,
+      last_error_code VARCHAR(48) NULL,
+      source VARCHAR(24) NOT NULL DEFAULT 'mysql-vault',
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci
+  `);
+}
+
+async function _persistSlotToVault(slot) {
+  if (process.env.NODE_ENV === 'production' && !isVaultKeyConfigured()) {
+    throw new Error('GEMINI_KEY_VAULT_SECRET_MISSING');
+  }
+  await _ensureVaultTable();
+  if (!slot.sealedKey) {
+    await pool.execute(`DELETE FROM gemini_key_pool_slots WHERE slot_index = ?`, [slot.slotIndex]);
+    return;
+  }
+  await pool.execute(
+    `INSERT INTO gemini_key_pool_slots
+       (slot_index, label, key_mask, fingerprint, ciphertext, iv, auth_tag, state, cooldown_until, requests_count, last_error_code, source)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE
+       label = VALUES(label),
+       key_mask = VALUES(key_mask),
+       fingerprint = VALUES(fingerprint),
+       ciphertext = VALUES(ciphertext),
+       iv = VALUES(iv),
+       auth_tag = VALUES(auth_tag),
+       state = VALUES(state),
+       cooldown_until = VALUES(cooldown_until),
+       requests_count = VALUES(requests_count),
+       last_error_code = VALUES(last_error_code),
+       source = VALUES(source),
+       updated_at = NOW()`,
+    [
+      slot.slotIndex,
+      slot.label,
+      slot.keyMask,
+      slot.fingerprint || null,
+      slot.sealedKey.enc.toString('base64'),
+      slot.sealedKey.iv.toString('base64'),
+      slot.sealedKey.tag.toString('base64'),
+      slot.state,
+      slot.cooldownUntil || null,
+      slot.requestsCount || 0,
+      slot.lastErrorCode || null,
+      slot.source || 'mysql-vault',
+    ]
+  );
+  _state.storageMode = 'mysql-vault';
+}
+
+async function ensureHydratedFromVault(force = false, now = Date.now()) {
+  if (_state.hydratedFromDb && !force) return getPoolStatus(now);
+  try {
+    await _ensureVaultTable();
+    const [rows] = await pool.execute(
+      `SELECT slot_index, label, key_mask, fingerprint, ciphertext, iv, auth_tag, state, cooldown_until, requests_count, last_error_code, source
+       FROM gemini_key_pool_slots
+       ORDER BY slot_index ASC`
+    );
+    if (Array.isArray(rows) && rows.length > 0) {
+      const maxIdx = Math.max(...rows.map((r) => Number(r.slot_index) || 0));
+      _ensureSlotCount(Math.max(_state.slotCount, Math.min(MAX_SLOTS, maxIdx + 1)));
+      let unsealedCount = 0;
+      let unsealFailures = 0;
+      for (const r of rows) {
+        const idx = Number(r.slot_index);
+        if (!Number.isInteger(idx) || idx < 0 || idx >= MAX_SLOTS) continue;
+        const sealed = {
+          enc: Buffer.from(String(r.ciphertext || ''), 'base64'),
+          iv: Buffer.from(String(r.iv || ''), 'base64'),
+          tag: Buffer.from(String(r.auth_tag || ''), 'base64'),
+        };
+        const plain = _unsealSecret(sealed);
+        if (!plain) {
+          unsealFailures += 1;
+          continue;
+        }
+        unsealedCount += 1;
+        const slot = _state.slots[idx];
+        const dbSource = r.source || 'mysql-vault';
+        // Preserve env key if DB only cached an old env key whose fingerprint no longer matches current env
+        if (dbSource === 'env' && slot.source === 'env' && slot.fingerprint && r.fingerprint && slot.fingerprint !== r.fingerprint) {
+          continue;
+        }
+        slot.label = r.label || slot.label;
+        slot.sealedKey = sealed;
+        slot.keyMask = r.key_mask || _maskKey(plain);
+        slot.fingerprint = r.fingerprint || _fingerprintKey(plain);
+        slot.state = r.state === 'COOLDOWN_24H' ? 'COOLDOWN_24H' : 'ACTIVE';
+        slot.cooldownUntil = r.cooldown_until ? Number(r.cooldown_until) : null;
+        slot.requestsCount = Number(r.requests_count || 0);
+        slot.lastErrorCode = r.last_error_code || null;
+        slot.source = dbSource;
+      }
+      _state.unsealFailures = unsealFailures;
+      if (unsealedCount > 0) {
+        _state.storageMode = 'mysql-vault';
+      }
+    }
+    _state.hydratedFromDb = true;
+  } catch (_) {
+    // DB unavailable in offline unit tests or startup race; keep env/memory mode
+  }
+  return getPoolStatus(now);
+}
 
 function _recoverExpiredCooldowns(now = Date.now()) {
   for (const slot of _state.slots) {
@@ -150,6 +303,8 @@ function configureSlots(slotEntries = [], slotCount = MIN_SLOTS) {
       const clean = entry.apiKey.trim();
       slot.sealedKey = _sealSecret(clean);
       slot.keyMask = _maskKey(clean);
+      slot.fingerprint = _fingerprintKey(clean);
+      slot.source = entry.source || 'admin-vault';
       slot.state = 'ACTIVE';
       slot.cooldownUntil = null;
       slot.lastErrorCode = null;
@@ -157,6 +312,8 @@ function configureSlots(slotEntries = [], slotCount = MIN_SLOTS) {
     } else if (entry.clearKey === true) {
       slot.sealedKey = null;
       slot.keyMask = 'unassigned';
+      slot.fingerprint = null;
+      slot.source = 'unassigned';
       slot.state = 'ACTIVE';
       slot.cooldownUntil = null;
       slot.lastErrorCode = null;
@@ -164,6 +321,40 @@ function configureSlots(slotEntries = [], slotCount = MIN_SLOTS) {
     }
   }
   return getPoolStatus();
+}
+
+async function configureSlotsAsync(slotEntries = [], slotCount = MIN_SLOTS) {
+  await ensureHydratedFromVault();
+  const hasNewKey = Array.isArray(slotEntries) && slotEntries.some((e) => typeof e?.apiKey === 'string' && e.apiKey.trim());
+  if (process.env.NODE_ENV === 'production' && hasNewKey && !isVaultKeyConfigured()) {
+    throw new Error('GEMINI_KEY_VAULT_SECRET_MISSING');
+  }
+  configureSlots(slotEntries, slotCount);
+  for (const entry of slotEntries) {
+    const idx = Number(entry?.slotIndex);
+    if (!Number.isInteger(idx) || idx < 0 || idx >= _state.slotCount) continue;
+    const slot = _state.slots[idx];
+    if (slot && (slot.sealedKey || entry.clearKey === true)) {
+      try {
+        await _persistSlotToVault(slot);
+      } catch (err) {
+        if (err.message === 'GEMINI_KEY_VAULT_SECRET_MISSING') {
+          throw err;
+        }
+      }
+    }
+  }
+  try {
+    await pool.execute(`DELETE FROM gemini_key_pool_slots WHERE slot_index >= ?`, [_state.slotCount]);
+  } catch (_) {
+    // Ignore when DB is offline in unit tests
+  }
+  return getPoolStatus();
+}
+
+async function getPoolStatusAsync(now = Date.now()) {
+  await ensureHydratedFromVault(false, now);
+  return getPoolStatus(now);
 }
 
 function selectActiveSlot(now = Date.now()) {
@@ -205,6 +396,19 @@ function markExhausted(slotIndex, errorCode = '429_QUOTA', now = Date.now()) {
   return getPoolStatus(now);
 }
 
+async function markExhaustedAsync(slotIndex, errorCode = '429_QUOTA', now = Date.now()) {
+  const status = markExhausted(slotIndex, errorCode, now);
+  const slot = _state.slots[slotIndex];
+  if (slot && slot.sealedKey) {
+    try {
+      await _persistSlotToVault(slot);
+    } catch (_) {
+      // Non-fatal if DB unavailable or vault secret unset in dev/test
+    }
+  }
+  return status;
+}
+
 function getPoolStatus(now = Date.now()) {
   _recoverExpiredCooldowns(now);
   let configuredSlots = 0;
@@ -226,7 +430,11 @@ function getPoolStatus(now = Date.now()) {
       label: s.label,
       configured,
       keyMask: s.keyMask,
+      fingerprint: s.fingerprint || null,
+      source: s.source || (configured ? 'env' : 'unassigned'),
       state: s.state,
+      status: s.state,
+      cooldownUntilMs: s.cooldownUntil || null,
       remainingCooldownSec,
       requestsCount: s.requestsCount,
       lastErrorCode: s.lastErrorCode,
@@ -237,10 +445,15 @@ function getPoolStatus(now = Date.now()) {
   return {
     totalSlots: _state.slotCount,
     configuredSlots,
+    keyCount: configuredSlots,
     activeCount,
     cooldownCount,
     activeIndex: _state.activeIndex,
     refillWindowMs: _getRefillMs(),
+    storageMode: _state.storageMode,
+    persistenceSource: _state.storageMode,
+    vaultKeyConfigured: isVaultKeyConfigured(),
+    unsealFailures: _state.unsealFailures || 0,
     slots,
   };
 }
@@ -453,6 +666,7 @@ function _extractJsonObject(rawText) {
 }
 
 async function synthesizeArchitectureDiagram(manifest = {}, diagnostics = {}) {
+  await ensureHydratedFromVault();
   const baseGraph = buildDeterministicDiagram(manifest, diagnostics);
   const attemptedSlots = [];
   const poolBefore = getPoolStatus();
@@ -547,6 +761,7 @@ async function synthesizeArchitectureDiagram(manifest = {}, diagnostics = {}) {
 
       if (resp.status === 429 || resp.status === 403) {
         markExhausted(slot.slotIndex, `HTTP_${resp.status}`);
+        _persistSlotToVault(_state.slots[slot.slotIndex]).catch(() => {});
         attemptedSlots.push(`Slot #${slot.slotIndex + 1} (${resp.status} -> COOLDOWN_24H)`);
         lastReason = 'ALL_SLOTS_IN_COOLDOWN_24H';
         continue;
@@ -609,6 +824,7 @@ async function synthesizeArchitectureDiagram(manifest = {}, diagnostics = {}) {
 
 function _resetForTests() {
   _state.activeIndex = 0;
+  _state.hydratedFromDb = false;
   _overrideFetch = null;
   _loadEnvKeys();
 }
@@ -617,11 +833,16 @@ module.exports = {
   MIN_SLOTS,
   MAX_SLOTS,
   DEFAULT_REFILL_MS,
+  isVaultKeyConfigured,
+  ensureHydratedFromVault,
   configureSlots,
+  configureSlotsAsync,
   selectActiveSlot,
   rotateToNextKey,
   markExhausted,
+  markExhaustedAsync,
   getPoolStatus,
+  getPoolStatusAsync,
   summarizeContextWindow,
   sanitizeManifest,
   buildDeterministicDiagram,

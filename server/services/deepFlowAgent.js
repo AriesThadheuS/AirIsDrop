@@ -117,7 +117,7 @@ async function computeWiringAudit() {
     status: redisEnabled ? 'perfect' : 'error',
   });
 
-  const poolSt = geminiKeyPool.getPoolStatus();
+  const poolSt = await geminiKeyPool.getPoolStatusAsync();
   checks.push({
     id: 'gemini-pool',
     layer: 'AI Pool',
@@ -148,7 +148,7 @@ async function runDeepFlowChecks(dbConnected = null) {
   }
   const metrics = getObservabilityMetrics();
   const bio = getBiometricSummary();
-  const poolSt = geminiKeyPool.getPoolStatus();
+  const poolSt = await geminiKeyPool.getPoolStatusAsync();
   const stagingBackend = stagingAdapter.getBackend();
   const redisEnabled = process.env.REDIS_ENABLED === 'true';
 

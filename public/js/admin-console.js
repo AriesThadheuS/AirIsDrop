@@ -529,15 +529,41 @@
     });
   }
 
+  function getPoolSignature(pool) {
+    if (!pool || !Array.isArray(pool.slots)) return '';
+    return JSON.stringify({
+      totalSlots: pool.totalSlots,
+      configuredSlots: pool.configuredSlots,
+      activeCount: pool.activeCount,
+      cooldownCount: pool.cooldownCount,
+      activeIndex: pool.activeIndex,
+      storageMode: pool.storageMode,
+      vaultKeyConfigured: pool.vaultKeyConfigured,
+      slots: pool.slots.map((s) => [s.slotIndex, s.label, s.fingerprint, s.state, s.source, s.isCurrent]),
+    });
+  }
+
   function renderGeminiTab(data) {
     clearEl(panelRoot);
     const pool = data.pool || data;
+    const storageMode = pool.storageMode || pool.persistenceSource || 'memory-ephemeral';
+    const vaultConfigured = Boolean(pool.vaultKeyConfigured);
     panelRoot.appendChild(renderKeyValueCards([
       { label: 'Configured Slots', value: (pool.configuredSlots || 0) + '/' + (pool.totalSlots || 5) },
-      { label: 'Active Keys', value: pool.activeCount || 0 },
-      { label: '24h Cooldown Keys', value: pool.cooldownCount || 0 },
+      { label: 'Active / Cooldown', value: (pool.activeCount || 0) + ' / ' + (pool.cooldownCount || 0) },
       { label: 'Current Slot', value: 'Slot #' + ((pool.activeIndex || 0) + 1) },
+      { label: 'Persistence Store', value: storageMode + (vaultConfigured ? ' (Vault OK)' : ' (Vault Unset)') },
     ]));
+
+    if (!vaultConfigured || storageMode === 'memory-ephemeral' || (pool.unsealFailures || 0) > 0) {
+      const warnBox = makeEl('div', 'mb-4 p-3 rounded-lg border border-amber-600/60 bg-amber-950/40 text-amber-200 text-xs font-mono');
+      const reasons = [];
+      if (!vaultConfigured) reasons.push('GEMINI_KEY_VAULT_SECRET is unset (required in production for durable AES-256-GCM MySQL vault persistence)');
+      if (storageMode === 'memory-ephemeral') reasons.push('storageMode=memory-ephemeral (keys will not survive Render restarts until saved to MySQL vault)');
+      if ((pool.unsealFailures || 0) > 0) reasons.push(pool.unsealFailures + ' stored slot(s) failed to unseal with current vault key');
+      warnBox.textContent = 'VAULT PERSISTENCE WARNING: ' + reasons.join(' | ');
+      panelRoot.appendChild(warnBox);
+    }
 
     const ctrl = makeEl('div', 'flex flex-wrap items-center justify-between gap-3 mb-4 p-3 rounded-lg bg-slate-950 border border-slate-800');
     const left = makeEl('div', 'flex items-center gap-2');
@@ -579,8 +605,10 @@
           'Slot #' + (i + 1) + (s.isCurrent ? ' ★' : ''));
         const labelInput = document.createElement('input');
         labelInput.type = 'text';
+        labelInput.name = 'gemini_slot_label_' + i;
         labelInput.autocomplete = 'off';
         labelInput.setAttribute('data-lpignore', 'true');
+        labelInput.setAttribute('data-form-type', 'other');
         labelInput.value = s.label || ('Account Slot ' + (i + 1));
         labelInput.placeholder = 'Account label';
         labelInput.className = 'admin-input md:col-span-3 px-3 py-2 min-h-[44px] rounded bg-slate-900 border border-slate-700 text-xs text-white';
@@ -588,9 +616,11 @@
         const keyWrap = makeEl('div', 'md:col-span-4 flex items-center gap-1.5');
         const keyInput = document.createElement('input');
         keyInput.type = 'password';
-        keyInput.autocomplete = 'off';
+        keyInput.name = 'gemini_slot_key_' + i;
+        keyInput.autocomplete = 'new-password';
         keyInput.setAttribute('data-lpignore', 'true');
         keyInput.setAttribute('data-1p-ignore', 'true');
+        keyInput.setAttribute('data-form-type', 'other');
         keyInput.placeholder = s.configured ? ('Assigned (' + s.keyMask + ') — leave blank to keep') : 'Paste Gemini API key for slot #' + (i + 1);
         keyInput.className = 'admin-input flex-1 px-3 py-2 min-h-[44px] rounded bg-slate-900 border border-slate-700 text-xs text-white';
         const toggleBtn = makeEl('button', 'px-2.5 py-2 min-h-[44px] rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold shrink-0', 'Show');
@@ -603,8 +633,12 @@
         keyWrap.appendChild(keyInput);
         keyWrap.appendChild(toggleBtn);
 
-        const stateEl = makeEl('div', 'md:col-span-3 text-xs font-mono ' + (isCooldown ? 'text-rose-300' : 'text-emerald-300'),
-          isCooldown ? ('COOLDOWN_24H (' + s.remainingCooldownSec + 's) ' + (s.lastErrorCode || '')) : ('ACTIVE · ' + s.keyMask));
+        const slotMetaParts = [
+          isCooldown ? ('COOLDOWN_24H (' + s.remainingCooldownSec + 's) ' + (s.lastErrorCode || '')) : ('ACTIVE · ' + s.keyMask),
+        ];
+        if (s.source && s.source !== 'unassigned') slotMetaParts.push('src=' + s.source);
+        if (s.fingerprint) slotMetaParts.push('fp=' + s.fingerprint);
+        const stateEl = makeEl('div', 'md:col-span-3 text-xs font-mono ' + (isCooldown ? 'text-rose-300' : 'text-emerald-300'), slotMetaParts.join(' · '));
 
         row.appendChild(badge);
         row.appendChild(labelInput);
@@ -838,7 +872,22 @@
     try {
       const res = await apiFetch('/api/admin/audit/events?mode=poll');
       if (res.telegram) updateTelegramToggleUi(res.telegram);
-      if (res.geminiPool) state.latestPool = res.geminiPool;
+      if (res.geminiPool) {
+        const prevSig = getPoolSignature(state.latestPool);
+        const nextSig = getPoolSignature(res.geminiPool);
+        state.latestPool = res.geminiPool;
+        state.cache.gemini = { pool: res.geminiPool };
+        if (state.activeTab === 'gemini' && prevSig !== nextSig) {
+          const slotsWrap = document.getElementById('admin-gemini-slots');
+          const userEditing = slotsWrap && (
+            slotsWrap.contains(document.activeElement) ||
+            Array.from(slotsWrap.querySelectorAll('input[type="password"], input[name^="gemini_slot_key_"]')).some((el) => Boolean(el.value && el.value.trim()))
+          );
+          if (!userEditing) {
+            renderGeminiTab({ pool: res.geminiPool });
+          }
+        }
+      }
     } catch (err) {
       if (err.status === 401 || err.status === 403) {
         sessionStorage.removeItem(SESSION_TOKEN_KEY);
@@ -1079,7 +1128,7 @@
 
     try {
       let data;
-      if (!forceRefresh && state.cache[tab]) {
+      if (!forceRefresh && tab !== 'gemini' && state.cache[tab]) {
         data = state.cache[tab];
       } else if (tab === 'studio') {
         data = await apiFetch('/api/admin/audit/diagram-synthesize', { method: 'POST', body: JSON.stringify({ files: [] }) });

@@ -304,7 +304,7 @@ router.get('/audit/backend', requireAdminPortal, async (req, res) => {
   const mem = process.memoryUsage();
   const metrics = getObservabilityMetrics();
   const bio = getBiometricSummary();
-  const poolStatus = geminiKeyPool.getPoolStatus();
+  const poolStatus = await geminiKeyPool.getPoolStatusAsync();
   const pipelineDiag = _buildPipelineDiagnostics({ dbConnected, dbLatencyMs, metrics, bio, poolStatus });
 
   return res.json({
@@ -359,7 +359,7 @@ router.get('/audit/pipeline', requireAdminPortal, async (req, res) => {
 
   const metrics = getObservabilityMetrics();
   const bio = getBiometricSummary();
-  const poolStatus = geminiKeyPool.getPoolStatus();
+  const poolStatus = await geminiKeyPool.getPoolStatusAsync();
   const diag = _buildPipelineDiagnostics({ dbConnected, dbLatencyMs, metrics, bio, poolStatus });
 
   return res.json({
@@ -383,14 +383,16 @@ router.get('/audit/pipeline', requireAdminPortal, async (req, res) => {
 /**
  * GET /api/admin/gemini-pool/status
  */
-router.get('/gemini-pool/status', requireAdminPortal, (req, res) => {
-  return res.json({ status: 'ok', pool: geminiKeyPool.getPoolStatus() });
+router.get('/gemini-pool/status', requireAdminPortal, async (req, res) => {
+  const poolStatus = await geminiKeyPool.getPoolStatusAsync();
+  return res.json({ status: 'ok', pool: poolStatus });
 });
 
 /**
  * POST /api/admin/gemini-pool/rotate
  */
-router.post('/gemini-pool/rotate', requireAdminPortal, (req, res) => {
+router.post('/gemini-pool/rotate', requireAdminPortal, async (req, res) => {
+  await geminiKeyPool.ensureHydratedFromVault();
   const result = geminiKeyPool.rotateToNextKey();
   return res.json({ status: 'ok', ...result });
 });
@@ -398,17 +400,37 @@ router.post('/gemini-pool/rotate', requireAdminPortal, (req, res) => {
 /**
  * POST /api/admin/gemini-pool/slots
  * Assigns 5-10 Gemini API keys into encrypted server-side slots.
- * Never echoes plaintext keys in responses or logs.
+ * Persists encrypted keys to Aiven MySQL vault and never echoes plaintext keys.
  */
-router.post('/gemini-pool/slots', requireAdminPortal, (req, res) => {
-  const slotCount = Number(req.body?.slotCount) || 5;
-  const slots = Array.isArray(req.body?.slots) ? req.body.slots : [];
-  const poolStatus = geminiKeyPool.configureSlots(slots, slotCount);
-  logStructured('info', 'admin_gemini_slots_updated', {
-    totalSlots: poolStatus.totalSlots,
-    configuredSlots: poolStatus.configuredSlots,
-  });
-  return res.json({ status: 'ok', pool: poolStatus });
+router.post('/gemini-pool/slots', requireAdminPortal, async (req, res) => {
+  try {
+    const slotCount = Number(req.body?.slotCount) || 5;
+    const slots = Array.isArray(req.body?.slots) ? req.body.slots : [];
+    const poolStatus = await geminiKeyPool.configureSlotsAsync(slots, slotCount);
+    logStructured('info', 'admin_gemini_slots_updated', {
+      totalSlots: poolStatus.totalSlots,
+      configuredSlots: poolStatus.configuredSlots,
+      storageMode: poolStatus.storageMode,
+    });
+    deepFlowAgent.emitAuditEvent('gemini_pool_updated', {
+      via: 'admin_console',
+      configuredSlots: poolStatus.configuredSlots,
+      activeCount: poolStatus.activeCount,
+      storageMode: poolStatus.storageMode,
+    });
+    return res.json({ status: 'ok', pool: poolStatus });
+  } catch (err) {
+    if (err && err.message === 'GEMINI_KEY_VAULT_SECRET_MISSING') {
+      return res.status(503).json({
+        error: 'Service Unavailable',
+        code: 'GEMINI_KEY_VAULT_SECRET_MISSING',
+        error_type: 'GEMINI_KEY_VAULT_SECRET_MISSING',
+        detail: 'Set GEMINI_KEY_VAULT_SECRET (or ADMIN_VAULT_KEY) in environment to persist encrypted Gemini keys in production.',
+      });
+    }
+    logStructured('ERROR', 'admin_gemini_slots_update_failed', { errorMessage: err?.message || 'unknown' });
+    return res.status(500).json({ error: 'Internal Server Error', code: 'GEMINI_POOL_UPDATE_FAILED' });
+  }
 });
 
 /**
@@ -429,7 +451,7 @@ router.post('/audit/diagram-synthesize', requireAdminPortal, async (req, res) =>
 
   const metrics = getObservabilityMetrics();
   const bio = getBiometricSummary();
-  const poolStatus = geminiKeyPool.getPoolStatus();
+  const poolStatus = await geminiKeyPool.getPoolStatusAsync();
   const diag = _buildPipelineDiagnostics({ dbConnected, dbLatencyMs, metrics, bio, poolStatus });
 
   const graph = await geminiKeyPool.synthesizeArchitectureDiagram(req.body || {}, diag);
@@ -820,13 +842,13 @@ router.post('/telegram/toggle', requireAdminPortal, (req, res) => {
  * GET /api/admin/audit/events
  * Supports ?mode=poll JSON or live SSE stream for Telegram <-> Admin sync.
  */
-router.get('/audit/events', requireAdminPortal, (req, res) => {
+router.get('/audit/events', requireAdminPortal, async (req, res) => {
   if (req.query?.mode === 'poll') {
     return res.json({
       status: 'ok',
       events: deepFlowAgent.getRecentEvents(25),
       telegram: telegramAdminBridge.getTelegramStatus(),
-      geminiPool: geminiKeyPool.getPoolStatus(),
+      geminiPool: await geminiKeyPool.getPoolStatusAsync(),
     });
   }
   res.setHeader('Content-Type', 'text/event-stream');

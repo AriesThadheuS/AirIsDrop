@@ -626,6 +626,121 @@ async function run() {
     }
   });
 
+  await test('Gemini pool persists encrypted keys to MySQL vault, merges env+vault, and preserves COOLDOWN_24H across reload', async () => {
+    const pool = require('../config/mysql');
+    const origExec = pool.execute;
+    const prevVault = process.env.GEMINI_KEY_VAULT_SECRET;
+    const prevEnvKeys = process.env.GEMINI_API_KEYS;
+    process.env.GEMINI_KEY_VAULT_SECRET = 'unit-test-vault-secret-32-bytes!!';
+    delete process.env.GEMINI_API_KEYS;
+
+    const vaultRows = new Map();
+    pool.execute = async (sql, params = []) => {
+      if (sql.includes('CREATE TABLE IF NOT EXISTS gemini_key_pool_slots')) return [[]];
+      if (sql.includes('FROM gemini_key_pool_slots')) {
+        const rows = Array.from(vaultRows.values()).sort((a, b) => a.slot_index - b.slot_index);
+        return [rows];
+      }
+      if (sql.includes('INSERT INTO gemini_key_pool_slots')) {
+        const [slot_index, label, key_mask, fingerprint, ciphertext, iv, auth_tag, state, cooldown_until, requests_count, last_error_code, source] = params;
+        vaultRows.set(slot_index, { slot_index, label, key_mask, fingerprint, ciphertext, iv, auth_tag, state, cooldown_until, requests_count, last_error_code, source });
+        return [{ affectedRows: 1 }];
+      }
+      if (sql.includes('DELETE FROM gemini_key_pool_slots WHERE slot_index = ?')) {
+        vaultRows.delete(params[0]);
+        return [{ affectedRows: 1 }];
+      }
+      if (sql.includes('DELETE FROM gemini_key_pool_slots WHERE slot_index >= ?')) {
+        for (const k of Array.from(vaultRows.keys())) {
+          if (k >= params[0]) vaultRows.delete(k);
+        }
+        return [{ affectedRows: 1 }];
+      }
+      return [[]];
+    };
+
+    try {
+      geminiKeyPool._resetForTests();
+      const saved = await geminiKeyPool.configureSlotsAsync([
+        { slotIndex: 0, label: 'Vault Primary', apiKey: 'AIzaSyUNIT_VAULT_KEY_0001' },
+        { slotIndex: 2, label: 'Telegram Slot #3', apiKey: 'AIzaSyUNIT_TG_KEY_0003', source: 'telegram' },
+      ], 5);
+
+      assert.strictEqual(saved.storageMode, 'mysql-vault');
+      assert.strictEqual(saved.persistenceSource, 'mysql-vault');
+      assert.strictEqual(saved.keyCount, 2);
+      assert.strictEqual(saved.configuredSlots, 2);
+      assert.ok(vaultRows.has(0) && vaultRows.has(2));
+      assert.ok(!String(vaultRows.get(0).ciphertext).includes('AIzaSyUNIT_VAULT_KEY_0001'), 'Ciphertext must not contain plaintext key');
+
+      // Mark slot 0 exhausted (429 -> COOLDOWN_24H) and persist
+      const t0 = 1_700_000_000_000;
+      await geminiKeyPool.markExhaustedAsync(0, 'HTTP_429', t0);
+
+      // Simulate server restart + env key in slot 0 and slot 1
+      process.env.GEMINI_API_KEYS = 'ENV_KEY_SLOT0_1111,ENV_KEY_SLOT1_2222';
+      geminiKeyPool._resetForTests();
+
+      const hydrated = await geminiKeyPool.getPoolStatusAsync(t0 + 5000);
+      assert.strictEqual(hydrated.storageMode, 'mysql-vault');
+      assert.strictEqual(hydrated.configuredSlots, 3, 'Should merge DB slots (0, 2) with env slot (1)');
+      assert.strictEqual(hydrated.slots[0].source, 'admin-vault', 'DB hot-swapped slot 0 must not be wiped by env');
+      assert.strictEqual(hydrated.slots[0].state, 'COOLDOWN_24H');
+      assert.strictEqual(hydrated.slots[0].status, 'COOLDOWN_24H');
+      assert.strictEqual(hydrated.slots[0].cooldownUntilMs, t0 + geminiKeyPool.DEFAULT_REFILL_MS);
+      assert.strictEqual(hydrated.slots[1].source, 'env');
+      assert.strictEqual(hydrated.slots[1].keyMask, 'ENV_••••2222');
+      assert.strictEqual(hydrated.slots[2].source, 'telegram');
+      assert.strictEqual(hydrated.slots[2].keyMask, 'AIza••••0003');
+      assert.ok(!JSON.stringify(hydrated).includes('AIzaSyUNIT_VAULT_KEY_0001'), 'Zero raw key leakage in hydrated status');
+      assert.ok(!JSON.stringify(hydrated).includes('ENV_KEY_SLOT1_2222'), 'Zero raw env key leakage in hydrated status');
+    } finally {
+      pool.execute = origExec;
+      if (prevVault === undefined) delete process.env.GEMINI_KEY_VAULT_SECRET; else process.env.GEMINI_KEY_VAULT_SECRET = prevVault;
+      if (prevEnvKeys === undefined) delete process.env.GEMINI_API_KEYS; else process.env.GEMINI_API_KEYS = prevEnvKeys;
+      geminiKeyPool._resetForTests();
+    }
+  });
+
+  await test('Production POST /gemini-pool/slots fails closed (503) when GEMINI_KEY_VAULT_SECRET is unset & enforces 401/403 RBAC', async () => {
+    const prevEnv = process.env.NODE_ENV;
+    const prevVault = process.env.GEMINI_KEY_VAULT_SECRET;
+    const prevAdminVault = process.env.ADMIN_VAULT_KEY;
+    process.env.NODE_ENV = 'production';
+    delete process.env.GEMINI_KEY_VAULT_SECRET;
+    delete process.env.ADMIN_VAULT_KEY;
+
+    try {
+      const slotsLayer = adminRoutes.stack.find((l) => l.route && l.route.path === '/gemini-pool/slots' && l.route.methods.post);
+      const statusLayer = adminRoutes.stack.find((l) => l.route && l.route.path === '/gemini-pool/status' && l.route.methods.get);
+      assert.ok(slotsLayer && statusLayer);
+
+      // 401 missing token
+      const r401 = mockRes();
+      adminRoutes.requireAdminPortal({ headers: {} }, r401, () => {});
+      assert.strictEqual(r401.statusCode, 401);
+
+      // 403 standard user JWT
+      const userJwt = jwt.sign({ id: 7, email: 'user@unit.local', role: 'user' }, process.env.JWT_SECRET, { algorithm: 'HS256' });
+      const r403 = mockRes();
+      adminRoutes.requireAdminPortal({ headers: { authorization: 'Bearer ' + userJwt } }, r403, () => {});
+      assert.strictEqual(r403.statusCode, 403);
+
+      // 503 fail closed when vault secret unset in production
+      const handler = slotsLayer.route.stack[slotsLayer.route.stack.length - 1].handle;
+      const r503 = mockRes();
+      await handler({ body: { slotCount: 5, slots: [{ slotIndex: 0, apiKey: 'AIzaSyPROD_TEST_KEY_9999' }] } }, r503);
+      assert.strictEqual(r503.statusCode, 503);
+      assert.strictEqual(r503.body.code, 'GEMINI_KEY_VAULT_SECRET_MISSING');
+      assert.ok(!JSON.stringify(r503.body).includes('AIzaSyPROD_TEST_KEY_9999'));
+    } finally {
+      process.env.NODE_ENV = prevEnv;
+      if (prevVault === undefined) delete process.env.GEMINI_KEY_VAULT_SECRET; else process.env.GEMINI_KEY_VAULT_SECRET = prevVault;
+      if (prevAdminVault === undefined) delete process.env.ADMIN_VAULT_KEY; else process.env.ADMIN_VAULT_KEY = prevAdminVault;
+      geminiKeyPool._resetForTests();
+    }
+  });
+
   console.log(`\nadmin_audit_console.test.cjs: ${passed} passed, ${failed} failed\n`);
   process.exit(failed > 0 ? 1 : 0);
 }
