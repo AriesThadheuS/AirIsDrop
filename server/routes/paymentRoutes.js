@@ -117,72 +117,83 @@ async function processWebhookEvent(body) {
   const { event_type, order_id, payment_id, status } = body;
   const conn = getPool().getConnection ? await getPool().getConnection() : getPool();
   try {
-    const [transactions] = await conn.execute(
-      `SELECT id, user_id, plan_tier, status FROM payment_transactions 
-       WHERE gateway_order_id = ? LIMIT 1`,
-      [order_id]
-    );
+    await conn.execute('START TRANSACTION');
+    try {
+      const [transactions] = await conn.execute(
+        `SELECT id, user_id, plan_tier, status FROM payment_transactions 
+         WHERE gateway_order_id = ? LIMIT 1 FOR UPDATE`,
+        [order_id]
+      );
 
-    if (!transactions || transactions.length === 0) {
-      console.warn(`[Payment] Webhook: transaction not found for order ${order_id}`);
-      return { statusCode: 200, body: { status: 'ok', detail: 'Transaction not found' } };
-    }
-
-    const transaction = transactions[0];
-    const userId = transaction.user_id;
-
-    if (transaction.status === 'verified' && (event_type === 'payment.success' || status === 'succeeded')) {
-      console.info(`[Payment] Webhook idempotency: order ${order_id} already verified — skipping re-process`);
-      return { statusCode: 200, body: { status: 'ok', detail: 'Already processed' } };
-    }
-
-    if (event_type === 'payment.success' || status === 'succeeded') {
-      const planId = transaction.plan_tier.toLowerCase();
-      const plan = PRICING_PLANS[planId];
-
-      if (!plan) {
-        console.error(`[Payment] Invalid plan in transaction: ${transaction.plan_tier}`);
-        return { statusCode: 200, body: { status: 'ok', detail: 'Invalid plan' } };
+      if (!transactions || transactions.length === 0) {
+        await conn.execute('COMMIT');
+        console.warn(`[Payment] Webhook: transaction not found for order ${order_id}`);
+        return { statusCode: 200, body: { status: 'ok', detail: 'Transaction not found' } };
       }
 
-      await conn.execute(
-        `UPDATE payment_transactions 
-         SET status = 'verified', gateway_payment_id = ?, verified_at = NOW()
-         WHERE id = ?`,
-        [payment_id, transaction.id]
-      );
+      const transaction = transactions[0];
+      const userId = transaction.user_id;
 
-      const planExpiry = calculatePlanExpiry(planId);
-      await conn.execute(
-        `UPDATE users SET plan_tier = ?, plan_expires_at = ? WHERE id = ? OR firebase_uid = ?`,
-        [plan.tier, planExpiry, String(userId), String(userId)]
-      );
+      if (transaction.status === 'verified' && (event_type === 'payment.success' || status === 'succeeded')) {
+        await conn.execute('COMMIT');
+        console.info(`[Payment] Webhook idempotency: order ${order_id} already verified — skipping re-process`);
+        return { statusCode: 200, body: { status: 'ok', detail: 'Already processed' } };
+      }
 
-      console.info(
-        `[Payment] ✓ Webhook: Payment successful for order ${order_id}, ` +
-        `user ${userId} upgraded to ${plan.tier}`
-      );
+      if (event_type === 'payment.success' || status === 'succeeded') {
+        const planId = transaction.plan_tier.toLowerCase();
+        const plan = PRICING_PLANS[planId];
 
-      return {
-        statusCode: 200,
-        body: { status: 'ok', detail: 'Payment verified and user upgraded' },
-      };
+        if (!plan) {
+          await conn.execute('ROLLBACK');
+          console.error(`[Payment] Invalid plan in transaction: ${transaction.plan_tier}`);
+          return { statusCode: 200, body: { status: 'ok', detail: 'Invalid plan' } };
+        }
+
+        await conn.execute(
+          `UPDATE payment_transactions 
+           SET status = 'verified', gateway_payment_id = ?, verified_at = NOW()
+           WHERE id = ? AND status != 'verified'`,
+          [payment_id, transaction.id]
+        );
+
+        const planExpiry = calculatePlanExpiry(planId);
+        await conn.execute(
+          `UPDATE users SET plan_tier = ?, plan_expires_at = ? WHERE id = ? OR firebase_uid = ?`,
+          [plan.tier, planExpiry, String(userId), String(userId)]
+        );
+
+        await conn.execute('COMMIT');
+        console.info(
+          `[Payment] ✓ Webhook: Payment successful for order ${order_id}, ` +
+          `user ${userId} upgraded to ${plan.tier}`
+        );
+
+        return {
+          statusCode: 200,
+          body: { status: 'ok', detail: 'Payment verified and user upgraded' },
+        };
+      }
+
+      if (event_type === 'payment.failed' || status === 'failed') {
+        await conn.execute(
+          `UPDATE payment_transactions 
+           SET status = 'failed', failure_reason = ?
+           WHERE id = ?`,
+          [`Webhook: ${event_type}`, transaction.id]
+        );
+        await conn.execute('COMMIT');
+        console.warn(`[Payment] Webhook: Payment failed for order ${order_id}, user ${userId}`);
+        return { statusCode: 200, body: { status: 'ok', detail: 'Payment marked as failed' } };
+      }
+
+      await conn.execute('COMMIT');
+      console.info(`[Payment] Webhook: Unhandled event type ${event_type} for order ${order_id}`);
+      return { statusCode: 200, body: { status: 'ok', detail: 'Event acknowledged but not processed' } };
+    } catch (txnErr) {
+      await conn.execute('ROLLBACK').catch(() => {});
+      throw txnErr;
     }
-
-    if (event_type === 'payment.failed' || status === 'failed') {
-      await conn.execute(
-        `UPDATE payment_transactions 
-         SET status = 'failed', failure_reason = ?
-         WHERE id = ?`,
-        [`Webhook: ${event_type}`, transaction.id]
-      );
-
-      console.warn(`[Payment] Webhook: Payment failed for order ${order_id}, user ${userId}`);
-      return { statusCode: 200, body: { status: 'ok', detail: 'Payment marked as failed' } };
-    }
-
-    console.info(`[Payment] Webhook: Unhandled event type ${event_type} for order ${order_id}`);
-    return { statusCode: 200, body: { status: 'ok', detail: 'Event acknowledged but not processed' } };
   } finally {
     if (conn.release) conn.release();
   }
@@ -856,7 +867,7 @@ router.post('/cancel', verifyToken, async (req, res) => {
     // Best-effort: mark cancellation requested (column may not exist in older schema)
     await pool.execute(
       `UPDATE users SET plan_cancellation_requested_at = NOW() WHERE id = ? OR firebase_uid = ?`,
-      [userId]
+      [String(userId), String(userId)]
     ).catch(() => {});
 
     console.info(`[Payment] Cancel requested: userId=${userId} plan=${plan_tier} accessUntil=${accessUntil.toISOString()}`);

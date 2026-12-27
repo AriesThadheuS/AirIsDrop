@@ -37,7 +37,20 @@ const _counters = {
   circuitBreakerOpens: 0,
   rumErrors: 0,
   rumSlowNet: 0,
+  honeypotHits: 0,
 };
+
+function recordHoneypotHit(routePath = '/unknown', ip = 'unknown') {
+  _counters.honeypotHits += 1;
+  _rumBuffer.push({
+    type: 'honeypot_hit',
+    page: String(routePath || '/unknown').slice(0, 80),
+    message: `Canary probe from ${String(ip || 'unknown').slice(0, 32)}`,
+    networkRttMs: null,
+    timestamp: new Date().toISOString(),
+  });
+  if (_rumBuffer.length > 50) _rumBuffer.shift();
+}
 
 function recordHttpSample(statusCode, latencyMs) {
   _counters.totalRequests += 1;
@@ -188,6 +201,12 @@ async function buildEightPillarReport() {
       severity: rumUp ? 'WARN' : 'OK',
       detail: `rumErrors=${_counters.rumErrors}, rumSlowNet=${_counters.rumSlowNet}`,
     },
+    {
+      pattern: 'Honeypot / Canary route probes detected',
+      triggered: _counters.honeypotHits > 0,
+      severity: _counters.honeypotHits > 0 ? 'CRITICAL' : 'OK',
+      detail: `honeypotHits=${_counters.honeypotHits}`,
+    },
   ];
 
   const sloAlerts = [];
@@ -241,6 +260,7 @@ async function buildEightPillarReport() {
       authFailureCount: (loggerMetrics.status401 || 0) + (loggerMetrics.status403 || 0),
       rumErrors: _counters.rumErrors,
       rumSlowNet: _counters.rumSlowNet,
+      honeypotHits: _counters.honeypotHits,
       recentRum: _rumBuffer.slice(-10),
     },
     pillar8_incidentPlaybook: {
@@ -259,6 +279,7 @@ function _resetForTests() {
 module.exports = {
   recordHttpSample,
   recordRumEvent,
+  recordHoneypotHit,
   getReadinessReport,
   runReconciliationAudit,
   buildEightPillarReport,

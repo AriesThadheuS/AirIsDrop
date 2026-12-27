@@ -532,6 +532,103 @@ async function run() {
     }
   });
 
+  await test('Security Hardening A-F: BOLA scoping, atomic webhook txn, link revocation, honeypot & containment', async () => {
+    const auditController = require('../controllers/auditController');
+    const paymentRoutes = require('../routes/paymentRoutes');
+    const transferRoutes = require('../routes/transferRoutes');
+    const obs = require('../services/observabilityEngine');
+    const pool = require('../config/mysql');
+    const origExec = pool.execute;
+    const origGetConn = pool.getConnection;
+
+    // 1) BOLA check: auditController.getAuditLogs scopes strictly to caller email
+    let capturedSql = '';
+    let capturedParams = [];
+    pool.execute = async (sql, params = []) => {
+      capturedSql = sql;
+      capturedParams = params;
+      return [[{ transfer_id: 'T1', sender_email: 'caller@unit.local', receiver_email: 'peer@unit.local' }]];
+    };
+    try {
+      const rNoEmail = mockRes();
+      await auditController.getAuditLogs({ user: {} }, rNoEmail);
+      assert.strictEqual(rNoEmail.statusCode, 401);
+
+      const rScoped = mockRes();
+      await auditController.getAuditLogs({ user: { email: 'Caller@Unit.Local' } }, rScoped);
+      assert.strictEqual(rScoped.statusCode, 200);
+      assert.ok(capturedSql.includes('LOWER(sender_email) = ? OR LOWER(receiver_email) = ?'));
+      assert.deepStrictEqual(capturedParams, ['caller@unit.local', 'caller@unit.local']);
+    } finally {
+      pool.execute = origExec;
+    }
+
+    // 2) Atomic webhook transaction (START TRANSACTION + FOR UPDATE + idempotency)
+    const sqlLog = [];
+    let txnStatus = 'pending';
+    pool.getConnection = async () => ({
+      execute: async (sql) => {
+        sqlLog.push(sql.trim().split(/\s+/)[0]);
+        if (sql.includes('FOR UPDATE')) {
+          return [[{ id: 1, user_id: 'u_99', plan_tier: 'PRO', status: txnStatus }]];
+        }
+        if (sql.includes("SET status = 'verified'")) {
+          txnStatus = 'verified';
+        }
+        return [{ affectedRows: 1 }];
+      },
+      release: () => {},
+    });
+    try {
+      const r1 = await paymentRoutes.processWebhookEvent({ event_type: 'payment.success', gateway: 'stripe', order_id: 'ord_1', payment_id: 'pay_1', status: 'succeeded' });
+      const r2 = await paymentRoutes.processWebhookEvent({ event_type: 'payment.success', gateway: 'stripe', order_id: 'ord_1', payment_id: 'pay_1', status: 'succeeded' });
+      assert.strictEqual(r1.statusCode, 200);
+      assert.strictEqual(r2.body.detail, 'Already processed');
+      assert.ok(sqlLog.includes('START') && sqlLog.includes('COMMIT'));
+    } finally {
+      pool.getConnection = origGetConn;
+    }
+
+    // 3) Owner-only share link revocation & 403 cross-user block
+    pool.execute = async (sql) => {
+      if (sql.includes('SELECT sender_id FROM encrypted_sessions')) {
+        return [[{ sender_id: 'owner_1' }]];
+      }
+      return [{ affectedRows: 1 }];
+    };
+    try {
+      const revokeLayer = transferRoutes.stack.find((l) => l.route && l.route.path === '/link/:sessionId/revoke');
+      assert.ok(revokeLayer);
+      const revokeHandler = revokeLayer.route.stack[revokeLayer.route.stack.length - 1].handle;
+      const rOther = mockRes();
+      await revokeHandler({ user: { id: 'attacker_2' }, params: { sessionId: 'sess_abc12345' } }, rOther);
+      assert.strictEqual(rOther.statusCode, 403);
+
+      const rOwner = mockRes();
+      await revokeHandler({ user: { id: 'owner_1' }, params: { sessionId: 'sess_abc12345' } }, rOwner);
+      assert.strictEqual(rOwner.statusCode, 200);
+      assert.strictEqual(transferRoutes._revokedSessions.has('sess_abc12345'), true);
+      transferRoutes._revokedSessions.delete('sess_abc12345');
+    } finally {
+      pool.execute = origExec;
+    }
+
+    // 4) Honeypot telemetry + Incident containment RBAC
+    obs._resetForTests();
+    obs.recordHoneypotHit('/.env', '198.51.100.1');
+    const rep = await obs.buildEightPillarReport();
+    assert.strictEqual(rep.pillar7_edgeRum.honeypotHits, 1);
+    assert.ok(rep.pillar8_incidentPlaybook.silentFailures.some((s) => s.triggered && s.pattern.includes('Honeypot')));
+
+    const containLayer = adminRoutes.stack.find((l) => l.route && l.route.path === '/incident/contain');
+    assert.ok(containLayer && containLayer.route.stack.some((s) => s.handle === adminRoutes.requireAdminPortal));
+    const rContain = mockRes();
+    await containLayer.route.stack[containLayer.route.stack.length - 1].handle({ body: { action: 'quarantine_session', sessionId: 'sess_quarantine_1' }, adminUser: { email: 'ops@unit.local' } }, rContain);
+    assert.strictEqual(rContain.statusCode, 200);
+    assert.strictEqual(rContain.body.status, 'contained');
+    obs._resetForTests();
+  });
+
   await test('New Deep-Flow & Telegram admin routes enforce requireAdminPortal', () => {
     const guarded = [
       '/audit/wiring', '/audit/commit-run', '/audit/deep-flows',
@@ -1052,6 +1149,103 @@ async function run() {
       if (prevSec === undefined) delete process.env.TELEGRAM_WEBHOOK_SECRET; else process.env.TELEGRAM_WEBHOOK_SECRET = prevSec;
       if (prevChats === undefined) delete process.env.TELEGRAM_ALLOWED_CHAT_IDS; else process.env.TELEGRAM_ALLOWED_CHAT_IDS = prevChats;
     }
+  });
+
+  await test('Security Hardening A-F: BOLA scoping, atomic webhook txn, link revocation, honeypot & containment', async () => {
+    const auditController = require('../controllers/auditController');
+    const paymentRoutes = require('../routes/paymentRoutes');
+    const transferRoutes = require('../routes/transferRoutes');
+    const obs = require('../services/observabilityEngine');
+    const pool = require('../config/mysql');
+    const origExec = pool.execute;
+    const origGetConn = pool.getConnection;
+
+    // 1) BOLA check: auditController.getAuditLogs scopes strictly to caller email
+    let capturedSql = '';
+    let capturedParams = [];
+    pool.execute = async (sql, params = []) => {
+      capturedSql = sql;
+      capturedParams = params;
+      return [[{ transfer_id: 'T1', sender_email: 'caller@unit.local', receiver_email: 'peer@unit.local' }]];
+    };
+    try {
+      const rNoEmail = mockRes();
+      await auditController.getAuditLogs({ user: {} }, rNoEmail);
+      assert.strictEqual(rNoEmail.statusCode, 401);
+
+      const rScoped = mockRes();
+      await auditController.getAuditLogs({ user: { email: 'Caller@Unit.Local' } }, rScoped);
+      assert.strictEqual(rScoped.statusCode, 200);
+      assert.ok(capturedSql.includes('LOWER(sender_email) = ? OR LOWER(receiver_email) = ?'));
+      assert.deepStrictEqual(capturedParams, ['caller@unit.local', 'caller@unit.local']);
+    } finally {
+      pool.execute = origExec;
+    }
+
+    // 2) Atomic webhook transaction (START TRANSACTION + FOR UPDATE + idempotency)
+    const sqlLog = [];
+    let txnStatus = 'pending';
+    pool.getConnection = async () => ({
+      execute: async (sql) => {
+        sqlLog.push(sql.trim().split(/\s+/)[0]);
+        if (sql.includes('FOR UPDATE')) {
+          return [[{ id: 1, user_id: 'u_99', plan_tier: 'PRO', status: txnStatus }]];
+        }
+        if (sql.includes("SET status = 'verified'")) {
+          txnStatus = 'verified';
+        }
+        return [{ affectedRows: 1 }];
+      },
+      release: () => {},
+    });
+    try {
+      const r1 = await paymentRoutes.processWebhookEvent({ event_type: 'payment.success', gateway: 'stripe', order_id: 'ord_1', payment_id: 'pay_1', status: 'succeeded' });
+      const r2 = await paymentRoutes.processWebhookEvent({ event_type: 'payment.success', gateway: 'stripe', order_id: 'ord_1', payment_id: 'pay_1', status: 'succeeded' });
+      assert.strictEqual(r1.statusCode, 200);
+      assert.strictEqual(r2.body.detail, 'Already processed');
+      assert.ok(sqlLog.includes('START') && sqlLog.includes('COMMIT'));
+    } finally {
+      pool.getConnection = origGetConn;
+    }
+
+    // 3) Owner-only share link revocation & 403 cross-user block
+    pool.execute = async (sql) => {
+      if (sql.includes('SELECT sender_id FROM encrypted_sessions')) {
+        return [[{ sender_id: 'owner_1' }]];
+      }
+      return [{ affectedRows: 1 }];
+    };
+    try {
+      const revokeLayer = transferRoutes.stack.find((l) => l.route && l.route.path === '/link/:sessionId/revoke');
+      assert.ok(revokeLayer);
+      const revokeHandler = revokeLayer.route.stack[revokeLayer.route.stack.length - 1].handle;
+      const rOther = mockRes();
+      await revokeHandler({ user: { id: 'attacker_2' }, params: { sessionId: 'sess_abc12345' } }, rOther);
+      assert.strictEqual(rOther.statusCode, 403);
+
+      const rOwner = mockRes();
+      await revokeHandler({ user: { id: 'owner_1' }, params: { sessionId: 'sess_abc12345' } }, rOwner);
+      assert.strictEqual(rOwner.statusCode, 200);
+      assert.strictEqual(transferRoutes._revokedSessions.has('sess_abc12345'), true);
+      transferRoutes._revokedSessions.delete('sess_abc12345');
+    } finally {
+      pool.execute = origExec;
+    }
+
+    // 4) Honeypot telemetry + Incident containment RBAC
+    obs._resetForTests();
+    obs.recordHoneypotHit('/.env', '198.51.100.1');
+    const rep = await obs.buildEightPillarReport();
+    assert.strictEqual(rep.pillar7_edgeRum.honeypotHits, 1);
+    assert.ok(rep.pillar8_incidentPlaybook.silentFailures.some((s) => s.triggered && s.pattern.includes('Honeypot')));
+
+    const containLayer = adminRoutes.stack.find((l) => l.route && l.route.path === '/incident/contain');
+    assert.ok(containLayer && containLayer.route.stack.some((s) => s.handle === adminRoutes.requireAdminPortal));
+    const rContain = mockRes();
+    await containLayer.route.stack[containLayer.route.stack.length - 1].handle({ body: { action: 'quarantine_session', sessionId: 'sess_quarantine_1' }, adminUser: { email: 'ops@unit.local' } }, rContain);
+    assert.strictEqual(rContain.statusCode, 200);
+    assert.strictEqual(rContain.body.status, 'contained');
+    obs._resetForTests();
   });
 
   console.log(`\nadmin_audit_console.test.cjs: ${passed} passed, ${failed} failed\n`);

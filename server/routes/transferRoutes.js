@@ -281,6 +281,8 @@ const PLAN_LIMITS = {
   PRO:        { fileSizeBytes: 5120 * 1024 * 1024, monthlyCount: 100  },
   ENTERPRISE: { fileSizeBytes: 51200* 1024 * 1024, monthlyCount: null },
 };
+const _inFlightQuotaByUser = new Map();
+const _revokedSessions = new Set();
 // Default to FREE if plan_tier is unrecognised / null
 const _planLimits = (tier) => PLAN_LIMITS[tier] || PLAN_LIMITS['FREE'];
 
@@ -720,8 +722,10 @@ router.post('/upload-staged', verifyToken, (req, res, next) => {
         );
       }
 
-      // 2. Monthly transfer count check
+      // 2. Monthly transfer count check + atomic in-flight reservation (prevents parallel quota double-spend)
       if (limits.monthlyCount !== null) {
+        const quotaKey = String(userId);
+        const currentInFlight = _inFlightQuotaByUser.get(quotaKey) || 0;
         const [countRows] = await pool.execute(
           `SELECT COUNT(*) AS cnt FROM encrypted_sessions
            WHERE sender_id = ?
@@ -730,14 +734,20 @@ router.post('/upload-staged', verifyToken, (req, res, next) => {
              AND MONTH(created_at) = MONTH(NOW())`,
           [userId]
         );
-        const used = countRows[0]?.cnt || 0;
-        if (used >= limits.monthlyCount) {
+        const used = Number(countRows[0]?.cnt || 0);
+        if ((used + currentInFlight) >= limits.monthlyCount) {
           return err(res, 402, 'PLAN_QUOTA_EXCEEDED',
             `Your ${effectiveTier} plan allows ${limits.monthlyCount} transfers per month. ` +
             `You have used ${used}/${limits.monthlyCount} this month. ` +
             `Upgrade to Pro for 100 transfers/month or Enterprise for unlimited.`
           );
         }
+        _inFlightQuotaByUser.set(quotaKey, currentInFlight + 1);
+        res.on('finish', () => {
+          const cur = _inFlightQuotaByUser.get(quotaKey) || 0;
+          if (cur <= 1) _inFlightQuotaByUser.delete(quotaKey);
+          else _inFlightQuotaByUser.set(quotaKey, cur - 1);
+        });
       }
     } catch (quotaErr) {
       // Non-fatal: log and continue rather than blocking legitimate users on DB hiccup
@@ -2569,6 +2579,7 @@ router.get('/session/:sessionId/encrypted-payload', verifyToken, async (req, res
       'Content-Type': 'application/octet-stream',
       'Content-Length': encryptedPayload.length,
       'Content-Disposition': `attachment; filename="encrypted_${sessionId}.bin"`,
+      'X-Content-Type-Options': 'nosniff',
       'Cache-Control': 'no-cache, no-store, must-revalidate',
       'Pragma': 'no-cache',
       'Expires': '0',
@@ -3090,6 +3101,9 @@ router.get('/link/:token', verifyToken, async (req, res) => {
     }
 
     const link = rows[0];
+    if (_revokedSessions.has(link.session_id)) {
+      return err(res, 410, 'LINK_REVOKED', 'This encrypted share link has been revoked');
+    }
     if (link.expires_at && new Date(link.expires_at) < new Date()) {
       return err(res, 410, 'LINK_EXPIRED', 'The encrypted share link has expired');
     }
@@ -3123,8 +3137,42 @@ router.get('/link/:token', verifyToken, async (req, res) => {
   }
 });
 
+// ─────────────────────────────────────────────────────────────────────────────
+// POST /api/v1/transfer/link/:sessionId/revoke
+// Owner-only share link / session revocation
+// ─────────────────────────────────────────────────────────────────────────────
+router.post('/link/:sessionId/revoke', verifyToken, async (req, res) => {
+  const userId = String(req.user?.id || req.user?.uid || '');
+  const sessionId = String(req.params.sessionId || '').trim();
+  if (!userId) return err(res, 401, 'UNAUTHORIZED', 'Authentication required');
+  if (!/^[a-zA-Z0-9_-]{8,64}$/.test(sessionId)) return err(res, 400, 'INVALID_SESSION_ID', 'Invalid session ID');
+  try {
+    const [rows] = await pool.execute(
+      `SELECT sender_id FROM encrypted_sessions WHERE session_id = ? LIMIT 1`,
+      [sessionId]
+    );
+    if (!rows || rows.length === 0) {
+      return err(res, 404, 'SESSION_NOT_FOUND', 'Transfer session not found');
+    }
+    if (String(rows[0].sender_id) !== userId) {
+      return err(res, 403, 'FORBIDDEN', 'Only the session owner may revoke this share link');
+    }
+    _revokedSessions.add(sessionId);
+    await pool.execute(
+      `UPDATE encrypted_sessions SET status = 'REVOKED', updated_at = NOW() WHERE session_id = ? AND sender_id = ?`,
+      [sessionId, userId]
+    );
+    await stagingAdapter.del(sessionId).catch(() => {});
+    return ok(res, { revoked: true, sessionId });
+  } catch (e) {
+    return err(res, 500, 'SERVER_ERROR', e.message);
+  }
+});
+
 module.exports = router;
 module.exports._proWindows = _proWindows;
+module.exports._inFlightQuotaByUser = _inFlightQuotaByUser;
+module.exports._revokedSessions = _revokedSessions;
 module.exports.isDangerousFile = isDangerousFile;
 module.exports.sanitizeFilename = sanitizeFilename;
 module.exports.calculateLandmarkSimilarity = calculateLandmarkSimilarity;
