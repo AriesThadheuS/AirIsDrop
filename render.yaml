@@ -94,3 +94,17 @@ services:
         sync: false
       - key: ADMIN_DEBUG_TOKEN
         sync: false
+
+      # Telegram Remote Admin Bridge & Deep-Flow Agent (never commit secrets)
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_WEBHOOK_SECRET
+        sync: false
+      - key: TELEGRAM_ALLOWED_CHAT_IDS
+        sync: false
+      - key: GEMINI_API_KEYS
+        sync: false
+      - key: GEMINI_REFILL_MS
+        value: "86400000"
+      - key: DEEP_FLOW_AUTO_REMEDIATE
+        value: "false"
