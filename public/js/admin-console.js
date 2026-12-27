@@ -131,6 +131,7 @@
       const err = new Error(msg);
       err.status = resp.status;
       err.code = code;
+      err.data = data;
       throw err;
     }
     state.lastDiagnostic = {
@@ -1202,59 +1203,237 @@
     }
   }
 
-  function renderAiDiagnosisCard(diagnosis) {
+  function stopAiTimer() {
+    if (state.aiTimerId) {
+      clearInterval(state.aiTimerId);
+      state.aiTimerId = null;
+    }
+  }
+
+  function showAiAgentRunning(mode, onRetry) {
+    if (!aiOutputEl) return null;
+    stopAiTimer();
+    if (state.aiAbortCtrl) {
+      try { state.aiAbortCtrl.abort(); } catch (_) {}
+    }
+    const ctrl = new AbortController();
+    state.aiAbortCtrl = ctrl;
+    const startedAt = Date.now();
+    const stages = ['Vault Key Check', 'Gemini API Call', 'Flow/Diagram Diff', 'Prompt Synthesis'];
+
+    clearEl(aiOutputEl);
+    aiOutputEl.classList.remove('hidden');
+    if (aiProvenanceEl) aiProvenanceEl.textContent = 'running (' + mode + ')…';
+
+    const topRow = makeEl('div', 'flex flex-wrap items-center justify-between gap-2 mb-3');
+    const titleEl = makeEl('div', 'font-bold text-cyan-300',
+      'Agent Running · ' + mode.toUpperCase() + ' [' + state.activeTab + '] · model=gemini-2.5-flash');
+    const rightMeta = makeEl('div', 'flex items-center gap-2');
+    const timerEl = makeEl('span', 'admin-deploy-chip', '0.0s');
+    const cancelBtn = makeEl('button', 'px-2.5 py-1 rounded bg-rose-900/70 hover:bg-rose-800 border border-rose-600/50 text-rose-100 text-xs font-semibold', 'Cancel');
+    cancelBtn.type = 'button';
+    rightMeta.appendChild(timerEl);
+    rightMeta.appendChild(cancelBtn);
+    topRow.appendChild(titleEl);
+    topRow.appendChild(rightMeta);
+    aiOutputEl.appendChild(topRow);
+
+    const stageRow = makeEl('div', 'grid grid-cols-2 sm:grid-cols-4 gap-2');
+    const stageEls = stages.map(function (st, idx) {
+      const box = makeEl('div', 'p-2 rounded border text-[11px] font-mono ' + (idx === 0 ? 'border-cyan-500 bg-cyan-950/40 text-cyan-200' : 'border-slate-800 bg-slate-950 text-slate-400'),
+        (idx + 1) + '. ' + st);
+      stageRow.appendChild(box);
+      return box;
+    });
+    aiOutputEl.appendChild(stageRow);
+
+    state.aiTimerId = setInterval(function () {
+      const elapsedSec = (Date.now() - startedAt) / 1000;
+      timerEl.textContent = elapsedSec.toFixed(1) + 's';
+      const activeStage = Math.min(3, Math.floor(elapsedSec / 0.6));
+      stageEls.forEach(function (el, idx) {
+        el.className = 'p-2 rounded border text-[11px] font-mono ' + (
+          idx < activeStage
+            ? 'border-emerald-600/60 bg-emerald-950/30 text-emerald-300'
+            : (idx === activeStage ? 'border-cyan-500 bg-cyan-950/40 text-cyan-200' : 'border-slate-800 bg-slate-950 text-slate-400')
+        );
+      });
+    }, 100);
+
+    cancelBtn.addEventListener('click', function () {
+      stopAiTimer();
+      ctrl.abort();
+      if (aiProvenanceEl) aiProvenanceEl.textContent = 'cancelled';
+      clearEl(aiOutputEl);
+      aiOutputEl.appendChild(makeEl('div', 'text-amber-300 font-semibold mb-2', 'AI ' + mode + ' cancelled by operator.'));
+      if (typeof onRetry === 'function') {
+        const retryBtn = makeEl('button', 'admin-btn-ai', 'Retry ' + mode.toUpperCase());
+        retryBtn.type = 'button';
+        retryBtn.addEventListener('click', onRetry);
+        aiOutputEl.appendChild(retryBtn);
+      }
+    });
+
+    return ctrl;
+  }
+
+  function renderAiErrorCard(err, mode, onRetry) {
+    stopAiTimer();
+    if (!aiOutputEl) return;
+    clearEl(aiOutputEl);
+    aiOutputEl.classList.remove('hidden');
+    const data = err?.data || {};
+    const statusLabel = data.status || err?.code || 'AI_ERROR';
+    if (aiProvenanceEl) aiProvenanceEl.textContent = statusLabel;
+    aiOutputEl.appendChild(makeEl('div', 'font-bold text-rose-300 mb-1',
+      'Live Gemini ' + mode.toUpperCase() + ' Blocked: ' + statusLabel + (data.fallbackReason ? ' (' + data.fallbackReason + ')' : '')));
+    aiOutputEl.appendChild(makeEl('div', 'text-slate-200 text-xs mb-3',
+      data.actionRequired || err?.message || 'Unable to reach Gemini API.'));
+    const btnRow = makeEl('div', 'flex flex-wrap gap-2');
+    const goPoolBtn = makeEl('button', 'admin-btn-vault', 'Open Gemini 24h Key Pool');
+    goPoolBtn.type = 'button';
+    goPoolBtn.addEventListener('click', function () { loadTab('gemini', true); });
+    btnRow.appendChild(goPoolBtn);
+    if (typeof onRetry === 'function') {
+      const retryBtn = makeEl('button', 'admin-btn-ai', 'Retry');
+      retryBtn.type = 'button';
+      retryBtn.addEventListener('click', onRetry);
+      btnRow.appendChild(retryBtn);
+    }
+    aiOutputEl.appendChild(btnRow);
+  }
+
+  function renderAiDiagnosisCard(diagnosis, fixPreviewPlan) {
+    stopAiTimer();
     if (!aiOutputEl || !diagnosis) return;
     clearEl(aiOutputEl);
     aiOutputEl.classList.remove('hidden');
     if (aiProvenanceEl) {
-      aiProvenanceEl.textContent = diagnosis.provenance + (diagnosis.fallbackReason ? ' (' + diagnosis.fallbackReason + ')' : '');
+      aiProvenanceEl.textContent = diagnosis.provenance + ' · Slot #' + (diagnosis.slotNumber || 1) + ' · ' + (diagnosis.latencyMs || 0) + 'ms';
     }
-    aiOutputEl.appendChild(makeEl('div', 'font-bold text-cyan-300 mb-1',
-      'AI Audit [' + diagnosis.tab + '] · provenance=' + diagnosis.provenance + ' · severity=' + (diagnosis.severity || 'INFO')));
-    aiOutputEl.appendChild(makeEl('div', 'text-slate-200 mb-2', diagnosis.summary || ''));
-    if (Array.isArray(diagnosis.rootCauses) && diagnosis.rootCauses.length > 0) {
-      const ul = makeEl('ul', 'list-disc pl-5 space-y-1 text-xs text-slate-300 mb-2');
-      diagnosis.rootCauses.forEach(function (rc) { ul.appendChild(makeEl('li', '', rc)); });
-      aiOutputEl.appendChild(ul);
+
+    const head = makeEl('div', 'flex flex-wrap items-center justify-between gap-2 mb-3');
+    head.appendChild(makeEl('div', 'font-bold text-cyan-300',
+      'Live Gemini ' + (diagnosis.mode || 'audit').toUpperCase() + ' [' + diagnosis.tab + '] · ' + diagnosis.provenance + ' · Slot #' + (diagnosis.slotNumber || 1) + ' · ' + (diagnosis.model || 'gemini-2.5-flash') + ' (' + (diagnosis.latencyMs || 0) + 'ms)'));
+    head.appendChild(makeEl('span', 'admin-deploy-chip', 'severity: ' + (diagnosis.severity || 'INFO')));
+    aiOutputEl.appendChild(head);
+
+    aiOutputEl.appendChild(makeEl('div', 'text-slate-100 mb-3', diagnosis.summary || ''));
+
+    // Positives vs Negatives grid
+    const pnGrid = makeEl('div', 'grid grid-cols-1 md:grid-cols-2 gap-3 mb-3');
+    const posBox = makeEl('div', 'p-3 rounded-lg bg-emerald-950/25 border border-emerald-700/50');
+    posBox.appendChild(makeEl('div', 'text-xs font-bold text-emerald-300 mb-1.5', 'Positives (Verified Working)'));
+    const posList = makeEl('ul', 'list-disc pl-4 space-y-1 text-xs text-slate-200');
+    (diagnosis.positives || []).forEach(function (p) { posList.appendChild(makeEl('li', '', p)); });
+    if ((diagnosis.positives || []).length === 0) posList.appendChild(makeEl('li', 'text-slate-400', 'None reported.'));
+    posBox.appendChild(posList);
+
+    const negBox = makeEl('div', 'p-3 rounded-lg bg-rose-950/25 border border-rose-700/50');
+    negBox.appendChild(makeEl('div', 'text-xs font-bold text-rose-300 mb-1.5', 'Negatives (Defects / Drift / Risks)'));
+    const negList = makeEl('ul', 'list-disc pl-4 space-y-1 text-xs text-slate-200');
+    (diagnosis.negatives || []).forEach(function (n) { negList.appendChild(makeEl('li', '', n)); });
+    if ((diagnosis.negatives || []).length === 0) negList.appendChild(makeEl('li', 'text-emerald-300', 'Zero defects flagged.'));
+    negBox.appendChild(negList);
+    pnGrid.appendChild(posBox);
+    pnGrid.appendChild(negBox);
+    aiOutputEl.appendChild(pnGrid);
+
+    // Expected vs Actual Flow & Diagram Delta
+    const fc = diagnosis.flowComparison || {};
+    const flowBox = makeEl('div', 'p-3 rounded-lg bg-slate-950 border border-slate-800 mb-3 text-xs font-mono space-y-1');
+    flowBox.appendChild(makeEl('div', 'font-bold ' + (fc.mismatchDetected ? 'text-amber-300' : 'text-emerald-300'),
+      'Expected vs Actual Flow & Diagram Delta' + (fc.mismatchDetected ? ' [MISMATCH DETECTED]' : ' [ALIGNED]')));
+    flowBox.appendChild(makeEl('div', 'text-emerald-300', 'Expected: ' + (fc.expectedFlow || '-')));
+    flowBox.appendChild(makeEl('div', fc.mismatchDetected ? 'text-rose-300' : 'text-cyan-300', 'Actual:   ' + (fc.actualFlow || '-')));
+    if (fc.culpritHop) flowBox.appendChild(makeEl('div', 'text-amber-300', 'Culprit Hop: ' + fc.culpritHop));
+    flowBox.appendChild(makeEl('div', 'text-slate-300', 'Delta: ' + (fc.diagramDelta || '-')));
+    aiOutputEl.appendChild(flowBox);
+
+    // Root cause, impact & remediation steps
+    const rcBox = makeEl('div', 'p-3 rounded-lg bg-slate-950 border border-slate-800 mb-3 text-xs space-y-1.5');
+    rcBox.appendChild(makeEl('div', 'text-slate-200', 'Root Cause: ' + (diagnosis.rootCause || '-')));
+    rcBox.appendChild(makeEl('div', 'text-slate-300', 'Impact: ' + (diagnosis.impact || '-')));
+    if (Array.isArray(diagnosis.remediationSteps) && diagnosis.remediationSteps.length > 0) {
+      const stepsUl = makeEl('ul', 'list-disc pl-4 space-y-1 text-slate-300 pt-1');
+      diagnosis.remediationSteps.forEach(function (st) { stepsUl.appendChild(makeEl('li', '', st)); });
+      rcBox.appendChild(stepsUl);
     }
-    if (diagnosis.remediationPlan && diagnosis.remediationPlan.patchPreview) {
-      aiOutputEl.appendChild(makeEl('pre', 'p-2.5 rounded bg-slate-950 border border-slate-800 text-[11px] font-mono text-emerald-300 overflow-x-auto', diagnosis.remediationPlan.patchPreview));
+    aiOutputEl.appendChild(rcBox);
+
+    // Generated 14+ yr Architect Prompt with Copy button
+    const promptWrap = makeEl('div', 'p-3 rounded-lg bg-slate-950 border border-indigo-700/50 mb-3');
+    const promptHead = makeEl('div', 'flex items-center justify-between gap-2 mb-2');
+    promptHead.appendChild(makeEl('div', 'text-xs font-bold text-indigo-300', 'Generated Architect Prompt (14+ yr · Copy-Ready)'));
+    const copyPromptBtn = makeEl('button', 'px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold', 'Copy Prompt');
+    copyPromptBtn.type = 'button';
+    copyPromptBtn.addEventListener('click', async function () {
+      try {
+        await navigator.clipboard.writeText(diagnosis.generatedPrompt || '');
+        copyPromptBtn.textContent = 'Copied!';
+        setTimeout(function () { copyPromptBtn.textContent = 'Copy Prompt'; }, 1800);
+      } catch (_) {
+        copyPromptBtn.textContent = 'Copy Failed';
+      }
+    });
+    promptHead.appendChild(copyPromptBtn);
+    promptWrap.appendChild(promptHead);
+    promptWrap.appendChild(makeEl('pre', 'text-[11px] font-mono text-slate-200 whitespace-pre-wrap break-words', diagnosis.generatedPrompt || ''));
+    aiOutputEl.appendChild(promptWrap);
+
+    // Confirmed Fix action if preview plan was returned
+    if (fixPreviewPlan && fixPreviewPlan.plan) {
+      const plan = fixPreviewPlan.plan;
+      const confirmBtn = makeEl('button', 'admin-btn-fix', 'Confirm & Apply Safe Fix (' + (plan.title || diagnosis.tab) + ')');
+      confirmBtn.type = 'button';
+      confirmBtn.addEventListener('click', async function () {
+        try {
+          confirmBtn.disabled = true;
+          confirmBtn.textContent = 'Applying…';
+          const applied = await apiFetch('/api/admin/ai/fix-tab', {
+            method: 'POST',
+            body: JSON.stringify({ tab: diagnosis.tab, actionId: plan.actionId, confirm: true }),
+          });
+          showBanner('Applied [' + applied.tab + ']: ' + (applied.outcome?.detail || 'Done'));
+          loadTab(diagnosis.tab, true);
+        } catch (err) {
+          showBanner('Apply fix failed: ' + err.message);
+          confirmBtn.disabled = false;
+          confirmBtn.textContent = 'Confirm & Apply Safe Fix';
+        }
+      });
+      aiOutputEl.appendChild(confirmBtn);
     }
   }
 
-  function renderAiFixPreviewCard(preview) {
-    if (!aiOutputEl || !preview) return;
-    clearEl(aiOutputEl);
-    aiOutputEl.classList.remove('hidden');
-    const plan = preview.plan || {};
-    aiOutputEl.appendChild(makeEl('div', 'font-bold text-emerald-300 mb-1',
-      'Fix Preview [' + preview.tab + ']: ' + (plan.title || 'Safe Remediation')));
-    if (Array.isArray(plan.steps)) {
-      const ul = makeEl('ul', 'list-disc pl-5 space-y-1 text-xs text-slate-300 mb-2');
-      plan.steps.forEach(function (st) { ul.appendChild(makeEl('li', '', st)); });
-      aiOutputEl.appendChild(ul);
+  async function runAiAudit() {
+    const ctrl = showAiAgentRunning('audit', runAiAudit);
+    try {
+      const res = await apiFetch('/api/admin/ai/audit-tab', {
+        method: 'POST',
+        signal: ctrl.signal,
+        body: JSON.stringify({ tab: state.activeTab }),
+      });
+      renderAiDiagnosisCard(res.diagnosis, null);
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
+      renderAiErrorCard(err, 'audit', runAiAudit);
     }
-    if (plan.patchPreview) {
-      aiOutputEl.appendChild(makeEl('pre', 'p-2.5 rounded bg-slate-950 border border-slate-800 text-[11px] font-mono text-cyan-300 overflow-x-auto mb-3', plan.patchPreview));
+  }
+
+  async function runAiFixPreview() {
+    const ctrl = showAiAgentRunning('fix', runAiFixPreview);
+    try {
+      const res = await apiFetch('/api/admin/ai/fix-tab', {
+        method: 'POST',
+        signal: ctrl.signal,
+        body: JSON.stringify({ tab: state.activeTab, confirm: false }),
+      });
+      renderAiDiagnosisCard(res.diagnosis, res);
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
+      renderAiErrorCard(err, 'fix', runAiFixPreview);
     }
-    const confirmBtn = makeEl('button', 'admin-btn-fix', 'Confirm & Apply Safe Fix');
-    confirmBtn.type = 'button';
-    confirmBtn.addEventListener('click', async function () {
-      try {
-        confirmBtn.disabled = true;
-        const applied = await apiFetch('/api/admin/ai/fix-tab', {
-          method: 'POST',
-          body: JSON.stringify({ tab: preview.tab, actionId: plan.actionId, confirm: true }),
-        });
-        clearEl(aiOutputEl);
-        aiOutputEl.appendChild(makeEl('div', 'font-bold text-emerald-300',
-          'Applied [' + applied.tab + ']: ' + (applied.outcome?.detail || 'Done')));
-        loadTab(preview.tab, true);
-      } catch (err) {
-        showBanner('Apply fix failed: ' + err.message);
-      }
-    });
-    aiOutputEl.appendChild(confirmBtn);
   }
 
   if (deployRefreshBtn) {
@@ -1265,34 +1444,8 @@
     });
   }
 
-  if (aiAuditBtn) {
-    aiAuditBtn.addEventListener('click', async function () {
-      try {
-        if (aiProvenanceEl) aiProvenanceEl.textContent = 'auditing…';
-        const res = await apiFetch('/api/admin/ai/audit-tab', {
-          method: 'POST',
-          body: JSON.stringify({ tab: state.activeTab }),
-        });
-        renderAiDiagnosisCard(res.diagnosis);
-      } catch (err) {
-        showBanner('AI Audit failed: ' + err.message);
-      }
-    });
-  }
-
-  if (aiFixBtn) {
-    aiFixBtn.addEventListener('click', async function () {
-      try {
-        const res = await apiFetch('/api/admin/ai/fix-tab', {
-          method: 'POST',
-          body: JSON.stringify({ tab: state.activeTab, confirm: false }),
-        });
-        renderAiFixPreviewCard(res);
-      } catch (err) {
-        showBanner('AI Fix preview failed: ' + err.message);
-      }
-    });
-  }
+  if (aiAuditBtn) aiAuditBtn.addEventListener('click', runAiAudit);
+  if (aiFixBtn) aiFixBtn.addEventListener('click', runAiFixPreview);
 
   async function loadTab(tab, forceRefresh) {
     state.activeTab = tab;

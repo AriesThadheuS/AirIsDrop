@@ -794,22 +794,93 @@ async function run() {
 
     const auditLayer = adminRoutes.stack.find((l) => l.route && l.route.path === '/ai/audit-tab');
     const fixLayer = adminRoutes.stack.find((l) => l.route && l.route.path === '/ai/fix-tab');
-    const auditRes = mockRes();
-    await auditLayer.route.stack[auditLayer.route.stack.length - 1].handle({ body: { tab: 'database' } }, auditRes);
-    assert.strictEqual(auditRes.statusCode, 200);
-    assert.strictEqual(auditRes.body.diagnosis.provenance, 'fallback-only');
 
+    // 1) Empty pool -> fail-explicit 428 KEY_REQUIRED (no silent fake audit)
+    geminiKeyPool._resetForTests();
+    const auditEmptyRes = mockRes();
+    await auditLayer.route.stack[auditLayer.route.stack.length - 1].handle({ body: { tab: 'database' } }, auditEmptyRes);
+    assert.strictEqual(auditEmptyRes.statusCode, 428);
+    assert.strictEqual(auditEmptyRes.body.status, 'KEY_REQUIRED');
+    assert.strictEqual(auditEmptyRes.body.fallbackReason, 'NO_KEYS_CONFIGURED');
+
+    // 2) Live Gemini API invocation with 429 rotation -> gemini-rotated + strict schema
+    geminiKeyPool.configureSlots([
+      { slotIndex: 0, label: 'Slot 1', apiKey: 'AIzaSyLIVE_ROTATE_1111' },
+      { slotIndex: 1, label: 'Slot 2', apiKey: 'AIzaSyLIVE_GOOD_2222' },
+    ], 5);
+    let callCount = 0;
+    geminiKeyPool._setFetchForTests(async () => {
+      callCount += 1;
+      if (callCount === 1) {
+        return { ok: false, status: 429, json: async () => ({}) };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [{
+            content: {
+              parts: [{
+                text: JSON.stringify({
+                  summary: 'Database TLS pool healthy; users.role fallback active.',
+                  severity: 'WARN',
+                  positives: ['Parameterized SQL enforced', 'utf8mb4_0900_ai_ci active'],
+                  negatives: ['users.role column absent in defaultdb.users'],
+                  flowComparison: {
+                    expectedFlow: 'Render -> Aiven MySQL (users.role)',
+                    actualFlow: 'Render -> Aiven MySQL (fallback role=user)',
+                    mismatchDetected: true,
+                    culpritHop: 'mysql-db',
+                    diagramDelta: 'Missing role column triggers safe fallback projection',
+                  },
+                  rootCause: 'Legacy schema lacks role column',
+                  impact: 'Provisioned supervisor role falls back to user',
+                  remediationSteps: ['Run idempotent ALTER TABLE users ADD COLUMN role'],
+                  generatedPrompt: 'Verify users.role schema guard and run admin_audit_console.test.cjs.',
+                }),
+              }],
+            },
+          }],
+        }),
+      };
+    });
+
+    const auditLiveRes = mockRes();
+    await auditLayer.route.stack[auditLayer.route.stack.length - 1].handle({ body: { tab: 'database' } }, auditLiveRes);
+    assert.strictEqual(auditLiveRes.statusCode, 200);
+    assert.strictEqual(auditLiveRes.body.diagnosis.provenance, 'gemini-rotated');
+    assert.strictEqual(auditLiveRes.body.diagnosis.slotUsed, 1);
+    assert.strictEqual(auditLiveRes.body.diagnosis.model, 'gemini-2.5-flash');
+    assert.ok(Array.isArray(auditLiveRes.body.diagnosis.positives) && auditLiveRes.body.diagnosis.positives.length === 2);
+    assert.ok(Array.isArray(auditLiveRes.body.diagnosis.negatives) && auditLiveRes.body.diagnosis.negatives.length === 1);
+    assert.strictEqual(auditLiveRes.body.diagnosis.flowComparison.mismatchDetected, true);
+    assert.ok(auditLiveRes.body.diagnosis.generatedPrompt.includes('users.role'));
+    assert.ok(!JSON.stringify(auditLiveRes.body).includes('AIzaSyLIVE_ROTATE_1111'));
+    assert.ok(!JSON.stringify(auditLiveRes.body).includes('AIzaSyLIVE_GOOD_2222'));
+
+    // 3) Fix preview (confirm: false) synthesizes live Gemini fix prompt + requiresConfirmation
     const fixPreviewRes = mockRes();
     await fixLayer.route.stack[fixLayer.route.stack.length - 1].handle({ body: { tab: 'gemini', confirm: false } }, fixPreviewRes);
     assert.strictEqual(fixPreviewRes.statusCode, 200);
     assert.strictEqual(fixPreviewRes.body.status, 'preview');
     assert.strictEqual(fixPreviewRes.body.requiresConfirmation, true);
+    assert.strictEqual(fixPreviewRes.body.diagnosis.provenance, 'gemini-live');
+    assert.ok(fixPreviewRes.body.diagnosis.generatedPrompt.length > 10);
+
+    // 4) Fix apply (confirm: true) executes safe non-destructive remediation
+    const fixApplyRes = mockRes();
+    await fixLayer.route.stack[fixLayer.route.stack.length - 1].handle({ body: { tab: 'gemini', confirm: true }, adminUser: { email: 'test@unit.local' } }, fixApplyRes);
+    assert.strictEqual(fixApplyRes.statusCode, 200);
+    assert.strictEqual(fixApplyRes.body.status, 'applied');
+    assert.strictEqual(fixApplyRes.body.requiresConfirmation, false);
+    geminiKeyPool._resetForTests();
 
     const rootDir = path.join(__dirname, '..', '..');
     const adminHtml = fs.readFileSync(path.join(rootDir, 'public', 'admin.html'), 'utf8');
     const adminJs = fs.readFileSync(path.join(rootDir, 'public', 'js', 'admin-console.js'), 'utf8');
     assert.ok(adminHtml.includes('id="admin-deploy-strip"') && adminHtml.includes('id="btn-audit-with-ai"') && adminHtml.includes('id="btn-fix-with-ai"'));
     assert.ok(adminJs.includes('Save Pool Keys (Encrypted Vault)') && adminJs.includes('Reset Cooldowns') && adminJs.includes('Test Slot'));
+    assert.ok(adminJs.includes('Agent Running') && adminJs.includes('Copy Prompt'));
   });
 
   await test('POST /gemini-pool/slots saves Slot #1 with hasKey/assigned, blank Slot #2 does not wipe Slot #1, and test-slot verifies key', async () => {

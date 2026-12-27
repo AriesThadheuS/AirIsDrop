@@ -1092,12 +1092,44 @@ async function _buildTabAiContext(tab) {
       message: 'GEMINI_KEY_VAULT_SECRET is unset; production vault persistence will fail closed (503)',
     });
   }
+  const publicDir = path.join(__dirname, '..', '..', 'public');
+  const htmlFiles = fs.existsSync(publicDir) ? fs.readdirSync(publicDir).filter((f) => f.endsWith('.html')) : [];
+  const tailwindCdnHits = htmlFiles.filter((f) => fs.readFileSync(path.join(publicDir, f), 'utf8').includes('cdn.tailwindcss.com')).length;
+
+  const expectedFlowByTab = {
+    frontend: 'Browser -> Firebase Hosting (https://airisdrop.web.app) -> compiled CSS + CSP -> Render API',
+    backend: 'Firebase Hosting -> Render Express (srv-dc6fr497lnhs73f1e7hg) -> Auth/RateLimiter -> MySQL',
+    database: 'Render API -> TLS SSL Pool -> Aiven MySQL (defaultdb, utf8mb4_0900_ai_ci, users.role)',
+    repo: 'GitHub main -> CI/Deadfall (0 CULPRIT) -> Firebase Hosting + Render Auto-Deploy',
+    studio: 'Client CV -> Auth RBAC -> Transfer/Crypto -> Staging -> Aiven MySQL -> Gemini Pool',
+    gemini: 'Admin/Telegram -> AES-256-GCM Seal -> Aiven MySQL Vault -> Gemini 2.5 Flash (24h Rotation)',
+    provisioning: 'Admin RBAC -> bcrypt -> Aiven MySQL (admin_users / users) -> Masked Directory',
+    deepflow: 'Frontend -> Firebase -> Render -> MySQL -> Staging -> Redis -> Gemini 24h Pool',
+    observability: 'Edge RUM -> Render RED/USE -> Reconciliation Audit -> SLO Playbook',
+  };
+  const expectedFlow = expectedFlowByTab[tab] || expectedFlowByTab.backend;
+  const culpritFault = faults[0] || null;
+  const actualFlow = culpritFault
+    ? `${expectedFlow} [DEGRADED at ${culpritFault.nodeId}: ${culpritFault.code}]`
+    : expectedFlow;
+
   return {
     faults,
+    flowContext: {
+      expectedFlow,
+      actualFlow,
+      mismatchDetected: faults.length > 0,
+      culpritHop: culpritFault ? culpritFault.nodeId : null,
+    },
     summary: {
       tab,
       dbConnected,
+      dbLatencyMs,
       roleColumnPresent: userCaps.roleColumnPresent,
+      htmlPagesCount: htmlFiles.length,
+      tailwindCdnHits,
+      stagingBackend: stagingAdapter.getBackend(),
+      redisEnabled: process.env.REDIS_ENABLED === 'true',
       poolStorageMode: poolStatus.storageMode,
       vaultKeyConfigured: poolStatus.vaultKeyConfigured,
       activeKeys: poolStatus.activeCount,
@@ -1109,7 +1141,8 @@ async function _buildTabAiContext(tab) {
 
 /**
  * POST /api/admin/ai/audit-tab
- * Runs 14y+ SRE root-cause diagnosis for any of the 9 Admin Audit tabs.
+ * Runs live Gemini-backed 14y+ SRE root-cause diagnosis for any of the 9 Admin Audit tabs.
+ * Fails explicitly (non-200) when no active Gemini key is available.
  */
 router.post('/ai/audit-tab', requireAdminPortal, async (req, res) => {
   const rawTab = typeof req.body?.tab === 'string' ? req.body.tab.trim().toLowerCase() : 'backend';
@@ -1117,15 +1150,28 @@ router.post('/ai/audit-tab', requireAdminPortal, async (req, res) => {
   const ctx = await _buildTabAiContext(tab);
   const diagnosis = await geminiKeyPool.runAdminAiDiagnosis({
     tab,
+    mode: 'audit',
     summary: ctx.summary,
     faults: ctx.faults,
+    flowContext: ctx.flowContext,
   });
+  if (!diagnosis.ok) {
+    const httpCode = diagnosis.status === 'ALL_SLOTS_COOLDOWN' ? 429 : (diagnosis.status === 'KEY_REQUIRED' ? 428 : 502);
+    return res.status(httpCode).json({
+      status: diagnosis.status,
+      code: diagnosis.fallbackReason,
+      fallbackReason: diagnosis.fallbackReason,
+      actionRequired: diagnosis.actionRequired,
+      diagnosis,
+    });
+  }
   return res.json({ status: 'ok', diagnosis });
 });
 
 /**
  * POST /api/admin/ai/fix-tab
- * Returns a safe non-destructive remediation preview, and applies only when confirm === true.
+ * Runs live Gemini Fix Plan + Prompt Synthesis when confirm !== true,
+ * and applies safe non-destructive remediation only when confirm === true.
  */
 router.post('/ai/fix-tab', requireAdminPortal, async (req, res) => {
   const rawTab = typeof req.body?.tab === 'string' ? req.body.tab.trim().toLowerCase() : 'backend';
@@ -1185,10 +1231,28 @@ router.post('/ai/fix-tab', requireAdminPortal, async (req, res) => {
   };
 
   if (!confirm) {
+    const diagnosis = await geminiKeyPool.runAdminAiDiagnosis({
+      tab,
+      mode: 'fix',
+      summary: ctx.summary,
+      faults: ctx.faults,
+      flowContext: ctx.flowContext,
+    });
+    if (!diagnosis.ok) {
+      const httpCode = diagnosis.status === 'ALL_SLOTS_COOLDOWN' ? 429 : (diagnosis.status === 'KEY_REQUIRED' ? 428 : 502);
+      return res.status(httpCode).json({
+        status: diagnosis.status,
+        code: diagnosis.fallbackReason,
+        fallbackReason: diagnosis.fallbackReason,
+        actionRequired: diagnosis.actionRequired,
+        diagnosis,
+      });
+    }
     return res.json({
       status: 'preview',
       requiresConfirmation: true,
       tab,
+      diagnosis,
       plan,
       faults: ctx.faults,
     });

@@ -885,64 +885,147 @@ async function synthesizeArchitectureDiagram(manifest = {}, diagnostics = {}) {
   };
 }
 
-async function runAdminAiDiagnosis({ tab = 'backend', summary = {}, faults = [] } = {}) {
-  await ensureHydratedFromVault();
+function _normalizeDiagnosisPayload(parsed, { tab, mode, flowContext, slot, attempt, latencyMs, attemptedSlots }) {
+  const fc = parsed.flowComparison && typeof parsed.flowComparison === 'object' ? parsed.flowComparison : {};
+  const expectedFlow = String(fc.expectedFlow || flowContext?.expectedFlow || 'Client -> Firebase -> Render -> Aiven MySQL').slice(0, 240);
+  const actualFlow = String(fc.actualFlow || flowContext?.actualFlow || expectedFlow).slice(0, 240);
+  const mismatchDetected = typeof fc.mismatchDetected === 'boolean'
+    ? fc.mismatchDetected
+    : Boolean(flowContext?.mismatchDetected || expectedFlow !== actualFlow);
+  const culpritHop = fc.culpritHop ? String(fc.culpritHop).slice(0, 120) : (flowContext?.culpritHop || null);
+  const diagramDelta = String(fc.diagramDelta || (mismatchDetected ? `Expected [${expectedFlow}] vs Actual [${actualFlow}]` : 'All hops aligned with expected architecture.')).slice(0, 320);
+
+  const positives = (Array.isArray(parsed.positives) ? parsed.positives : [])
+    .map((s) => String(s || '').trim().slice(0, 240))
+    .filter(Boolean)
+    .slice(0, 6);
+  const negatives = (Array.isArray(parsed.negatives) ? parsed.negatives : [])
+    .map((s) => String(s || '').trim().slice(0, 240))
+    .filter(Boolean)
+    .slice(0, 6);
+  const remediationSteps = (Array.isArray(parsed.remediationSteps) ? parsed.remediationSteps : [])
+    .map((s) => String(s || '').trim().slice(0, 260))
+    .filter(Boolean)
+    .slice(0, 6);
+
+  const defaultPrompt = mode === 'fix'
+    ? `Act as a Principal Security & Reliability Engineer (14+ yrs) on AirIsDrop. Fix the '${tab}' defects (${negatives[0] || 'see negatives'}) while preserving requireAdminPortal RBAC, parameterized SQL, utf8mb4_0900_ai_ci, and Deadfall 0 CULPRIT.`
+    : `Act as a Principal SRE & Security Auditor (14+ yrs) on AirIsDrop. Verify '${tab}' invariants, Expected vs Actual flow (${expectedFlow} vs ${actualFlow}), and confirm zero regressions across admin_audit_console.test.cjs and Deadfall.`;
+
+  return {
+    ok: true,
+    status: 'OK',
+    tab,
+    mode,
+    provenance: attempt > 0 ? 'gemini-rotated' : 'gemini-live',
+    fallbackReason: null,
+    slotUsed: slot.slotIndex,
+    slotNumber: slot.slotIndex + 1,
+    model: 'gemini-2.5-flash',
+    latencyMs,
+    attemptedSlots,
+    severity: ['INFO', 'WARN', 'CRITICAL'].includes(parsed.severity) ? parsed.severity : (negatives.length > 0 ? 'WARN' : 'INFO'),
+    summary: String(parsed.summary || `Live Gemini ${mode} completed for '${tab}'.`).slice(0, 400),
+    positives,
+    negatives,
+    flowComparison: {
+      expectedFlow,
+      actualFlow,
+      mismatchDetected,
+      culpritHop,
+      diagramDelta,
+    },
+    rootCause: String(parsed.rootCause || (negatives[0] || 'No critical root cause detected.')).slice(0, 320),
+    impact: String(parsed.impact || (mismatchDetected ? 'Flow mismatch or degraded observability detected.' : 'Nominal operation.')).slice(0, 280),
+    remediationSteps,
+    generatedPrompt: String(parsed.generatedPrompt || defaultPrompt).slice(0, 1800),
+  };
+}
+
+async function runAdminAiDiagnosis({ tab = 'backend', mode = 'audit', summary = {}, faults = [], flowContext = {} } = {}) {
+  await ensureHydratedFromVault(true);
   const poolBefore = getPoolStatus();
   const cleanTab = String(tab || 'backend').slice(0, 32);
-  const deterministicPlan = {
-    id: `remediate-${cleanTab}`,
-    title: `Safe Non-Destructive Remediation (${cleanTab})`,
-    safeToApply: true,
-    steps: [
-      'Verify live service health, RBAC guardrails, and parameterized SQL invariants.',
-      'Apply idempotent runtime check or state refresh only after explicit admin confirmation.',
-    ],
-    patchPreview: `// Target tab: ${cleanTab}\n// Mode: non-destructive runtime check & schema/vault verification`,
-  };
+  const cleanMode = mode === 'fix' ? 'fix' : 'audit';
 
-  const buildFallback = (reason, attemptedSlots = []) => ({
-    tab: cleanTab,
-    provenance: 'fallback-only',
-    fallbackReason: reason,
-    geminiSlotUsed: null,
-    attemptedSlots,
-    severity: faults.length > 0 ? 'WARN' : 'INFO',
-    summary: `Deterministic 14y+ SRE audit for '${cleanTab}': ${faults.length} active fault(s) detected; pool=${poolBefore.activeCount}/${poolBefore.configuredSlots} ACTIVE (${poolBefore.storageMode}).`,
-    rootCauses: faults.length > 0
-      ? faults.slice(0, 5).map((f) => `[${f.code || 'FAULT'}] ${f.message || 'Check required'}`)
-      : [`No critical faults observed on '${cleanTab}' during deterministic inspection.`],
-    remediationPlan: deterministicPlan,
-  });
-
-  if (poolBefore.configuredSlots === 0) return buildFallback('NO_KEYS_CONFIGURED');
-  if (poolBefore.activeCount === 0) return buildFallback('ALL_SLOTS_IN_COOLDOWN_24H');
+  if (poolBefore.configuredSlots === 0) {
+    return {
+      ok: false,
+      status: 'KEY_REQUIRED',
+      tab: cleanTab,
+      mode: cleanMode,
+      provenance: 'key-required',
+      fallbackReason: 'NO_KEYS_CONFIGURED',
+      actionRequired: 'Assign at least one Gemini API key in /admin -> Gemini 24h Key Pool or via Telegram /addkey.',
+      attemptedSlots: [],
+    };
+  }
+  if (poolBefore.activeCount === 0) {
+    return {
+      ok: false,
+      status: 'ALL_SLOTS_COOLDOWN',
+      tab: cleanTab,
+      mode: cleanMode,
+      provenance: 'cooldown-exhausted',
+      fallbackReason: 'ALL_SLOTS_IN_COOLDOWN_24H',
+      actionRequired: 'All configured Gemini slots are in COOLDOWN_24H. Click Reset Cooldowns in /admin -> Gemini 24h Key Pool or hot-swap a key via Telegram /addkey.',
+      attemptedSlots: [],
+    };
+  }
 
   const fetchFn = _overrideFetch || (typeof fetch === 'function' ? fetch : null);
   if (!fetchFn || (process.env.NODE_ENV === 'test' && !_overrideFetch)) {
-    return buildFallback('TEST_SANDBOX_OFFLINE');
+    return {
+      ok: false,
+      status: 'KEY_REQUIRED',
+      tab: cleanTab,
+      mode: cleanMode,
+      provenance: 'offline-blocked',
+      fallbackReason: 'TEST_SANDBOX_OFFLINE',
+      actionRequired: 'Live Gemini API calls require network access or an active Gemini slot key.',
+      attemptedSlots: [],
+    };
   }
 
   const prompt = [
-    'You are a Principal Full-Stack Security & SRE Architect reviewing redacted telemetry for AirIsDrop.',
-    'Return ONLY valid JSON with keys: "summary" (string), "severity" ("INFO"|"WARN"|"CRITICAL"), "rootCauses" (array of 1-4 strings), and "remediationSteps" (array of 1-4 safe non-destructive steps).',
-    `Tab: ${cleanTab}`,
-    `Faults: ${JSON.stringify(faults.slice(0, 8))}`,
-    `Redacted Summary: ${JSON.stringify(summary).slice(0, 1200)}`,
+    `You are a Principal Full-Stack Security Architect, Distributed Systems Engineer, and Motion UX Lead (14+ years production experience) auditing AirIsDrop.`,
+    `Mode: ${cleanMode.toUpperCase()} | Active Tab: ${cleanTab}`,
+    `Never include or request raw secrets, API keys, passwords, hashes, JWTs, or .env values.`,
+    `Return ONLY valid JSON with exact keys:`,
+    `- "summary": concise 1-2 sentence executive finding`,
+    `- "severity": "INFO" | "WARN" | "CRITICAL"`,
+    `- "positives": array of 2-4 verified working controls/metrics`,
+    `- "negatives": array of 0-4 concrete defects, drift, or risks`,
+    `- "flowComparison": { "expectedFlow": string, "actualFlow": string, "mismatchDetected": boolean, "culpritHop": string|null, "diagramDelta": string }`,
+    `- "rootCause": string`,
+    `- "impact": string`,
+    `- "remediationSteps": array of 1-4 non-destructive steps`,
+    `- "generatedPrompt": crisp 14+ year-grade architect prompt tailored to this tab & mode (${cleanMode === 'fix' ? 'zero-regression patch prompt with exact files, invariants, and verification commands' : 'verification, hardening, and observability prompt'})`,
+    `Expected vs Actual Flow Context: ${JSON.stringify(flowContext).slice(0, 600)}`,
+    `Active Faults: ${JSON.stringify(faults.slice(0, 8))}`,
+    `Redacted Tab Telemetry: ${JSON.stringify(summary).slice(0, 1600)}`,
   ].join('\n');
 
   const attemptedSlots = [];
   let lastReason = 'UPSTREAM_ERROR';
-  for (let attempt = 0; attempt < _state.slots.length; attempt++) {
+  const maxAttempts = _state.slots.length;
+
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const slot = selectActiveSlot();
     if (!slot) {
       lastReason = 'ALL_SLOTS_IN_COOLDOWN_24H';
       break;
     }
     const apiKey = _unsealSecret(slot.sealedKey);
-    if (!apiKey) continue;
+    if (!apiKey) {
+      attemptedSlots.push(`Slot #${slot.slotIndex + 1} (UNSEAL_ERR)`);
+      continue;
+    }
+
     slot.requestsCount += 1;
+    const startedAt = Date.now();
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 12000);
+    const timer = setTimeout(() => ctrl.abort(), 15000);
     try {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
       const resp = await fetchFn(url, {
@@ -955,6 +1038,8 @@ async function runAdminAiDiagnosis({ tab = 'backend', summary = {}, faults = [] 
         }),
       });
       clearTimeout(timer);
+      const latencyMs = Date.now() - startedAt;
+
       if (resp.status === 429 || resp.status === 403) {
         await markExhaustedAsync(slot.slotIndex, `HTTP_${resp.status}`);
         attemptedSlots.push(`Slot #${slot.slotIndex + 1} (${resp.status} -> COOLDOWN_24H)`);
@@ -963,41 +1048,52 @@ async function runAdminAiDiagnosis({ tab = 'backend', summary = {}, faults = [] 
       }
       if (!resp.ok) {
         lastReason = `HTTP_${resp.status}`;
+        slot.lastErrorCode = lastReason;
         attemptedSlots.push(`Slot #${slot.slotIndex + 1} (${lastReason})`);
         break;
       }
+
       const data = await resp.json().catch(() => ({}));
       const parsed = _extractJsonObject(data?.candidates?.[0]?.content?.parts?.[0]?.text || '');
       if (!parsed || typeof parsed.summary !== 'string') {
         lastReason = 'INVALID_JSON_SCHEMA';
+        slot.lastErrorCode = lastReason;
         attemptedSlots.push(`Slot #${slot.slotIndex + 1} (${lastReason})`);
         break;
       }
-      attemptedSlots.push(`Slot #${slot.slotIndex + 1} (ACTIVE)`);
-      return {
+
+      attemptedSlots.push(`Slot #${slot.slotIndex + 1} (ACTIVE, ${latencyMs}ms)`);
+      return _normalizeDiagnosisPayload(parsed, {
         tab: cleanTab,
-        provenance: attempt > 0 ? 'gemini-rotated' : 'gemini-live',
-        fallbackReason: null,
-        geminiSlotUsed: slot.slotIndex,
+        mode: cleanMode,
+        flowContext,
+        slot,
+        attempt,
+        latencyMs,
         attemptedSlots,
-        severity: ['INFO', 'WARN', 'CRITICAL'].includes(parsed.severity) ? parsed.severity : 'INFO',
-        summary: String(parsed.summary).slice(0, 400),
-        rootCauses: Array.isArray(parsed.rootCauses) ? parsed.rootCauses.slice(0, 4).map((s) => String(s).slice(0, 240)) : [],
-        remediationPlan: {
-          ...deterministicPlan,
-          steps: Array.isArray(parsed.remediationSteps) && parsed.remediationSteps.length > 0
-            ? parsed.remediationSteps.slice(0, 4).map((s) => String(s).slice(0, 240))
-            : deterministicPlan.steps,
-        },
-      };
+      });
     } catch (err) {
       clearTimeout(timer);
       lastReason = err?.name === 'AbortError' ? 'UPSTREAM_TIMEOUT' : 'NETWORK_ERR';
+      slot.lastErrorCode = lastReason;
       attemptedSlots.push(`Slot #${slot.slotIndex + 1} (${lastReason})`);
       break;
     }
   }
-  return buildFallback(lastReason, attemptedSlots);
+
+  const isCooldown = lastReason === 'ALL_SLOTS_IN_COOLDOWN_24H';
+  return {
+    ok: false,
+    status: isCooldown ? 'ALL_SLOTS_COOLDOWN' : 'UPSTREAM_ERROR',
+    tab: cleanTab,
+    mode: cleanMode,
+    provenance: isCooldown ? 'cooldown-exhausted' : 'upstream-error',
+    fallbackReason: lastReason,
+    actionRequired: isCooldown
+      ? 'All active Gemini slots hit 429/403 and rotated to COOLDOWN_24H. Reset Cooldowns or hot-swap a key via /admin or Telegram /addkey.'
+      : `Live Gemini call failed (${lastReason}). Check key validity with Test Slot in /admin -> Gemini 24h Key Pool.`,
+    attemptedSlots,
+  };
 }
 
 async function testSlotAsync(slotIndex) {
