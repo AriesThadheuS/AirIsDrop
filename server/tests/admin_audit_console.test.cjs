@@ -629,6 +629,66 @@ async function run() {
     obs._resetForTests();
   });
 
+  await test('Vault diagnostics: GEMINI_KEY_VAULT_SECRET READY vs MISSING_SECRET, persistedCount vs memoryOnlyCount, and zero secret leakage', async () => {
+    const obs = require('../services/observabilityEngine');
+    const pool = require('../config/mysql');
+    const origExec = pool.execute;
+    const prevEnv = process.env.NODE_ENV;
+    const prevVault = process.env.GEMINI_KEY_VAULT_SECRET;
+    const prevAdminVault = process.env.ADMIN_VAULT_KEY;
+
+    try {
+      // 1) Missing secret in production -> MISSING_SECRET in getPoolStatus & /health/ready
+      process.env.NODE_ENV = 'production';
+      delete process.env.GEMINI_KEY_VAULT_SECRET;
+      delete process.env.ADMIN_VAULT_KEY;
+      geminiKeyPool._resetForTests();
+      const diagMissing = geminiKeyPool.getVaultDiagnostics();
+      assert.strictEqual(diagMissing.vaultKeyConfigured, false);
+      assert.strictEqual(diagMissing.vaultStatus, 'MISSING_SECRET');
+      const readyMissing = await obs.getReadinessReport();
+      assert.strictEqual(readyMissing.dependencies.geminiPool.vaultStatus, 'MISSING_SECRET');
+
+      // 2) Secret set -> READY, vaultKeySource=GEMINI_KEY_VAULT_SECRET, persistedCount=1, memoryOnlyCount=0, zero secret leakage
+      process.env.GEMINI_KEY_VAULT_SECRET = 'super-secret-vault-key-never-echo-32ch';
+      geminiKeyPool._resetForTests();
+      pool.execute = async (sql) => {
+        if (sql.includes('CREATE TABLE IF NOT EXISTS gemini_key_pool_slots')) return [[]];
+        if (sql.includes('FROM gemini_key_pool_slots')) return [[]];
+        return [{ affectedRows: 1 }];
+      };
+      const postLayer = adminRoutes.stack.find((l) => l.route && l.route.path === '/gemini-pool/slots' && l.route.methods.post);
+      const postHandler = postLayer.route.stack[postLayer.route.stack.length - 1].handle;
+      const rOk = mockRes();
+      await postHandler({ body: { slotCount: 5, slots: [{ slotIndex: 0, apiKey: 'AIzaSyVAULT_OK_1234' }] } }, rOk);
+      assert.strictEqual(rOk.statusCode, 200);
+      assert.strictEqual(rOk.body.persistedCount, 1);
+      assert.strictEqual(rOk.body.memoryOnlyCount, 0);
+      assert.strictEqual(rOk.body.pool.vaultStatus, 'READY');
+      assert.strictEqual(rOk.body.pool.vaultKeySource, 'GEMINI_KEY_VAULT_SECRET');
+      assert.strictEqual(rOk.body.pool.storageMode, 'mysql-vault');
+      assert.ok(!JSON.stringify(rOk.body).includes('super-secret-vault-key-never-echo-32ch'));
+
+      // 3) DB write failure in dev -> persistedCount=0, memoryOnlyCount=1, ephemeralSavedCount=1
+      process.env.NODE_ENV = 'test';
+      geminiKeyPool._resetForTests();
+      pool.execute = async () => { throw new Error('DB_OFFLINE'); };
+      const rMem = mockRes();
+      await postHandler({ body: { slotCount: 5, slots: [{ slotIndex: 0, apiKey: 'AIzaSyMEM_ONLY_5678' }] } }, rMem);
+      assert.strictEqual(rMem.statusCode, 200);
+      assert.strictEqual(rMem.body.persistedCount, 0);
+      assert.strictEqual(rMem.body.ephemeralSavedCount, 1);
+      assert.strictEqual(rMem.body.memoryOnlyCount, 1);
+      assert.strictEqual(rMem.body.slotResults[0].status, 'MEMORY_ONLY');
+    } finally {
+      pool.execute = origExec;
+      process.env.NODE_ENV = prevEnv;
+      if (prevVault === undefined) delete process.env.GEMINI_KEY_VAULT_SECRET; else process.env.GEMINI_KEY_VAULT_SECRET = prevVault;
+      if (prevAdminVault === undefined) delete process.env.ADMIN_VAULT_KEY; else process.env.ADMIN_VAULT_KEY = prevAdminVault;
+      geminiKeyPool._resetForTests();
+    }
+  });
+
   await test('New Deep-Flow & Telegram admin routes enforce requireAdminPortal', () => {
     const guarded = [
       '/audit/wiring', '/audit/commit-run', '/audit/deep-flows',
@@ -1246,6 +1306,66 @@ async function run() {
     assert.strictEqual(rContain.statusCode, 200);
     assert.strictEqual(rContain.body.status, 'contained');
     obs._resetForTests();
+  });
+
+  await test('Vault diagnostics: GEMINI_KEY_VAULT_SECRET READY vs MISSING_SECRET, persistedCount vs memoryOnlyCount, and zero secret leakage', async () => {
+    const obs = require('../services/observabilityEngine');
+    const pool = require('../config/mysql');
+    const origExec = pool.execute;
+    const prevEnv = process.env.NODE_ENV;
+    const prevVault = process.env.GEMINI_KEY_VAULT_SECRET;
+    const prevAdminVault = process.env.ADMIN_VAULT_KEY;
+
+    try {
+      // 1) Missing secret in production -> MISSING_SECRET in getPoolStatus & /health/ready
+      process.env.NODE_ENV = 'production';
+      delete process.env.GEMINI_KEY_VAULT_SECRET;
+      delete process.env.ADMIN_VAULT_KEY;
+      geminiKeyPool._resetForTests();
+      const diagMissing = geminiKeyPool.getVaultDiagnostics();
+      assert.strictEqual(diagMissing.vaultKeyConfigured, false);
+      assert.strictEqual(diagMissing.vaultStatus, 'MISSING_SECRET');
+      const readyMissing = await obs.getReadinessReport();
+      assert.strictEqual(readyMissing.dependencies.geminiPool.vaultStatus, 'MISSING_SECRET');
+
+      // 2) Secret set -> READY, vaultKeySource=GEMINI_KEY_VAULT_SECRET, persistedCount=1, memoryOnlyCount=0, zero secret leakage
+      process.env.GEMINI_KEY_VAULT_SECRET = 'super-secret-vault-key-never-echo-32ch';
+      geminiKeyPool._resetForTests();
+      pool.execute = async (sql) => {
+        if (sql.includes('CREATE TABLE IF NOT EXISTS gemini_key_pool_slots')) return [[]];
+        if (sql.includes('FROM gemini_key_pool_slots')) return [[]];
+        return [{ affectedRows: 1 }];
+      };
+      const postLayer = adminRoutes.stack.find((l) => l.route && l.route.path === '/gemini-pool/slots' && l.route.methods.post);
+      const postHandler = postLayer.route.stack[postLayer.route.stack.length - 1].handle;
+      const rOk = mockRes();
+      await postHandler({ body: { slotCount: 5, slots: [{ slotIndex: 0, apiKey: 'AIzaSyVAULT_OK_1234' }] } }, rOk);
+      assert.strictEqual(rOk.statusCode, 200);
+      assert.strictEqual(rOk.body.persistedCount, 1);
+      assert.strictEqual(rOk.body.memoryOnlyCount, 0);
+      assert.strictEqual(rOk.body.pool.vaultStatus, 'READY');
+      assert.strictEqual(rOk.body.pool.vaultKeySource, 'GEMINI_KEY_VAULT_SECRET');
+      assert.strictEqual(rOk.body.pool.storageMode, 'mysql-vault');
+      assert.ok(!JSON.stringify(rOk.body).includes('super-secret-vault-key-never-echo-32ch'));
+
+      // 3) DB write failure in dev -> persistedCount=0, memoryOnlyCount=1, ephemeralSavedCount=1
+      process.env.NODE_ENV = 'test';
+      geminiKeyPool._resetForTests();
+      pool.execute = async () => { throw new Error('DB_OFFLINE'); };
+      const rMem = mockRes();
+      await postHandler({ body: { slotCount: 5, slots: [{ slotIndex: 0, apiKey: 'AIzaSyMEM_ONLY_5678' }] } }, rMem);
+      assert.strictEqual(rMem.statusCode, 200);
+      assert.strictEqual(rMem.body.persistedCount, 0);
+      assert.strictEqual(rMem.body.ephemeralSavedCount, 1);
+      assert.strictEqual(rMem.body.memoryOnlyCount, 1);
+      assert.strictEqual(rMem.body.slotResults[0].status, 'MEMORY_ONLY');
+    } finally {
+      pool.execute = origExec;
+      process.env.NODE_ENV = prevEnv;
+      if (prevVault === undefined) delete process.env.GEMINI_KEY_VAULT_SECRET; else process.env.GEMINI_KEY_VAULT_SECRET = prevVault;
+      if (prevAdminVault === undefined) delete process.env.ADMIN_VAULT_KEY; else process.env.ADMIN_VAULT_KEY = prevAdminVault;
+      geminiKeyPool._resetForTests();
+    }
   });
 
   console.log(`\nadmin_audit_console.test.cjs: ${passed} passed, ${failed} failed\n`);

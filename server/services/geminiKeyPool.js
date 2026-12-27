@@ -26,16 +26,45 @@ const MAX_SLOTS = 10;
 // Ephemeral fallback key used ONLY when no env vault/JWT secret is set (dev/test)
 const _ephemeralFallback = crypto.randomBytes(32).toString('hex');
 
+function _resolveVaultEnv() {
+  const candidates = [
+    { key: 'GEMINI_KEY_VAULT_SECRET', val: _cleanEnvValue(process.env.GEMINI_KEY_VAULT_SECRET || '') },
+    { key: 'ADMIN_VAULT_KEY', val: _cleanEnvValue(process.env.ADMIN_VAULT_KEY || '') },
+    { key: 'GEMINI_VAULT_KEY', val: _cleanEnvValue(process.env.GEMINI_VAULT_KEY || '') },
+  ];
+  for (const c of candidates) {
+    if (c.val) return { configured: true, source: c.key, raw: c.val };
+  }
+  const devJwt = process.env.NODE_ENV !== 'production' ? _cleanEnvValue(process.env.JWT_SECRET || '') : '';
+  if (devJwt) return { configured: false, source: 'dev-jwt-fallback', raw: devJwt };
+  return { configured: false, source: 'ephemeral-ram', raw: '' };
+}
+
 function _getVaultSecretRaw() {
-  return _cleanEnvValue(
-    process.env.GEMINI_KEY_VAULT_SECRET ||
-    process.env.ADMIN_VAULT_KEY ||
-    (process.env.NODE_ENV !== 'production' ? (process.env.JWT_SECRET || '') : '')
-  );
+  return _resolveVaultEnv().raw;
 }
 
 function isVaultKeyConfigured() {
-  return Boolean(_cleanEnvValue(process.env.GEMINI_KEY_VAULT_SECRET || process.env.ADMIN_VAULT_KEY || ''));
+  return _resolveVaultEnv().configured;
+}
+
+function getVaultDiagnostics() {
+  const info = _resolveVaultEnv();
+  const fp = info.raw ? crypto.createHash('sha256').update(String(info.raw)).digest('hex').slice(0, 8) : null;
+  let vaultStatus = 'READY';
+  if (!info.configured) {
+    vaultStatus = 'MISSING_SECRET';
+  } else if (_state.dbAvailable === false) {
+    vaultStatus = 'DB_UNAVAILABLE';
+  } else if ((_state.unsealFailures || 0) > 0) {
+    vaultStatus = 'DEGRADED';
+  }
+  return {
+    vaultKeyConfigured: info.configured,
+    vaultKeySource: info.source,
+    vaultKeyFingerprint: fp,
+    vaultStatus,
+  };
 }
 
 function _getSealKey() {
@@ -85,6 +114,8 @@ const _state = {
   activeIndex: 0,
   slots: [],
   hydratedFromDb: false,
+  dbAvailable: null,
+  persistedSlotIndices: new Set(),
   persistedCount: 0,
   storageMode: 'memory-ephemeral',
 };
@@ -269,14 +300,17 @@ async function ensureHydratedFromVault(force = false, now = Date.now()) {
         slot.requestsCount = Number(r.requests_count || 0);
         slot.lastErrorCode = r.last_error_code || null;
         slot.source = dbSource;
+        _state.persistedSlotIndices.add(idx);
       }
       _state.unsealFailures = unsealFailures;
       if (unsealedCount > 0) {
         _state.storageMode = 'mysql-vault';
       }
     }
+    _state.dbAvailable = true;
     _state.hydratedFromDb = true;
   } catch (_) {
+    _state.dbAvailable = false;
     // DB unavailable in offline unit tests or startup race; keep env/memory mode
   }
   return getPoolStatus(now);
@@ -341,6 +375,7 @@ async function configureSlotsAsync(slotEntries = [], slotCount = MIN_SLOTS) {
 
   let savedSlotsCount = 0;
   let persistedCount = 0;
+  let ephemeralSavedCount = 0;
   let vaultError = null;
   const slotResults = [];
 
@@ -354,22 +389,31 @@ async function configureSlotsAsync(slotEntries = [], slotCount = MIN_SLOTS) {
       if (hasKeyInput) savedSlotsCount += 1;
       try {
         await _persistSlotToVault(slot);
-        persistedCount += 1;
+        if (slot.sealedKey) {
+          _state.persistedSlotIndices.add(idx);
+          persistedCount += 1;
+        } else {
+          _state.persistedSlotIndices.delete(idx);
+        }
+        _state.dbAvailable = true;
         slotResults.push({
           slotIndex: idx,
           status: slot.sealedKey ? 'ASSIGNED' : 'CLEARED',
           keyMask: slot.keyMask,
           fingerprint: slot.fingerprint,
-          persisted: true,
+          persisted: Boolean(slot.sealedKey),
         });
       } catch (err) {
         if (err.message === 'GEMINI_KEY_VAULT_SECRET_MISSING') {
           throw err;
         }
+        _state.dbAvailable = false;
+        _state.persistedSlotIndices.delete(idx);
+        if (slot.sealedKey) ephemeralSavedCount += 1;
         vaultError = vaultError || (err?.code || err?.message || 'MYSQL_VAULT_WRITE_FAILED');
         slotResults.push({
           slotIndex: idx,
-          status: 'FAILED',
+          status: slot.sealedKey ? 'MEMORY_ONLY' : 'FAILED',
           keyMask: slot.keyMask,
           fingerprint: slot.fingerprint,
           persisted: false,
@@ -380,6 +424,9 @@ async function configureSlotsAsync(slotEntries = [], slotCount = MIN_SLOTS) {
   }
   try {
     await pool.execute(`DELETE FROM gemini_key_pool_slots WHERE slot_index >= ?`, [_state.slotCount]);
+    for (const k of Array.from(_state.persistedSlotIndices)) {
+      if (k >= _state.slotCount) _state.persistedSlotIndices.delete(k);
+    }
   } catch (_) {
     // Ignore when DB is offline in unit tests
   }
@@ -388,6 +435,8 @@ async function configureSlotsAsync(slotEntries = [], slotCount = MIN_SLOTS) {
     ...status,
     savedSlotsCount,
     persistedCount,
+    ephemeralSavedCount,
+    memoryOnlyCount: status.memoryOnlyCount,
     vaultError,
     slotResults,
   };
@@ -486,12 +535,14 @@ function getPoolStatus(now = Date.now()) {
     const remainingCooldownSec = (s.state === 'COOLDOWN_24H' && s.cooldownUntil)
       ? Math.max(0, Math.ceil((s.cooldownUntil - now) / 1000))
       : 0;
+    const persisted = _state.persistedSlotIndices.has(s.slotIndex);
     return {
       slotIndex: s.slotIndex,
       label: s.label,
       configured,
       hasKey: configured,
       assigned: configured,
+      persistedInVault: persisted,
       keyMask: s.keyMask,
       fingerprint: s.fingerprint || null,
       source: s.source || (configured ? 'env' : 'unassigned'),
@@ -506,6 +557,10 @@ function getPoolStatus(now = Date.now()) {
     };
   });
 
+  const persistedCount = slots.filter((s) => s.hasKey && s.persistedInVault).length;
+  const memoryOnlyCount = slots.filter((s) => s.hasKey && !s.persistedInVault && s.source !== 'env').length;
+  const vaultDiag = getVaultDiagnostics();
+
   return {
     totalSlots: _state.slotCount,
     slotCount: _state.slotCount,
@@ -517,9 +572,13 @@ function getPoolStatus(now = Date.now()) {
     refillWindowMs: _getRefillMs(),
     storageMode: _state.storageMode,
     persistenceSource: _state.storageMode,
-    vaultKeyConfigured: isVaultKeyConfigured(),
+    vaultKeyConfigured: vaultDiag.vaultKeyConfigured,
+    vaultKeySource: vaultDiag.vaultKeySource,
+    vaultKeyFingerprint: vaultDiag.vaultKeyFingerprint,
+    vaultStatus: vaultDiag.vaultStatus,
     hydratedFromVault: Boolean(_state.hydratedFromDb),
-    persistedCount: _state.slots.filter((s) => Boolean(s.sealedKey) && s.source !== 'env').length,
+    persistedCount,
+    memoryOnlyCount,
     unsealFailures: _state.unsealFailures || 0,
     slots,
   };
@@ -1299,6 +1358,8 @@ async function runPromptRequirementAudit({ requirementText = '', source = 'admin
 function _resetForTests() {
   _state.activeIndex = 0;
   _state.hydratedFromDb = false;
+  _state.dbAvailable = null;
+  _state.persistedSlotIndices.clear();
   _overrideFetch = null;
   _loadEnvKeys();
 }
@@ -1308,6 +1369,7 @@ module.exports = {
   MAX_SLOTS,
   DEFAULT_REFILL_MS,
   isVaultKeyConfigured,
+  getVaultDiagnostics,
   ensureHydratedFromVault,
   configureSlots,
   configureSlotsAsync,

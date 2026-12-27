@@ -543,7 +543,15 @@ Promise.all([
     logStructured('INFO', 'server_listening', { port: PORT });
     startSessionCleanup();
     // Hydrate Gemini 24h Key Pool from Aiven MySQL vault on boot (non-blocking)
-    require('./services/geminiKeyPool').ensureHydratedFromVault().catch((err) => {
+    const geminiPoolSvc = require('./services/geminiKeyPool');
+    if (process.env.NODE_ENV === 'production' && !geminiPoolSvc.isVaultKeyConfigured()) {
+      logStructured('WARN', 'gemini_vault_secret_missing_in_prod', {
+        vaultStatus: 'MISSING_SECRET',
+        requiredEnv: 'GEMINI_KEY_VAULT_SECRET',
+        detail: 'Set GEMINI_KEY_VAULT_SECRET (32+ bytes) in Render Environment to persist Gemini keys in MySQL vault.',
+      });
+    }
+    geminiPoolSvc.ensureHydratedFromVault().catch((err) => {
       logStructured('WARN', 'gemini_pool_boot_hydration_failed', { errorMessage: err?.message || 'unknown' });
     });
     // Register Telegram webhook & command menu if configured in production (non-blocking)

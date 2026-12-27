@@ -109,7 +109,14 @@ async function getReadinessReport() {
     signaling: { status: redisEnabled ? 'MULTI_POD_REDIS' : 'SINGLE_POD_MAP' },
     staging: { status: stagingBackend === 'memory' ? 'DEGRADED_MEMORY_FALLBACK' : `DURABLE_${stagingBackend.toUpperCase()}` },
     auth: { status: Boolean((process.env.JWT_SECRET || '').trim()) ? 'CONFIGURED' : 'UNCONFIGURED' },
-    geminiPool: { status: poolSt.activeCount > 0 ? 'ACTIVE' : (poolSt.configuredSlots > 0 ? 'COOLDOWN_24H' : 'UNCONFIGURED'), active: poolSt.activeCount, total: poolSt.configuredSlots },
+    geminiPool: {
+      status: poolSt.activeCount > 0 ? 'ACTIVE' : (poolSt.configuredSlots > 0 ? 'COOLDOWN_24H' : 'UNCONFIGURED'),
+      active: poolSt.activeCount,
+      total: poolSt.configuredSlots,
+      vaultStatus: poolSt.vaultStatus,
+      vaultKeyConfigured: poolSt.vaultKeyConfigured,
+      storageMode: poolSt.storageMode,
+    },
   };
 
   return {

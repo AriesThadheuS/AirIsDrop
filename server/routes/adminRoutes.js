@@ -439,6 +439,8 @@ router.post('/gemini-pool/slots', requireAdminPortal, async (req, res) => {
       status: 'ok',
       savedSlotsCount: poolResult.savedSlotsCount,
       persistedCount: poolResult.persistedCount,
+      ephemeralSavedCount: poolResult.ephemeralSavedCount || 0,
+      memoryOnlyCount: poolResult.memoryOnlyCount || 0,
       vaultError: poolResult.vaultError || null,
       slotResults: poolResult.slotResults || [],
       pool: poolResult,

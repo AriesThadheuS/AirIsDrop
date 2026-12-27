@@ -559,20 +559,27 @@
     const pool = data.pool || data;
     const storageMode = pool.storageMode || pool.persistenceSource || 'memory-ephemeral';
     const vaultConfigured = Boolean(pool.vaultKeyConfigured);
+    const vaultStatus = pool.vaultStatus || (vaultConfigured ? 'READY' : 'MISSING_SECRET');
     panelRoot.appendChild(renderKeyValueCards([
       { label: 'Configured Slots', value: (pool.configuredSlots || 0) + '/' + (pool.totalSlots || 5) },
       { label: 'Active / Cooldown', value: (pool.activeCount || 0) + ' / ' + (pool.cooldownCount || 0) },
-      { label: 'Current Slot', value: 'Slot #' + ((pool.activeIndex || 0) + 1) },
-      { label: 'Persistence Store', value: storageMode + (vaultConfigured ? ' (Vault OK)' : ' (Vault Unset)') },
+      { label: 'Persisted / RAM-Only', value: (pool.persistedCount || 0) + ' MySQL / ' + (pool.memoryOnlyCount || 0) + ' RAM' },
+      { label: 'Vault Status', value: vaultStatus + ' (' + storageMode + ')' },
     ]));
 
     if (!vaultConfigured || storageMode === 'memory-ephemeral' || (pool.unsealFailures || 0) > 0) {
-      const warnBox = makeEl('div', 'mb-4 p-3 rounded-lg border border-amber-600/60 bg-amber-950/40 text-amber-200 text-xs font-mono');
+      const warnBox = makeEl('div', 'mb-4 p-3 rounded-lg border border-amber-600/60 bg-amber-950/40 text-amber-200 text-xs font-mono space-y-1.5');
       const reasons = [];
-      if (!vaultConfigured) reasons.push('GEMINI_KEY_VAULT_SECRET is unset (required in production for durable AES-256-GCM MySQL vault persistence)');
-      if (storageMode === 'memory-ephemeral') reasons.push('storageMode=memory-ephemeral (keys will not survive Render restarts until saved to MySQL vault)');
-      if ((pool.unsealFailures || 0) > 0) reasons.push(pool.unsealFailures + ' stored slot(s) failed to unseal with current vault key');
-      warnBox.textContent = 'VAULT PERSISTENCE WARNING: ' + reasons.join(' | ');
+      if (!vaultConfigured) reasons.push('GEMINI_KEY_VAULT_SECRET is unset (vaultStatus=' + vaultStatus + ').');
+      if (storageMode === 'memory-ephemeral') reasons.push('storageMode=memory-ephemeral (RAM-only slots do NOT survive Render restarts).');
+      if ((pool.unsealFailures || 0) > 0) reasons.push(pool.unsealFailures + ' stored slot(s) failed to unseal with current vault key.');
+      warnBox.appendChild(makeEl('div', 'font-bold text-amber-100', 'VAULT PERSISTENCE WARNING: ' + reasons.join(' | ')));
+      warnBox.appendChild(makeEl('div', 'text-amber-200',
+        'Render Setup (srv-dc6fr497lnhs73f1e7hg): Set GEMINI_KEY_VAULT_SECRET in Environment using:'));
+      warnBox.appendChild(makeEl('div', 'p-2 rounded bg-slate-950 border border-amber-700/50 text-cyan-200 select-all',
+        'node -e "console.log(require(\'crypto\').randomBytes(32).toString(\'hex\'))"'));
+      warnBox.appendChild(makeEl('div', 'text-amber-200',
+        'After saving GEMINI_KEY_VAULT_SECRET and redeploying Render, re-save your Gemini keys here so they persist to Aiven MySQL (RAM-only slots do not migrate automatically).'));
       panelRoot.appendChild(warnBox);
     }
 
@@ -686,6 +693,7 @@
             : (hasKey ? ('ACTIVE · assigned (' + s.keyMask + ')') : 'ACTIVE · unassigned'),
         ];
         if (s.source && s.source !== 'unassigned') slotMetaParts.push('src=' + s.source);
+        if (hasKey && s.source !== 'env') slotMetaParts.push(s.persistedInVault ? 'VAULT_PERSISTED' : 'MEMORY_ONLY');
         if (s.fingerprint) slotMetaParts.push('fp=' + s.fingerprint);
         if (s.verifiedAt) slotMetaParts.push('verified');
         const stateEl = makeEl('div', 'md:col-span-3 text-xs font-mono ' + (isCooldown ? 'text-rose-300' : (hasKey ? 'text-emerald-300' : 'text-slate-400')), slotMetaParts.join(' · '));
@@ -721,8 +729,10 @@
         const slotSummary = (res.slotResults || []).map(function (r) {
           return '#' + (r.slotIndex + 1) + ':' + r.status + (r.status === 'FAILED' ? '(' + (r.reason || 'ERR') + ')' : '·' + r.keyMask);
         }).join(', ');
-        showBanner('HTTP 200 OK · storageMode=' + (res.pool?.storageMode || 'unknown') +
+        showBanner('HTTP 200 OK · vaultStatus=' + (res.pool?.vaultStatus || 'UNKNOWN') +
+          ' · storageMode=' + (res.pool?.storageMode || 'unknown') +
           ' · persistedCount=' + (res.persistedCount ?? 0) +
+          ' · memoryOnlyCount=' + (res.memoryOnlyCount ?? 0) +
           (res.vaultError ? ' · vaultError=' + res.vaultError : '') +
           (slotSummary ? ' · [' + slotSummary + ']' : '') +
           ' (zero raw keys echoed).');
