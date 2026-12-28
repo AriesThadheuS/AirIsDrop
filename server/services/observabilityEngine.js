@@ -38,7 +38,20 @@ const _counters = {
   rumErrors: 0,
   rumSlowNet: 0,
   honeypotHits: 0,
+  unauthorizedBotStarts: 0,
 };
+
+function recordUnauthorizedBotStart(chatIdMasked = 'unknown') {
+  _counters.unauthorizedBotStarts += 1;
+  _rumBuffer.push({
+    type: 'unauthorized_bot_start',
+    page: '@AirIsDrop_Admin_bot',
+    message: `UNAUTHORIZED_START_ATTEMPT from ${String(chatIdMasked).slice(0, 24)}`,
+    networkRttMs: null,
+    timestamp: new Date().toISOString(),
+  });
+  if (_rumBuffer.length > 50) _rumBuffer.shift();
+}
 
 function recordHoneypotHit(routePath = '/unknown', ip = 'unknown') {
   _counters.honeypotHits += 1;
@@ -214,6 +227,12 @@ async function buildEightPillarReport() {
       severity: _counters.honeypotHits > 0 ? 'CRITICAL' : 'OK',
       detail: `honeypotHits=${_counters.honeypotHits}`,
     },
+    {
+      pattern: 'Unauthorized Telegram /start attempts',
+      triggered: _counters.unauthorizedBotStarts > 0,
+      severity: _counters.unauthorizedBotStarts > 0 ? 'WARN' : 'OK',
+      detail: `unauthorizedBotStarts=${_counters.unauthorizedBotStarts}`,
+    },
   ];
 
   const sloAlerts = [];
@@ -268,6 +287,7 @@ async function buildEightPillarReport() {
       rumErrors: _counters.rumErrors,
       rumSlowNet: _counters.rumSlowNet,
       honeypotHits: _counters.honeypotHits,
+      unauthorizedBotStarts: _counters.unauthorizedBotStarts,
       recentRum: _rumBuffer.slice(-10),
     },
     pillar8_incidentPlaybook: {
@@ -287,6 +307,7 @@ module.exports = {
   recordHttpSample,
   recordRumEvent,
   recordHoneypotHit,
+  recordUnauthorizedBotStart,
   getReadinessReport,
   runReconciliationAudit,
   buildEightPillarReport,

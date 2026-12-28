@@ -1050,6 +1050,7 @@
   function updateTelegramToggleUi(tg) {
     if (!telegramToggleBtn || !tg) return;
     state.telegramRemoteEnabled = Boolean(tg.remoteEnabled);
+    state.latestTelegram = tg;
     telegramToggleBtn.textContent = tg.remoteEnabled
       ? 'Telegram Remote: ON (@AirIsDrop_Admin_bot)'
       : 'Telegram Remote: OFF (Desktop Monitor Only)';
@@ -1233,6 +1234,24 @@
         return [m.id, m.layer, m.target, m.status === 'perfect' ? 'PERFECT' : 'ERROR'];
       })
     ));
+
+    const tg = state.latestTelegram;
+    if (tg) {
+      panelRoot.appendChild(makeEl('h3', 'text-sm font-semibold text-slate-300 mt-5 mb-2',
+        'Telegram Bot Liveness & Who Started It (' + (tg.botUsername || '@AirIsDrop_Admin_bot') + ')'));
+      panelRoot.appendChild(renderKeyValueCards([
+        { label: 'Webhook Registered', value: tg.webhookRegistered ? 'YES' : 'NO' },
+        { label: 'Pending Updates', value: tg.pendingUpdateCount || 0 },
+        { label: 'Last Update', value: tg.lastUpdateAt || 'none' },
+        { label: 'Recorded Sessions', value: (tg.startedBy || []).length },
+      ]));
+      panelRoot.appendChild(renderTable(
+        ['Chat (Masked)', 'User', 'Allowlisted', 'Starts', 'Last Action'],
+        (tg.startedBy || []).map(function (s) {
+          return [s.chatIdMasked, s.usernameMasked || s.firstNameMasked || '-', s.allowlisted ? 'YES' : 'NO', s.totalStarts, s.lastAction];
+        })
+      ));
+    }
 
     commitBtn.addEventListener('click', async function () {
       showBanner('Running Commit & Gemini 24h Pool Pipeline Audit...');

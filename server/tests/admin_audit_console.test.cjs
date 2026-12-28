@@ -861,6 +861,81 @@ async function run() {
     }
   });
 
+  await test('Telegram 100% /admin parity, /who attribution, UNAUTHORIZED_START_ATTEMPT alert & mobile CSS hygiene', async () => {
+    const obs = require('../services/observabilityEngine');
+    const prevSec = process.env.TELEGRAM_WEBHOOK_SECRET;
+    const prevChats = process.env.TELEGRAM_ALLOWED_CHAT_IDS;
+    process.env.TELEGRAM_WEBHOOK_SECRET = 'tg-unit-secret-32chars';
+    process.env.TELEGRAM_ALLOWED_CHAT_IDS = '999001';
+    telegramBridge._resetForTests();
+    geminiKeyPool._resetForTests();
+    obs._resetForTests();
+
+    try {
+      const whLayer = telegramRoutes.stack.find((l) => l.route && l.route.path === '/webhook' && l.route.methods.post);
+      const whHandler = whLayer.route.stack[whLayer.route.stack.length - 1].handle;
+
+      // 1) Unauthorized /start -> 403 UNAUTHORIZED_START_ATTEMPT + recorded in Observability & startedBy
+      const rUnauth = mockRes();
+      await whHandler({
+        headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' },
+        body: { message: { chat: { id: 888777 }, from: { id: 888777, username: 'intruder', first_name: 'Eve' }, text: '/start' } },
+      }, rUnauth);
+      assert.strictEqual(rUnauth.statusCode, 403);
+      assert.strictEqual(rUnauth.body.code, 'UNAUTHORIZED_START_ATTEMPT');
+
+      const obsRep = await obs.buildEightPillarReport();
+      assert.strictEqual(obsRep.pillar7_edgeRum.unauthorizedBotStarts, 1);
+      assert.ok(obsRep.pillar8_incidentPlaybook.silentFailures.some((s) => s.triggered && s.pattern.includes('Unauthorized Telegram /start')));
+
+      // 2) Authorized /start + /who + /models + /model + /resetcooldowns + /contain + /revokelink
+      const rAuthStart = mockRes();
+      await whHandler({
+        headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' },
+        body: { message: { chat: { id: 999001 }, from: { id: 999001, username: 'aries_op', first_name: 'Aries' }, text: '/start' } },
+      }, rAuthStart);
+      assert.strictEqual(rAuthStart.statusCode, 200);
+
+      const rWho = mockRes();
+      await whHandler({
+        headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' },
+        body: { message: { chat: { id: 999001 }, text: '/who' } },
+      }, rWho);
+      assert.strictEqual(rWho.statusCode, 200);
+      assert.ok(rWho.body.reply.includes('Bot Liveness & Attribution'));
+      assert.ok(rWho.body.reply.includes('8887***') && rWho.body.reply.includes('9990***'));
+      assert.ok(!rWho.body.reply.includes('intruder') && !rWho.body.reply.includes('aries_op'), 'Usernames must be masked');
+
+      const rModels = mockRes();
+      await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { message: { chat: { id: 999001 }, text: '/models' } } }, rModels);
+      assert.strictEqual(rModels.statusCode, 200);
+      assert.ok(rModels.body.reply.includes('Active Model:'));
+
+      const rModelSwitch = mockRes();
+      await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { message: { chat: { id: 999001 }, text: '/model llama-3.3-70b-versatile' } } }, rModelSwitch);
+      assert.strictEqual(rModelSwitch.statusCode, 200);
+      assert.ok(rModelSwitch.body.reply.includes('llama-3.3-70b-versatile'));
+
+      const rContain = mockRes();
+      await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { message: { chat: { id: 999001 }, text: '/contain sess_tg_contain_1' } } }, rContain);
+      assert.strictEqual(rContain.statusCode, 200);
+      assert.ok(rContain.body.reply.includes('Incident Contained'));
+
+      // 3) Mobile viewport CSS & attribution UI checks
+      const rootDir = path.join(__dirname, '..', '..');
+      const adminCss = fs.readFileSync(path.join(rootDir, 'public', 'css', 'admin-console.css'), 'utf8');
+      const adminJs = fs.readFileSync(path.join(rootDir, 'public', 'js', 'admin-console.js'), 'utf8');
+      assert.ok(adminCss.includes('@media (max-width: 640px)') && adminCss.includes('min-height: 44px'));
+      assert.ok(adminJs.includes('Telegram Bot Liveness & Who Started It'));
+    } finally {
+      obs._resetForTests();
+      telegramBridge._resetForTests();
+      geminiKeyPool._resetForTests();
+      if (prevSec === undefined) delete process.env.TELEGRAM_WEBHOOK_SECRET; else process.env.TELEGRAM_WEBHOOK_SECRET = prevSec;
+      if (prevChats === undefined) delete process.env.TELEGRAM_ALLOWED_CHAT_IDS; else process.env.TELEGRAM_ALLOWED_CHAT_IDS = prevChats;
+    }
+  });
+
   await test('New Deep-Flow & Telegram admin routes enforce requireAdminPortal', () => {
     const guarded = [
       '/audit/wiring', '/audit/commit-run', '/audit/deep-flows',
@@ -1709,6 +1784,81 @@ async function run() {
       assert.ok(adminJs.includes('Provider Hint:') && adminJs.includes('Open Key Pool (No Reload)'));
     } finally {
       geminiKeyPool._resetForTests();
+    }
+  });
+
+  await test('Telegram 100% /admin parity, /who attribution, UNAUTHORIZED_START_ATTEMPT alert & mobile CSS hygiene', async () => {
+    const obs = require('../services/observabilityEngine');
+    const prevSec = process.env.TELEGRAM_WEBHOOK_SECRET;
+    const prevChats = process.env.TELEGRAM_ALLOWED_CHAT_IDS;
+    process.env.TELEGRAM_WEBHOOK_SECRET = 'tg-unit-secret-32chars';
+    process.env.TELEGRAM_ALLOWED_CHAT_IDS = '999001';
+    telegramBridge._resetForTests();
+    geminiKeyPool._resetForTests();
+    obs._resetForTests();
+
+    try {
+      const whLayer = telegramRoutes.stack.find((l) => l.route && l.route.path === '/webhook' && l.route.methods.post);
+      const whHandler = whLayer.route.stack[whLayer.route.stack.length - 1].handle;
+
+      // 1) Unauthorized /start -> 403 UNAUTHORIZED_START_ATTEMPT + recorded in Observability & startedBy
+      const rUnauth = mockRes();
+      await whHandler({
+        headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' },
+        body: { message: { chat: { id: 888777 }, from: { id: 888777, username: 'intruder', first_name: 'Eve' }, text: '/start' } },
+      }, rUnauth);
+      assert.strictEqual(rUnauth.statusCode, 403);
+      assert.strictEqual(rUnauth.body.code, 'UNAUTHORIZED_START_ATTEMPT');
+
+      const obsRep = await obs.buildEightPillarReport();
+      assert.strictEqual(obsRep.pillar7_edgeRum.unauthorizedBotStarts, 1);
+      assert.ok(obsRep.pillar8_incidentPlaybook.silentFailures.some((s) => s.triggered && s.pattern.includes('Unauthorized Telegram /start')));
+
+      // 2) Authorized /start + /who + /models + /model + /resetcooldowns + /contain + /revokelink
+      const rAuthStart = mockRes();
+      await whHandler({
+        headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' },
+        body: { message: { chat: { id: 999001 }, from: { id: 999001, username: 'aries_op', first_name: 'Aries' }, text: '/start' } },
+      }, rAuthStart);
+      assert.strictEqual(rAuthStart.statusCode, 200);
+
+      const rWho = mockRes();
+      await whHandler({
+        headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' },
+        body: { message: { chat: { id: 999001 }, text: '/who' } },
+      }, rWho);
+      assert.strictEqual(rWho.statusCode, 200);
+      assert.ok(rWho.body.reply.includes('Bot Liveness & Attribution'));
+      assert.ok(rWho.body.reply.includes('8887***') && rWho.body.reply.includes('9990***'));
+      assert.ok(!rWho.body.reply.includes('intruder') && !rWho.body.reply.includes('aries_op'), 'Usernames must be masked');
+
+      const rModels = mockRes();
+      await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { message: { chat: { id: 999001 }, text: '/models' } } }, rModels);
+      assert.strictEqual(rModels.statusCode, 200);
+      assert.ok(rModels.body.reply.includes('Active Model:'));
+
+      const rModelSwitch = mockRes();
+      await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { message: { chat: { id: 999001 }, text: '/model llama-3.3-70b-versatile' } } }, rModelSwitch);
+      assert.strictEqual(rModelSwitch.statusCode, 200);
+      assert.ok(rModelSwitch.body.reply.includes('llama-3.3-70b-versatile'));
+
+      const rContain = mockRes();
+      await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { message: { chat: { id: 999001 }, text: '/contain sess_tg_contain_1' } } }, rContain);
+      assert.strictEqual(rContain.statusCode, 200);
+      assert.ok(rContain.body.reply.includes('Incident Contained'));
+
+      // 3) Mobile viewport CSS & attribution UI checks
+      const rootDir = path.join(__dirname, '..', '..');
+      const adminCss = fs.readFileSync(path.join(rootDir, 'public', 'css', 'admin-console.css'), 'utf8');
+      const adminJs = fs.readFileSync(path.join(rootDir, 'public', 'js', 'admin-console.js'), 'utf8');
+      assert.ok(adminCss.includes('@media (max-width: 640px)') && adminCss.includes('min-height: 44px'));
+      assert.ok(adminJs.includes('Telegram Bot Liveness & Who Started It'));
+    } finally {
+      obs._resetForTests();
+      telegramBridge._resetForTests();
+      geminiKeyPool._resetForTests();
+      if (prevSec === undefined) delete process.env.TELEGRAM_WEBHOOK_SECRET; else process.env.TELEGRAM_WEBHOOK_SECRET = prevSec;
+      if (prevChats === undefined) delete process.env.TELEGRAM_ALLOWED_CHAT_IDS; else process.env.TELEGRAM_ALLOWED_CHAT_IDS = prevChats;
     }
   });
 

@@ -998,8 +998,9 @@ router.post('/audit/agent/remediate', requireAdminPortal, async (req, res) => {
 /**
  * GET /api/admin/telegram/status & POST /api/admin/telegram/toggle
  */
-router.get('/telegram/status', requireAdminPortal, (_req, res) => {
-  return res.json({ status: 'ok', telegram: telegramAdminBridge.getTelegramStatus() });
+router.get('/telegram/status', requireAdminPortal, async (_req, res) => {
+  const telegram = await telegramAdminBridge.getBotLivenessStatus();
+  return res.json({ status: 'ok', telegram });
 });
 
 router.post('/telegram/toggle', requireAdminPortal, (req, res) => {
@@ -1362,6 +1363,7 @@ router.post('/incident/contain', requireAdminPortal, async (req, res) => {
     }
     deepFlowAgent.emitAuditEvent('incident_containment', { action, sessionId, actor });
     logStructured('WARN', 'incident_session_quarantined', { sessionId, actor });
+    telegramAdminBridge.notifyOperators(`🛑 Incident Contained on /admin: session ${sessionId} quarantined by ${actor}.`).catch(() => {});
     return res.json({ status: 'contained', action, sessionId });
   }
   if (action === 'audit_export') {

@@ -13,6 +13,9 @@
  * ============================================================
  */
 
+const crypto = require('crypto');
+const pool = require('../config/mysql');
+const stagingAdapter = require('../storage/stagingAdapter');
 const { timingSafeTokenEqual } = require('../middleware/authMiddleware');
 const geminiKeyPool = require('./geminiKeyPool');
 const deepFlowAgent = require('./deepFlowAgent');
@@ -21,14 +24,54 @@ const { logStructured } = require('./logger');
 
 const _state = {
   remoteEnabled: true,
+  selectedModel: 'gemini-2.5-flash',
   lastUpdatedAt: new Date().toISOString(),
   lastUpdatedBy: 'system',
   awaitingKeyChats: new Set(),
   awaitingPromptAuditChats: new Set(),
+  botUsername: '@AirIsDrop_Admin_bot',
   webhookRegistered: false,
+  pendingUpdateCount: 0,
+  pollingFallbackActive: false,
   lastWebhookError: null,
   lastUpdateAt: null,
+  sessions: new Map(), // chatHash -> masked attribution
 };
+
+function _maskIdentifier(raw, visible = 2) {
+  const s = String(raw || '').trim();
+  if (!s) return '***';
+  if (s.length <= visible) return '***';
+  return s.slice(0, visible) + '***';
+}
+
+function _recordSessionAttribution(update = {}, action = '/unknown', allowlisted = false) {
+  const msg = update.message || update.callback_query?.message || {};
+  const from = update.callback_query?.from || msg.from || msg.chat || {};
+  const chatId = msg.chat?.id ?? from.id;
+  if (!chatId) return null;
+  const chatHash = crypto.createHash('sha256').update(String(chatId)).digest('hex').slice(0, 10);
+  const nowIso = new Date().toISOString();
+  const existing = _state.sessions.get(chatHash);
+  const isStart = String(action || '').toLowerCase().startsWith('/start');
+  const rec = {
+    chatHash,
+    chatIdMasked: String(chatId).slice(0, 4) + '***',
+    usernameMasked: from.username ? '@' + _maskIdentifier(from.username, 2) : null,
+    firstNameMasked: from.first_name ? _maskIdentifier(from.first_name, 1) : null,
+    allowlisted: Boolean(allowlisted),
+    startedAt: existing?.startedAt || nowIso,
+    lastSeenAt: nowIso,
+    lastAction: String(action || '').slice(0, 48),
+    totalStarts: (existing?.totalStarts || 0) + (isStart ? 1 : 0),
+  };
+  _state.sessions.set(chatHash, rec);
+  if (_state.sessions.size > 50) {
+    const firstKey = _state.sessions.keys().next().value;
+    _state.sessions.delete(firstKey);
+  }
+  return rec;
+}
 
 function _cleanEnvStr(val) {
   if (typeof val !== 'string') return '';
@@ -69,19 +112,45 @@ function verifyWebhookSecret(headerToken) {
 
 function getTelegramStatus() {
   const allowed = _getAllowedChatIds();
+  const sessions = Array.from(_state.sessions.values()).slice(-15);
   return {
     botHandle: '@AirIsDrop_Admin_bot',
+    botUsername: _state.botUsername || '@AirIsDrop_Admin_bot',
     remoteEnabled: _state.remoteEnabled,
+    selectedModel: _state.selectedModel,
     modeLabel: _state.remoteEnabled ? 'ON (Remote Control Active)' : 'OFF (Desktop Monitor Only)',
     botTokenConfigured: Boolean(_cleanEnvStr(process.env.TELEGRAM_BOT_TOKEN || '')),
     webhookSecretConfigured: Boolean(_cleanEnvStr(process.env.TELEGRAM_WEBHOOK_SECRET || '')),
     webhookRegistered: Boolean(_state.webhookRegistered),
+    pendingUpdateCount: _state.pendingUpdateCount || 0,
+    pollingFallbackActive: Boolean(_state.pollingFallbackActive),
     lastWebhookError: _state.lastWebhookError || null,
     lastUpdateAt: _state.lastUpdateAt || null,
     allowedChatsCount: allowed.size,
     lastUpdatedAt: _state.lastUpdatedAt,
     lastUpdatedBy: _state.lastUpdatedBy,
+    startedBy: sessions,
   };
+}
+
+async function getBotLivenessStatus() {
+  const token = _cleanEnvStr(process.env.TELEGRAM_BOT_TOKEN || '');
+  if (token && process.env.NODE_ENV !== 'test') {
+    const [meRes, whRes] = await Promise.all([
+      _telegramApiCall('getMe', {}),
+      _telegramApiCall('getWebhookInfo', {}),
+    ]);
+    if (meRes.ok && meRes.data?.result?.username) {
+      _state.botUsername = '@' + meRes.data.result.username;
+    }
+    if (whRes.ok && whRes.data?.result) {
+      const info = whRes.data.result;
+      _state.webhookRegistered = Boolean(info.url);
+      _state.pendingUpdateCount = Number(info.pending_update_count || 0);
+      _state.lastWebhookError = info.last_error_message ? String(info.last_error_message).slice(0, 160) : null;
+    }
+  }
+  return getTelegramStatus();
 }
 
 function setTelegramRemoteEnabled(enabled, actor = 'admin_auditor') {
@@ -119,7 +188,13 @@ function buildInlineKeyboard() {
         { text: 'Prompt Audit (14+ yr)', callback_data: '/prompt_audit' },
       ],
       [
+        { text: 'Models', callback_data: '/models' },
+        { text: 'Test Slot #1', callback_data: '/testslot 1' },
+        { text: 'Reset Cooldowns', callback_data: '/resetcooldowns' },
+      ],
+      [
         { text: 'Reconcile', callback_data: '/reconcile' },
+        { text: 'Who / Liveness', callback_data: '/who' },
         { text: 'Toggle Remote', callback_data: '/toggle off' },
       ],
     ],
@@ -179,22 +254,45 @@ async function ensureTelegramWebhookRegistered(webhookUrl = null) {
 }
 
 async function sendTelegramMessage(chatId, text, replyMarkup = null) {
-  const token = (process.env.TELEGRAM_BOT_TOKEN || '').trim();
+  const token = _cleanEnvStr(process.env.TELEGRAM_BOT_TOKEN || '');
   if (!token || !chatId || process.env.NODE_ENV === 'test') return { sent: false, reason: 'SKIPPED_TEST_OR_NO_TOKEN' };
+  const full = String(text || '');
+  const chunks = [];
+  for (let i = 0; i < full.length || i === 0; i += 3850) {
+    chunks.push(full.slice(i, i + 3850));
+  }
   try {
-    const resp = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: chatId,
-        text: String(text || '').slice(0, 3900),
-        ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
-      }),
-    });
-    return { sent: resp.ok, status: resp.status };
+    let lastStatus = 200;
+    let allOk = true;
+    for (let idx = 0; idx < chunks.length; idx++) {
+      const isLast = idx === chunks.length - 1;
+      const resp = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: chatId,
+          text: chunks[idx],
+          ...(isLast && replyMarkup ? { reply_markup: replyMarkup } : {}),
+        }),
+      });
+      lastStatus = resp.status;
+      if (!resp.ok) allOk = false;
+    }
+    return { sent: allOk, status: lastStatus, chunks: chunks.length };
   } catch (err) {
     return { sent: false, reason: err.message };
   }
+}
+
+async function notifyOperators(text) {
+  if (!_state.remoteEnabled) return { sentCount: 0, skipped: 'REMOTE_OFF' };
+  const allowed = Array.from(_getAllowedChatIds());
+  let sentCount = 0;
+  for (const chatId of allowed) {
+    const res = await sendTelegramMessage(chatId, text);
+    if (res.sent) sentCount += 1;
+  }
+  return { sentCount };
 }
 
 const TAB_COMMAND_MAP = {
@@ -261,9 +359,28 @@ async function handleUpdate(update = {}) {
     if (!chatId) {
       return { ok: false, status: 400, reply: 'Missing chat_id' };
     }
-    if (!isChatAuthorized(chatId)) {
-      logStructured('WARN', 'telegram_unauthorized_chat', { chatId: String(chatId).slice(0, 4) + '***' });
-      return { ok: false, status: 403, reply: 'Unauthorized Telegram chat ID.' };
+    const allowed = isChatAuthorized(chatId);
+    const cmdPreview = (rawText.split(/\s+/)[0] || '/unknown').toLowerCase().split('@')[0];
+    const attribution = _recordSessionAttribution(update, cmdPreview, allowed);
+
+    if (!allowed) {
+      const isStart = cmdPreview === '/start';
+      if (isStart) {
+        if (attribution) attribution.lastAction = 'UNAUTHORIZED_START_ATTEMPT';
+        observabilityEngine.recordUnauthorizedBotStart(attribution?.chatIdMasked || 'unknown');
+        deepFlowAgent.emitAuditEvent('telegram_unauthorized_start', {
+          code: 'UNAUTHORIZED_START_ATTEMPT',
+          chatIdMasked: attribution?.chatIdMasked || 'unknown',
+          usernameMasked: attribution?.usernameMasked || null,
+        });
+        logStructured('WARN', 'telegram_unauthorized_start', {
+          code: 'UNAUTHORIZED_START_ATTEMPT',
+          chatId: String(chatId).slice(0, 4) + '***',
+        });
+      } else {
+        logStructured('WARN', 'telegram_unauthorized_chat', { chatId: String(chatId).slice(0, 4) + '***' });
+      }
+      return { ok: false, status: 403, code: isStart ? 'UNAUTHORIZED_START_ATTEMPT' : 'UNAUTHORIZED_CHAT', reply: 'Unauthorized Telegram chat ID.' };
     }
 
     if (!_state.remoteEnabled) {
@@ -327,6 +444,7 @@ async function handleUpdate(update = {}) {
       const diag = await geminiKeyPool.runAdminAiDiagnosis({
         tab,
         mode: 'audit',
+        model: _state.selectedModel,
         summary: { tab, source: 'telegram' },
         faults: [],
         flowContext: {
@@ -342,6 +460,7 @@ async function handleUpdate(update = {}) {
       const diag = await geminiKeyPool.runAdminAiDiagnosis({
         tab: targetTab,
         mode,
+        model: _state.selectedModel,
         summary: { tab: targetTab, source: 'telegram' },
         faults: [],
         flowContext: {
@@ -351,6 +470,60 @@ async function handleUpdate(update = {}) {
         },
       });
       reply = _formatAiDiagnosisForTelegram(diag);
+    } else if (cmd === '/models') {
+      const res = await geminiKeyPool.listAvailableModelsAsync();
+      const list = (res.models || []).map((m) => `• ${m.id}`).join('\n');
+      reply = [`🧠 Active Model: ${_state.selectedModel} (${res.provider || 'auto'})`, list, 'Switch with: /model <modelId>'].join('\n');
+    } else if (cmd === '/model') {
+      const nextModel = String(parts[1] || '').trim();
+      if (!nextModel) {
+        reply = `Active model: ${_state.selectedModel}. Usage: /model <modelId>`;
+      } else {
+        _state.selectedModel = nextModel.slice(0, 64);
+        reply = `✅ Telegram remote AI model switched to: ${_state.selectedModel}`;
+      }
+    } else if (cmd === '/testslot') {
+      const slotIdx = Math.max(0, Math.min(9, (Number(parts[1] || 1) || 1) - 1));
+      const res = await geminiKeyPool.testSlotAsync(slotIdx);
+      reply = res.ok
+        ? `✅ Slot #${slotIdx + 1} (${res.provider}) ping OK (${res.keyMask}, verifiedAt=${res.verifiedAt})`
+        : `⚠ Slot #${slotIdx + 1} ping: ${res.code} — ${res.message}`;
+    } else if (cmd === '/resetcooldowns') {
+      const res = await geminiKeyPool.resetCooldownsAsync();
+      reply = `🔄 Reset ${res.resetCount} cooldown(s); ${res.pool ? res.pool.activeCount : res.status.activeCount} ACTIVE.`;
+    } else if (cmd === '/who') {
+      const st = await getBotLivenessStatus();
+      const lines = (st.startedBy || []).map((s) =>
+        `• ${s.chatIdMasked} (${s.usernameMasked || s.firstNameMasked || 'op'}) · allow=${s.allowlisted} · starts=${s.totalStarts} · last=${s.lastAction}`
+      );
+      reply = [
+        `👁 Bot Liveness & Attribution (${st.botUsername})`,
+        `• WebhookRegistered=${st.webhookRegistered} | Pending=${st.pendingUpdateCount} | LastUpdate=${st.lastUpdateAt || 'none'}`,
+        ...(lines.length ? lines : ['• No recorded sessions yet.']),
+      ].join('\n');
+    } else if (cmd === '/contain') {
+      const sessionId = String(parts[1] || '').trim();
+      if (!/^[a-zA-Z0-9_-]{8,64}$/.test(sessionId)) {
+        reply = 'Usage: /contain <sessionId>';
+      } else {
+        try {
+          await pool.execute(`UPDATE encrypted_sessions SET status = 'REVOKED', updated_at = NOW() WHERE session_id = ?`, [sessionId]);
+          await stagingAdapter.del(sessionId).catch(() => {});
+        } catch (_) {}
+        deepFlowAgent.emitAuditEvent('incident_containment', { action: 'quarantine_session', sessionId, actor: 'telegram_bot' });
+        reply = `🛑 Incident Contained: session ${sessionId} quarantined (REVOKED + staging purged).`;
+      }
+    } else if (cmd === '/revokelink') {
+      const sessionId = String(parts[1] || '').trim();
+      if (!/^[a-zA-Z0-9_-]{8,64}$/.test(sessionId)) {
+        reply = 'Usage: /revokelink <sessionId>';
+      } else {
+        try {
+          await pool.execute(`UPDATE encrypted_sessions SET status = 'REVOKED', updated_at = NOW() WHERE session_id = ?`, [sessionId]);
+          await stagingAdapter.del(sessionId).catch(() => {});
+        } catch (_) {}
+        reply = `🔗 Share link for session ${sessionId} revoked.`;
+      }
     } else if (cmd === '/prompt_audit') {
       const reqText = rawText.replace(/^\/prompt_audit(?:@\S+)?\s*/i, '').trim();
       if (!reqText) {
@@ -480,9 +653,12 @@ async function handleUpdate(update = {}) {
 
 function _resetForTests() {
   _state.remoteEnabled = true;
+  _state.selectedModel = 'gemini-2.5-flash';
   _state.awaitingKeyChats.clear();
   _state.awaitingPromptAuditChats.clear();
+  _state.sessions.clear();
   _state.webhookRegistered = false;
+  _state.pendingUpdateCount = 0;
   _state.lastWebhookError = null;
 }
 
@@ -491,8 +667,10 @@ module.exports = {
   isWebhookSecretMissingInProd,
   verifyWebhookSecret,
   getTelegramStatus,
+  getBotLivenessStatus,
   setTelegramRemoteEnabled,
   ensureTelegramWebhookRegistered,
+  notifyOperators,
   handleUpdate,
   _resetForTests,
 };

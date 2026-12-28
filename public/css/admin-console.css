@@ -391,3 +391,29 @@ body.admin-body {
 .hidden {
   display: none !important;
 }
+
+@media (max-width: 640px) {
+  .admin-main {
+    padding: 16px 12px 48px;
+  }
+  .admin-deploy-strip,
+  .admin-ai-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .admin-deploy-meta {
+    width: 100%;
+    min-width: 0;
+  }
+  .admin-ai-card,
+  .admin-diag-box {
+    font-size: 0.85rem;
+    line-height: 1.5;
+  }
+  .admin-btn-ai,
+  .admin-btn-fix,
+  .admin-btn-vault {
+    min-height: 44px;
+    width: 100%;
+  }
+}
