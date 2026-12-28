@@ -85,8 +85,49 @@ async function run() {
     assert.strictEqual(r3.reason, 'NONCE_NOT_FOUND_OR_REPLAYED');
     console.log('  ✅  Sequential replay blocked via Redis INCR counter');
 
-    console.log('\nredis_nonce_distributed.test.cjs: 2 passed, 0 failed\n');
+    // 4) RateLimiter formatRedisError (handles AggregateError with empty message) & rediss:// TLS opts
+    const prevNodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'test';
+    const rl = require('../middleware/rateLimiter');
+    try {
+      const aggErr = new AggregateError([Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:6379'), { code: 'ECONNREFUSED' })], '');
+      const fmtAgg = rl.formatRedisError(aggErr);
+      assert.ok(fmtAgg.includes('ECONNREFUSED'), `Expected non-empty ECONNREFUSED diagnostic, got "${fmtAgg}"`);
+      assert.strictEqual(rl.formatRedisError(new Error('')), 'Error');
+      assert.strictEqual(rl.formatRedisError(null), 'UNKNOWN_REDIS_ERROR');
+
+      const tlsOpts = rl._buildRedisClientOptions('rediss://default:secret@valkey.example:25061');
+      assert.ok(tlsOpts.tls && tlsOpts.tls.rejectUnauthorized === true, 'rediss:// must enable TLS verification by default');
+      assert.strictEqual(tlsOpts.maxRetriesPerRequest, 2);
+      assert.strictEqual(tlsOpts.enableOfflineQueue, false);
+
+      const plainOpts = rl._buildRedisClientOptions('redis://localhost:6379');
+      assert.strictEqual(plainOpts.tls, undefined, 'redis:// must not attach tls options');
+
+      // 5) Rate-limiter middlewares fail-open (call next) instead of returning 429 when Redis is unavailable
+      for (const [name, mw] of [
+        ['authLimiterMiddleware', rl.authLimiterMiddleware],
+        ['apiLimiterMiddleware', rl.apiLimiterMiddleware],
+        ['healthLimiterMiddleware', rl.healthLimiterMiddleware],
+        ['biometricLimiter', rl.biometricLimiter],
+      ]) {
+        let nextCalled = false;
+        await mw({ ip: '198.51.100.42', path: '/api/auth/login', headers: {} }, {
+          setHeader() {},
+          status() { throw new Error(`${name} should not return 429 when Redis is not rate-limiting`); },
+        }, () => { nextCalled = true; });
+        assert.strictEqual(nextCalled, true, `${name} must allow request in-memory or fail-open`);
+      }
+      console.log('  ✅  RateLimiter AggregateError formatting, rediss:// TLS opts, and fallback verified');
+    } finally {
+      rl.closeRateLimiters();
+      if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = prevNodeEnv;
+    }
+
+    console.log('\nredis_nonce_distributed.test.cjs: 4 passed, 0 failed\n');
   } finally {
+    try { require('../middleware/rateLimiter').closeRateLimiters(); } catch (_) {}
     bio._setRedisClientForTests(null);
     if (prevRedis === undefined) delete process.env.REDIS_ENABLED;
     else process.env.REDIS_ENABLED = prevRedis;

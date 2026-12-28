@@ -26,10 +26,9 @@ const Redis = require('ioredis');
 const { timingSafeTokenEqual } = require('./authMiddleware');
 const { RateLimiterRedis, RateLimiterMemory } = require('rate-limiter-flexible');
 
-// Get Redis configuration (sessionStore already uses this)
 const redisHost = process.env.REDIS_HOST || 'localhost';
-const redisPort = process.env.REDIS_PORT || 6379;
-const redisDB = 1; // Use separate DB from session store (DB 0)
+const redisPort = parseInt(process.env.REDIS_PORT, 10) || 6379;
+const redisDB = 1; // Use separate DB when connecting via host/port
 
 let redisClient = null;
 let rateLimiterAuth = null;
@@ -39,42 +38,105 @@ let rateLimiterSession = null;
 // SEC-P2C: Dedicated biometric grab/ungrab limiter — prevents brute-force similarity attacks
 let rateLimiterBiometric = null;
 
+let _lastErrorLogAt = 0;
+let _lastErrorKey = '';
+
+/**
+ * Format Redis/Valkey errors safely (handles Node 20+ AggregateError where err.message is "").
+ * Never includes connection strings, URLs, or credentials.
+ */
+function formatRedisError(err) {
+  if (!err) return 'UNKNOWN_REDIS_ERROR';
+  const nested = Array.isArray(err.errors) && err.errors.length > 0 ? err.errors[0] : null;
+  const code = err.code || nested?.code || '';
+  const msg = (err.message && String(err.message).trim()) || (nested?.message && String(nested.message).trim()) || '';
+  const name = err.name || 'RedisError';
+  if (code && msg && !msg.includes(code)) return `${code}: ${msg}`;
+  return code || msg || name || String(err);
+}
+
+function _buildRedisClientOptions(redisUrl) {
+  const baseOpts = {
+    retryStrategy: (times) => Math.min(times * 200, 5000),
+    maxRetriesPerRequest: 2,
+    enableOfflineQueue: false,
+    connectTimeout: 5000,
+    connectionName: 'airisdrop-ratelimiter',
+  };
+  if (redisUrl && redisUrl.startsWith('rediss://')) {
+    baseOpts.tls = {
+      rejectUnauthorized: process.env.REDIS_TLS_REJECT_UNAUTHORIZED !== 'false',
+    };
+  }
+  return baseOpts;
+}
+
 /**
  * Initialize Redis connection and rate limiters.
- * Falls back to in-memory if Redis unavailable.
+ * Falls back to in-memory if Redis unavailable or disabled.
  */
 function initializeRateLimiters() {
-  if (process.env.NODE_ENV === 'production' && !process.env.REDIS_HOST && !process.env.REDIS_URL) {
-    console.info('[RateLimiter] REDIS_HOST not configured in production — using in-memory rate limiters');
+  if (redisClient) {
+    closeRateLimiters();
+  }
+  const redisUrl = (process.env.REDIS_URL || '').trim();
+  const hasRedisTarget = Boolean(redisUrl || (process.env.REDIS_HOST || '').trim());
+
+  if (process.env.REDIS_ENABLED === 'false') {
+    console.info('[RateLimiter] REDIS_ENABLED=false — using in-memory rate limiters');
+    initializeInMemoryLimiters();
+    return;
+  }
+
+  if (process.env.NODE_ENV === 'production' && !hasRedisTarget) {
+    console.info('[RateLimiter] REDIS_URL/REDIS_HOST not configured in production — using in-memory rate limiters');
+    initializeInMemoryLimiters();
+    return;
+  }
+
+  if (process.env.NODE_ENV === 'test' && !hasRedisTarget) {
     initializeInMemoryLimiters();
     return;
   }
 
   try {
-    // Attempt Redis connection
-    redisClient = new Redis({
-      host: redisHost,
-      port: redisPort,
-      db: redisDB,
-      retryStrategy: (times) => {
-        const delay = Math.min(times * 50, 2000);
-        return delay;
-      },
-      maxRetriesPerRequest: null, // Allow unlimited retries for rate limiter
-      enableOfflineQueue: false,
-    });
+    const opts = _buildRedisClientOptions(redisUrl);
+    redisClient = redisUrl
+      ? new Redis(redisUrl, opts)
+      : new Redis({
+          ...opts,
+          host: redisHost,
+          port: redisPort,
+          db: redisDB,
+        });
 
     redisClient.on('error', (err) => {
-      console.warn(`[RateLimiter] Redis error: ${err.message} — falling back to in-memory`);
+      const formatted = formatRedisError(err);
+      const now = Date.now();
+      // Deduplicate noisy reconnect logs (30s window per distinct error)
+      if (formatted !== _lastErrorKey || now - _lastErrorLogAt > 30000) {
+        _lastErrorKey = formatted;
+        _lastErrorLogAt = now;
+        console.warn(`[RateLimiter] Redis error: ${formatted} — using in-memory insurance fallback`);
+      }
     });
 
     redisClient.on('connect', () => {
-      console.log('[RateLimiter] Redis connected successfully');
+      _lastErrorKey = '';
+      console.log('[RateLimiter] Redis/Valkey connected successfully');
     });
+
+    // In-memory insurance limiters ensure automatic seamless fallback on transient Redis blips
+    const insAuth = new RateLimiterMemory({ points: 5, duration: 15 * 60 });
+    const insSession = new RateLimiterMemory({ points: 10, duration: 60 });
+    const insApi = new RateLimiterMemory({ points: 100, duration: 60 });
+    const insHealth = new RateLimiterMemory({ points: 200, duration: 60 });
+    const insBiometric = new RateLimiterMemory({ points: 10, duration: 60 });
 
     // Auth limiter: 5 requests per 15 minutes per IP
     rateLimiterAuth = new RateLimiterRedis({
       storeClient: redisClient,
+      insuranceLimiter: insAuth,
       points: 5,
       duration: 15 * 60, // 15 minutes
       blockDurationMs: 15 * 60 * 1000, // Block for 15 minutes if exceeded
@@ -86,6 +148,7 @@ function initializeRateLimiters() {
     // Session limiter: 10 requests per minute per authenticated user
     rateLimiterSession = new RateLimiterRedis({
       storeClient: redisClient,
+      insuranceLimiter: insSession,
       points: 10,
       duration: 60, // 1 minute
       keyPrefix: 'rate_limit:session:',
@@ -96,6 +159,7 @@ function initializeRateLimiters() {
     // API limiter: 100 requests per minute per IP
     rateLimiterApi = new RateLimiterRedis({
       storeClient: redisClient,
+      insuranceLimiter: insApi,
       points: 100,
       duration: 60, // 1 minute
       keyPrefix: 'rate_limit:api:',
@@ -106,6 +170,7 @@ function initializeRateLimiters() {
     // Health limiter: 200 requests per minute per IP
     rateLimiterHealth = new RateLimiterRedis({
       storeClient: redisClient,
+      insuranceLimiter: insHealth,
       points: 200,
       duration: 60,
       keyPrefix: 'rate_limit:health:',
@@ -118,6 +183,7 @@ function initializeRateLimiters() {
     // Keyed by userId (not just IP) so a user rotating IPs/proxies is still rate-limited.
     rateLimiterBiometric = new RateLimiterRedis({
       storeClient: redisClient,
+      insuranceLimiter: insBiometric,
       points: 10,
       duration: 60,
       keyPrefix: 'rate_limit:biometric:',
@@ -125,9 +191,9 @@ function initializeRateLimiters() {
       inmemoryBlockDurationMs: 60 * 1000,
     });
 
-    console.log('[RateLimiter] Redis-backed distributed rate limiters initialized');
+    console.log('[RateLimiter] Redis/Valkey-backed distributed rate limiters initialized');
   } catch (err) {
-    console.warn(`[RateLimiter] Redis init failed: ${err.message} — using in-memory limiters`);
+    console.warn(`[RateLimiter] Redis init failed: ${formatRedisError(err)} — using in-memory limiters`);
     initializeInMemoryLimiters();
   }
 }
@@ -250,15 +316,19 @@ async function authLimiterMiddleware(req, res, next) {
 
     next();
   } catch (err) {
-    // BUG-033 FIX: Consolidated single response (old code had two identical branches)
-    const retryAfter = Math.ceil((err.msBeforeNext || 900000) / 1000);
-    res.setHeader('Retry-After', retryAfter);
-    res.status(429).json({
-      error: 'Too many authentication attempts. Please try again later.',
-      retryAfter,
-      code: 'RATE_LIMIT_EXCEEDED',
-    });
-    console.warn(`[RateLimiter] Auth limit exceeded IP=${req.ip} retryAfter=${retryAfter}s`);
+    if (typeof err?.msBeforeNext === 'number') {
+      // BUG-033 FIX: Consolidated single response (old code had two identical branches)
+      const retryAfter = Math.ceil(err.msBeforeNext / 1000);
+      res.setHeader('Retry-After', retryAfter);
+      console.warn(`[RateLimiter] Auth limit exceeded IP=${req.ip} retryAfter=${retryAfter}s`);
+      return res.status(429).json({
+        error: 'Too many authentication attempts. Please try again later.',
+        retryAfter,
+        code: 'RATE_LIMIT_EXCEEDED',
+      });
+    }
+    console.warn(`[RateLimiter] authLimiter backend error (fail-open): ${formatRedisError(err)}`);
+    next();
   }
 }
 
@@ -281,11 +351,15 @@ async function sessionLimiterMiddleware(req, res, next) {
 
     next();
   } catch (err) {
-    res.status(429).json({
-      error: 'Too many session creation requests. Please try again later.',
-      retryAfter: Math.ceil(err.msBeforeNext / 1000),
-    });
-    console.warn(`[RateLimiter] Session limit exceeded for user: ${req.user?.uid}`);
+    if (typeof err?.msBeforeNext === 'number') {
+      console.warn(`[RateLimiter] Session limit exceeded for user: ${req.user?.uid}`);
+      return res.status(429).json({
+        error: 'Too many session creation requests. Please try again later.',
+        retryAfter: Math.ceil(err.msBeforeNext / 1000),
+      });
+    }
+    console.warn(`[RateLimiter] sessionLimiter backend error (fail-open): ${formatRedisError(err)}`);
+    next();
   }
 }
 
@@ -315,7 +389,7 @@ async function apiLimiterMiddleware(req, res, next) {
         retryAfter: Math.ceil(err.msBeforeNext / 1000),
       });
     }
-    console.warn('[RateLimiter] apiLimiter backend error (fail-open):', err?.message || err);
+    console.warn(`[RateLimiter] apiLimiter backend error (fail-open): ${formatRedisError(err)}`);
     next();
   }
 }
@@ -343,10 +417,14 @@ async function healthLimiterMiddleware(req, res, next) {
 
     next();
   } catch (err) {
-    res.status(429).json({
-      error: 'Health check rate limit exceeded.',
-      retryAfter: Math.ceil(err.msBeforeNext / 1000),
-    });
+    if (typeof err?.msBeforeNext === 'number') {
+      return res.status(429).json({
+        error: 'Health check rate limit exceeded.',
+        retryAfter: Math.ceil(err.msBeforeNext / 1000),
+      });
+    }
+    console.warn(`[RateLimiter] healthLimiter backend error (fail-open): ${formatRedisError(err)}`);
+    next();
   }
 }
 
@@ -390,7 +468,7 @@ async function biometricLimiterMiddleware(req, res, next) {
       });
     }
     // Redis/store backend error — fail-open to avoid blocking legitimate users
-    console.warn('[RateLimiter] biometricLimiter backend error (fail-open):', err?.message || err);
+    console.warn(`[RateLimiter] biometricLimiter backend error (fail-open): ${formatRedisError(err)}`);
     next();
   }
 }
@@ -401,6 +479,7 @@ async function biometricLimiterMiddleware(req, res, next) {
 function closeRateLimiters() {
   if (redisClient) {
     redisClient.disconnect();
+    redisClient = null;
     console.log('[RateLimiter] Redis connection closed');
   }
 }
@@ -412,6 +491,8 @@ module.exports = {
   healthLimiterMiddleware,
   closeRateLimiters,
   initializeRateLimiters,
+  formatRedisError,
+  _buildRedisClientOptions,
   // BUG-043 FIX: Alias exports matching the destructuring in server.js
   authLimiter:    authLimiterMiddleware,
   apiLimiter:     apiLimiterMiddleware,

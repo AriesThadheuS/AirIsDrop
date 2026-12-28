@@ -48,7 +48,7 @@ if (!admin || !admin.apps || admin.apps.length === 0) {
 } else {
   console.log('[SECURITY] âœ… Firebase Admin SDK ready â€” token verification active.');
 }
-const { authLimiter, apiLimiter, healthLimiter } = require('./middleware/rateLimiter');
+const { authLimiter, apiLimiter, healthLimiter, closeRateLimiters } = require('./middleware/rateLimiter');
 const { correlationMiddleware } = require('./middleware/correlation');
 const { sanitizeRequestForLogging } = require('./middleware/telemetrySanitizer');
 const { extractRefreshToken } = require('./middleware/refreshToken');
@@ -83,29 +83,34 @@ const _redisSignalingOpts = {
   connectTimeout:       5000,
 };
 function _buildSignalingRedis(connectionName) {
-  if (skipRedisInProd) return null;
-  if (process.env.REDIS_URL) {
-    return new Redis(process.env.REDIS_URL, {
+  if (skipRedisInProd || process.env.REDIS_ENABLED === 'false') return null;
+  const redisUrl = (process.env.REDIS_URL || '').trim();
+  if (redisUrl) {
+    const opts = {
       retryStrategy: _redisSignalingOpts.retryStrategy,
       enableOfflineQueue: false,
       lazyConnect: true,
       connectTimeout: 5000,
       connectionName,
-    });
+    };
+    if (redisUrl.startsWith('rediss://')) {
+      opts.tls = { rejectUnauthorized: process.env.REDIS_TLS_REJECT_UNAUTHORIZED !== 'false' };
+    }
+    return new Redis(redisUrl, opts);
   }
   return new Redis({ ..._redisSignalingOpts, connectionName });
 }
 const _redisPub = _buildSignalingRedis('sio-pub');
 const _redisSub = _buildSignalingRedis('sio-sub');
 
-if (skipRedisInProd) {
-  console.info('[SocketIO/Redis] REDIS_HOST not configured in production â€” running in single-instance mode');
+if (skipRedisInProd || !_redisPub || !_redisSub) {
+  console.info('[SocketIO/Redis] REDIS_HOST/REDIS_URL not active — running in single-instance mode');
 } else {
   // Log Redis adapter connection events for observability
   _redisPub.on('connect', () => console.log('[SocketIO/Redis] Publisher connected'));
-  _redisPub.on('error',   (e) => console.warn('[SocketIO/Redis] Publisher error (single-instance fallback):', e.message));
+  _redisPub.on('error',   (e) => console.warn('[SocketIO/Redis] Publisher error (single-instance fallback):', e?.code || e?.message || e?.name || 'REDIS_ERR'));
   _redisSub.on('connect', () => console.log('[SocketIO/Redis] Subscriber connected'));
-  _redisSub.on('error',   (e) => console.warn('[SocketIO/Redis] Subscriber error (single-instance fallback):', e.message));
+  _redisSub.on('error',   (e) => console.warn('[SocketIO/Redis] Subscriber error (single-instance fallback):', e?.code || e?.message || e?.name || 'REDIS_ERR'));
 }
 
 const app  = express();
@@ -489,6 +494,7 @@ async function gracefulShutdown(signal, exitCode = 0) {
     if (typeof _signalingShutdown === 'function') {
       _signalingShutdown();
     }
+    closeRateLimiters();
     await new Promise((resolve) => {
       if (httpServer && httpServer.listening) {
         httpServer.close(() => resolve());
@@ -528,11 +534,11 @@ process.on('SIGINT',  () => gracefulShutdown('SIGINT', 0));
 // signaling failures in the brief window between listen() and adapter attachment.
 Promise.all([
   _redisPub ? _redisPub.connect().catch((e) => {
-    console.warn('[SocketIO/Redis] Pub connect failed â€” single-instance mode:', e.message);
+    console.warn('[SocketIO/Redis] Pub connect failed — single-instance mode:', e?.code || e?.message || e?.name || 'REDIS_ERR');
     return null;
   }) : Promise.resolve(null),
   _redisSub ? _redisSub.connect().catch((e) => {
-    console.warn('[SocketIO/Redis] Sub connect failed â€” single-instance mode:', e.message);
+    console.warn('[SocketIO/Redis] Sub connect failed — single-instance mode:', e?.code || e?.message || e?.name || 'REDIS_ERR');
     return null;
   }) : Promise.resolve(null),
 ]).then((results) => {
