@@ -965,7 +965,10 @@ async function run() {
       const adminCss = fs.readFileSync(path.join(rootDir, 'public', 'css', 'admin-console.css'), 'utf8');
       const adminJs = fs.readFileSync(path.join(rootDir, 'public', 'js', 'admin-console.js'), 'utf8');
       assert.ok(adminCss.includes('@media (max-width: 640px)') && adminCss.includes('min-height: 44px'));
+      assert.ok(adminCss.includes('.admin-prompt-body') && adminCss.includes('overflow-wrap: anywhere') && adminCss.includes('white-space: pre-wrap'));
+      assert.ok(adminCss.includes('.admin-prompt-card') && adminCss.includes('min-width: 0') && adminCss.includes('.admin-copy-btn'));
       assert.ok(adminJs.includes('Telegram Bot Liveness & Who Started It'));
+      assert.ok(adminJs.includes('function renderPromptBox') && adminJs.includes('admin-copy-btn'));
     } finally {
       obs._resetForTests();
       telegramBridge._resetForTests();
@@ -1930,7 +1933,10 @@ async function run() {
       const adminCss = fs.readFileSync(path.join(rootDir, 'public', 'css', 'admin-console.css'), 'utf8');
       const adminJs = fs.readFileSync(path.join(rootDir, 'public', 'js', 'admin-console.js'), 'utf8');
       assert.ok(adminCss.includes('@media (max-width: 640px)') && adminCss.includes('min-height: 44px'));
+      assert.ok(adminCss.includes('.admin-prompt-body') && adminCss.includes('overflow-wrap: anywhere') && adminCss.includes('white-space: pre-wrap'));
+      assert.ok(adminCss.includes('.admin-prompt-card') && adminCss.includes('min-width: 0') && adminCss.includes('.admin-copy-btn'));
       assert.ok(adminJs.includes('Telegram Bot Liveness & Who Started It'));
+      assert.ok(adminJs.includes('function renderPromptBox') && adminJs.includes('admin-copy-btn'));
     } finally {
       obs._resetForTests();
       telegramBridge._resetForTests();

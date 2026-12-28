@@ -1436,6 +1436,27 @@
     return ctrl;
   }
 
+  function renderPromptBox(titleText, promptText, isWarning) {
+    const card = makeEl('div', 'admin-prompt-card' + (isWarning ? ' is-warning' : ''));
+    const head = makeEl('div', 'admin-prompt-header');
+    head.appendChild(makeEl('div', 'admin-prompt-title', titleText));
+    const cpBtn = makeEl('button', 'admin-copy-btn', 'Copy Prompt');
+    cpBtn.type = 'button';
+    cpBtn.addEventListener('click', async function () {
+      try {
+        await navigator.clipboard.writeText(promptText || '');
+        cpBtn.textContent = 'Copied!';
+        setTimeout(function () { cpBtn.textContent = 'Copy Prompt'; }, 1800);
+      } catch (_) {
+        cpBtn.textContent = 'Copy Failed';
+      }
+    });
+    head.appendChild(cpBtn);
+    card.appendChild(head);
+    card.appendChild(makeEl('pre', 'admin-prompt-body', promptText || ''));
+    return card;
+  }
+
   function renderAiErrorCard(err, mode, onRetry) {
     stopAiTimer();
     if (!aiOutputEl) return;
@@ -1496,23 +1517,11 @@
     aiOutputEl.appendChild(btnRow);
 
     if (diag.generatedPrompt) {
-      const pWrap = makeEl('div', 'p-3 rounded-lg bg-slate-950 border border-amber-600/60');
-      const pHead = makeEl('div', 'flex items-center justify-between gap-2 mb-2');
-      pHead.appendChild(makeEl('div', 'text-xs sm:text-sm font-bold text-amber-200',
-        'Fallback Diagnostic + Copyable 14+ yr Prompt (provenance: ' + (diag.provenance || 'diagnostic-blocked') + ')'));
-      const cpBtn = makeEl('button', 'px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold', 'Copy Prompt');
-      cpBtn.type = 'button';
-      cpBtn.addEventListener('click', async function () {
-        try {
-          await navigator.clipboard.writeText(diag.generatedPrompt);
-          cpBtn.textContent = 'Copied!';
-          setTimeout(function () { cpBtn.textContent = 'Copy Prompt'; }, 1800);
-        } catch (_) {}
-      });
-      pHead.appendChild(cpBtn);
-      pWrap.appendChild(pHead);
-      pWrap.appendChild(makeEl('pre', 'text-xs font-mono text-slate-100 whitespace-pre-wrap break-words leading-relaxed', diag.generatedPrompt));
-      aiOutputEl.appendChild(pWrap);
+      aiOutputEl.appendChild(renderPromptBox(
+        'Fallback Diagnostic + Copyable 14+ yr Prompt (provenance: ' + (diag.provenance || 'diagnostic-blocked') + ')',
+        diag.generatedPrompt,
+        true
+      ));
     }
   }
 
@@ -1576,24 +1585,11 @@
     aiOutputEl.appendChild(rcBox);
 
     // Generated 14+ yr Architect Prompt with Copy button
-    const promptWrap = makeEl('div', 'p-3 rounded-lg bg-slate-950 border border-indigo-700/50 mb-3');
-    const promptHead = makeEl('div', 'flex items-center justify-between gap-2 mb-2');
-    promptHead.appendChild(makeEl('div', 'text-xs font-bold text-indigo-300', 'Generated Architect Prompt (14+ yr · Copy-Ready)'));
-    const copyPromptBtn = makeEl('button', 'px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold', 'Copy Prompt');
-    copyPromptBtn.type = 'button';
-    copyPromptBtn.addEventListener('click', async function () {
-      try {
-        await navigator.clipboard.writeText(diagnosis.generatedPrompt || '');
-        copyPromptBtn.textContent = 'Copied!';
-        setTimeout(function () { copyPromptBtn.textContent = 'Copy Prompt'; }, 1800);
-      } catch (_) {
-        copyPromptBtn.textContent = 'Copy Failed';
-      }
-    });
-    promptHead.appendChild(copyPromptBtn);
-    promptWrap.appendChild(promptHead);
-    promptWrap.appendChild(makeEl('pre', 'text-[11px] font-mono text-slate-200 whitespace-pre-wrap break-words', diagnosis.generatedPrompt || ''));
-    aiOutputEl.appendChild(promptWrap);
+    aiOutputEl.appendChild(renderPromptBox(
+      'Generated Architect Prompt (14+ yr · Copy-Ready)',
+      diagnosis.generatedPrompt || '',
+      false
+    ));
 
     // Confirmed Fix action if preview plan was returned
     if (fixPreviewPlan && fixPreviewPlan.plan) {
@@ -1698,18 +1694,11 @@
         const fc = rep.flowComparison || {};
         aiOutputEl.appendChild(makeEl('div', 'p-2 rounded bg-slate-950 border border-slate-800 text-xs font-mono mb-2 text-slate-300',
           'Expected: ' + (fc.expectedFlow || '-') + ' | Actual: ' + (fc.actualFlow || '-') + ' | Delta: ' + (fc.diagramDelta || '-')));
-        const pWrap = makeEl('div', 'p-3 rounded-lg bg-slate-950 border border-indigo-700/50');
-        const pHead = makeEl('div', 'flex items-center justify-between gap-2 mb-2');
-        pHead.appendChild(makeEl('div', 'text-xs font-bold text-indigo-300', 'Ready-to-Build Agent Prompt'));
-        const cpBtn = makeEl('button', 'px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold', 'Copy Prompt');
-        cpBtn.type = 'button';
-        cpBtn.addEventListener('click', async function () {
-          try { await navigator.clipboard.writeText(rep.readyToBuildPrompt || ''); cpBtn.textContent = 'Copied!'; } catch (_) {}
-        });
-        pHead.appendChild(cpBtn);
-        pWrap.appendChild(pHead);
-        pWrap.appendChild(makeEl('pre', 'text-[11px] font-mono text-slate-200 whitespace-pre-wrap break-words', rep.readyToBuildPrompt || ''));
-        aiOutputEl.appendChild(pWrap);
+        aiOutputEl.appendChild(renderPromptBox(
+          'Ready-to-Build Agent Prompt',
+          rep.readyToBuildPrompt || '',
+          false
+        ));
       } catch (err) {
         if (err?.name === 'AbortError') return;
         renderAiErrorCard(err, 'prompt_audit', executePromptAudit);
