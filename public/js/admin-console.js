@@ -1273,6 +1273,12 @@
     telegramToggleBtn.textContent = tg.remoteEnabled
       ? 'Telegram Remote: ON (@AirIsDrop_Admin_bot)'
       : 'Telegram Remote: OFF (Desktop Monitor Only)';
+    telegramToggleBtn.title = [
+      'Webhook: ' + (tg.webhookRegistered ? 'REGISTERED' : 'UNREGISTERED'),
+      'Allowed chats: ' + (tg.allowedChatsCount || 0),
+      tg.lastWebhookError ? ('Webhook err: ' + tg.lastWebhookError) : null,
+      tg.lastSendError ? ('Send err: ' + tg.lastSendError) : null,
+    ].filter(Boolean).join(' | ');
     telegramToggleBtn.className = tg.remoteEnabled
       ? 'px-3.5 py-2 min-h-[44px] rounded-lg border border-emerald-500/50 bg-emerald-950/50 text-emerald-200 text-xs font-semibold transition'
       : 'px-3.5 py-2 min-h-[44px] rounded-lg border border-rose-500/50 bg-rose-950/50 text-rose-200 text-xs font-semibold transition';

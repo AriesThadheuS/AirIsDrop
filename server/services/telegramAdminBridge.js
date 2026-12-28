@@ -34,7 +34,9 @@ const _state = {
   pendingUpdateCount: 0,
   pollingFallbackActive: false,
   lastWebhookError: null,
+  lastSendError: null,
   lastUpdateAt: null,
+  lastReplyAt: null,
   sessions: new Map(), // chatHash -> masked attribution
 };
 
@@ -125,7 +127,9 @@ function getTelegramStatus() {
     pendingUpdateCount: _state.pendingUpdateCount || 0,
     pollingFallbackActive: Boolean(_state.pollingFallbackActive),
     lastWebhookError: _state.lastWebhookError || null,
+    lastSendError: _state.lastSendError || null,
     lastUpdateAt: _state.lastUpdateAt || null,
+    lastReplyAt: _state.lastReplyAt || null,
     allowedChatsCount: allowed.size,
     lastUpdatedAt: _state.lastUpdatedAt,
     lastUpdatedBy: _state.lastUpdatedBy,
@@ -225,8 +229,15 @@ async function answerCallbackQuery(callbackQueryId) {
 async function ensureTelegramWebhookRegistered(webhookUrl = null) {
   const token = _cleanEnvStr(process.env.TELEGRAM_BOT_TOKEN || '');
   const secret = _cleanEnvStr(process.env.TELEGRAM_WEBHOOK_SECRET || '');
-  if (!token || !secret || process.env.NODE_ENV === 'test') {
-    return { registered: false, reason: 'SKIPPED_TEST_OR_MISSING_ENV' };
+  if (process.env.NODE_ENV === 'test') {
+    return { registered: false, reason: 'SKIPPED_TEST' };
+  }
+  if (!token || !secret) {
+    const reason = !token ? 'TELEGRAM_BOT_TOKEN_MISSING' : 'TELEGRAM_WEBHOOK_SECRET_MISSING';
+    _state.webhookRegistered = false;
+    _state.lastWebhookError = reason;
+    logStructured('WARN', 'telegram_webhook_registration_skipped', { reason });
+    return { registered: false, reason };
   }
   const targetUrl = webhookUrl || process.env.TELEGRAM_WEBHOOK_URL || 'https://airisdrop-1.onrender.com/api/telegram/webhook';
   const whRes = await _telegramApiCall('setWebhook', {
@@ -263,6 +274,7 @@ async function sendTelegramMessage(chatId, text, replyMarkup = null) {
   }
   try {
     let lastStatus = 200;
+    let lastDesc = null;
     let allOk = true;
     for (let idx = 0; idx < chunks.length; idx++) {
       const isLast = idx === chunks.length - 1;
@@ -276,11 +288,24 @@ async function sendTelegramMessage(chatId, text, replyMarkup = null) {
         }),
       });
       lastStatus = resp.status;
-      if (!resp.ok) allOk = false;
+      if (!resp.ok) {
+        allOk = false;
+        const errData = await resp.json().catch(() => ({}));
+        lastDesc = errData?.description ? String(errData.description).slice(0, 160) : `HTTP_${resp.status}`;
+      }
     }
-    return { sent: allOk, status: lastStatus, chunks: chunks.length };
+    if (allOk) {
+      _state.lastSendError = null;
+      _state.lastReplyAt = new Date().toISOString();
+    } else {
+      _state.lastSendError = lastDesc || `HTTP_${lastStatus}`;
+      logStructured('WARN', 'telegram_send_failed', { status: lastStatus, errorMessage: _state.lastSendError });
+    }
+    return { sent: allOk, status: lastStatus, chunks: chunks.length, error: allOk ? null : _state.lastSendError };
   } catch (err) {
-    return { sent: false, reason: err.message };
+    _state.lastSendError = err?.message ? String(err.message).slice(0, 160) : 'SEND_NETWORK_ERROR';
+    logStructured('WARN', 'telegram_send_failed', { errorMessage: _state.lastSendError });
+    return { sent: false, reason: _state.lastSendError };
   }
 }
 
@@ -380,7 +405,9 @@ async function handleUpdate(update = {}) {
       } else {
         logStructured('WARN', 'telegram_unauthorized_chat', { chatId: String(chatId).slice(0, 4) + '***' });
       }
-      return { ok: false, status: 403, code: isStart ? 'UNAUTHORIZED_START_ATTEMPT' : 'UNAUTHORIZED_CHAT', reply: 'Unauthorized Telegram chat ID.' };
+      const unauthReply = '⛔ Unauthorized Telegram chat ID. Access is restricted to allowlisted AirIsDrop operators.';
+      await sendTelegramMessage(chatId, unauthReply);
+      return { ok: false, status: 403, code: isStart ? 'UNAUTHORIZED_START_ATTEMPT' : 'UNAUTHORIZED_CHAT', reply: unauthReply };
     }
 
     if (!_state.remoteEnabled) {
@@ -430,8 +457,14 @@ async function handleUpdate(update = {}) {
     let reply = '';
 
     if (cmd === '/start') {
-      const pool = await geminiKeyPool.getPoolStatusAsync(Date.now(), { forceHydrate: true });
-      const wiring = await deepFlowAgent.computeWiringAudit();
+      const withTimeout = (p, fallback) => Promise.race([
+        Promise.resolve(p).catch(() => fallback),
+        new Promise((resolve) => setTimeout(() => resolve(fallback), 3500)),
+      ]);
+      const [pool, wiring] = await Promise.all([
+        withTimeout(geminiKeyPool.getPoolStatusAsync(Date.now(), { forceHydrate: true }), { activeCount: 0, configuredSlots: 0, storageMode: 'degraded' }),
+        withTimeout(deepFlowAgent.computeWiringAudit(), { perfectCount: 0, totalCount: 0 }),
+      ]);
       reply = [
         '🛸 AirIsDrop Admin Remote Console (@AirIsDrop_Admin_bot)',
         `• RBAC: Allowlisted Operator | Remote=${_state.remoteEnabled ? 'ON' : 'OFF'}`,
@@ -630,7 +663,7 @@ async function handleUpdate(update = {}) {
     }
   } else {
     reply = [
-      '🤖 @AirIsDrop_Admin_bot Commands:',
+      '👋 @AirIsDrop_Admin_bot is online. Use /start for the menu or choose a command:',
       '/start — Admin Remote Console inline menu',
       '/status — Wiring & pool summary',
       '/frontend | /backend | /mysql | /invariants | /enginebay | /identity | /deepflow | /observability',
@@ -660,6 +693,9 @@ function _resetForTests() {
   _state.webhookRegistered = false;
   _state.pendingUpdateCount = 0;
   _state.lastWebhookError = null;
+  _state.lastSendError = null;
+  _state.lastUpdateAt = null;
+  _state.lastReplyAt = null;
 }
 
 module.exports = {

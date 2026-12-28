@@ -960,6 +960,25 @@ async function run() {
       assert.strictEqual(rContain.statusCode, 200);
       assert.ok(rContain.body.reply.includes('Incident Contained'));
 
+      // 2b) Invalid secret header -> 403 INVALID_TELEGRAM_WEBHOOK_SECRET
+      const rBadSec = mockRes();
+      await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'wrong-secret' }, body: { message: { chat: { id: 999001 }, text: '/start' } } }, rBadSec);
+      assert.strictEqual(rBadSec.statusCode, 403);
+      assert.strictEqual(rBadSec.body.code, 'INVALID_TELEGRAM_WEBHOOK_SECRET');
+
+      // 2c) Unrecognized text ("Hi") -> 200 online help reply & redacted status telemetry
+      const rHi = mockRes();
+      await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { message: { chat: { id: 999001 }, text: 'Hi' } } }, rHi);
+      assert.strictEqual(rHi.statusCode, 200);
+      assert.ok(rHi.body.reply.includes('is online') && rHi.body.reply.includes('/start'));
+
+      const tgStatus = telegramBridge.getTelegramStatus();
+      assert.strictEqual(tgStatus.webhookSecretConfigured, true);
+      assert.strictEqual(tgStatus.allowedChatsCount, 1);
+      assert.ok('lastSendError' in tgStatus && 'lastReplyAt' in tgStatus && 'lastWebhookError' in tgStatus);
+      const tgStatusStr = JSON.stringify(tgStatus);
+      assert.ok(!tgStatusStr.includes('tg-unit-secret-32chars') && !tgStatusStr.includes('999001'), 'Telegram status must redact secrets and raw chat IDs');
+
       // 3) Mobile viewport CSS & attribution UI checks
       const rootDir = path.join(__dirname, '..', '..');
       const adminCss = fs.readFileSync(path.join(rootDir, 'public', 'css', 'admin-console.css'), 'utf8');
@@ -2014,6 +2033,25 @@ async function run() {
       await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { message: { chat: { id: 999001 }, text: '/contain sess_tg_contain_1' } } }, rContain);
       assert.strictEqual(rContain.statusCode, 200);
       assert.ok(rContain.body.reply.includes('Incident Contained'));
+
+      // 2b) Invalid secret header -> 403 INVALID_TELEGRAM_WEBHOOK_SECRET
+      const rBadSec = mockRes();
+      await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'wrong-secret' }, body: { message: { chat: { id: 999001 }, text: '/start' } } }, rBadSec);
+      assert.strictEqual(rBadSec.statusCode, 403);
+      assert.strictEqual(rBadSec.body.code, 'INVALID_TELEGRAM_WEBHOOK_SECRET');
+
+      // 2c) Unrecognized text ("Hi") -> 200 online help reply & redacted status telemetry
+      const rHi = mockRes();
+      await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { message: { chat: { id: 999001 }, text: 'Hi' } } }, rHi);
+      assert.strictEqual(rHi.statusCode, 200);
+      assert.ok(rHi.body.reply.includes('is online') && rHi.body.reply.includes('/start'));
+
+      const tgStatus = telegramBridge.getTelegramStatus();
+      assert.strictEqual(tgStatus.webhookSecretConfigured, true);
+      assert.strictEqual(tgStatus.allowedChatsCount, 1);
+      assert.ok('lastSendError' in tgStatus && 'lastReplyAt' in tgStatus && 'lastWebhookError' in tgStatus);
+      const tgStatusStr = JSON.stringify(tgStatus);
+      assert.ok(!tgStatusStr.includes('tg-unit-secret-32chars') && !tgStatusStr.includes('999001'), 'Telegram status must redact secrets and raw chat IDs');
 
       // 3) Mobile viewport CSS & attribution UI checks
       const rootDir = path.join(__dirname, '..', '..');
