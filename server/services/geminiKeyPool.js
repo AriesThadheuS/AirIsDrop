@@ -887,20 +887,51 @@ async function synthesizeArchitectureDiagram(manifest = {}, diagnostics = {}) {
       continue;
     }
 
+    const slotProvider = _detectKeyProvider(apiKey, slot.provider);
+    slot.provider = slotProvider;
     slot.requestsCount += 1;
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 15000);
     try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
-      const resp = await fetchFn(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: ctrl.signal,
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: 'application/json' },
-        }),
-      });
+      let modelUsed = _resolveModelName(manifest.model, slotProvider);
+      const _callDiagramProvider = async (mName, useJsonMime = true) => {
+        if (slotProvider === 'groq') {
+          return fetchFn('https://api.groq.com/openai/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${apiKey}`,
+            },
+            signal: ctrl.signal,
+            body: JSON.stringify({
+              model: mName,
+              messages: [{ role: 'user', content: prompt }],
+              temperature: 0.2,
+              ...(useJsonMime ? { response_format: { type: 'json_object' } } : {}),
+            }),
+          });
+        }
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(mName)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        return fetchFn(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: ctrl.signal,
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: useJsonMime ? { responseMimeType: 'application/json' } : {},
+          }),
+        });
+      };
+
+      let resp = await _callDiagramProvider(modelUsed, true);
+      if ((resp.status === 404 || resp.status === 400) && slotProvider === 'groq') {
+        const liveList = await listAvailableModelsAsync(slot.slotIndex);
+        const alt = (liveList.models || []).map((m) => m.id).find((id) => id !== modelUsed);
+        if (alt) {
+          modelUsed = alt;
+          resp = await _callDiagramProvider(modelUsed, true);
+        }
+      }
       clearTimeout(timer);
 
       if (resp.status === 429 || resp.status === 403) {
@@ -912,13 +943,15 @@ async function synthesizeArchitectureDiagram(manifest = {}, diagnostics = {}) {
       }
       if (!resp.ok) {
         slot.lastErrorCode = `HTTP_${resp.status}`;
-        attemptedSlots.push(`Slot #${slot.slotIndex + 1} (HTTP_${resp.status})`);
+        attemptedSlots.push(`Slot #${slot.slotIndex + 1} (${slotProvider} HTTP_${resp.status})`);
         lastReason = `HTTP_${resp.status}`;
         break;
       }
 
       const data = await resp.json().catch(() => ({}));
-      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      const rawText = slotProvider === 'groq'
+        ? (data?.choices?.[0]?.message?.content || '')
+        : (data?.candidates?.[0]?.content?.parts?.[0]?.text || '');
       const parsed = _extractJsonObject(rawText);
       if (!parsed || !Array.isArray(parsed.insights)) {
         slot.lastErrorCode = 'INVALID_JSON_SCHEMA';
@@ -927,7 +960,8 @@ async function synthesizeArchitectureDiagram(manifest = {}, diagnostics = {}) {
         break;
       }
 
-      attemptedSlots.push(`Slot #${slot.slotIndex + 1} (ACTIVE)`);
+      slot.lastErrorCode = null;
+      attemptedSlots.push(`Slot #${slot.slotIndex + 1} (${slotProvider} ACTIVE)`);
       const nodeNotes = parsed.nodeNotes && typeof parsed.nodeNotes === 'object' ? parsed.nodeNotes : {};
       const enrichedNodes = baseGraph.nodes.map((n) => (
         typeof nodeNotes[n.id] === 'string' && nodeNotes[n.id].trim()
@@ -938,8 +972,10 @@ async function synthesizeArchitectureDiagram(manifest = {}, diagnostics = {}) {
       return {
         ...baseGraph,
         nodes: enrichedNodes,
-        source: 'gemini',
-        synthesisMode: attempt > 0 ? 'gemini-rotated' : 'gemini-live',
+        provider: slotProvider,
+        modelUsed,
+        source: slotProvider,
+        synthesisMode: attempt > 0 ? `${slotProvider}-rotated` : `${slotProvider}-live`,
         geminiSlotUsed: slot.slotIndex,
         attemptedSlots,
         fallbackReason: null,

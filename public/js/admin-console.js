@@ -1807,7 +1807,7 @@
       if (!forceRefresh && tab !== 'gemini' && state.cache[tab]) {
         data = state.cache[tab];
       } else if (tab === 'studio') {
-        data = await apiFetch('/api/admin/audit/diagram-synthesize', { method: 'POST', body: JSON.stringify({ files: [] }) });
+        data = await apiFetch('/api/admin/audit/diagram-synthesize', { method: 'POST', body: JSON.stringify({ files: [], model: state.selectedModel }) });
       } else if (tab === 'gemini') {
         data = await apiFetch('/api/admin/gemini-pool/status');
       } else if (tab === 'provisioning') {

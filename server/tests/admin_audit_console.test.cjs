@@ -2270,6 +2270,39 @@ async function run() {
     }
   });
 
+  await test('Engine-Bay diagram-synthesize routes Groq gsk_ keys to Groq API (eliminates HTTP_400 gemini-telemetry)', async () => {
+    geminiKeyPool._resetForTests();
+    await geminiKeyPool.configureSlotsAsync([{ slotIndex: 0, apiKey: 'gsk_test_engine_bay_groq_key_12345' }], 5);
+    geminiKeyPool._setFetchForTests(async (url) => {
+      assert.strictEqual(url, 'https://api.groq.com/openai/v1/chat/completions');
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          choices: [{
+            message: {
+              content: JSON.stringify({
+                insights: ['Engine-Bay diagram synthesized via Groq'],
+                nodeNotes: { 'gemini-telemetry': 'Groq live telemetry healthy' },
+              }),
+            },
+          }],
+        }),
+      };
+    });
+    try {
+      const diagLayer = adminRoutes.stack.find((l) => l.route && l.route.path === '/audit/diagram-synthesize');
+      const rDiag = mockRes();
+      await diagLayer.route.stack[diagLayer.route.stack.length - 1].handle({ body: { model: 'llama-3.3-70b-versatile' } }, rDiag);
+      assert.strictEqual(rDiag.statusCode, 200);
+      assert.strictEqual(rDiag.body.synthesisMode, 'groq-live');
+      assert.strictEqual(rDiag.body.fallbackReason, null);
+      assert.ok(!rDiag.body.faults.some((f) => f.nodeId === 'gemini-telemetry' && f.code === 'HTTP_400'));
+    } finally {
+      geminiKeyPool._resetForTests();
+    }
+  });
+
   console.log(`\nadmin_audit_console.test.cjs: ${passed} passed, ${failed} failed\n`);
   process.exit(failed > 0 ? 1 : 0);
 }
