@@ -8,6 +8,8 @@
     "dev": "node --watch server.js",
     "test": "mocha server/tests/**/*.js --timeout 10000",
     "test:qa": "mocha server/tests/qa_critical_major_fixes_test.js --timeout 10000",
+    "test:staging": "node server/tests/staging_persistence.test.cjs",
+    "test:redis": "node server/tests/redis_nonce_distributed.test.cjs",
     "css:build": "postcss public/css/tailwind-input.css -o public/css/tailwind-compiled.css",
     "css:watch": "postcss -w public/css/tailwind-input.css -o public/css/tailwind-compiled.css",
     "build": "node -e \"const fs=require('fs'); if(fs.existsSync('public/css/tailwind-compiled.css')){console.log('[build] tailwind-compiled.css already exists — skipping postcss build (pre-built in repo).')} else { const {execSync}=require('child_process'); execSync('npm run css:build',{stdio:'inherit'}); }\"",

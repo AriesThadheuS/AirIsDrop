@@ -56,10 +56,20 @@ services:
       - key: JWT_REFRESH_SECRET
         generateValue: true
 
-      # Redis — disabled on Render free tier (no Redis service attached)
-      # Rate limiting falls back to in-memory when Redis is unavailable.
+      # Redis — enabled for multi-pod signaling & atomic nonce validation
+      # Set REDIS_URL in Render Dashboard (never commit credentials)
       - key: REDIS_ENABLED
-        value: "false"
+        value: "true"
+      - key: REDIS_URL
+        sync: false
+
+      # Durable Staging Object Store (set STAGING_S3_BUCKET or STAGING_GCS_BUCKET in Render Dashboard)
+      - key: STAGING_S3_BUCKET
+        sync: false
+      - key: STAGING_GCS_BUCKET
+        sync: false
+      - key: STAGING_FAIL_CLOSED_IN_PROD
+        value: "true"
 
       # Firebase Admin SDK — REQUIRED for production token verification.
       # Without this, Firebase ID tokens are NOT cryptographically verified

@@ -75,11 +75,12 @@ function issueBiometricChallenge(userId, sessionId = 'global') {
     sessionId: String(sessionId || 'global'),
     expiresAt,
   };
-  _challenges.set(nonce, payload);
   const redis = _getRedisClient();
   if (redis) {
     redis.set(`bio:nonce:${nonce}`, JSON.stringify(payload), 'PX', CHALLENGE_TTL_MS)
       .catch((e) => console.warn('[BiometricTelemetry] Redis nonce write failed:', e.message));
+  } else {
+    _challenges.set(nonce, payload);
   }
   return { nonce, expiresAt: new Date(expiresAt).toISOString(), ttlSeconds: 60 };
 }
@@ -118,14 +119,20 @@ async function consumeBiometricChallengeAsync(nonce, userId, sessionId = 'global
   if (!nonce || typeof nonce !== 'string') {
     return { valid: false, reason: 'MISSING_NONCE' };
   }
-  const local = _challenges.get(nonce);
-  if (local) {
-    return consumeBiometricChallenge(nonce, userId, sessionId);
-  }
   const redis = _getRedisClient();
   if (redis) {
     try {
       const key = `bio:nonce:${nonce}`;
+      const usedKey = `bio:nonce:uses:${nonce}`;
+      // Atomic single-use claim via Redis INCR (distributed replay/race defense)
+      const useCount = await redis.incr(usedKey);
+      if (useCount === 1 && typeof redis.pexpire === 'function') {
+        await redis.pexpire(usedKey, CHALLENGE_TTL_MS);
+      }
+      if (useCount !== 1) {
+        _telemetry.replayBlocked += 1;
+        return { valid: false, reason: 'NONCE_NOT_FOUND_OR_REPLAYED' };
+      }
       const raw = await redis.get(key);
       if (raw) {
         await redis.del(key);
@@ -135,6 +142,10 @@ async function consumeBiometricChallengeAsync(nonce, userId, sessionId = 'global
     } catch (e) {
       console.warn('[BiometricTelemetry] Redis nonce read failed:', e.message);
     }
+  }
+  const local = _challenges.get(nonce);
+  if (local) {
+    return consumeBiometricChallenge(nonce, userId, sessionId);
   }
   _telemetry.replayBlocked += 1;
   return { valid: false, reason: 'NONCE_NOT_FOUND_OR_REPLAYED' };
