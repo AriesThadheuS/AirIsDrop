@@ -778,6 +778,89 @@ async function run() {
     }
   });
 
+  await test('Groq (gsk_) provider auto-detection routes to api.groq.com (no Gemini v1beta call), populates models & never leaks keys', async () => {
+    try {
+      geminiKeyPool._resetForTests();
+      const st = geminiKeyPool.configureSlots([{ slotIndex: 0, label: 'Groq Primary', apiKey: 'gsk_UNIT_GROQ_KEY_9999_SECRET' }], 5);
+      assert.strictEqual(st.slots[0].provider, 'groq');
+      assert.strictEqual(st.slots[0].providerLabel, 'Groq (OpenAI-Compat)');
+      assert.ok(!JSON.stringify(st).includes('gsk_UNIT_GROQ_KEY_9999_SECRET'));
+
+      const auditLayer = adminRoutes.stack.find((l) => l.route && l.route.path === '/ai/audit-tab');
+      const modelsLayer = adminRoutes.stack.find((l) => l.route && l.route.path === '/gemini-pool/models');
+      const testLayer = adminRoutes.stack.find((l) => l.route && l.route.path === '/gemini-pool/test-slot');
+
+      // 1) /ai/audit-tab routes gsk_ key to Groq OpenAI-compat endpoint (never Gemini v1beta)
+      let calledUrls = [];
+      geminiKeyPool._setFetchForTests(async (url, opts) => {
+        calledUrls.push(url);
+        assert.ok(url.startsWith('https://api.groq.com/openai/v1/'), `Expected Groq URL, got ${url}`);
+        assert.ok(!url.includes('generativelanguage.googleapis.com'));
+        assert.ok(String(opts?.headers?.Authorization || '').startsWith('Bearer gsk_UNIT_GROQ_KEY_9999_SECRET'));
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            choices: [{
+              message: {
+                content: JSON.stringify({
+                  summary: 'Groq Llama 3.3 70B verified backend invariants.',
+                  severity: 'INFO',
+                  positives: ['RBAC enforced', 'Parameterized SQL'],
+                  negatives: [],
+                  flowComparison: { expectedFlow: 'A->B', actualFlow: 'A->B', mismatchDetected: false, diagramDelta: 'Aligned' },
+                  generatedPrompt: 'Verify Groq-backed audit flow.',
+                }),
+              },
+            }],
+          }),
+        };
+      });
+      const rGroqAudit = mockRes();
+      await auditLayer.route.stack[auditLayer.route.stack.length - 1].handle({ body: { tab: 'backend', model: 'gemini-2.5-flash' } }, rGroqAudit);
+      assert.strictEqual(rGroqAudit.statusCode, 200);
+      assert.strictEqual(rGroqAudit.body.diagnosis.provider, 'groq');
+      assert.strictEqual(rGroqAudit.body.diagnosis.model, 'llama-3.3-70b-versatile');
+      assert.strictEqual(rGroqAudit.body.diagnosis.apiVersion, 'openai/v1');
+      assert.ok(!JSON.stringify(rGroqAudit.body).includes('gsk_UNIT_GROQ_KEY_9999_SECRET'));
+
+      // 2) /gemini-pool/models routes to Groq /openai/v1/models
+      geminiKeyPool._setFetchForTests(async (url) => {
+        assert.strictEqual(url, 'https://api.groq.com/openai/v1/models');
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ data: [{ id: 'llama-3.3-70b-versatile' }, { id: 'whisper-large-v3' }] }),
+        };
+      });
+      const rGroqModels = mockRes();
+      await modelsLayer.route.stack[modelsLayer.route.stack.length - 1].handle({ query: { slotIndex: '0' } }, rGroqModels);
+      assert.strictEqual(rGroqModels.statusCode, 200);
+      assert.strictEqual(rGroqModels.body.provider, 'groq');
+      assert.strictEqual(rGroqModels.body.models[0].id, 'llama-3.3-70b-versatile');
+
+      // 3) /gemini-pool/test-slot pings Groq chat completions
+      geminiKeyPool._setFetchForTests(async (url) => {
+        assert.strictEqual(url, 'https://api.groq.com/openai/v1/chat/completions');
+        return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'OK' } }] }) };
+      });
+      const rGroqPing = mockRes();
+      await testLayer.route.stack[testLayer.route.stack.length - 1].handle({ body: { slotIndex: 0 } }, rGroqPing);
+      assert.strictEqual(rGroqPing.statusCode, 200);
+      assert.strictEqual(rGroqPing.body.ok, true);
+      assert.strictEqual(rGroqPing.body.provider, 'groq');
+      assert.ok(!JSON.stringify(rGroqPing.body).includes('gsk_UNIT_GROQ_KEY_9999_SECRET'));
+
+      // 4) UI inline model selector & high-contrast error card checks
+      const rootDir = path.join(__dirname, '..', '..');
+      const adminJs = fs.readFileSync(path.join(rootDir, 'public', 'js', 'admin-console.js'), 'utf8');
+      assert.ok(adminJs.includes('admin-ai-inline-model-select') && adminJs.includes('getEffectiveModels'));
+      assert.ok(adminJs.includes('Provider Hint:') && adminJs.includes('Open Key Pool (No Reload)'));
+    } finally {
+      geminiKeyPool._resetForTests();
+    }
+  });
+
   await test('New Deep-Flow & Telegram admin routes enforce requireAdminPortal', () => {
     const guarded = [
       '/audit/wiring', '/audit/commit-run', '/audit/deep-flows',
@@ -1541,6 +1624,89 @@ async function run() {
       const adminJs = fs.readFileSync(path.join(rootDir, 'public', 'js', 'admin-console.js'), 'utf8');
       assert.ok(adminHtml.includes('id="admin-ai-model-select"') && adminHtml.includes('id="btn-fetch-ai-models"'));
       assert.ok(!adminJs.includes('location.reload'));
+    } finally {
+      geminiKeyPool._resetForTests();
+    }
+  });
+
+  await test('Groq (gsk_) provider auto-detection routes to api.groq.com (no Gemini v1beta call), populates models & never leaks keys', async () => {
+    try {
+      geminiKeyPool._resetForTests();
+      const st = geminiKeyPool.configureSlots([{ slotIndex: 0, label: 'Groq Primary', apiKey: 'gsk_UNIT_GROQ_KEY_9999_SECRET' }], 5);
+      assert.strictEqual(st.slots[0].provider, 'groq');
+      assert.strictEqual(st.slots[0].providerLabel, 'Groq (OpenAI-Compat)');
+      assert.ok(!JSON.stringify(st).includes('gsk_UNIT_GROQ_KEY_9999_SECRET'));
+
+      const auditLayer = adminRoutes.stack.find((l) => l.route && l.route.path === '/ai/audit-tab');
+      const modelsLayer = adminRoutes.stack.find((l) => l.route && l.route.path === '/gemini-pool/models');
+      const testLayer = adminRoutes.stack.find((l) => l.route && l.route.path === '/gemini-pool/test-slot');
+
+      // 1) /ai/audit-tab routes gsk_ key to Groq OpenAI-compat endpoint (never Gemini v1beta)
+      let calledUrls = [];
+      geminiKeyPool._setFetchForTests(async (url, opts) => {
+        calledUrls.push(url);
+        assert.ok(url.startsWith('https://api.groq.com/openai/v1/'), `Expected Groq URL, got ${url}`);
+        assert.ok(!url.includes('generativelanguage.googleapis.com'));
+        assert.ok(String(opts?.headers?.Authorization || '').startsWith('Bearer gsk_UNIT_GROQ_KEY_9999_SECRET'));
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            choices: [{
+              message: {
+                content: JSON.stringify({
+                  summary: 'Groq Llama 3.3 70B verified backend invariants.',
+                  severity: 'INFO',
+                  positives: ['RBAC enforced', 'Parameterized SQL'],
+                  negatives: [],
+                  flowComparison: { expectedFlow: 'A->B', actualFlow: 'A->B', mismatchDetected: false, diagramDelta: 'Aligned' },
+                  generatedPrompt: 'Verify Groq-backed audit flow.',
+                }),
+              },
+            }],
+          }),
+        };
+      });
+      const rGroqAudit = mockRes();
+      await auditLayer.route.stack[auditLayer.route.stack.length - 1].handle({ body: { tab: 'backend', model: 'gemini-2.5-flash' } }, rGroqAudit);
+      assert.strictEqual(rGroqAudit.statusCode, 200);
+      assert.strictEqual(rGroqAudit.body.diagnosis.provider, 'groq');
+      assert.strictEqual(rGroqAudit.body.diagnosis.model, 'llama-3.3-70b-versatile');
+      assert.strictEqual(rGroqAudit.body.diagnosis.apiVersion, 'openai/v1');
+      assert.ok(!JSON.stringify(rGroqAudit.body).includes('gsk_UNIT_GROQ_KEY_9999_SECRET'));
+
+      // 2) /gemini-pool/models routes to Groq /openai/v1/models
+      geminiKeyPool._setFetchForTests(async (url) => {
+        assert.strictEqual(url, 'https://api.groq.com/openai/v1/models');
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ data: [{ id: 'llama-3.3-70b-versatile' }, { id: 'whisper-large-v3' }] }),
+        };
+      });
+      const rGroqModels = mockRes();
+      await modelsLayer.route.stack[modelsLayer.route.stack.length - 1].handle({ query: { slotIndex: '0' } }, rGroqModels);
+      assert.strictEqual(rGroqModels.statusCode, 200);
+      assert.strictEqual(rGroqModels.body.provider, 'groq');
+      assert.strictEqual(rGroqModels.body.models[0].id, 'llama-3.3-70b-versatile');
+
+      // 3) /gemini-pool/test-slot pings Groq chat completions
+      geminiKeyPool._setFetchForTests(async (url) => {
+        assert.strictEqual(url, 'https://api.groq.com/openai/v1/chat/completions');
+        return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'OK' } }] }) };
+      });
+      const rGroqPing = mockRes();
+      await testLayer.route.stack[testLayer.route.stack.length - 1].handle({ body: { slotIndex: 0 } }, rGroqPing);
+      assert.strictEqual(rGroqPing.statusCode, 200);
+      assert.strictEqual(rGroqPing.body.ok, true);
+      assert.strictEqual(rGroqPing.body.provider, 'groq');
+      assert.ok(!JSON.stringify(rGroqPing.body).includes('gsk_UNIT_GROQ_KEY_9999_SECRET'));
+
+      // 4) UI inline model selector & high-contrast error card checks
+      const rootDir = path.join(__dirname, '..', '..');
+      const adminJs = fs.readFileSync(path.join(rootDir, 'public', 'js', 'admin-console.js'), 'utf8');
+      assert.ok(adminJs.includes('admin-ai-inline-model-select') && adminJs.includes('getEffectiveModels'));
+      assert.ok(adminJs.includes('Provider Hint:') && adminJs.includes('Open Key Pool (No Reload)'));
     } finally {
       geminiKeyPool._resetForTests();
     }

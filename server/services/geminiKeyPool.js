@@ -120,6 +120,19 @@ const _state = {
   storageMode: 'memory-ephemeral',
 };
 
+function _detectKeyProvider(rawKey, explicitProvider = null) {
+  const exp = String(explicitProvider || '').trim().toLowerCase();
+  if (exp === 'groq' || exp === 'gemini') return exp;
+  const k = String(rawKey || '').trim();
+  if (k.startsWith('gsk_')) return 'groq';
+  if (k.startsWith('AIza')) return 'gemini';
+  return 'gemini';
+}
+
+function _providerLabel(provider) {
+  return provider === 'groq' ? 'Groq (OpenAI-Compat)' : 'Gemini (Google AI)';
+}
+
 function _makeEmptySlot(idx) {
   return {
     slotIndex: idx,
@@ -127,6 +140,7 @@ function _makeEmptySlot(idx) {
     sealedKey: null,
     keyMask: 'unassigned',
     fingerprint: null,
+    provider: 'gemini',
     source: 'unassigned',
     state: 'ACTIVE', // ACTIVE | COOLDOWN_24H
     cooldownUntil: null,
@@ -295,6 +309,7 @@ async function ensureHydratedFromVault(force = false, now = Date.now()) {
         slot.sealedKey = sealed;
         slot.keyMask = r.key_mask || _maskKey(plain);
         slot.fingerprint = r.fingerprint || _fingerprintKey(plain);
+        slot.provider = _detectKeyProvider(plain);
         slot.state = r.state === 'COOLDOWN_24H' ? 'COOLDOWN_24H' : 'ACTIVE';
         slot.cooldownUntil = r.cooldown_until ? Number(r.cooldown_until) : null;
         slot.requestsCount = Number(r.requests_count || 0);
@@ -344,6 +359,7 @@ function configureSlots(slotEntries = [], slotCount = MIN_SLOTS) {
       slot.sealedKey = _sealSecret(clean);
       slot.keyMask = _maskKey(clean);
       slot.fingerprint = _fingerprintKey(clean);
+      slot.provider = _detectKeyProvider(clean, entry.provider);
       slot.source = entry.source || 'admin-vault';
       slot.state = 'ACTIVE';
       slot.cooldownUntil = null;
@@ -543,6 +559,8 @@ function getPoolStatus(now = Date.now()) {
       hasKey: configured,
       assigned: configured,
       persistedInVault: persisted,
+      provider: s.provider || 'gemini',
+      providerLabel: _providerLabel(s.provider || 'gemini'),
       keyMask: s.keyMask,
       fingerprint: s.fingerprint || null,
       source: s.source || (configured ? 'env' : 'unassigned'),
@@ -955,9 +973,21 @@ const CURATED_GEMINI_MODELS = [
   'gemini-2.0-flash',
 ];
 
-function _resolveModelName(rawModel) {
+const CURATED_GROQ_MODELS = [
+  'llama-3.3-70b-versatile',
+  'llama-3.1-8b-instant',
+  'qwen/qwen3-32b',
+  'mixtral-8x7b-32768',
+];
+
+function _resolveModelName(rawModel, provider = 'gemini') {
   let clean = String(rawModel || '').trim().replace(/^models\//i, '');
-  if (!clean) return 'gemini-2.5-flash';
+  if (provider === 'groq') {
+    if (!clean || /^gemini/i.test(clean)) return 'llama-3.3-70b-versatile';
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9._\/-]{2,63}$/.test(clean)) return 'llama-3.3-70b-versatile';
+    return clean;
+  }
+  if (!clean || /^(llama|qwen|mixtral)/i.test(clean)) return 'gemini-2.5-flash';
   if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{2,63}$/.test(clean)) return 'gemini-2.5-flash';
   return clean;
 }
@@ -965,6 +995,8 @@ function _resolveModelName(rawModel) {
 function _sanitizeUpstreamMessage(msg) {
   return String(msg || '')
     .replace(/AIza[0-9A-Za-z_-]{10,}/g, '[REDACTED_KEY]')
+    .replace(/gsk_[0-9A-Za-z_-]{10,}/g, '[REDACTED_KEY]')
+    .replace(/Bearer\s+[0-9A-Za-z._-]{10,}/gi, 'Bearer [REDACTED]')
     .replace(/key=[^&\s]+/gi, 'key=[REDACTED]')
     .slice(0, 260);
 }
@@ -1005,8 +1037,10 @@ function _normalizeDiagnosisPayload(parsed, { tab, mode, model, flowContext, slo
     fallbackReason: null,
     slotUsed: slot.slotIndex,
     slotNumber: slot.slotIndex + 1,
+    provider: slot.provider || 'gemini',
+    providerLabel: _providerLabel(slot.provider || 'gemini'),
     model: model || 'gemini-2.5-flash',
-    apiVersion: 'v1beta',
+    apiVersion: (slot.provider === 'groq') ? 'openai/v1' : 'v1beta',
     latencyMs,
     attemptedSlots,
     severity: ['INFO', 'WARN', 'CRITICAL'].includes(parsed.severity) ? parsed.severity : (negatives.length > 0 ? 'WARN' : 'INFO'),
@@ -1113,14 +1147,32 @@ async function runAdminAiDiagnosis({ tab = 'backend', mode = 'audit', model = 'g
   let effectiveModel = selectedModel;
   const maxAttempts = _state.slots.length;
 
-  async function _callGemini(apiKey, modelName, useJsonMime = true) {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const generationConfig = useJsonMime
-      ? { responseMimeType: 'application/json', temperature: 0.2 }
-      : { temperature: 0.2 };
+  async function _callProvider(apiKey, provider, modelName, useJsonMime = true) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 15000);
     try {
+      if (provider === 'groq') {
+        const resp = await fetchFn('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${apiKey}`,
+          },
+          signal: ctrl.signal,
+          body: JSON.stringify({
+            model: modelName,
+            messages: [{ role: 'user', content: prompt }],
+            temperature: 0.2,
+            ...(useJsonMime ? { response_format: { type: 'json_object' } } : {}),
+          }),
+        });
+        clearTimeout(timer);
+        return resp;
+      }
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const generationConfig = useJsonMime
+        ? { responseMimeType: 'application/json', temperature: 0.2 }
+        : { temperature: 0.2 };
       const resp = await fetchFn(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1150,36 +1202,40 @@ async function runAdminAiDiagnosis({ tab = 'backend', mode = 'audit', model = 'g
       continue;
     }
 
+    const slotProvider = _detectKeyProvider(apiKey, slot.provider);
+    slot.provider = slotProvider;
     slot.requestsCount += 1;
     const startedAt = Date.now();
     try {
-      let modelUsed = effectiveModel;
-      let resp = await _callGemini(apiKey, modelUsed, true);
+      let modelUsed = _resolveModelName(model, slotProvider);
+      let resp = await _callProvider(apiKey, slotProvider, modelUsed, true);
 
       // Safe retry-once fallback ONLY on model-not-found (404) or unsupported JSON mime (400)
       if (resp.status === 404 || resp.status === 400) {
         const errBody = await resp.json().catch(() => ({}));
-        const errStatus = String(errBody?.error?.status || '');
+        const errStatus = String(errBody?.error?.status || errBody?.error?.code || '');
         const errMsg = _sanitizeUpstreamMessage(errBody?.error?.message || '');
-        const isModelMissing = resp.status === 404 || errStatus === 'NOT_FOUND' || /not found|unsupported.*model/i.test(errMsg);
-        const isMimeUnsupported = resp.status === 400 && /response_mime_type|responseMimeType|JSON mode/i.test(errMsg);
+        const isModelMissing = resp.status === 404 || errStatus === 'NOT_FOUND' || /not found|model_not_found|does not exist|unsupported.*model/i.test(errMsg);
+        const isMimeUnsupported = resp.status === 400 && /response_mime_type|responseMimeType|response_format|JSON mode/i.test(errMsg);
+        const fallbackModel = slotProvider === 'groq' ? 'llama-3.1-8b-instant' : 'gemini-2.5-flash-lite';
 
-        if (isModelMissing && modelUsed !== 'gemini-2.5-flash-lite') {
-          modelUsed = 'gemini-2.5-flash-lite';
-          resp = await _callGemini(apiKey, modelUsed, true);
+        if (isModelMissing && modelUsed !== fallbackModel) {
+          modelUsed = fallbackModel;
+          resp = await _callProvider(apiKey, slotProvider, modelUsed, true);
         } else if (isMimeUnsupported) {
-          resp = await _callGemini(apiKey, modelUsed, false);
+          resp = await _callProvider(apiKey, slotProvider, modelUsed, false);
         } else {
           lastReason = `HTTP_${resp.status}`;
           lastUpstreamError = {
             httpStatus: resp.status,
             status: errStatus || 'INVALID_ARGUMENT',
-            message: errMsg || `Gemini API returned HTTP ${resp.status}`,
+            message: errMsg || `${_providerLabel(slotProvider)} returned HTTP ${resp.status}`,
+            provider: slotProvider,
             modelUsed,
-            apiVersion: 'v1beta',
+            apiVersion: slotProvider === 'groq' ? 'openai/v1' : 'v1beta',
           };
           slot.lastErrorCode = lastReason;
-          attemptedSlots.push(`Slot #${slot.slotIndex + 1} (${lastReason}: ${lastUpstreamError.status})`);
+          attemptedSlots.push(`Slot #${slot.slotIndex + 1} (${slotProvider} ${lastReason}: ${lastUpstreamError.status})`);
           break;
         }
       }
@@ -1197,10 +1253,11 @@ async function runAdminAiDiagnosis({ tab = 'backend', mode = 'audit', model = 'g
         lastReason = `HTTP_${resp.status}`;
         lastUpstreamError = {
           httpStatus: resp.status,
-          status: String(errBody?.error?.status || lastReason),
-          message: _sanitizeUpstreamMessage(errBody?.error?.message || `Gemini API returned HTTP ${resp.status}`),
+          status: String(errBody?.error?.status || errBody?.error?.code || lastReason),
+          message: _sanitizeUpstreamMessage(errBody?.error?.message || `${_providerLabel(slotProvider)} returned HTTP ${resp.status}`),
+          provider: slotProvider,
           modelUsed,
-          apiVersion: 'v1beta',
+          apiVersion: slotProvider === 'groq' ? 'openai/v1' : 'v1beta',
         };
         slot.lastErrorCode = lastReason;
         attemptedSlots.push(`Slot #${slot.slotIndex + 1} (${lastReason})`);
@@ -1208,15 +1265,19 @@ async function runAdminAiDiagnosis({ tab = 'backend', mode = 'audit', model = 'g
       }
 
       const data = await resp.json().catch(() => ({}));
-      const parsed = _extractJsonObject(data?.candidates?.[0]?.content?.parts?.[0]?.text || '');
+      const rawContent = slotProvider === 'groq'
+        ? (data?.choices?.[0]?.message?.content || '')
+        : (data?.candidates?.[0]?.content?.parts?.[0]?.text || '');
+      const parsed = _extractJsonObject(rawContent);
       if (!parsed || typeof parsed.summary !== 'string') {
         lastReason = 'INVALID_JSON_SCHEMA';
         lastUpstreamError = {
           httpStatus: 200,
           status: 'INVALID_JSON_SCHEMA',
           message: 'Model returned non-JSON or missing summary field.',
+          provider: slotProvider,
           modelUsed,
-          apiVersion: 'v1beta',
+          apiVersion: slotProvider === 'groq' ? 'openai/v1' : 'v1beta',
         };
         slot.lastErrorCode = lastReason;
         attemptedSlots.push(`Slot #${slot.slotIndex + 1} (${lastReason})`);
@@ -1224,7 +1285,7 @@ async function runAdminAiDiagnosis({ tab = 'backend', mode = 'audit', model = 'g
       }
 
       effectiveModel = modelUsed;
-      attemptedSlots.push(`Slot #${slot.slotIndex + 1} (ACTIVE, ${modelUsed}, ${latencyMs}ms)`);
+      attemptedSlots.push(`Slot #${slot.slotIndex + 1} (${slotProvider} ACTIVE, ${modelUsed}, ${latencyMs}ms)`);
       return _normalizeDiagnosisPayload(parsed, {
         tab: cleanTab,
         mode: cleanMode,
@@ -1241,8 +1302,9 @@ async function runAdminAiDiagnosis({ tab = 'backend', mode = 'audit', model = 'g
         httpStatus: 0,
         status: lastReason,
         message: _sanitizeUpstreamMessage(err?.message || lastReason),
+        provider: slotProvider,
         modelUsed: effectiveModel,
-        apiVersion: 'v1beta',
+        apiVersion: slotProvider === 'groq' ? 'openai/v1' : 'v1beta',
       };
       slot.lastErrorCode = lastReason;
       attemptedSlots.push(`Slot #${slot.slotIndex + 1} (${lastReason})`);
@@ -1276,22 +1338,42 @@ async function listAvailableModelsAsync(slotIndex = null) {
     ? _state.slots[idx]
     : selectActiveSlot();
   if (!slot || !slot.sealedKey) {
-    return { ok: false, code: 'KEY_REQUIRED', models: CURATED_GEMINI_MODELS.map((id) => ({ id, displayName: id })) };
+    return {
+      ok: false,
+      code: 'KEY_REQUIRED',
+      provider: 'gemini',
+      models: CURATED_GEMINI_MODELS.map((id) => ({ id, displayName: id, provider: 'gemini' })),
+    };
   }
   const apiKey = _unsealSecret(slot.sealedKey);
+  const provider = _detectKeyProvider(apiKey, slot.provider);
+  slot.provider = provider;
+  const curated = (provider === 'groq' ? CURATED_GROQ_MODELS : CURATED_GEMINI_MODELS)
+    .map((id) => ({ id, displayName: id, provider }));
+
   const fetchFn = _overrideFetch || (typeof fetch === 'function' ? fetch : null);
   if (!apiKey || !fetchFn || (process.env.NODE_ENV === 'test' && !_overrideFetch)) {
-    return { ok: true, source: 'curated', slotIndex: slot.slotIndex, models: CURATED_GEMINI_MODELS.map((id) => ({ id, displayName: id })) };
+    return { ok: true, source: 'curated', provider, slotIndex: slot.slotIndex, models: curated };
   }
   try {
+    if (provider === 'groq') {
+      const resp = await fetchFn('https://api.groq.com/openai/v1/models', {
+        headers: { Authorization: `Bearer ${apiKey}` },
+      });
+      if (!resp.ok) {
+        return { ok: false, code: `HTTP_${resp.status}`, provider, slotIndex: slot.slotIndex, models: curated };
+      }
+      const data = await resp.json().catch(() => ({}));
+      const fetched = (Array.isArray(data.data) ? data.data : [])
+        .filter((m) => m && m.id && !/whisper|guard|tts/i.test(m.id))
+        .map((m) => ({ id: String(m.id), displayName: String(m.id), provider: 'groq' }))
+        .slice(0, 25);
+      return { ok: true, source: 'groq-v1', provider, slotIndex: slot.slotIndex, models: fetched.length > 0 ? fetched : curated };
+    }
+
     const resp = await fetchFn(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
     if (!resp.ok) {
-      return {
-        ok: false,
-        code: `HTTP_${resp.status}`,
-        slotIndex: slot.slotIndex,
-        models: CURATED_GEMINI_MODELS.map((id) => ({ id, displayName: id })),
-      };
+      return { ok: false, code: `HTTP_${resp.status}`, provider, slotIndex: slot.slotIndex, models: curated };
     }
     const data = await resp.json().catch(() => ({}));
     const fetched = (Array.isArray(data.models) ? data.models : [])
@@ -1299,17 +1381,19 @@ async function listAvailableModelsAsync(slotIndex = null) {
       .map((m) => ({
         id: String(m.name || '').replace(/^models\//, ''),
         displayName: String(m.displayName || m.name || '').slice(0, 80),
+        provider: 'gemini',
       }))
       .filter((m) => m.id && /gemini/i.test(m.id))
       .slice(0, 25);
     return {
       ok: true,
       source: 'gemini-v1beta',
+      provider,
       slotIndex: slot.slotIndex,
-      models: fetched.length > 0 ? fetched : CURATED_GEMINI_MODELS.map((id) => ({ id, displayName: id })),
+      models: fetched.length > 0 ? fetched : curated,
     };
   } catch (_) {
-    return { ok: false, code: 'NETWORK_ERR', slotIndex: slot.slotIndex, models: CURATED_GEMINI_MODELS.map((id) => ({ id, displayName: id })) };
+    return { ok: false, code: 'NETWORK_ERR', provider, slotIndex: slot.slotIndex, models: curated };
   }
 }
 
@@ -1324,42 +1408,47 @@ async function testSlotAsync(slotIndex) {
   if (!apiKey) {
     return { ok: false, slotIndex: idx, code: 'UNSEAL_FAILED', message: 'Failed to unseal slot key with current vault secret.' };
   }
+  const provider = _detectKeyProvider(apiKey, slot.provider);
+  slot.provider = provider;
   const fetchFn = _overrideFetch || (typeof fetch === 'function' ? fetch : null);
   if (!fetchFn || (process.env.NODE_ENV === 'test' && !_overrideFetch)) {
-    return { ok: false, slotIndex: idx, code: 'TEST_SANDBOX_OFFLINE', keyMask: slot.keyMask, fingerprint: slot.fingerprint, message: 'Live Gemini ping skipped in offline test mode.' };
+    return { ok: false, slotIndex: idx, provider, providerLabel: _providerLabel(provider), code: 'TEST_SANDBOX_OFFLINE', keyMask: slot.keyMask, fingerprint: slot.fingerprint, message: 'Live ping skipped in offline test mode.' };
   }
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 12000);
   try {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const resp = await fetchFn(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: ctrl.signal,
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: 'Reply with OK' }] }],
-        generationConfig: { maxOutputTokens: 8 },
-      }),
-    });
+    const resp = provider === 'groq'
+      ? await fetchFn('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+          signal: ctrl.signal,
+          body: JSON.stringify({ model: 'llama-3.1-8b-instant', messages: [{ role: 'user', content: 'Reply OK' }], max_tokens: 8 }),
+        })
+      : await fetchFn(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: ctrl.signal,
+          body: JSON.stringify({ contents: [{ parts: [{ text: 'Reply with OK' }] }], generationConfig: { maxOutputTokens: 8 } }),
+        });
     clearTimeout(timer);
     if (resp.status === 429 || resp.status === 403) {
       await markExhaustedAsync(idx, `HTTP_${resp.status}`);
-      return { ok: false, slotIndex: idx, code: `HTTP_${resp.status}`, state: 'COOLDOWN_24H', keyMask: slot.keyMask, fingerprint: slot.fingerprint, message: `Gemini returned HTTP ${resp.status}; slot moved to COOLDOWN_24H.` };
+      return { ok: false, slotIndex: idx, provider, providerLabel: _providerLabel(provider), code: `HTTP_${resp.status}`, state: 'COOLDOWN_24H', keyMask: slot.keyMask, fingerprint: slot.fingerprint, message: `${_providerLabel(provider)} returned HTTP ${resp.status}; slot moved to COOLDOWN_24H.` };
     }
     if (!resp.ok) {
       slot.lastErrorCode = `HTTP_${resp.status}`;
-      return { ok: false, slotIndex: idx, code: `HTTP_${resp.status}`, keyMask: slot.keyMask, fingerprint: slot.fingerprint, message: `Gemini ping failed with HTTP ${resp.status}.` };
+      return { ok: false, slotIndex: idx, provider, providerLabel: _providerLabel(provider), code: `HTTP_${resp.status}`, keyMask: slot.keyMask, fingerprint: slot.fingerprint, message: `${_providerLabel(provider)} ping failed with HTTP ${resp.status}.` };
     }
     slot.verifiedAt = new Date().toISOString();
     slot.lastErrorCode = null;
     slot.state = 'ACTIVE';
     slot.cooldownUntil = null;
-    return { ok: true, slotIndex: idx, code: 'OK', verifiedAt: slot.verifiedAt, keyMask: slot.keyMask, fingerprint: slot.fingerprint, status: getPoolStatus() };
+    return { ok: true, slotIndex: idx, provider, providerLabel: _providerLabel(provider), code: 'OK', verifiedAt: slot.verifiedAt, keyMask: slot.keyMask, fingerprint: slot.fingerprint, status: getPoolStatus() };
   } catch (err) {
     clearTimeout(timer);
     const code = err?.name === 'AbortError' ? 'UPSTREAM_TIMEOUT' : 'NETWORK_ERR';
     slot.lastErrorCode = code;
-    return { ok: false, slotIndex: idx, code, keyMask: slot.keyMask, fingerprint: slot.fingerprint, message: `Gemini ping error: ${code}` };
+    return { ok: false, slotIndex: idx, provider, providerLabel: _providerLabel(provider), code, keyMask: slot.keyMask, fingerprint: slot.fingerprint, message: `${_providerLabel(provider)} ping error: ${code}` };
   }
 }
 
@@ -1428,21 +1517,35 @@ async function runPromptRequirementAudit({ requirementText = '', source = 'admin
     }
     const apiKey = _unsealSecret(slot.sealedKey);
     if (!apiKey) continue;
+    const slotProvider = _detectKeyProvider(apiKey, slot.provider);
+    slot.provider = slotProvider;
+    const modelUsed = slotProvider === 'groq' ? 'llama-3.3-70b-versatile' : 'gemini-2.5-flash';
     slot.requestsCount += 1;
     const startedAt = Date.now();
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 15000);
     try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
-      const resp = await fetchFn(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: ctrl.signal,
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: 'application/json' },
-        }),
-      });
+      const resp = slotProvider === 'groq'
+        ? await fetchFn('https://api.groq.com/openai/v1/chat/completions', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+            signal: ctrl.signal,
+            body: JSON.stringify({
+              model: modelUsed,
+              messages: [{ role: 'user', content: prompt }],
+              temperature: 0.2,
+              response_format: { type: 'json_object' },
+            }),
+          })
+        : await fetchFn(`https://generativelanguage.googleapis.com/v1beta/models/${modelUsed}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: ctrl.signal,
+            body: JSON.stringify({
+              contents: [{ role: 'user', parts: [{ text: prompt }] }],
+              generationConfig: { responseMimeType: 'application/json' },
+            }),
+          });
       clearTimeout(timer);
       const latencyMs = Date.now() - startedAt;
       if (resp.status === 429 || resp.status === 403) {
@@ -1457,7 +1560,10 @@ async function runPromptRequirementAudit({ requirementText = '', source = 'admin
         break;
       }
       const data = await resp.json().catch(() => ({}));
-      const parsed = _extractJsonObject(data?.candidates?.[0]?.content?.parts?.[0]?.text || '');
+      const rawText = slotProvider === 'groq'
+        ? (data?.choices?.[0]?.message?.content || '')
+        : (data?.candidates?.[0]?.content?.parts?.[0]?.text || '');
+      const parsed = _extractJsonObject(rawText);
       if (!parsed || typeof parsed.summary !== 'string') {
         lastReason = 'INVALID_JSON_SCHEMA';
         attemptedSlots.push(`Slot #${slot.slotIndex + 1} (${lastReason})`);
@@ -1469,9 +1575,10 @@ async function runPromptRequirementAudit({ requirementText = '', source = 'admin
         ok: true,
         status: 'OK',
         provenance: attempt > 0 ? 'gemini-rotated' : 'gemini-live',
+        provider: slotProvider,
         slotUsed: slot.slotIndex,
         slotNumber: slot.slotIndex + 1,
-        model: 'gemini-2.5-flash',
+        model: modelUsed,
         latencyMs,
         attemptedSlots,
         summary: String(parsed.summary).slice(0, 400),
@@ -1537,6 +1644,7 @@ module.exports = {
   testSlotAsync,
   listAvailableModelsAsync,
   CURATED_GEMINI_MODELS,
+  CURATED_GROQ_MODELS,
   summarizeContextWindow,
   sanitizeManifest,
   buildDeterministicDiagram,

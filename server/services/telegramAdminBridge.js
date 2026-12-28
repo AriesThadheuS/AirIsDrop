@@ -376,7 +376,7 @@ async function handleUpdate(update = {}) {
   } else if (cmd === '/pool') {
     const pool = await geminiKeyPool.getPoolStatusAsync();
     const lines = pool.slots.map((s) =>
-      `#${s.slotIndex + 1} [${s.state}] ${s.keyMask}${s.remainingCooldownSec ? ` (${s.remainingCooldownSec}s)` : ''}`
+      `#${s.slotIndex + 1} [${s.state}${s.hasKey ? ` · ${String(s.provider || 'gemini').toUpperCase()}` : ''}] ${s.keyMask}${s.remainingCooldownSec ? ` (${s.remainingCooldownSec}s)` : ''}`
     );
     if (pool.activeCount === 0) {
       _state.awaitingKeyChats.add(chatKey);
@@ -407,7 +407,8 @@ async function handleUpdate(update = {}) {
           configuredSlots: poolRes.configuredSlots,
           storageMode: poolRes.storageMode,
         });
-        reply = `✅ Slot #${slotIdx + 1} activated (${poolRes.activeCount}/${poolRes.totalSlots} ACTIVE, store=${poolRes.storageMode}).`;
+        const slotProv = String(poolRes.slots?.[slotIdx]?.provider || 'gemini').toUpperCase();
+        reply = `✅ Slot #${slotIdx + 1} (${slotProv}) activated (${poolRes.activeCount}/${poolRes.totalSlots} ACTIVE, store=${poolRes.storageMode}).`;
       } catch (err) {
         reply = err?.message === 'GEMINI_KEY_VAULT_SECRET_MISSING'
           ? '⛔ Cannot persist key: GEMINI_KEY_VAULT_SECRET is unset in production.'
