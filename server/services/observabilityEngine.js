@@ -151,18 +151,20 @@ async function getReadinessReport() {
   const stagingStatus = stagingAdapter.getStagingStatus ? stagingAdapter.getStagingStatus() : { backend: stagingAdapter.getBackend(), durable: stagingAdapter.getBackend() !== 'memory', status: 'DEGRADED_MEMORY_FALLBACK' };
   const redisEnabled = process.env.REDIS_ENABLED === 'true';
   const redisConfigured = redisEnabled && Boolean((process.env.REDIS_URL || process.env.REDIS_HOST || '').trim());
+  const redisIntentionalSinglePod = process.env.REDIS_ENABLED === 'false' || process.env.SINGLE_POD_INTENTIONAL === 'true';
   const poolSt = geminiKeyPool.getPoolStatus();
 
   const dependencies = {
     mysql: { status: dbOk ? 'UP' : 'DOWN', latencyMs: dbLatencyMs },
     redis: {
-      status: redisConfigured ? 'UP' : (redisEnabled ? 'REDIS_CONFIG_MISSING' : 'DEGRADED_MEMORY_FALLBACK'),
+      status: redisConfigured ? 'UP' : (redisIntentionalSinglePod ? 'SINGLE_POD_INTENTIONAL' : (redisEnabled ? 'REDIS_CONFIG_MISSING' : 'DEGRADED_MEMORY_FALLBACK')),
       enabled: redisEnabled,
+      intentionalSinglePod: !redisConfigured && redisIntentionalSinglePod,
       latencyMs: _counters.lastRedisLatencyMs,
       healthChecks: _counters.redisHealthChecks,
       healthFailures: _counters.redisHealthFailures,
     },
-    signaling: { status: redisConfigured ? 'MULTI_POD_REDIS' : 'SINGLE_POD_MAP' },
+    signaling: { status: redisConfigured ? 'MULTI_POD_REDIS' : (redisIntentionalSinglePod ? 'SINGLE_POD_INTENTIONAL' : 'SINGLE_POD_MAP') },
     staging: {
       status: stagingStatus.durable ? stagingStatus.status : 'STAGING_DEGRADED',
       backend: stagingStatus.backend,

@@ -59,14 +59,15 @@ function _buildPipelineDiagnostics({ dbConnected, dbLatencyMs, metrics, bio, poo
   }
   const redisEnabled = process.env.REDIS_ENABLED === 'true';
   const redisConfigured = redisEnabled && Boolean((process.env.REDIS_URL || process.env.REDIS_HOST || '').trim());
-  if (!redisConfigured) {
+  const redisIntentionalSinglePod = process.env.REDIS_ENABLED === 'false' || process.env.SINGLE_POD_INTENTIONAL === 'true';
+  if (!redisConfigured && !redisIntentionalSinglePod) {
     faults.push({
       nodeId: 'ws-signal',
       severity: 'WARN',
       code: 'REDIS_SINGLE_POD',
       message: redisEnabled
         ? 'REDIS_ENABLED=true but REDIS_URL/REDIS_HOST unset; signaling & nonces use process-local Map'
-        : 'REDIS_ENABLED != true; signaling & nonces use process-local Map',
+        : 'REDIS_ENABLED unset; set REDIS_URL (rediss://) for MULTI_POD_REDIS or REDIS_ENABLED=false for intentional single-pod',
     });
   }
   if ((metrics.status5xx || 0) > 0 || (bio.pipelineTransitions?.expired_status_blocks || 0) > 0) {
@@ -109,7 +110,7 @@ function _buildPipelineDiagnostics({ dbConnected, dbLatencyMs, metrics, bio, poo
       stagingStatus: stagingStatus.durable ? stagingStatus.status : 'STAGING_DEGRADED',
       redisEnabled,
       redisConfigured,
-      signalingStatus: redisConfigured ? 'MULTI_POD_REDIS' : 'REDIS_SINGLE_POD',
+      signalingStatus: redisConfigured ? 'MULTI_POD_REDIS' : (redisIntentionalSinglePod ? 'SINGLE_POD_INTENTIONAL' : 'REDIS_SINGLE_POD'),
       biometricOnlyMode: process.env.BIOMETRIC_ONLY_MODE === 'true',
       requireChallengeNonce: process.env.REQUIRE_CHALLENGE_NONCE === 'true',
     },
@@ -556,7 +557,14 @@ router.post('/audit/diagram-synthesize', requireAdminPortal, async (req, res) =>
   const poolStatus = await geminiKeyPool.getPoolStatusAsync();
   const diag = _buildPipelineDiagnostics({ dbConnected, dbLatencyMs, metrics, bio, poolStatus });
 
-  const graph = await geminiKeyPool.synthesizeArchitectureDiagram(req.body || {}, diag);
+  const rawBody = req.body && typeof req.body === 'object' ? req.body : {};
+  const normalizedManifest = {
+    ...rawBody,
+    files: Array.isArray(rawBody.files) ? rawBody.files : [],
+    routes: Array.isArray(rawBody.routes) ? rawBody.routes : [],
+    model: typeof rawBody.model === 'string' ? rawBody.model.trim() : '',
+  };
+  const graph = await geminiKeyPool.synthesizeArchitectureDiagram(normalizedManifest, diag);
   const faults = [...diag.faults];
   if (graph.synthesisMode === 'deterministic-fallback' && poolStatus.configuredSlots > 0) {
     faults.push({

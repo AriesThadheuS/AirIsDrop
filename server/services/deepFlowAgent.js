@@ -111,13 +111,16 @@ async function computeWiringAudit() {
   });
 
   const redisEnabled = process.env.REDIS_ENABLED === 'true' && Boolean((process.env.REDIS_URL || process.env.REDIS_HOST || '').trim());
+  const redisIntentionalSinglePod = process.env.REDIS_ENABLED === 'false' || process.env.SINGLE_POD_INTENTIONAL === 'true';
   checks.push({
     id: 'redis-adapter',
     layer: 'Signaling/Cache',
-    target: redisEnabled ? 'Redis Pub/Sub + Nonce Store (MULTI_POD_REDIS)' : 'Process-local Map fallback (REDIS_SINGLE_POD)',
+    target: redisEnabled
+      ? 'Redis Pub/Sub + Nonce Store (MULTI_POD_REDIS)'
+      : (redisIntentionalSinglePod ? 'Single-Pod Map (SINGLE_POD_INTENTIONAL)' : 'Process-local Map fallback (REDIS_SINGLE_POD)'),
     wired: true,
-    degraded: !redisEnabled,
-    status: redisEnabled ? 'perfect' : 'error',
+    degraded: !redisEnabled && !redisIntentionalSinglePod,
+    status: (redisEnabled || redisIntentionalSinglePod) ? 'perfect' : 'error',
   });
 
   const poolSt = await geminiKeyPool.getPoolStatusAsync();
@@ -154,6 +157,7 @@ async function runDeepFlowChecks(dbConnected = null) {
   const poolSt = await geminiKeyPool.getPoolStatusAsync();
   const stagingBackend = stagingAdapter.getBackend();
   const redisEnabled = process.env.REDIS_ENABLED === 'true' && Boolean((process.env.REDIS_URL || process.env.REDIS_HOST || '').trim());
+  const redisIntentionalSinglePod = process.env.REDIS_ENABLED === 'false' || process.env.SINGLE_POD_INTENTIONAL === 'true';
 
   const flows = [
     {
@@ -183,10 +187,10 @@ async function runDeepFlowChecks(dbConnected = null) {
     {
       id: 'webrtc-signaling',
       name: 'WebRTC SDP/ICE & Socket.IO /ws/signaling',
-      status: redisEnabled ? 'perfect' : 'error',
+      status: (redisEnabled || redisIntentionalSinglePod) ? 'perfect' : 'error',
       route: '/ws/signaling (server/routes/socketSignaling.js)',
-      formula: 'REDIS_ENABLED=true -> @socket.io/redis-adapter',
-      rootCause: redisEnabled ? null : 'REDIS_SINGLE_POD: REDIS_ENABLED != true; signaling uses single-pod Map',
+      formula: 'REDIS_ENABLED=true + REDIS_URL -> @socket.io/redis-adapter (or REDIS_ENABLED=false for intentional single-pod)',
+      rootCause: (redisEnabled || redisIntentionalSinglePod) ? null : 'REDIS_SINGLE_POD: REDIS_ENABLED=true but REDIS_URL unset; signaling uses single-pod Map',
     },
     {
       id: 'aes-gcm-aad',
@@ -345,6 +349,7 @@ async function runWorkflowProbe({ fixtureType = 'image', simulateFaultLayer = nu
 
   const stagingBackend = stagingAdapter.getBackend();
   const redisEnabled = process.env.REDIS_ENABLED === 'true' && Boolean((process.env.REDIS_URL || process.env.REDIS_HOST || '').trim());
+  const redisIntentionalSinglePod = process.env.REDIS_ENABLED === 'false' || process.env.SINGLE_POD_INTENTIONAL === 'true';
 
   const onionLayers = [
     {

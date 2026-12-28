@@ -2443,6 +2443,27 @@ async function run() {
       assert.strictEqual(rDiag2.body.synthesisMode, 'groq-rotated');
       assert.strictEqual(rDiag2.body.fallbackReason, null);
       assert.ok(!rDiag2.body.faults.some((f) => f.nodeId === 'gemini-telemetry' && f.code === 'HTTP_400'));
+
+      // 7) Intentional single-pod (REDIS_ENABLED=false) clears REDIS_SINGLE_POD fault vs REDIS_ENABLED=true+missing URL
+      const prevRe2 = process.env.REDIS_ENABLED;
+      const prevRu2 = process.env.REDIS_URL;
+      try {
+        process.env.REDIS_ENABLED = 'false';
+        delete process.env.REDIS_URL;
+        const obs = require('../services/observabilityEngine');
+        const readyIntentional = await obs.getReadinessReport();
+        assert.strictEqual(readyIntentional.dependencies.redis.status, 'SINGLE_POD_INTENTIONAL');
+        assert.strictEqual(readyIntentional.dependencies.redis.intentionalSinglePod, true);
+        assert.strictEqual(readyIntentional.dependencies.signaling.status, 'SINGLE_POD_INTENTIONAL');
+
+        const rDiagInt = mockRes();
+        await diagLayer2.route.stack[diagLayer2.route.stack.length - 1].handle({ body: { files: 'not-an-array', routes: null } }, rDiagInt);
+        assert.strictEqual(rDiagInt.statusCode, 200);
+        assert.ok(!rDiagInt.body.faults.some((f) => f.nodeId === 'ws-signal' && f.code === 'REDIS_SINGLE_POD'));
+      } finally {
+        if (prevRe2 === undefined) delete process.env.REDIS_ENABLED; else process.env.REDIS_ENABLED = prevRe2;
+        if (prevRu2 === undefined) delete process.env.REDIS_URL; else process.env.REDIS_URL = prevRu2;
+      }
     } finally {
       geminiKeyPool._resetForTests();
       autonomousAgent._resetHistoryForTests();

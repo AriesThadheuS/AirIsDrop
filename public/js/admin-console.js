@@ -10,7 +10,7 @@
   const SESSION_ROLE_KEY = 'airisdrop_admin_audit_role';
   const AI_MODEL_KEY = 'airisdrop_admin_ai_model';
 
-  const FRONTEND_BUILD = '20261228-17';
+  const FRONTEND_BUILD = '20261228-18';
   const API_BASE = (function () {
     if (window.__AIRISDROP_API_BASE) return String(window.__AIRISDROP_API_BASE).replace(/\/+$/, '');
     if (window.AIRISDROP_API_BASE) return String(window.AIRISDROP_API_BASE).replace(/\/+$/, '');
@@ -817,7 +817,10 @@
       try {
         const res = await apiFetch('/api/admin/audit/diagram-synthesize', {
           method: 'POST',
-          body: JSON.stringify({ files: filesList || state.lastManifestFiles || [] }),
+          body: JSON.stringify({
+            files: Array.isArray(filesList || state.lastManifestFiles) ? (filesList || state.lastManifestFiles) : [],
+            model: state.selectedModel || 'gemini-2.5-flash',
+          }),
         });
         state.cache.studio = res;
         renderStudioTab(res);
