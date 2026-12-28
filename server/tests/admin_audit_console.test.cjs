@@ -978,6 +978,93 @@ async function run() {
     }
   });
 
+  await test('Remediation: zero cdn.tailwindcss.com across public/*.html, staging fail-closed, Redis readiness & users.role migration', async () => {
+    const stagingAdapter = require('../storage/stagingAdapter');
+    const obs = require('../services/observabilityEngine');
+    const { migrateUsersRole } = require('../scripts/migrate_users_role');
+
+    // 1) Zero runtime cdn.tailwindcss.com across ALL public/*.html
+    const publicDir = path.join(__dirname, '..', '..', 'public');
+    const htmlFiles = fs.readdirSync(publicDir).filter((f) => f.endsWith('.html'));
+    assert.ok(htmlFiles.length > 0);
+    for (const f of htmlFiles) {
+      const content = fs.readFileSync(path.join(publicDir, f), 'utf8');
+      assert.ok(!content.includes('cdn.tailwindcss.com'), `${f} must not include runtime cdn.tailwindcss.com`);
+    }
+
+    // 2) Staging fail-closed in prod vs STAGING_DEGRADED in non-prod
+    const prevEnv = process.env.NODE_ENV;
+    const prevFailClosed = process.env.STAGING_FAIL_CLOSED_IN_PROD;
+    const prevRedisEn = process.env.REDIS_ENABLED;
+    const prevRedisUrl = process.env.REDIS_URL;
+    try {
+      stagingAdapter._testInject({ reset: true });
+      process.env.NODE_ENV = 'test';
+      delete process.env.STAGING_FAIL_CLOSED_IN_PROD;
+      assert.strictEqual(stagingAdapter.getStagingStatus().status, 'STAGING_DEGRADED');
+
+      process.env.NODE_ENV = 'production';
+      process.env.STAGING_FAIL_CLOSED_IN_PROD = 'true';
+      assert.strictEqual(stagingAdapter.getStagingStatus().status, 'STAGING_FAIL_CLOSED');
+      let threwFailClosed = false;
+      try {
+        await stagingAdapter.put('sess_fail_closed_1', Buffer.from('abc'));
+      } catch (e) {
+        threwFailClosed = e.code === 'STAGING_UNCONFIGURED_FAIL_CLOSED';
+      }
+      assert.strictEqual(threwFailClosed, true);
+
+      // 3) Redis readiness reporting
+      process.env.REDIS_ENABLED = 'true';
+      process.env.REDIS_URL = 'redis://localhost:6379';
+      const repRedis = await obs.getReadinessReport();
+      assert.strictEqual(repRedis.dependencies.redis.status, 'UP');
+      assert.strictEqual(repRedis.dependencies.signaling.status, 'MULTI_POD_REDIS');
+    } finally {
+      process.env.NODE_ENV = prevEnv;
+      if (prevFailClosed === undefined) delete process.env.STAGING_FAIL_CLOSED_IN_PROD; else process.env.STAGING_FAIL_CLOSED_IN_PROD = prevFailClosed;
+      if (prevRedisEn === undefined) delete process.env.REDIS_ENABLED; else process.env.REDIS_ENABLED = prevRedisEn;
+      if (prevRedisUrl === undefined) delete process.env.REDIS_URL; else process.env.REDIS_URL = prevRedisUrl;
+    }
+
+    // 4) Idempotent users.role migration runner
+    let hasRoleCol = false;
+    let hasRoleIdx = false;
+    const fakeDb = {
+      execute: async (sql) => {
+        if (sql.includes('information_schema.COLUMNS')) {
+          return [hasRoleCol ? [{ columnName: 'role', columnDefault: 'user', collationName: 'utf8mb4_0900_ai_ci' }] : []];
+        }
+        if (sql.includes('ALTER TABLE users ADD COLUMN role')) {
+          assert.ok(sql.includes('utf8mb4_0900_ai_ci'));
+          hasRoleCol = true;
+          return [{ affectedRows: 0 }];
+        }
+        if (sql.includes("UPDATE users SET role = 'user'")) {
+          return [{ affectedRows: 3 }];
+        }
+        if (sql.includes('information_schema.STATISTICS')) {
+          return [hasRoleIdx ? [{ indexName: 'idx_users_role' }] : []];
+        }
+        if (sql.includes('CREATE INDEX idx_users_role')) {
+          hasRoleIdx = true;
+          return [{ affectedRows: 0 }];
+        }
+        return [[]];
+      },
+    };
+    const mig1 = await migrateUsersRole(fakeDb);
+    assert.strictEqual(mig1.roleColumnPresent, true);
+    assert.strictEqual(mig1.altered, true);
+    assert.strictEqual(mig1.indexCreated, true);
+    assert.strictEqual(mig1.backfilledRows, 3);
+    assert.strictEqual(mig1.collation, 'utf8mb4_0900_ai_ci');
+
+    const mig2 = await migrateUsersRole(fakeDb);
+    assert.strictEqual(mig2.altered, false);
+    assert.strictEqual(mig2.indexCreated, false);
+  });
+
   await test('New Deep-Flow & Telegram admin routes enforce requireAdminPortal', () => {
     const guarded = [
       '/audit/wiring', '/audit/commit-run', '/audit/deep-flows',
@@ -1944,6 +2031,93 @@ async function run() {
       if (prevSec === undefined) delete process.env.TELEGRAM_WEBHOOK_SECRET; else process.env.TELEGRAM_WEBHOOK_SECRET = prevSec;
       if (prevChats === undefined) delete process.env.TELEGRAM_ALLOWED_CHAT_IDS; else process.env.TELEGRAM_ALLOWED_CHAT_IDS = prevChats;
     }
+  });
+
+  await test('Remediation: zero cdn.tailwindcss.com across public/*.html, staging fail-closed, Redis readiness & users.role migration', async () => {
+    const stagingAdapter = require('../storage/stagingAdapter');
+    const obs = require('../services/observabilityEngine');
+    const { migrateUsersRole } = require('../scripts/migrate_users_role');
+
+    // 1) Zero runtime cdn.tailwindcss.com across ALL public/*.html
+    const publicDir = path.join(__dirname, '..', '..', 'public');
+    const htmlFiles = fs.readdirSync(publicDir).filter((f) => f.endsWith('.html'));
+    assert.ok(htmlFiles.length > 0);
+    for (const f of htmlFiles) {
+      const content = fs.readFileSync(path.join(publicDir, f), 'utf8');
+      assert.ok(!content.includes('cdn.tailwindcss.com'), `${f} must not include runtime cdn.tailwindcss.com`);
+    }
+
+    // 2) Staging fail-closed in prod vs STAGING_DEGRADED in non-prod
+    const prevEnv = process.env.NODE_ENV;
+    const prevFailClosed = process.env.STAGING_FAIL_CLOSED_IN_PROD;
+    const prevRedisEn = process.env.REDIS_ENABLED;
+    const prevRedisUrl = process.env.REDIS_URL;
+    try {
+      stagingAdapter._testInject({ reset: true });
+      process.env.NODE_ENV = 'test';
+      delete process.env.STAGING_FAIL_CLOSED_IN_PROD;
+      assert.strictEqual(stagingAdapter.getStagingStatus().status, 'STAGING_DEGRADED');
+
+      process.env.NODE_ENV = 'production';
+      process.env.STAGING_FAIL_CLOSED_IN_PROD = 'true';
+      assert.strictEqual(stagingAdapter.getStagingStatus().status, 'STAGING_FAIL_CLOSED');
+      let threwFailClosed = false;
+      try {
+        await stagingAdapter.put('sess_fail_closed_1', Buffer.from('abc'));
+      } catch (e) {
+        threwFailClosed = e.code === 'STAGING_UNCONFIGURED_FAIL_CLOSED';
+      }
+      assert.strictEqual(threwFailClosed, true);
+
+      // 3) Redis readiness reporting
+      process.env.REDIS_ENABLED = 'true';
+      process.env.REDIS_URL = 'redis://localhost:6379';
+      const repRedis = await obs.getReadinessReport();
+      assert.strictEqual(repRedis.dependencies.redis.status, 'UP');
+      assert.strictEqual(repRedis.dependencies.signaling.status, 'MULTI_POD_REDIS');
+    } finally {
+      process.env.NODE_ENV = prevEnv;
+      if (prevFailClosed === undefined) delete process.env.STAGING_FAIL_CLOSED_IN_PROD; else process.env.STAGING_FAIL_CLOSED_IN_PROD = prevFailClosed;
+      if (prevRedisEn === undefined) delete process.env.REDIS_ENABLED; else process.env.REDIS_ENABLED = prevRedisEn;
+      if (prevRedisUrl === undefined) delete process.env.REDIS_URL; else process.env.REDIS_URL = prevRedisUrl;
+    }
+
+    // 4) Idempotent users.role migration runner
+    let hasRoleCol = false;
+    let hasRoleIdx = false;
+    const fakeDb = {
+      execute: async (sql) => {
+        if (sql.includes('information_schema.COLUMNS')) {
+          return [hasRoleCol ? [{ columnName: 'role', columnDefault: 'user', collationName: 'utf8mb4_0900_ai_ci' }] : []];
+        }
+        if (sql.includes('ALTER TABLE users ADD COLUMN role')) {
+          assert.ok(sql.includes('utf8mb4_0900_ai_ci'));
+          hasRoleCol = true;
+          return [{ affectedRows: 0 }];
+        }
+        if (sql.includes("UPDATE users SET role = 'user'")) {
+          return [{ affectedRows: 3 }];
+        }
+        if (sql.includes('information_schema.STATISTICS')) {
+          return [hasRoleIdx ? [{ indexName: 'idx_users_role' }] : []];
+        }
+        if (sql.includes('CREATE INDEX idx_users_role')) {
+          hasRoleIdx = true;
+          return [{ affectedRows: 0 }];
+        }
+        return [[]];
+      },
+    };
+    const mig1 = await migrateUsersRole(fakeDb);
+    assert.strictEqual(mig1.roleColumnPresent, true);
+    assert.strictEqual(mig1.altered, true);
+    assert.strictEqual(mig1.indexCreated, true);
+    assert.strictEqual(mig1.backfilledRows, 3);
+    assert.strictEqual(mig1.collation, 'utf8mb4_0900_ai_ci');
+
+    const mig2 = await migrateUsersRole(fakeDb);
+    assert.strictEqual(mig2.altered, false);
+    assert.strictEqual(mig2.indexCreated, false);
   });
 
   console.log(`\nadmin_audit_console.test.cjs: ${passed} passed, ${failed} failed\n`);

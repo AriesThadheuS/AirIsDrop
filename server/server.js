@@ -76,14 +76,27 @@ const skipRedisInProd = process.env.NODE_ENV === 'production' && !hasRedisConfig
 const _redisSignalingOpts = {
   host:                 process.env.REDIS_HOST || 'localhost',
   port:                 parseInt(process.env.REDIS_PORT, 10) || 6379,
-  db:                   2,          // DB 2 â€” isolated from rate-limiter (DB 1) and sessions (DB 0)
+  db:                   2,          // DB 2 — isolated from rate-limiter (DB 1) and sessions (DB 0)
   retryStrategy:        (times) => (times > 3 ? null : Math.min(times * 200, 2000)),
   enableOfflineQueue:   false,      // Don't queue commands while disconnected
   lazyConnect:          true,       // Don't connect until .connect() is called
   connectTimeout:       5000,
 };
-const _redisPub = skipRedisInProd ? null : new Redis({ ..._redisSignalingOpts, connectionName: 'sio-pub' });
-const _redisSub = skipRedisInProd ? null : new Redis({ ..._redisSignalingOpts, connectionName: 'sio-sub' });
+function _buildSignalingRedis(connectionName) {
+  if (skipRedisInProd) return null;
+  if (process.env.REDIS_URL) {
+    return new Redis(process.env.REDIS_URL, {
+      retryStrategy: _redisSignalingOpts.retryStrategy,
+      enableOfflineQueue: false,
+      lazyConnect: true,
+      connectTimeout: 5000,
+      connectionName,
+    });
+  }
+  return new Redis({ ..._redisSignalingOpts, connectionName });
+}
+const _redisPub = _buildSignalingRedis('sio-pub');
+const _redisSub = _buildSignalingRedis('sio-sub');
 
 if (skipRedisInProd) {
   console.info('[SocketIO/Redis] REDIS_HOST not configured in production â€” running in single-instance mode');

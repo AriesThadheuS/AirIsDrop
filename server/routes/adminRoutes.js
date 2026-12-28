@@ -653,6 +653,7 @@ router.maskEmail = maskEmail;
 router.requireAdminPortal = requireAdminPortal;
 router.verifyAdminPassword = verifyAdminPassword;
 router.getUsersTableCapabilities = getUsersTableCapabilities;
+router.ensureUsersRoleColumn = ensureUsersRoleColumn;
 router._resetUsersSchemaCacheForTests = _resetUsersSchemaCacheForTests;
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -718,7 +719,11 @@ async function ensureUsersRoleColumn() {
   const caps = await getUsersTableCapabilities(true);
   if (caps.roleColumnPresent) return { altered: false, roleColumnPresent: true };
   try {
-    await pool.execute(`ALTER TABLE users ADD COLUMN role VARCHAR(50) NOT NULL DEFAULT 'user'`);
+    await pool.execute(
+      `ALTER TABLE users ADD COLUMN role VARCHAR(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT 'user'`
+    );
+    await pool.execute(`UPDATE users SET role = 'user' WHERE role IS NULL OR role = ''`).catch(() => {});
+    await pool.execute(`CREATE INDEX idx_users_role ON users (role)`).catch(() => {});
     _usersSchemaCache = { checkedAt: 0, caps: null };
     const refreshed = await getUsersTableCapabilities(true);
     return { altered: true, roleColumnPresent: refreshed.roleColumnPresent };

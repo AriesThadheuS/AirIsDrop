@@ -112,15 +112,16 @@ async function getReadinessReport() {
     dbOk = false;
   }
 
-  const stagingBackend = stagingAdapter.getBackend();
+  const stagingStatus = stagingAdapter.getStagingStatus ? stagingAdapter.getStagingStatus() : { backend: stagingAdapter.getBackend(), durable: stagingAdapter.getBackend() !== 'memory', status: 'DEGRADED_MEMORY_FALLBACK' };
   const redisEnabled = process.env.REDIS_ENABLED === 'true';
+  const redisConfigured = redisEnabled && Boolean((process.env.REDIS_URL || process.env.REDIS_HOST || '').trim());
   const poolSt = geminiKeyPool.getPoolStatus();
 
   const dependencies = {
     mysql: { status: dbOk ? 'UP' : 'DOWN', latencyMs: dbLatencyMs },
-    redis: { status: redisEnabled ? 'UP' : 'DEGRADED_MEMORY_FALLBACK' },
-    signaling: { status: redisEnabled ? 'MULTI_POD_REDIS' : 'SINGLE_POD_MAP' },
-    staging: { status: stagingBackend === 'memory' ? 'DEGRADED_MEMORY_FALLBACK' : `DURABLE_${stagingBackend.toUpperCase()}` },
+    redis: { status: redisConfigured ? 'UP' : (redisEnabled ? 'REDIS_CONFIG_MISSING' : 'DEGRADED_MEMORY_FALLBACK'), enabled: redisEnabled },
+    signaling: { status: redisConfigured ? 'MULTI_POD_REDIS' : 'SINGLE_POD_MAP' },
+    staging: { status: stagingStatus.durable ? stagingStatus.status : 'STAGING_DEGRADED', backend: stagingStatus.backend, durable: stagingStatus.durable },
     auth: { status: Boolean((process.env.JWT_SECRET || '').trim()) ? 'CONFIGURED' : 'UNCONFIGURED' },
     geminiPool: {
       status: poolSt.activeCount > 0 ? 'ACTIVE' : (poolSt.configuredSlots > 0 ? 'COOLDOWN_24H' : 'UNCONFIGURED'),
@@ -191,7 +192,7 @@ async function buildEightPillarReport() {
   const p95Ms = _percentile(_latencies, 95);
   const p99Ms = _percentile(_latencies, 99);
 
-  const stagingDegraded = readiness.dependencies.staging.status === 'DEGRADED_MEMORY_FALLBACK';
+  const stagingDegraded = !readiness.dependencies.staging.durable;
   const redisDegraded = readiness.dependencies.redis.status !== 'UP';
   const dlqJump = (dlqStats.dlq || 0) > 0;
   const rumUp = _counters.rumErrors > 0;

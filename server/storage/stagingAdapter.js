@@ -277,6 +277,19 @@ function getBackend() {
   return 'memory';
 }
 
+function getStagingStatus() {
+  const backend = getBackend();
+  const durable = backend === 's3' || backend === 'gcs';
+  const failClosed = process.env.NODE_ENV === 'production' && process.env.STAGING_FAIL_CLOSED_IN_PROD === 'true';
+  return {
+    backend,
+    durable,
+    degraded: !durable,
+    status: durable ? `DURABLE_${backend.toUpperCase()}` : (failClosed ? 'STAGING_FAIL_CLOSED' : 'STAGING_DEGRADED'),
+    failClosedInProd: failClosed,
+  };
+}
+
 // ═════════════════════════════════════════════════════════════════════════════
 // PUBLIC API
 // ═════════════════════════════════════════════════════════════════════════════
@@ -289,6 +302,13 @@ function getBackend() {
  */
 async function put(sessionId, buffer) {
   if (!Buffer.isBuffer(buffer)) throw new TypeError('buffer must be a Buffer');
+
+  const st = getStagingStatus();
+  if (!st.durable && st.failClosedInProd) {
+    const err = new Error('STAGING_UNCONFIGURED_FAIL_CLOSED: Set STAGING_S3_BUCKET or STAGING_GCS_BUCKET in production.');
+    err.code = 'STAGING_UNCONFIGURED_FAIL_CLOSED';
+    throw err;
+  }
 
   const expiresAt = new Date(Date.now() + STAGING_TTL_MS);
 
@@ -452,6 +472,7 @@ module.exports = {
   del,
   cleanupExpired,
   getBackend,
+  getStagingStatus,
   getLifecyclePolicy,
   applyCloudLifecyclePolicy,
   reconcileExpiredSessions,
