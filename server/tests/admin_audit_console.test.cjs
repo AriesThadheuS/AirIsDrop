@@ -2410,6 +2410,39 @@ async function run() {
         assert.ok(stagingPrompt.includes(sec), `Missing section ${sec} in enhanced prompt`);
       }
       assert.ok(stagingPrompt.includes('STAGING_MEMORY_FALLBACK') && stagingPrompt.includes('npm run test:staging'));
+
+      // 6) synthesizeArchitectureDiagram rotates past an HTTP_400 slot to a healthy Slot #2 and clears gemini-telemetry fault
+      geminiKeyPool._resetForTests();
+      await geminiKeyPool.configureSlotsAsync([
+        { slotIndex: 0, apiKey: 'AIzaSyBadSlot1Key123456' },
+        { slotIndex: 1, apiKey: 'gsk_good_slot2_groq_key_123456' },
+      ], 5);
+      geminiKeyPool._setFetchForTests(async (url) => {
+        if (url.includes('generativelanguage.googleapis.com')) {
+          return { ok: false, status: 400, json: async () => ({ error: { message: 'API key not valid' } }) };
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            choices: [{
+              message: {
+                content: JSON.stringify({
+                  insights: ['Rotated past HTTP_400 Slot #1 to healthy Groq Slot #2'],
+                  nodeNotes: { 'gemini-telemetry': 'Healthy via Slot #2' },
+                }),
+              },
+            }],
+          }),
+        };
+      });
+      const diagLayer2 = adminRoutes.stack.find((l) => l.route && l.route.path === '/audit/diagram-synthesize');
+      const rDiag2 = mockRes();
+      await diagLayer2.route.stack[diagLayer2.route.stack.length - 1].handle({ body: { model: 'llama-3.3-70b-versatile' } }, rDiag2);
+      assert.strictEqual(rDiag2.statusCode, 200);
+      assert.strictEqual(rDiag2.body.synthesisMode, 'groq-rotated');
+      assert.strictEqual(rDiag2.body.fallbackReason, null);
+      assert.ok(!rDiag2.body.faults.some((f) => f.nodeId === 'gemini-telemetry' && f.code === 'HTTP_400'));
     } finally {
       geminiKeyPool._resetForTests();
       autonomousAgent._resetHistoryForTests();

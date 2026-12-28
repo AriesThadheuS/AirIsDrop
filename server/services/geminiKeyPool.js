@@ -924,12 +924,18 @@ async function synthesizeArchitectureDiagram(manifest = {}, diagnostics = {}) {
       };
 
       let resp = await _callDiagramProvider(modelUsed, true);
+      if (resp.status === 400) {
+        // Retry once without strict JSON mime mode in case the model/provider rejects response_format/responseMimeType
+        resp = await _callDiagramProvider(modelUsed, false);
+      }
       if ((resp.status === 404 || resp.status === 400) && slotProvider === 'groq') {
         const liveList = await listAvailableModelsAsync(slot.slotIndex);
-        const alt = (liveList.models || []).map((m) => m.id).find((id) => id !== modelUsed);
+        const alt = (liveList.models || [])
+          .map((m) => m.id)
+          .find((id) => id !== modelUsed && !/whisper|tts|guard/i.test(id));
         if (alt) {
           modelUsed = alt;
-          resp = await _callDiagramProvider(modelUsed, true);
+          resp = await _callDiagramProvider(modelUsed, false);
         }
       }
       clearTimeout(timer);
@@ -945,7 +951,8 @@ async function synthesizeArchitectureDiagram(manifest = {}, diagnostics = {}) {
         slot.lastErrorCode = `HTTP_${resp.status}`;
         attemptedSlots.push(`Slot #${slot.slotIndex + 1} (${slotProvider} HTTP_${resp.status})`);
         lastReason = `HTTP_${resp.status}`;
-        break;
+        rotateToNextKey();
+        continue;
       }
 
       const data = await resp.json().catch(() => ({}));
@@ -960,7 +967,10 @@ async function synthesizeArchitectureDiagram(manifest = {}, diagnostics = {}) {
         break;
       }
 
-      slot.lastErrorCode = null;
+      if (slot.lastErrorCode) {
+        slot.lastErrorCode = null;
+        _persistSlotToVault(slot).catch(() => {});
+      }
       attemptedSlots.push(`Slot #${slot.slotIndex + 1} (${slotProvider} ACTIVE)`);
       const nodeNotes = parsed.nodeNotes && typeof parsed.nodeNotes === 'object' ? parsed.nodeNotes : {};
       const enrichedNodes = baseGraph.nodes.map((n) => (
@@ -1144,6 +1154,7 @@ async function runAutonomousFolderAgent({ scan = {}, readiness = {}, diagnostics
         slot.lastErrorCode = `HTTP_${resp.status}`;
         attemptedSlots.push(`Slot #${slot.slotIndex + 1} (${slotProvider} HTTP_${resp.status})`);
         lastReason = `HTTP_${resp.status}`;
+        rotateToNextKey();
         continue;
       }
 
