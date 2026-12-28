@@ -17,6 +17,7 @@
  */
 
 const os = require('os');
+const { execSync } = require('child_process');
 const pool = require('../config/mysql');
 const stagingAdapter = require('../storage/stagingAdapter');
 const geminiKeyPool = require('./geminiKeyPool');
@@ -179,9 +180,21 @@ async function getReadinessReport() {
     },
   };
 
+  let gitSha = String(process.env.RENDER_GIT_COMMIT || process.env.GIT_SHA || '').trim().slice(0, 8);
+  if (!gitSha) {
+    try {
+      gitSha = execSync('git rev-parse --short HEAD', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    } catch (_) {
+      gitSha = 'unknown';
+    }
+  }
+  const buildId = process.env.BUILD_ID || `20261228-${gitSha}`;
+
   return {
     live: true,
     ready: dbOk,
+    gitSha,
+    buildId,
     dependencies,
   };
 }

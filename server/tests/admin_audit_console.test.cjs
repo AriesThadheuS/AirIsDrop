@@ -2191,6 +2191,35 @@ async function run() {
     obs._resetForTests();
   });
 
+  await test('Frontend audit 14/14 compiled CSS, no-store cache, buildId stamps & dynamic blocked prompt', async () => {
+    const adminJs = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'admin-console.js'), 'utf8');
+    const adminHtml = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'admin.html'), 'utf8');
+    assert.ok(adminJs.includes("cache: 'no-store'"), 'apiFetch must enforce no-store');
+    assert.ok(adminJs.includes('FRONTEND_BUILD'), 'admin-console.js must expose FRONTEND_BUILD');
+    assert.ok(adminHtml.includes('admin-console.js?v='), 'admin.html must cache-bust admin-console.js');
+
+    const feLayer = adminRoutes.stack.find((l) => l.route && l.route.path === '/audit/frontend');
+    const rFe = mockRes();
+    await feLayer.route.stack[feLayer.route.stack.length - 1].handle({}, rFe);
+    assert.strictEqual(rFe.statusCode, 200);
+    assert.strictEqual(rFe.body.summary.compiledCssLinked, rFe.body.summary.htmlPagesCount);
+    assert.strictEqual(rFe.body.summary.htmlPagesCount, 14);
+    assert.strictEqual(rFe.body.summary.failingCount, 0);
+    assert.ok(Array.isArray(rFe.body.checks) && rFe.body.checks.length === 15);
+
+    const depLayer = adminRoutes.stack.find((l) => l.route && l.route.path === '/deploy/status');
+    const rDep = mockRes();
+    await depLayer.route.stack[depLayer.route.stack.length - 1].handle({}, rDep);
+    assert.strictEqual(rDep.statusCode, 200);
+    assert.ok(typeof rDep.body.buildId === 'string' && rDep.body.buildId.length > 0);
+    assert.ok(typeof rDep.body.headCommit === 'string' && rDep.body.headCommit.length > 0);
+
+    const obs = require('../services/observabilityEngine');
+    const ready = await obs.getReadinessReport();
+    assert.ok(typeof ready.gitSha === 'string' && ready.gitSha.length > 0);
+    assert.ok(typeof ready.buildId === 'string' && ready.buildId.length > 0);
+  });
+
   console.log(`\nadmin_audit_console.test.cjs: ${passed} passed, ${failed} failed\n`);
   process.exit(failed > 0 ? 1 : 0);
 }

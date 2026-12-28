@@ -10,6 +10,7 @@
   const SESSION_ROLE_KEY = 'airisdrop_admin_audit_role';
   const AI_MODEL_KEY = 'airisdrop_admin_ai_model';
 
+  const FRONTEND_BUILD = '20261228-14';
   const API_BASE = (function () {
     if (window.__AIRISDROP_API_BASE) return String(window.__AIRISDROP_API_BASE).replace(/\/+$/, '');
     if (window.AIRISDROP_API_BASE) return String(window.AIRISDROP_API_BASE).replace(/\/+$/, '');
@@ -198,7 +199,11 @@
 
   async function apiFetch(path, options) {
     const opts = options || {};
-    const headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {});
+    const headers = Object.assign({
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-cache',
+      'Pragma': 'no-cache',
+    }, opts.headers || {});
     if (state.token) {
       headers.Authorization = 'Bearer ' + state.token;
     } else if (state.debugToken) {
@@ -206,7 +211,7 @@
     }
     let resp;
     try {
-      resp = await fetch(API_BASE + path, Object.assign({}, opts, { headers }));
+      resp = await fetch(API_BASE + path, Object.assign({ cache: 'no-store' }, opts, { headers }));
     } catch (netErr) {
       state.lastDiagnostic = {
         status: 0,
@@ -285,12 +290,23 @@
   function renderFrontendTab(data) {
     clearEl(panelRoot);
     const s = data.summary || {};
+    const passLabel = typeof s.passingChecks === 'number' ? (s.passingChecks + '/' + s.totalChecks) : (s.compiledCssLinked + '/' + s.htmlPagesCount);
     panelRoot.appendChild(renderKeyValueCards([
       { label: 'HTML Pages', value: s.htmlPagesCount },
       { label: 'Zero Tailwind CDN', value: s.zeroRuntimeTailwindCdn ? 'PASS' : 'FAIL (' + s.tailwindCdnHits + ')' },
       { label: 'Compiled CSS Linked', value: s.compiledCssLinked + '/' + s.htmlPagesCount },
+      { label: 'Checks Passing', value: passLabel },
       { label: 'CSP Configured', value: s.cspConfigured ? 'YES' : 'NO' },
     ]));
+    if (Array.isArray(data.failingChecks) && data.failingChecks.length > 0) {
+      const failBox = makeEl('div', 'p-3 rounded-lg bg-rose-950/35 border border-rose-700/60 mb-3 text-xs space-y-1');
+      failBox.appendChild(makeEl('div', 'font-bold text-rose-300', 'Failing Check Diagnostics (' + data.failingChecks.length + ')'));
+      data.failingChecks.forEach(function (fc) {
+        failBox.appendChild(makeEl('div', 'text-rose-200 font-mono',
+          '[' + (fc.statusCode || 500) + '] ' + fc.name + ' (' + fc.endpoint + '): ' + fc.reason));
+      });
+      panelRoot.appendChild(failBox);
+    }
     panelRoot.appendChild(makeEl('h3', 'text-sm font-semibold text-slate-300 mb-2', 'Page Asset Audit'));
     panelRoot.appendChild(renderTable(
       ['Page', 'Compiled CSS', 'Runtime Tailwind CDN'],
@@ -1354,7 +1370,7 @@
     if (!state.token && !state.debugToken) return;
     try {
       const d = await apiFetch('/api/admin/deploy/status');
-      if (deployCommitEl) deployCommitEl.textContent = 'commit: ' + (d.headCommit || 'unknown');
+      if (deployCommitEl) deployCommitEl.textContent = 'Render: ' + (d.headCommit || 'unknown') + ' · UI: ' + FRONTEND_BUILD;
       if (deployTimestampEl) deployTimestampEl.textContent = 'deployed: ' + (d.deployedAt || 'unknown');
       if (deployHealthEl) deployHealthEl.textContent = 'Render (' + (d.serviceId || 'srv-dc6fr497lnhs73f1e7hg') + ') + Firebase: ONLINE';
     } catch (_) {

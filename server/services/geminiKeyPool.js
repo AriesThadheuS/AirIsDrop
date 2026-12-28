@@ -1067,12 +1067,19 @@ async function runAdminAiDiagnosis({ tab = 'backend', mode = 'audit', model = 'g
   const cleanTab = String(tab || 'backend').slice(0, 32);
   const cleanMode = mode === 'fix' ? 'fix' : 'audit';
   const selectedModel = _resolveModelName(model);
-  const blockedPrompt = [
-    `Act as a Principal Full-Stack Security & Reliability Engineer (14+ yrs) on AirIsDrop.`,
-    `Live Gemini ${cleanMode.toUpperCase()} for tab '${cleanTab}' (model=${selectedModel}, apiVersion=v1beta) was blocked.`,
-    `Inspect Expected vs Actual flow (${flowContext?.expectedFlow || 'Client -> Firebase -> Render -> Aiven MySQL'} vs ${flowContext?.actualFlow || 'check live'}),`,
-    `active faults (${(faults || []).map((f) => f.code).join(', ') || 'none'}), and verify requireAdminPortal RBAC, parameterized SQL, utf8mb4_0900_ai_ci, and Deadfall 0 CULPRIT.`,
-  ].join(' ');
+  const _buildBlockedPrompt = ({ provider = 'gemini', modelName = selectedModel, reason = 'KEY_REQUIRED', upstreamMsg = '' } = {}) => {
+    const prov = provider === 'groq' ? 'Groq' : 'Gemini';
+    const apiVer = provider === 'groq' ? 'openai/v1' : 'v1beta';
+    const telemetrySlice = `db=${summary.dbConnected ?? 'unknown'}, roleCol=${summary.roleColumnPresent ?? 'unknown'}, staging=${summary.stagingBackend || 'unknown'}, redis=${summary.redisEnabled ?? 'unknown'}, css=${summary.compiledCssLinked ?? '?'}/${summary.htmlPagesCount ?? '?'}`;
+    return [
+      `Act as a Principal Full-Stack Security & Reliability Engineer (14+ yrs) on AirIsDrop.`,
+      `Live ${prov} ${cleanMode.toUpperCase()} for tab '${cleanTab}' (model=${modelName}, api=${apiVer}, reason=${reason}${upstreamMsg ? ', detail=' + upstreamMsg : ''}) was blocked.`,
+      `Live telemetry: [${telemetrySlice}].`,
+      `Inspect Expected vs Actual flow (${flowContext?.expectedFlow || 'Client -> Firebase -> Render -> Aiven MySQL'} vs ${flowContext?.actualFlow || 'check live'}),`,
+      `active faults (${(faults || []).map((f) => f.code).join(', ') || 'none'}), and verify requireAdminPortal RBAC, parameterized SQL, utf8mb4_0900_ai_ci, and Deadfall 0 CULPRIT.`,
+    ].join(' ');
+  };
+  const blockedPrompt = _buildBlockedPrompt();
 
   if (poolBefore.configuredSlots === 0) {
     return {
@@ -1358,7 +1365,12 @@ async function runAdminAiDiagnosis({ tab = 'backend', mode = 'audit', model = 'g
     actionRequired: isCooldown
       ? `All active ${provName} slots hit 429/403 and rotated to COOLDOWN_24H. Reset Cooldowns or hot-swap a key via /admin or Telegram /addkey.`
       : `Live ${provName} call failed (${lastReason}${lastUpstreamError?.message ? ': ' + lastUpstreamError.message : ''}). Switch model in-place or check key with Test Slot.`,
-    generatedPrompt: blockedPrompt,
+    generatedPrompt: _buildBlockedPrompt({
+      provider: lastProvider,
+      modelName: effectiveModel,
+      reason: lastReason,
+      upstreamMsg: lastUpstreamError?.message || '',
+    }),
     attemptedSlots,
   };
 }

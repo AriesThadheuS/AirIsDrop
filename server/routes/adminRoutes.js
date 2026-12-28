@@ -103,6 +103,14 @@ function _buildPipelineDiagnostics({ dbConnected, dbLatencyMs, metrics, bio, poo
 
 const router = express.Router();
 
+// Prevent browser/CDN caching on all /api/admin/* responses so live diagnostics & prompts never replay stale state
+router.use((_req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+  next();
+});
+
 function maskEmail(email) {
   if (!email || typeof email !== 'string' || !email.includes('@')) return '***';
   const [local, domain] = email.split('@');
@@ -271,6 +279,29 @@ router.get('/audit/frontend', requireAdminPortal, (req, res) => {
     }
   }
 
+  const checks = pages.map((p) => {
+    const ok = p.hasCompiledCss && !p.hasTailwindCdn;
+    const reasons = [];
+    if (!p.hasCompiledCss) reasons.push('missing css/tailwind-compiled.css');
+    if (p.hasTailwindCdn) reasons.push('forbidden cdn.tailwindcss.com script');
+    return {
+      name: `Frontend Asset Check (${p.page})`,
+      endpoint: `/${p.page}`,
+      status: ok ? 'PASS' : 'FAIL',
+      statusCode: ok ? 200 : 500,
+      reason: ok ? 'Compiled CSS linked, zero runtime Tailwind CDN' : reasons.join('; '),
+    };
+  });
+  checks.push({
+    name: 'Firebase Hosting CSP Header',
+    endpoint: '/firebase.json',
+    status: cspConfigured ? 'PASS' : 'FAIL',
+    statusCode: cspConfigured ? 200 : 500,
+    reason: cspConfigured ? 'Content-Security-Policy header configured' : 'Missing Content-Security-Policy header',
+  });
+  const passingChecks = checks.filter((c) => c.status === 'PASS').length;
+  const failingChecks = checks.filter((c) => c.status !== 'PASS');
+
   return res.json({
     status: 'ok',
     generatedAt: new Date().toISOString(),
@@ -280,7 +311,12 @@ router.get('/audit/frontend', requireAdminPortal, (req, res) => {
       tailwindCdnHits,
       compiledCssLinked,
       cspConfigured,
+      passingChecks,
+      totalChecks: checks.length,
+      failingCount: failingChecks.length,
     },
+    checks,
+    failingChecks,
     pages,
     hostingRewrites,
   });
@@ -1059,18 +1095,20 @@ router.get('/audit/observability', requireAdminPortal, async (_req, res) => {
  */
 router.get('/deploy/status', requireAdminPortal, async (_req, res) => {
   const rootDir = path.join(__dirname, '..', '..');
-  let headCommit = process.env.RENDER_GIT_COMMIT || 'unknown';
+  let headCommit = String(process.env.RENDER_GIT_COMMIT || process.env.GIT_SHA || '').trim().slice(0, 8) || 'unknown';
   let commitTimestamp = null;
   try {
-    headCommit = execSync('git rev-parse --short HEAD', { cwd: rootDir, encoding: 'utf8' }).trim();
-    commitTimestamp = execSync('git log -1 --format=%cI', { cwd: rootDir, encoding: 'utf8' }).trim();
+    headCommit = execSync('git rev-parse --short HEAD', { cwd: rootDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    commitTimestamp = execSync('git log -1 --format=%cI', { cwd: rootDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
   } catch {
     // fallback to env/runtime
   }
+  const buildId = process.env.BUILD_ID || `20261228-${headCommit}`;
   return res.json({
     status: 'ok',
     serviceId: process.env.RENDER_SERVICE_ID || 'srv-dc6fr497lnhs73f1e7hg',
     headCommit,
+    buildId,
     deployedAt: process.env.RENDER_DEPLOYED_AT || commitTimestamp || new Date().toISOString(),
     firebaseHostingUrl: 'https://airisdrop.web.app',
     renderBackendUrl: 'https://airisdrop-1.onrender.com',

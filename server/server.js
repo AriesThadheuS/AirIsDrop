@@ -400,6 +400,7 @@ app.get('/health/live', healthLimiter, (_req, res) => {
   return res.status(200).json({ live: true, timestamp: new Date().toISOString() });
 });
 app.get('/health/ready', healthLimiter, async (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   const report = await observabilityEngine.getReadinessReport();
   return res.status(report.ready ? 200 : 503).json(report);
 });
