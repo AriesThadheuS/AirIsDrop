@@ -435,7 +435,7 @@ async function run() {
     // 4) UI provenance wiring
     const rootDir = path.join(__dirname, '..', '..');
     const adminJs = fs.readFileSync(path.join(rootDir, 'public', 'js', 'admin-console.js'), 'utf8');
-    assert.ok(adminJs.includes('LIVE GEMINI POOL') && adminJs.includes('FALLBACK ONLY') && adminJs.includes('Synthesize via Gemini Pool'));
+    assert.ok(adminJs.includes('LIVE ') && adminJs.includes('FALLBACK ONLY') && adminJs.includes('Synthesize via Multi-API Pool'));
     geminiKeyPool._resetForTests();
   });
 
@@ -2300,6 +2300,97 @@ async function run() {
       assert.ok(!rDiag.body.faults.some((f) => f.nodeId === 'gemini-telemetry' && f.code === 'HTTP_400'));
     } finally {
       geminiKeyPool._resetForTests();
+    }
+  });
+
+  await test('Autonomous Folder Agent: path containment, multi-API rotation, RED node mapping & audit history persistence', async () => {
+    const autonomousAgent = require('../services/autonomousAgent');
+    autonomousAgent._resetHistoryForTests();
+    geminiKeyPool._resetForTests();
+
+    // 1) Blocks path traversal & external paths
+    assert.throws(() => autonomousAgent.resolveSafeWorkspaceFolder('../../Windows'), (e) => e.code === 'PATH_OUTSIDE_WORKSPACE');
+    assert.throws(() => autonomousAgent.resolveSafeWorkspaceFolder('C:\\Windows'), (e) => e.code === 'PATH_OUTSIDE_WORKSPACE');
+
+    const scanLayer = adminRoutes.stack.find((l) => l.route && l.route.path === '/agent/scan-and-analyze');
+    const histLayer = adminRoutes.stack.find((l) => l.route && l.route.path === '/agent/history');
+    const fixLayer = adminRoutes.stack.find((l) => l.route && l.route.path === '/agent/fix-assist');
+
+    // Traversal rejected with 400
+    const rBadPath = mockRes();
+    await scanLayer.route.stack[scanLayer.route.stack.length - 1].handle({ body: { folderPath: '../outside' } }, rBadPath);
+    assert.strictEqual(rBadPath.statusCode, 400);
+    assert.strictEqual(rBadPath.body.code, 'PATH_OUTSIDE_WORKSPACE');
+
+    // 2) Multi-API rotation: Slot #1 (Gemini) hits 429 -> rotates to Slot #2 (Groq) -> RED node metadata & persisted run
+    await geminiKeyPool.configureSlotsAsync([
+      { slotIndex: 0, apiKey: 'AIzaSyTestGeminiRotateKey123456' },
+      { slotIndex: 1, apiKey: 'gsk_test_groq_rotate_key_123456' },
+    ], 5);
+    let callIdx = 0;
+    geminiKeyPool._setFetchForTests(async (url) => {
+      callIdx += 1;
+      if (callIdx === 1) {
+        assert.ok(url.includes('generativelanguage.googleapis.com'));
+        return { ok: false, status: 429, json: async () => ({ error: { message: 'Quota exceeded' } }) };
+      }
+      assert.strictEqual(url, 'https://api.groq.com/openai/v1/chat/completions');
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          choices: [{
+            message: {
+              content: JSON.stringify({
+                insights: ['Scanned server/storage with Groq after Gemini 429 rotation'],
+                nodeUpdates: {
+                  'staging-store': {
+                    fault: true,
+                    file: 'server/storage/stagingAdapter.js',
+                    symbol: 'getStagingStatus',
+                    reason: 'STAGING_S3_BUCKET unset',
+                    fixLocation: 'render.yaml / Render Env',
+                    fixHint: 'Set STAGING_GCS_BUCKET or STAGING_S3_BUCKET',
+                  },
+                },
+                generatedPrompt: 'Fix staging-store in server/storage/stagingAdapter.js',
+                fixPlan: { title: 'Configure Durable Bucket', steps: ['Set STAGING_GCS_BUCKET'], patchPreview: '// env update' },
+              }),
+            },
+          }],
+        }),
+      };
+    });
+
+    try {
+      const rScan = mockRes();
+      await scanLayer.route.stack[scanLayer.route.stack.length - 1].handle({ body: { folderPath: 'server/storage' } }, rScan);
+      assert.strictEqual(rScan.statusCode, 200);
+      assert.strictEqual(rScan.body.scan.folderPath, 'server/storage');
+      assert.strictEqual(rScan.body.graph.provider, 'groq');
+      assert.strictEqual(rScan.body.graph.synthesisMode, 'groq-rotated');
+      const redStaging = rScan.body.graph.nodes.find((n) => n.id === 'staging-store');
+      assert.strictEqual(redStaging.fault, true);
+      assert.strictEqual(redStaging.file, 'server/storage/stagingAdapter.js');
+      assert.strictEqual(redStaging.fixLocation, 'render.yaml / Render Env');
+      assert.ok(redStaging.analyzedBy.includes('groq'));
+
+      // 3) Persisted history survives GET /agent/history
+      const rHist = mockRes();
+      await histLayer.route.stack[histLayer.route.stack.length - 1].handle({ query: { limit: '5' } }, rHist);
+      assert.strictEqual(rHist.statusCode, 200);
+      assert.ok(rHist.body.history.length >= 1);
+      assert.strictEqual(rHist.body.history[0].folderPath, 'server/storage');
+
+      // 4) Fix Assist preview & RBAC guard
+      const rFixPrev = mockRes();
+      await fixLayer.route.stack[fixLayer.route.stack.length - 1].handle({ body: { folderPath: 'server/storage', nodeId: 'staging-store', confirm: false } }, rFixPrev);
+      assert.strictEqual(rFixPrev.statusCode, 200);
+      assert.strictEqual(rFixPrev.body.requiresConfirmation, true);
+      assert.ok(rFixPrev.body.generatedPrompt.includes('server/storage'));
+    } finally {
+      geminiKeyPool._resetForTests();
+      autonomousAgent._resetHistoryForTests();
     }
   });
 

@@ -10,7 +10,7 @@
   const SESSION_ROLE_KEY = 'airisdrop_admin_audit_role';
   const AI_MODEL_KEY = 'airisdrop_admin_ai_model';
 
-  const FRONTEND_BUILD = '20261228-15';
+  const FRONTEND_BUILD = '20261228-16';
   const API_BASE = (function () {
     if (window.__AIRISDROP_API_BASE) return String(window.__AIRISDROP_API_BASE).replace(/\/+$/, '');
     if (window.AIRISDROP_API_BASE) return String(window.AIRISDROP_API_BASE).replace(/\/+$/, '');
@@ -448,28 +448,57 @@
     const synthesisMode = data.synthesisMode || graph.synthesisMode || 'deterministic-fallback';
     const fallbackReason = data.fallbackReason || graph.fallbackReason || null;
     const attemptedSlots = data.attemptedSlots || graph.attemptedSlots || [];
-    const isGeminiLive = synthesisMode === 'gemini-live' || synthesisMode === 'gemini-rotated';
-    const slotNum = typeof graph.geminiSlotUsed === 'number' ? (graph.geminiSlotUsed + 1) : ((pool.activeIndex || 0) + 1);
+    const activeProvider = data.provider || graph.provider || (synthesisMode.startsWith('groq') ? 'groq' : 'gemini');
+    const isAiLive = /-live$|-rotated$/.test(synthesisMode);
+    const slotNum = typeof graph.slotUsed === 'number'
+      ? (graph.slotUsed + 1)
+      : (typeof graph.geminiSlotUsed === 'number' ? (graph.geminiSlotUsed + 1) : ((pool.activeIndex || 0) + 1));
 
     panelRoot.appendChild(renderKeyValueCards([
-      { label: 'Synthesis Provenance', value: isGeminiLive ? ('LIVE GEMINI POOL · SLOT #' + slotNum) : ('FALLBACK ONLY · ' + (fallbackReason || 'OFFLINE')) },
-      { label: 'Scanned Files', value: graph.scannedFilesCount || 0 },
-      { label: 'Active Faults', value: faults.length },
-      { label: 'Gemini Pool', value: (pool.activeCount || 0) + '/' + (pool.configuredSlots || 0) + ' ACTIVE (' + (pool.cooldownCount || 0) + ' cooldown)' },
+      { label: 'Synthesis Provenance', value: isAiLive ? ('LIVE ' + activeProvider.toUpperCase() + ' · SLOT #' + slotNum) : ('FALLBACK ONLY · ' + (fallbackReason || 'OFFLINE')) },
+      { label: 'Scanned Files', value: data.scan?.filesCount || graph.scannedFilesCount || 0 },
+      { label: 'RED Fault Nodes', value: (graph.nodes || []).filter(function (n) { return n.fault; }).length },
+      { label: 'Multi-API Pool', value: (pool.activeCount || 0) + '/' + (pool.configuredSlots || 0) + ' ACTIVE (' + (pool.cooldownCount || 0) + ' cooldown)' },
     ]));
+
+    // Autonomous Folder-Path Scanner Bar (Workspace-Contained)
+    const agentBar = makeEl('div', 'mb-4 p-3 rounded-xl bg-slate-950 border border-indigo-500/40 space-y-2');
+    agentBar.appendChild(makeEl('div', 'text-xs font-bold uppercase tracking-wider text-indigo-300', 'Autonomous Folder-Path Agent (Multi-API Gemini + Groq Rotation)'));
+    const agentRow = makeEl('div', 'flex flex-wrap items-center gap-2');
+    const folderPathInput = makeEl('input', 'admin-input flex-1 min-w-[200px]');
+    folderPathInput.id = 'agent-folder-path';
+    folderPathInput.type = 'text';
+    folderPathInput.placeholder = 'Workspace folder path (e.g. ., server, public, sql)';
+    folderPathInput.value = state.agentFolderPath || data.scan?.folderPath || '.';
+    const scanBtn = makeEl('button', 'admin-btn-ai', 'Scan & Synthesize (Multi-API)');
+    scanBtn.id = 'btn-agent-scan';
+    scanBtn.type = 'button';
+    agentRow.appendChild(folderPathInput);
+    agentRow.appendChild(scanBtn);
+    ['.', 'server', 'public', 'sql'].forEach(function (preset) {
+      const pBtn = makeEl('button', 'admin-btn-ghost', preset === '.' ? 'Root (.)' : preset);
+      pBtn.type = 'button';
+      pBtn.addEventListener('click', function () {
+        folderPathInput.value = preset;
+        state.agentFolderPath = preset;
+      });
+      agentRow.appendChild(pBtn);
+    });
+    agentBar.appendChild(agentRow);
+    panelRoot.appendChild(agentBar);
 
     // Synthesis Provenance & Active Slot / 24h Refill Strip
     const provBar = makeEl('div', 'mb-4 p-3 rounded-lg border flex flex-wrap items-center justify-between gap-3 ' +
-      (isGeminiLive ? 'bg-emerald-950/30 border-emerald-600/50 text-emerald-200' : 'bg-amber-950/40 border-amber-600/60 text-amber-200'));
+      (isAiLive ? 'bg-emerald-950/30 border-emerald-600/50 text-emerald-200' : 'bg-amber-950/40 border-amber-600/60 text-amber-200'));
     const provText = makeEl('div', 'text-xs font-mono space-y-0.5');
     provText.appendChild(makeEl('div', 'font-bold',
-      isGeminiLive
-        ? ('SYNTHESIS: ' + synthesisMode.toUpperCase() + ' (Slot #' + slotNum + ')')
+      isAiLive
+        ? ('SYNTHESIS: ' + synthesisMode.toUpperCase() + ' (' + activeProvider + ' · Slot #' + slotNum + ' · ' + (graph.modelUsed || state.selectedModel) + ')')
         : ('FALLBACK ONLY — Reason: ' + (fallbackReason || 'UNCONFIGURED'))));
     if (attemptedSlots.length > 0) {
       provText.appendChild(makeEl('div', 'text-[11px] opacity-85', 'Attempted: ' + attemptedSlots.join(' -> ')));
     }
-    const synthNowBtn = makeEl('button', 'px-3.5 py-2 min-h-[44px] rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold transition', 'Synthesize via Gemini Pool');
+    const synthNowBtn = makeEl('button', 'px-3.5 py-2 min-h-[44px] rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold transition', 'Synthesize via Multi-API Pool');
     synthNowBtn.type = 'button';
     provBar.appendChild(provText);
     provBar.appendChild(synthNowBtn);
@@ -524,7 +553,48 @@
         (kind === 'edge' ? 'Edge Inspector' : 'Node Inspector') + (item.fault ? ' — FAULT DETECTED' : '')));
       inspector.appendChild(makeEl('h4', 'text-base font-bold text-white mt-1', item.label || item.id));
       if (item.purpose) inspector.appendChild(makeEl('p', 'text-sm text-slate-300 mt-1', item.purpose));
-      if (item.geminiNote) inspector.appendChild(makeEl('p', 'text-xs text-cyan-300 mt-1 font-mono', 'Gemini Note: ' + item.geminiNote));
+      if (item.file || item.symbol || item.analyzedBy) {
+        const metaBox = makeEl('div', 'mt-2 p-2.5 rounded-lg bg-slate-900 border border-slate-800 text-xs font-mono space-y-1');
+        if (item.file) metaBox.appendChild(makeEl('div', 'text-cyan-300', 'File: ' + item.file + (item.symbol ? ' | Symbol: ' + item.symbol : '')));
+        if (item.reason) metaBox.appendChild(makeEl('div', item.fault ? 'text-rose-300' : 'text-slate-300', 'Reason: ' + item.reason));
+        if (item.fixLocation) metaBox.appendChild(makeEl('div', 'text-amber-300', 'Where to Fix: ' + item.fixLocation));
+        if (item.fixHint) metaBox.appendChild(makeEl('div', 'text-emerald-300', 'Fix Hint: ' + item.fixHint));
+        if (item.analyzedBy) metaBox.appendChild(makeEl('div', 'text-slate-400', 'Analyzed By: ' + item.analyzedBy));
+        inspector.appendChild(metaBox);
+      }
+      if (item.geminiNote) inspector.appendChild(makeEl('p', 'text-xs text-cyan-300 mt-1 font-mono', 'AI Note: ' + item.geminiNote));
+      if (kind === 'node') {
+        const actRow = makeEl('div', 'flex flex-wrap gap-2 mt-3');
+        const genPromptBtn = makeEl('button', 'admin-btn-ai', 'Generate Prompt for Node');
+        genPromptBtn.type = 'button';
+        genPromptBtn.addEventListener('click', function () {
+          const pText = 'Act as a Principal Full-Stack Security & Reliability Engineer (14+ yrs) on AirIsDrop. Folder: ' +
+            (state.agentFolderPath || '.') + '. Inspect node "' + (item.label || item.id) + '" (' + (item.file || 'unknown') +
+            '): ' + (item.reason || item.purpose || 'verify wiring') + (item.fixLocation ? '. Fix at: ' + item.fixLocation : '') +
+            '. Preserve requireAdminPortal RBAC, parameterized SQL (WHERE id = ? OR firebase_uid = ?), utf8mb4_0900_ai_ci, and Deadfall 0 CULPRIT.';
+          const existing = inspector.querySelector('.admin-prompt-card');
+          if (existing) existing.remove();
+          inspector.appendChild(renderPromptBox('Node Architect Prompt (' + item.id + ' · Copy-Ready)', pText, Boolean(item.fault)));
+        });
+        const fixAssistBtn = makeEl('button', 'admin-btn-fix', 'Fix Assist');
+        fixAssistBtn.type = 'button';
+        fixAssistBtn.addEventListener('click', async function () {
+          try {
+            const res = await apiFetch('/api/admin/agent/fix-assist', {
+              method: 'POST',
+              body: JSON.stringify({ folderPath: state.agentFolderPath || '.', nodeId: item.id, confirm: false }),
+            });
+            const existing = inspector.querySelector('.admin-prompt-card');
+            if (existing) existing.remove();
+            inspector.appendChild(renderPromptBox(res.plan?.title || 'Fix Assist Plan', res.generatedPrompt || '', false));
+          } catch (err) {
+            showBanner('Fix Assist failed: ' + err.message);
+          }
+        });
+        actRow.appendChild(genPromptBtn);
+        actRow.appendChild(fixAssistBtn);
+        inspector.appendChild(actRow);
+      }
       if (Array.isArray(item.routes) && item.routes.length) {
         inspector.appendChild(makeEl('div', 'text-xs font-semibold text-slate-400 mt-3', 'Active Routes / Modules'));
         const ul = makeEl('ul', 'mt-1 space-y-1 text-xs font-mono text-cyan-300');
@@ -649,6 +719,61 @@
     panelRoot.appendChild(makeEl('div', 'mt-2 text-xs text-slate-400', 'Legend: Cyan pulse = healthy flow | Red pulse = active fault/fallback | Click any node or edge to inspect routes & formulas.'));
     if ((graph.nodes || []).length > 0) showInspector(graph.nodes[0], 'node');
     panelRoot.appendChild(inspector);
+
+    if (graph.generatedPrompt) {
+      panelRoot.appendChild(renderPromptBox(
+        'Autonomous Folder Agent Prompt (' + (data.scan?.folderPath || state.agentFolderPath || '.') + ' · Copy-Ready)',
+        graph.generatedPrompt,
+        faults.length > 0
+      ));
+    }
+
+    const histList = data.history || state.agentHistory || [];
+    const histBox = makeEl('div', 'mt-4 p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-2');
+    histBox.appendChild(makeEl('div', 'text-xs font-bold uppercase tracking-wider text-slate-300', 'Persisted Agent Investigations (' + histList.length + ')'));
+    if (histList.length === 0) {
+      histBox.appendChild(makeEl('div', 'text-xs text-slate-400', 'Run Scan & Synthesize to persist folder audit investigations.'));
+    } else {
+      histList.slice(0, 6).forEach(function (run) {
+        const row = makeEl('div', 'p-2.5 rounded-lg bg-slate-900 border border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs');
+        row.appendChild(makeEl('div', 'font-mono text-slate-200',
+          '[' + (run.provider || 'deterministic') + ' · ' + (run.modelUsed || '-') + '] folder=' + run.folderPath +
+          ' · RED=' + (run.redNodeCount || 0) + ' · ' + (run.createdAt || '')));
+        const cpRunBtn = makeEl('button', 'admin-btn-copy', 'Copy Prompt');
+        cpRunBtn.type = 'button';
+        cpRunBtn.addEventListener('click', async function () {
+          try {
+            await navigator.clipboard.writeText(run.generatedPrompt || '');
+            cpRunBtn.textContent = 'Copied!';
+            setTimeout(function () { cpRunBtn.textContent = 'Copy Prompt'; }, 1500);
+          } catch (_) {}
+        });
+        row.appendChild(cpRunBtn);
+        histBox.appendChild(row);
+      });
+    }
+    panelRoot.appendChild(histBox);
+
+    scanBtn.addEventListener('click', async function () {
+      const targetFolder = (folderPathInput.value || '.').trim() || '.';
+      state.agentFolderPath = targetFolder;
+      scanBtn.disabled = true;
+      scanBtn.textContent = 'Scanning…';
+      try {
+        const res = await apiFetch('/api/admin/agent/scan-and-analyze', {
+          method: 'POST',
+          body: JSON.stringify({ folderPath: targetFolder, model: state.selectedModel }),
+        });
+        state.agentHistory = res.history || [];
+        const merged = Object.assign({}, res, { geminiPool: data.geminiPool || {} });
+        state.cache.studio = merged;
+        renderStudioTab(merged);
+      } catch (err) {
+        showBanner('Folder scan failed: ' + err.message);
+        scanBtn.disabled = false;
+        scanBtn.textContent = 'Scan & Synthesize (Multi-API)';
+      }
+    });
 
     let zoom = 1;
     let paused = false;
@@ -1807,7 +1932,13 @@
       if (!forceRefresh && tab !== 'gemini' && state.cache[tab]) {
         data = state.cache[tab];
       } else if (tab === 'studio') {
-        data = await apiFetch('/api/admin/audit/diagram-synthesize', { method: 'POST', body: JSON.stringify({ files: [], model: state.selectedModel }) });
+        const [diagRes, histRes] = await Promise.all([
+          apiFetch('/api/admin/audit/diagram-synthesize', { method: 'POST', body: JSON.stringify({ files: [], model: state.selectedModel }) }),
+          apiFetch('/api/admin/agent/history?limit=10').catch(() => ({ history: [] })),
+        ]);
+        state.agentHistory = histRes.history || [];
+        diagRes.history = state.agentHistory;
+        data = diagRes;
       } else if (tab === 'gemini') {
         data = await apiFetch('/api/admin/gemini-pool/status');
       } else if (tab === 'provisioning') {

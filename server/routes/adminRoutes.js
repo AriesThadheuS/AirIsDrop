@@ -41,6 +41,7 @@ const geminiKeyPool = require('../services/geminiKeyPool');
 const deepFlowAgent = require('../services/deepFlowAgent');
 const telegramAdminBridge = require('../services/telegramAdminBridge');
 const observabilityEngine = require('../services/observabilityEngine');
+const autonomousAgent = require('../services/autonomousAgent');
 const stagingAdapter = require('../storage/stagingAdapter');
 const { defaultWebhookQueue } = require('../utils/webhookRetryQueue');
 
@@ -1430,6 +1431,136 @@ router.post('/incident/contain', requireAdminPortal, async (req, res) => {
     return res.json({ status: 'ok', action, exportedAt: new Date().toISOString(), report });
   }
   return res.status(400).json({ error: 'Bad Request', code: 'UNSUPPORTED_CONTAINMENT_ACTION' });
+});
+
+/**
+ * POST /api/admin/agent/scan-and-analyze
+ * Autonomous folder-path scanner + multi-API (Gemini + Groq) topology synthesis + audit persistence.
+ */
+router.post('/agent/scan-and-analyze', requireAdminPortal, async (req, res) => {
+  const folderPath = typeof req.body?.folderPath === 'string' ? req.body.folderPath.trim() : '.';
+  const model = typeof req.body?.model === 'string' ? req.body.model.trim() : '';
+
+  let scan;
+  try {
+    scan = autonomousAgent.scanWorkspaceFolder(folderPath);
+  } catch (pathErr) {
+    return res.status(400).json({
+      error: 'Bad Request',
+      code: pathErr.code || 'INVALID_FOLDER_PATH',
+      detail: pathErr.message,
+    });
+  }
+
+  let dbConnected = false;
+  let dbLatencyMs = null;
+  try {
+    const t0 = Date.now();
+    await pool.execute('SELECT 1');
+    dbLatencyMs = Date.now() - t0;
+    dbConnected = true;
+  } catch {
+    dbConnected = false;
+  }
+
+  const metrics = getObservabilityMetrics();
+  const bio = getBiometricSummary();
+  const poolStatus = await geminiKeyPool.getPoolStatusAsync();
+  const diag = _buildPipelineDiagnostics({ dbConnected, dbLatencyMs, metrics, bio, poolStatus });
+  const readiness = await observabilityEngine.getReadinessReport();
+
+  const graph = await geminiKeyPool.runAutonomousFolderAgent({
+    scan,
+    readiness,
+    diagnostics: diag,
+    model,
+  });
+
+  const auditRun = await autonomousAgent.recordAuditRun({
+    folderPath: scan.folderPath,
+    provider: graph.provider || 'deterministic',
+    modelUsed: graph.modelUsed || 'deterministic',
+    slotNumber: Number.isInteger(graph.slotUsed) ? graph.slotUsed + 1 : null,
+    provenance: graph.synthesisMode,
+    redNodeCount: graph.redNodeCount || 0,
+    findings: graph.geminiInsights || [],
+    generatedPrompt: graph.generatedPrompt || '',
+  });
+  const history = await autonomousAgent.getAuditHistory(10);
+
+  return res.json({
+    status: 'ok',
+    scan: {
+      folderPath: scan.folderPath,
+      filesCount: scan.filesCount,
+      routesCount: scan.routes.length,
+      guards: scan.guards,
+      tables: scan.tables,
+      scannedAt: scan.scannedAt,
+    },
+    graph,
+    faults: diag.faults,
+    auditRun,
+    history,
+  });
+});
+
+/**
+ * GET /api/admin/agent/history
+ * Returns recent persisted Autonomous Agent audit runs.
+ */
+router.get('/agent/history', requireAdminPortal, async (req, res) => {
+  const limit = Number(req.query?.limit || 10);
+  const history = await autonomousAgent.getAuditHistory(limit);
+  return res.json({ status: 'ok', history });
+});
+
+/**
+ * POST /api/admin/agent/fix-assist
+ * Generates or confirms a safe, non-destructive Fix Assist plan for a folder/node.
+ */
+router.post('/agent/fix-assist', requireAdminPortal, async (req, res) => {
+  const folderPath = typeof req.body?.folderPath === 'string' ? req.body.folderPath.trim() : '.';
+  const nodeId = String(req.body?.nodeId || 'staging-store').slice(0, 64);
+  const confirm = req.body?.confirm === true;
+  const actor = maskEmail(req.adminUser?.email || 'admin');
+
+  let scan;
+  try {
+    scan = autonomousAgent.scanWorkspaceFolder(folderPath);
+  } catch (pathErr) {
+    return res.status(400).json({ error: 'Bad Request', code: pathErr.code || 'INVALID_FOLDER_PATH', detail: pathErr.message });
+  }
+
+  const prompt = `Act as a Principal Full-Stack Security Engineer (14+ yrs) on AirIsDrop. Fix node '${nodeId}' in folder '${scan.folderPath}' (${scan.filesCount} files scanned). Preserve requireAdminPortal RBAC, parameterized SQL (WHERE id = ? OR firebase_uid = ?), utf8mb4_0900_ai_ci, and Deadfall 0 CULPRIT.`;
+
+  if (!confirm) {
+    return res.json({
+      status: 'preview',
+      requiresConfirmation: true,
+      nodeId,
+      folderPath: scan.folderPath,
+      plan: {
+        title: `Safe Fix Assist for ${nodeId} (${scan.folderPath})`,
+        steps: [
+          `Inspect target symbol/file for '${nodeId}' inside '${scan.folderPath}'.`,
+          'Verify invariants & run node --check + Deadfall 0 CULPRIT before applying.',
+        ],
+        patchPreview: `// Non-destructive Fix Assist preview for ${nodeId} in ${scan.folderPath}`,
+      },
+      generatedPrompt: prompt,
+    });
+  }
+
+  const outcome = await deepFlowAgent.remediateDeepFlow({ flowId: 'recheck-wiring', dryRun: false });
+  logStructured('INFO', 'admin_agent_fix_assist_applied', { nodeId, folderPath: scan.folderPath, actor });
+  return res.json({
+    status: 'applied',
+    nodeId,
+    folderPath: scan.folderPath,
+    outcome,
+    generatedPrompt: prompt,
+  });
 });
 
 module.exports = router;

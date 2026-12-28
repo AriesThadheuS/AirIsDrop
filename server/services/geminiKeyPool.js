@@ -1002,6 +1002,241 @@ async function synthesizeArchitectureDiagram(manifest = {}, diagnostics = {}) {
   };
 }
 
+/**
+ * Autonomous Folder-Path Multi-API Agent (rotates across Gemini & Groq slots).
+ * Synthesizes nodes, edges, RED fault diagnostics (exact file/symbol/why/fix),
+ * and a copy-ready 14+ yr prompt from real scanned folder telemetry + /health/ready.
+ */
+async function runAutonomousFolderAgent({ scan = {}, readiness = {}, diagnostics = {}, model = '' } = {}) {
+  await ensureHydratedFromVault();
+  const baseGraph = buildDeterministicDiagram({ files: scan.files || [], routes: (scan.routes || []).map((r) => `${r.method} ${r.path}`) }, diagnostics);
+  const poolBefore = getPoolStatus();
+  const attemptedSlots = [];
+  const folderPath = String(scan.folderPath || '.');
+
+  const enrichNodeWithDefaults = (node) => {
+    const faultObj = (diagnostics.faults || []).find((f) => f.nodeId === node.id) || null;
+    return {
+      ...node,
+      file: node.file || (Array.isArray(node.routes) ? node.routes.find((r) => /\.(js|html|sql|css)$/i.test(r)) : null) || `${folderPath}/...`,
+      symbol: node.symbol || node.id,
+      reason: faultObj ? faultObj.message : (node.purpose || 'Verified healthy'),
+      fixLocation: node.fixLocation || (faultObj ? `${node.routes?.[0] || folderPath}` : null),
+      fixHint: faultObj ? `Resolve ${faultObj.code}: ${faultObj.message}` : null,
+      analyzedBy: 'deterministic-scanner',
+    };
+  };
+
+  const defaultPrompt = [
+    `Act as a Principal Full-Stack Security Architect (14+ yrs) on AirIsDrop.`,
+    `Audit folder '${folderPath}' (${scan.filesCount || 0} files, ${(scan.routes || []).length} routes, tables=[${(scan.tables || []).slice(0, 8).join(', ')}]).`,
+    `Live readiness: mysql=${readiness?.dependencies?.mysql?.status || 'UNKNOWN'}, redis=${readiness?.dependencies?.redis?.status || 'UNKNOWN'}, staging=${readiness?.dependencies?.staging?.status || 'UNKNOWN'}.`,
+    `Active RED faults: ${(diagnostics.faults || []).map((f) => `${f.nodeId}:${f.code}`).join(', ') || 'none'}.`,
+    `Verify requireAdminPortal RBAC, parameterized SQL (WHERE id = ? OR firebase_uid = ?), utf8mb4_0900_ai_ci, and Deadfall 0 CULPRIT.`,
+  ].join(' ');
+
+  const fetchFn = _overrideFetch || (typeof fetch === 'function' ? fetch : null);
+  if (poolBefore.activeCount === 0 || !fetchFn || (process.env.NODE_ENV === 'test' && !_overrideFetch)) {
+    const nodes = baseGraph.nodes.map(enrichNodeWithDefaults);
+    return {
+      ...baseGraph,
+      nodes,
+      provider: 'deterministic',
+      providerLabel: 'Deterministic Folder Scanner',
+      modelUsed: 'deterministic',
+      slotUsed: null,
+      synthesisMode: 'deterministic-fallback',
+      fallbackReason: poolBefore.configuredSlots === 0 ? 'NO_KEYS_CONFIGURED' : (poolBefore.activeCount === 0 ? 'ALL_SLOTS_IN_COOLDOWN_24H' : 'TEST_SANDBOX_OFFLINE'),
+      attemptedSlots,
+      redNodeCount: nodes.filter((n) => n.fault).length,
+      geminiInsights: [
+        `Scanned '${folderPath}': ${scan.filesCount || 0} files, ${(scan.routes || []).length} routes, ${(scan.tables || []).length} SQL tables.`,
+        `Guards detected: ${(scan.guards || []).join(', ') || 'none in scanned slice'}.`,
+      ],
+      generatedPrompt: defaultPrompt,
+      fixPlan: {
+        title: `Remediation Plan for '${folderPath}'`,
+        steps: (diagnostics.faults || []).map((f) => `[${f.nodeId}] Fix ${f.code}: ${f.message}`),
+        patchPreview: '// Configure an active Gemini or Groq key in Key Pool for AI-synthesized patch diffs.',
+        safeToApply: true,
+      },
+    };
+  }
+
+  const prompt = [
+    `You are a Principal Full-Stack Security & Distributed Systems Architect (14+ yrs) analyzing AirIsDrop.`,
+    `Scanned Folder: ${folderPath} | Files: ${scan.filesCount || 0} | Routes: ${(scan.routes || []).slice(0, 20).map((r) => `${r.method} ${r.path} (${r.file})`).join(', ') || 'none'}`,
+    `Guards: ${(scan.guards || []).join(', ') || 'none'} | SQL Tables: ${(scan.tables || []).slice(0, 15).join(', ') || 'none'}`,
+    `Live /health/ready: ${JSON.stringify(readiness?.dependencies || {}).slice(0, 600)}`,
+    `Detected Diagnostics: ${JSON.stringify((diagnostics.faults || []).slice(0, 8))}`,
+    `Never include raw secrets, API keys, passwords, or .env values.`,
+    `Return ONLY valid JSON with exact keys:`,
+    `- "insights": array of 3-5 concise architectural/security findings`,
+    `- "nodeUpdates": object mapping nodeId -> { "fault": boolean, "file": string, "symbol": string, "reason": string, "fixLocation": string, "fixHint": string }`,
+    `- "generatedPrompt": copy-ready 14+ yr engineer prompt bound to '${folderPath}' and any RED faults`,
+    `- "fixPlan": { "title": string, "steps": array of strings, "patchPreview": string }`,
+  ].join('\n');
+
+  let lastReason = 'UPSTREAM_ERROR';
+  const maxAttempts = _state.slots.length;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const slot = selectActiveSlot();
+    if (!slot) {
+      lastReason = 'ALL_SLOTS_IN_COOLDOWN_24H';
+      break;
+    }
+    const apiKey = _unsealSecret(slot.sealedKey);
+    if (!apiKey) continue;
+
+    const slotProvider = _detectKeyProvider(apiKey, slot.provider);
+    slot.provider = slotProvider;
+    slot.requestsCount += 1;
+    let modelUsed = _resolveModelName(model, slotProvider);
+
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 15000);
+    try {
+      const callProv = async (mName) => {
+        if (slotProvider === 'groq') {
+          return fetchFn('https://api.groq.com/openai/v1/chat/completions', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+            signal: ctrl.signal,
+            body: JSON.stringify({
+              model: mName,
+              messages: [{ role: 'user', content: prompt }],
+              temperature: 0.2,
+              response_format: { type: 'json_object' },
+            }),
+          });
+        }
+        return fetchFn(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(mName)}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: ctrl.signal,
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { responseMimeType: 'application/json', temperature: 0.2 },
+          }),
+        });
+      };
+
+      let resp = await callProv(modelUsed);
+      if ((resp.status === 404 || resp.status === 400) && slotProvider === 'groq') {
+        const liveList = await listAvailableModelsAsync(slot.slotIndex);
+        const alt = (liveList.models || []).map((m) => m.id).find((id) => id !== modelUsed);
+        if (alt) {
+          modelUsed = alt;
+          resp = await callProv(modelUsed);
+        }
+      }
+      clearTimeout(timer);
+
+      if (resp.status === 429 || resp.status === 403) {
+        await markExhaustedAsync(slot.slotIndex, `HTTP_${resp.status}`);
+        attemptedSlots.push(`Slot #${slot.slotIndex + 1} (${slotProvider} ${resp.status} -> COOLDOWN_24H)`);
+        lastReason = 'ALL_SLOTS_IN_COOLDOWN_24H';
+        continue;
+      }
+      if (!resp.ok) {
+        slot.lastErrorCode = `HTTP_${resp.status}`;
+        attemptedSlots.push(`Slot #${slot.slotIndex + 1} (${slotProvider} HTTP_${resp.status})`);
+        lastReason = `HTTP_${resp.status}`;
+        continue;
+      }
+
+      const data = await resp.json().catch(() => ({}));
+      const rawText = slotProvider === 'groq'
+        ? (data?.choices?.[0]?.message?.content || '')
+        : (data?.candidates?.[0]?.content?.parts?.[0]?.text || '');
+      const parsed = _extractJsonObject(rawText);
+      if (!parsed || !Array.isArray(parsed.insights)) {
+        attemptedSlots.push(`Slot #${slot.slotIndex + 1} (INVALID_JSON)`);
+        lastReason = 'INVALID_JSON_SCHEMA';
+        continue;
+      }
+
+      slot.lastErrorCode = null;
+      const analyzedBy = `${slotProvider} · Slot #${slot.slotIndex + 1} · ${modelUsed}`;
+      attemptedSlots.push(`Slot #${slot.slotIndex + 1} (${slotProvider} ACTIVE)`);
+      const updates = parsed.nodeUpdates && typeof parsed.nodeUpdates === 'object' ? parsed.nodeUpdates : {};
+      const nodes = baseGraph.nodes.map((n) => {
+        const def = enrichNodeWithDefaults(n);
+        const upd = updates[n.id];
+        if (!upd || typeof upd !== 'object') return { ...def, analyzedBy };
+        return {
+          ...def,
+          fault: typeof upd.fault === 'boolean' ? upd.fault : def.fault,
+          file: typeof upd.file === 'string' && upd.file.trim() ? upd.file.trim().slice(0, 140) : def.file,
+          symbol: typeof upd.symbol === 'string' && upd.symbol.trim() ? upd.symbol.trim().slice(0, 100) : def.symbol,
+          reason: typeof upd.reason === 'string' && upd.reason.trim() ? upd.reason.trim().slice(0, 260) : def.reason,
+          fixLocation: typeof upd.fixLocation === 'string' && upd.fixLocation.trim() ? upd.fixLocation.trim().slice(0, 140) : def.fixLocation,
+          fixHint: typeof upd.fixHint === 'string' && upd.fixHint.trim() ? upd.fixHint.trim().slice(0, 260) : def.fixHint,
+          geminiNote: typeof upd.reason === 'string' ? upd.reason.trim().slice(0, 240) : def.geminiNote,
+          analyzedBy,
+        };
+      });
+      const faultNodeSet = new Set(nodes.filter((n) => n.fault).map((n) => n.id));
+      const edges = baseGraph.edges.map((e) => ({
+        ...e,
+        fault: e.fault || faultNodeSet.has(e.from) || faultNodeSet.has(e.to),
+      }));
+
+      return {
+        ...baseGraph,
+        nodes,
+        edges,
+        provider: slotProvider,
+        providerLabel: _providerLabel(slotProvider),
+        modelUsed,
+        slotUsed: slot.slotIndex,
+        source: slotProvider,
+        synthesisMode: attempt > 0 ? `${slotProvider}-rotated` : `${slotProvider}-live`,
+        fallbackReason: null,
+        attemptedSlots,
+        redNodeCount: faultNodeSet.size,
+        geminiInsights: parsed.insights.slice(0, 5).map((s) => String(s).slice(0, 280)),
+        generatedPrompt: String(parsed.generatedPrompt || defaultPrompt).slice(0, 2400),
+        fixPlan: parsed.fixPlan && typeof parsed.fixPlan === 'object'
+          ? {
+              title: String(parsed.fixPlan.title || `Fix Plan (${folderPath})`).slice(0, 140),
+              steps: Array.isArray(parsed.fixPlan.steps) ? parsed.fixPlan.steps.slice(0, 6).map((s) => String(s).slice(0, 220)) : [],
+              patchPreview: String(parsed.fixPlan.patchPreview || '').slice(0, 1600),
+              safeToApply: true,
+            }
+          : { title: `Fix Plan (${folderPath})`, steps: [], patchPreview: '', safeToApply: true },
+      };
+    } catch (err) {
+      clearTimeout(timer);
+      attemptedSlots.push(`Slot #${slot.slotIndex + 1} (${err?.name === 'AbortError' ? 'TIMEOUT' : 'NET_ERR'})`);
+      lastReason = err?.name === 'AbortError' ? 'UPSTREAM_TIMEOUT' : 'NETWORK_ERR';
+      continue;
+    }
+  }
+
+  const nodes = baseGraph.nodes.map(enrichNodeWithDefaults);
+  return {
+    ...baseGraph,
+    nodes,
+    provider: 'deterministic',
+    providerLabel: 'Deterministic Fallback',
+    modelUsed: 'deterministic',
+    slotUsed: null,
+    synthesisMode: 'deterministic-fallback',
+    fallbackReason: lastReason,
+    attemptedSlots,
+    redNodeCount: nodes.filter((n) => n.fault).length,
+    geminiInsights: [`Multi-API rotation exhausted (${lastReason}). Showing live scanner topology.`],
+    generatedPrompt: defaultPrompt,
+    fixPlan: {
+      title: `Fallback Fix Plan (${folderPath})`,
+      steps: (diagnostics.faults || []).map((f) => `[${f.nodeId}] ${f.code}: ${f.message}`),
+      patchPreview: '// Retry after verifying slot provider/model in Key Pool.',
+      safeToApply: true,
+    },
+  };
+}
+
 const CURATED_GEMINI_MODELS = [
   'gemini-2.5-flash',
   'gemini-2.5-flash-lite',
@@ -1729,6 +1964,7 @@ module.exports = {
   sanitizeManifest,
   buildDeterministicDiagram,
   synthesizeArchitectureDiagram,
+  runAutonomousFolderAgent,
   runAdminAiDiagnosis,
   runPromptRequirementAudit,
   _setFetchForTests,
