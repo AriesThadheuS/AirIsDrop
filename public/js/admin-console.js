@@ -10,7 +10,7 @@
   const SESSION_ROLE_KEY = 'airisdrop_admin_audit_role';
   const AI_MODEL_KEY = 'airisdrop_admin_ai_model';
 
-  const FRONTEND_BUILD = '20261228-16';
+  const FRONTEND_BUILD = '20261228-17';
   const API_BASE = (function () {
     if (window.__AIRISDROP_API_BASE) return String(window.__AIRISDROP_API_BASE).replace(/\/+$/, '');
     if (window.AIRISDROP_API_BASE) return String(window.AIRISDROP_API_BASE).replace(/\/+$/, '');
@@ -468,14 +468,14 @@
     const folderPathInput = makeEl('input', 'admin-input flex-1 min-w-[200px]');
     folderPathInput.id = 'agent-folder-path';
     folderPathInput.type = 'text';
-    folderPathInput.placeholder = 'Workspace folder path (e.g. ., server, public, sql)';
-    folderPathInput.value = state.agentFolderPath || data.scan?.folderPath || '.';
+    folderPathInput.placeholder = 'Workspace path (e.g. D:\\AirIsDrop, ., server, public, sql)';
+    folderPathInput.value = state.agentFolderPath || data.scan?.folderPath || 'D:\\AirIsDrop';
     const scanBtn = makeEl('button', 'admin-btn-ai', 'Scan & Synthesize (Multi-API)');
     scanBtn.id = 'btn-agent-scan';
     scanBtn.type = 'button';
     agentRow.appendChild(folderPathInput);
     agentRow.appendChild(scanBtn);
-    ['.', 'server', 'public', 'sql'].forEach(function (preset) {
+    ['D:\\AirIsDrop', '.', 'server', 'public', 'sql'].forEach(function (preset) {
       const pBtn = makeEl('button', 'admin-btn-ghost', preset === '.' ? 'Root (.)' : preset);
       pBtn.type = 'button';
       pBtn.addEventListener('click', function () {
@@ -568,13 +568,38 @@
         const genPromptBtn = makeEl('button', 'admin-btn-ai', 'Generate Prompt for Node');
         genPromptBtn.type = 'button';
         genPromptBtn.addEventListener('click', function () {
-          const pText = 'Act as a Principal Full-Stack Security & Reliability Engineer (14+ yrs) on AirIsDrop. Folder: ' +
-            (state.agentFolderPath || '.') + '. Inspect node "' + (item.label || item.id) + '" (' + (item.file || 'unknown') +
-            '): ' + (item.reason || item.purpose || 'verify wiring') + (item.fixLocation ? '. Fix at: ' + item.fixLocation : '') +
-            '. Preserve requireAdminPortal RBAC, parameterized SQL (WHERE id = ? OR firebase_uid = ?), utf8mb4_0900_ai_ci, and Deadfall 0 CULPRIT.';
+          const folder = state.agentFolderPath || data.scan?.folderPath || 'D:\\AirIsDrop';
+          const isStaging = item.id === 'staging-store';
+          const isSignal = item.id === 'ws-signal';
+          const expectedGreen = isStaging
+            ? 'stagingAdapter.getStagingStatus() reports durable=true (DURABLE_GCS or DURABLE_S3), zero STAGING_MEMORY_FALLBACK, and kill -9 recovery = 0 data loss.'
+            : (isSignal
+              ? 'REDIS_ENABLED=true + REDIS_URL configured -> @socket.io/redis-adapter (MULTI_POD_REDIS) + atomic Redis INCR nonces.'
+              : 'Node healthy, /health/ready=200, requireAdminPortal RBAC enforced, Deadfall 0 CULPRIT.');
+          const actualDrift = item.fault
+            ? ('[RED] ' + (item.reason || 'Fault detected') + ' | file=' + (item.file || 'unknown'))
+            : 'GREEN (no active drift detected)';
+          const rootCause = (isStaging || isSignal)
+            ? 'Config/Env Drift on Render srv-dc6fr497lnhs73f1e7hg (code wiring already implemented; set required Render env vars & redeploy).'
+            : ('Inspect ' + (item.file || folder) + ' (' + (item.symbol || item.id) + ').');
+          const fixSteps = isStaging
+            ? '1. Set STAGING_GCS_BUCKET (or STAGING_S3_BUCKET + creds) and STAGING_FAIL_CLOSED_IN_PROD=true on Render.\n2. Manual Deploy Render srv-dc6fr497lnhs73f1e7hg.\n3. Verify /health/ready reports staging.durable=true.'
+            : (isSignal
+              ? '1. Set REDIS_ENABLED=true and REDIS_URL in Render Environment.\n2. Manual Deploy Render srv-dc6fr497lnhs73f1e7hg.\n3. Verify /health/ready reports signaling.status=MULTI_POD_REDIS.'
+              : ('1. Inspect ' + (item.fixLocation || item.file || folder) + '.\n2. Apply minimal patch and verify /health/ready + Deadfall 0 CULPRIT.'));
+          const pText = [
+            'Act as a Principal Full-Stack Security, Distributed Systems & Reliability Architect (14+ yrs) on AirIsDrop.',
+            'Scope: folder="' + folder + '" | target="' + (item.label || item.id) + ' (' + item.id + ')"',
+            'EXPECTED_GREEN_STATE: ' + expectedGreen,
+            'ACTUAL_RED_DRIFT: ' + actualDrift,
+            'ROOT_CAUSE_BREAKDOWN: ' + rootCause,
+            'SMART_14YR_REMEDIATION_STEPS:\n' + fixSteps,
+            'EXACT_COMMANDS:\nnpm run ci:verify-pipeline\nnpm run test:staging\nnpm run test:redis\nnode server/tests/admin_audit_console.test.cjs\nnode server/tests/deadfall_adversarial_audit.test.cjs\ncurl -sS https://airisdrop-1.onrender.com/health/ready',
+            'INVARIANTS: Never expose raw secrets; preserve requireAdminPortal RBAC (401/403), parameterized SQL (WHERE id = ? OR firebase_uid = ?), utf8mb4_0900_ai_ci, and Deadfall 0 CULPRIT.'
+          ].join('\n\n');
           const existing = inspector.querySelector('.admin-prompt-card');
           if (existing) existing.remove();
-          inspector.appendChild(renderPromptBox('Node Architect Prompt (' + item.id + ' · Copy-Ready)', pText, Boolean(item.fault)));
+          inspector.appendChild(renderPromptBox('Node Architect Prompt (' + item.id + ' · 14+ yr Copy-Ready)', pText, Boolean(item.fault)));
         });
         const fixAssistBtn = makeEl('button', 'admin-btn-fix', 'Fix Assist');
         fixAssistBtn.type = 'button';

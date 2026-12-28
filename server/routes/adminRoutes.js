@@ -1532,7 +1532,14 @@ router.post('/agent/fix-assist', requireAdminPortal, async (req, res) => {
     return res.status(400).json({ error: 'Bad Request', code: pathErr.code || 'INVALID_FOLDER_PATH', detail: pathErr.message });
   }
 
-  const prompt = `Act as a Principal Full-Stack Security Engineer (14+ yrs) on AirIsDrop. Fix node '${nodeId}' in folder '${scan.folderPath}' (${scan.filesCount} files scanned). Preserve requireAdminPortal RBAC, parameterized SQL (WHERE id = ? OR firebase_uid = ?), utf8mb4_0900_ai_ci, and Deadfall 0 CULPRIT.`;
+  const readiness = await observabilityEngine.getReadinessReport();
+  const prompt = autonomousAgent.buildEnhancedAgentPrompt({
+    folderPath: scan.folderPath,
+    node: { id: nodeId, label: nodeId, fault: true },
+    scan,
+    readiness,
+    faults: [],
+  });
 
   if (!confirm) {
     return res.json({

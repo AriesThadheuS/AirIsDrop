@@ -1027,13 +1027,15 @@ async function runAutonomousFolderAgent({ scan = {}, readiness = {}, diagnostics
     };
   };
 
-  const defaultPrompt = [
-    `Act as a Principal Full-Stack Security Architect (14+ yrs) on AirIsDrop.`,
-    `Audit folder '${folderPath}' (${scan.filesCount || 0} files, ${(scan.routes || []).length} routes, tables=[${(scan.tables || []).slice(0, 8).join(', ')}]).`,
-    `Live readiness: mysql=${readiness?.dependencies?.mysql?.status || 'UNKNOWN'}, redis=${readiness?.dependencies?.redis?.status || 'UNKNOWN'}, staging=${readiness?.dependencies?.staging?.status || 'UNKNOWN'}.`,
-    `Active RED faults: ${(diagnostics.faults || []).map((f) => `${f.nodeId}:${f.code}`).join(', ') || 'none'}.`,
-    `Verify requireAdminPortal RBAC, parameterized SQL (WHERE id = ? OR firebase_uid = ?), utf8mb4_0900_ai_ci, and Deadfall 0 CULPRIT.`,
-  ].join(' ');
+  const { buildEnhancedAgentPrompt } = require('./autonomousAgent');
+  const primaryRedNode = baseGraph.nodes.find((n) => n.fault) || baseGraph.nodes[0] || null;
+  const defaultPrompt = buildEnhancedAgentPrompt({
+    folderPath,
+    node: primaryRedNode,
+    scan,
+    readiness,
+    faults: diagnostics.faults || [],
+  });
 
   const fetchFn = _overrideFetch || (typeof fetch === 'function' ? fetch : null);
   if (poolBefore.activeCount === 0 || !fetchFn || (process.env.NODE_ENV === 'test' && !_overrideFetch)) {

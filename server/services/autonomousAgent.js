@@ -27,21 +27,46 @@ let _historyTableEnsured = false;
 
 /**
  * Resolve a user-supplied folder path strictly inside WORKSPACE_ROOT.
- * Accepts relative paths ('server', 'public', '.') or workspace-rooted paths ('d:\\AirIsDrop\\server').
+ * Accepts relative paths ('server', 'public', '.') and Windows/POSIX workspace paths
+ * (e.g. 'D:\\AirIsDrop', 'd:/AirIsDrop/server') even when running on Linux Render.
+ * Strictly blocks traversal ('..'), null bytes, and out-of-workspace paths.
  */
 function resolveSafeWorkspaceFolder(rawPath) {
-  const input = String(rawPath || '.').trim() || '.';
+  let input = String(rawPath || '.').trim().replace(/^["']|["']$/g, '') || '.';
   if (input.includes('\0')) {
     const err = new Error('Null byte in folderPath');
     err.code = 'INVALID_FOLDER_PATH';
     throw err;
   }
 
+  const slashNorm = input.replace(/\\/g, '/').replace(/\/+$/, '') || '.';
+  // Block any explicit traversal segments immediately
+  if (slashNorm.split('/').some((seg) => seg === '..')) {
+    const err = new Error('Folder path escapes AirIsDrop workspace root');
+    err.code = 'PATH_OUTSIDE_WORKSPACE';
+    throw err;
+  }
+
+  const workspaceName = path.basename(WORKSPACE_ROOT).toLowerCase(); // 'airisdrop'
+  let mappedRel = slashNorm;
+
+  // Map Windows PC workspace paths (D:\AirIsDrop, d:/AirIsDrop/server) cleanly on both Windows and Linux Render
+  if (/^[a-zA-Z]:\//.test(slashNorm) || /^[a-zA-Z]:$/.test(slashNorm)) {
+    const lower = slashNorm.toLowerCase();
+    const match = lower.match(/^[a-z]:\/(?:[^/]+\/)*?airisdrop(?:\/(.*))?$/);
+    if (!match) {
+      const err = new Error(`Folder path '${input}' is outside AirIsDrop workspace root`);
+      err.code = 'PATH_OUTSIDE_WORKSPACE';
+      throw err;
+    }
+    mappedRel = match[1] ? match[1] : '.';
+  }
+
   let candidate;
-  if (path.isAbsolute(input)) {
-    candidate = path.resolve(input);
+  if (path.isAbsolute(mappedRel) && !/^[a-zA-Z]:/.test(mappedRel)) {
+    candidate = path.resolve(mappedRel);
   } else {
-    candidate = path.resolve(WORKSPACE_ROOT, input);
+    candidate = path.resolve(WORKSPACE_ROOT, mappedRel);
   }
 
   const rel = path.relative(WORKSPACE_ROOT, candidate);
@@ -51,7 +76,7 @@ function resolveSafeWorkspaceFolder(rawPath) {
     throw err;
   }
   if (!fs.existsSync(candidate) || !fs.statSync(candidate).isDirectory()) {
-    const err = new Error(`Directory not found inside workspace: ${rel || '.'}`);
+    const err = new Error(`Directory not found inside workspace '${workspaceName}': ${rel || '.'}`);
     err.code = 'FOLDER_NOT_FOUND';
     throw err;
   }
@@ -68,7 +93,70 @@ function resolveSafeWorkspaceFolder(rawPath) {
   return {
     absPath: realTarget,
     relPath: realRel ? realRel.replace(/\\/g, '/') : '.',
+    normalizedInput: slashNorm,
   };
+}
+
+/**
+ * Build a 14+ yr Principal-grade structured prompt for a folder or specific node.
+ */
+function buildEnhancedAgentPrompt({ folderPath = '.', node = null, scan = {}, readiness = {}, faults = [] } = {}) {
+  const nodeId = node?.id || 'workspace';
+  const nodeLabel = node?.label || nodeId;
+  const activeFault = (faults || []).find((f) => f.nodeId === nodeId) || null;
+  const deps = readiness?.dependencies || {};
+
+  let expectedGreen = `All nodes in '${folderPath}' healthy, /health/ready=200, requireAdminPortal RBAC enforced, Deadfall 0 CULPRIT.`;
+  let actualDrift = activeFault ? `[RED] ${activeFault.code}: ${activeFault.message}` : (node?.fault ? `[RED] ${node.reason || 'Fault detected'}` : 'GREEN (no active drift detected)');
+  let rootCauseBreakdown = 'Code/wiring verified in repository; check live Render environment variables if drift persists.';
+  let remediationSteps = [
+    `1. Inspect ${node?.file || folderPath} (${node?.symbol || nodeId}).`,
+    '2. Verify /health/ready parity with /admin Node Inspector and run full regression suite.',
+  ];
+
+  if (nodeId === 'staging-store') {
+    expectedGreen = 'stagingAdapter.getStagingStatus() reports durable=true (DURABLE_GCS or DURABLE_S3), zero STAGING_MEMORY_FALLBACK, and kill -9 pod recovery = 0 data loss.';
+    actualDrift = deps.staging?.durable
+      ? `GREEN (${deps.staging.status})`
+      : `RED STAGING_MEMORY_FALLBACK (backend=${deps.staging?.backend || 'memory'}, durable=false) — restarts drop staged blobs.`;
+    rootCauseBreakdown = 'Config/Env Drift: STAGING_S3_BUCKET or STAGING_GCS_BUCKET (+ credentials) is unset on Render srv-dc6fr497lnhs73f1e7hg. Code wiring in server/storage/stagingAdapter.js and server/routes/transferRoutes.js is already implemented.';
+    remediationSteps = [
+      '1. Set STAGING_GCS_BUCKET (+ service account JSON) or STAGING_S3_BUCKET (+ AWS credentials) and STAGING_FAIL_CLOSED_IN_PROD=true in Render Environment.',
+      '2. Trigger Manual Deploy on Render srv-dc6fr497lnhs73f1e7hg.',
+      '3. Verify /health/ready reports staging.durable=true while preserving Atomic max_downloads CAS UPDATE and Dual-identity SQL.',
+    ];
+  } else if (nodeId === 'ws-signal') {
+    expectedGreen = 'REDIS_ENABLED=true + REDIS_URL configured -> @socket.io/redis-adapter attached (MULTI_POD_REDIS) + atomic Redis INCR nonces.';
+    actualDrift = deps.signaling?.status === 'MULTI_POD_REDIS'
+      ? 'GREEN (MULTI_POD_REDIS)'
+      : `RED REDIS_SINGLE_POD (redis=${deps.redis?.status || 'DEGRADED_MEMORY_FALLBACK'}) — signaling & nonces fall back to process-local Map.`;
+    rootCauseBreakdown = 'Config/Env Drift: REDIS_ENABLED=true and/or REDIS_URL is missing on Render srv-dc6fr497lnhs73f1e7hg. Code wiring in server/routes/socketSignaling.js and server/services/biometricTelemetry.js (INCR) is already implemented.';
+    remediationSteps = [
+      '1. Provision managed Redis (e.g. Upstash/Render Key Value) and set REDIS_ENABLED=true + REDIS_URL in Render Environment.',
+      '2. Trigger Manual Deploy on Render srv-dc6fr497lnhs73f1e7hg.',
+      '3. Verify /health/ready reports redis.status=UP and signaling.status=MULTI_POD_REDIS.',
+    ];
+  }
+
+  const exactCommands = [
+    'npm run ci:verify-pipeline',
+    'npm run test:staging',
+    'npm run test:redis',
+    'node server/tests/admin_audit_console.test.cjs',
+    'node server/tests/deadfall_adversarial_audit.test.cjs',
+    'curl -sS https://airisdrop-1.onrender.com/health/ready',
+  ];
+
+  return [
+    `Act as a Principal Full-Stack Security, Distributed Systems & Reliability Architect (14+ yrs) on AirIsDrop.`,
+    `Scope: folder='${folderPath}' (${scan.filesCount || 0} files, ${(scan.routes || []).length} routes) | target='${nodeLabel} (${nodeId})'`,
+    `EXPECTED_GREEN_STATE: ${expectedGreen}`,
+    `ACTUAL_RED_DRIFT: ${actualDrift}`,
+    `ROOT_CAUSE_BREAKDOWN: ${rootCauseBreakdown}`,
+    `SMART_14YR_REMEDIATION_STEPS:\n${remediationSteps.join('\n')}`,
+    `EXACT_COMMANDS:\n${exactCommands.join('\n')}`,
+    `INVARIANTS: Never expose raw API keys/secrets; preserve requireAdminPortal RBAC (401/403), parameterized SQL (WHERE id = ? OR firebase_uid = ?), utf8mb4_0900_ai_ci, and Deadfall 0 CULPRIT.`,
+  ].join('\n\n');
 }
 
 /**
@@ -283,6 +371,7 @@ module.exports = {
   WORKSPACE_ROOT,
   resolveSafeWorkspaceFolder,
   scanWorkspaceFolder,
+  buildEnhancedAgentPrompt,
   recordAuditRun,
   getAuditHistory,
   _resetHistoryForTests,

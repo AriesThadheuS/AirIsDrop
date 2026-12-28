@@ -2388,6 +2388,28 @@ async function run() {
       assert.strictEqual(rFixPrev.statusCode, 200);
       assert.strictEqual(rFixPrev.body.requiresConfirmation, true);
       assert.ok(rFixPrev.body.generatedPrompt.includes('server/storage'));
+
+      // 5) Windows/POSIX D:\AirIsDrop path resolution & enhanced 14+ yr prompt sections
+      const winRoot1 = autonomousAgent.resolveSafeWorkspaceFolder('D:\\AirIsDrop');
+      const winRoot2 = autonomousAgent.resolveSafeWorkspaceFolder('d:/AirIsDrop/');
+      const winSub = autonomousAgent.resolveSafeWorkspaceFolder('D:\\AirIsDrop\\server');
+      assert.strictEqual(winRoot1.relPath, '.');
+      assert.strictEqual(winRoot2.relPath, '.');
+      assert.strictEqual(winSub.relPath, 'server');
+      assert.throws(() => autonomousAgent.resolveSafeWorkspaceFolder('D:\\AirIsDrop\\..\\Windows'), (e) => e.code === 'PATH_OUTSIDE_WORKSPACE');
+      assert.throws(() => autonomousAgent.resolveSafeWorkspaceFolder('D:\\OtherRepo'), (e) => e.code === 'PATH_OUTSIDE_WORKSPACE');
+
+      const stagingPrompt = autonomousAgent.buildEnhancedAgentPrompt({
+        folderPath: '.',
+        node: { id: 'staging-store', label: 'Staging & Encrypted Links', fault: true },
+        scan: { filesCount: 10, routes: [] },
+        readiness: { dependencies: { staging: { backend: 'memory', durable: false } } },
+        faults: [{ nodeId: 'staging-store', code: 'STAGING_MEMORY_FALLBACK', message: 'unset' }],
+      });
+      for (const sec of ['EXPECTED_GREEN_STATE:', 'ACTUAL_RED_DRIFT:', 'ROOT_CAUSE_BREAKDOWN:', 'SMART_14YR_REMEDIATION_STEPS:', 'EXACT_COMMANDS:']) {
+        assert.ok(stagingPrompt.includes(sec), `Missing section ${sec} in enhanced prompt`);
+      }
+      assert.ok(stagingPrompt.includes('STAGING_MEMORY_FALLBACK') && stagingPrompt.includes('npm run test:staging'));
     } finally {
       geminiKeyPool._resetForTests();
       autonomousAgent._resetHistoryForTests();
