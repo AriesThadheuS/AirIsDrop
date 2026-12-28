@@ -948,7 +948,28 @@ async function synthesizeArchitectureDiagram(manifest = {}, diagnostics = {}) {
   };
 }
 
-function _normalizeDiagnosisPayload(parsed, { tab, mode, flowContext, slot, attempt, latencyMs, attemptedSlots }) {
+const CURATED_GEMINI_MODELS = [
+  'gemini-2.5-flash',
+  'gemini-2.5-flash-lite',
+  'gemini-2.5-pro',
+  'gemini-2.0-flash',
+];
+
+function _resolveModelName(rawModel) {
+  let clean = String(rawModel || '').trim().replace(/^models\//i, '');
+  if (!clean) return 'gemini-2.5-flash';
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{2,63}$/.test(clean)) return 'gemini-2.5-flash';
+  return clean;
+}
+
+function _sanitizeUpstreamMessage(msg) {
+  return String(msg || '')
+    .replace(/AIza[0-9A-Za-z_-]{10,}/g, '[REDACTED_KEY]')
+    .replace(/key=[^&\s]+/gi, 'key=[REDACTED]')
+    .slice(0, 260);
+}
+
+function _normalizeDiagnosisPayload(parsed, { tab, mode, model, flowContext, slot, attempt, latencyMs, attemptedSlots }) {
   const fc = parsed.flowComparison && typeof parsed.flowComparison === 'object' ? parsed.flowComparison : {};
   const expectedFlow = String(fc.expectedFlow || flowContext?.expectedFlow || 'Client -> Firebase -> Render -> Aiven MySQL').slice(0, 240);
   const actualFlow = String(fc.actualFlow || flowContext?.actualFlow || expectedFlow).slice(0, 240);
@@ -984,7 +1005,8 @@ function _normalizeDiagnosisPayload(parsed, { tab, mode, flowContext, slot, atte
     fallbackReason: null,
     slotUsed: slot.slotIndex,
     slotNumber: slot.slotIndex + 1,
-    model: 'gemini-2.5-flash',
+    model: model || 'gemini-2.5-flash',
+    apiVersion: 'v1beta',
     latencyMs,
     attemptedSlots,
     severity: ['INFO', 'WARN', 'CRITICAL'].includes(parsed.severity) ? parsed.severity : (negatives.length > 0 ? 'WARN' : 'INFO'),
@@ -1005,11 +1027,18 @@ function _normalizeDiagnosisPayload(parsed, { tab, mode, flowContext, slot, atte
   };
 }
 
-async function runAdminAiDiagnosis({ tab = 'backend', mode = 'audit', summary = {}, faults = [], flowContext = {} } = {}) {
+async function runAdminAiDiagnosis({ tab = 'backend', mode = 'audit', model = 'gemini-2.5-flash', summary = {}, faults = [], flowContext = {} } = {}) {
   await ensureHydratedFromVault(true);
   const poolBefore = getPoolStatus();
   const cleanTab = String(tab || 'backend').slice(0, 32);
   const cleanMode = mode === 'fix' ? 'fix' : 'audit';
+  const selectedModel = _resolveModelName(model);
+  const blockedPrompt = [
+    `Act as a Principal Full-Stack Security & Reliability Engineer (14+ yrs) on AirIsDrop.`,
+    `Live Gemini ${cleanMode.toUpperCase()} for tab '${cleanTab}' (model=${selectedModel}, apiVersion=v1beta) was blocked.`,
+    `Inspect Expected vs Actual flow (${flowContext?.expectedFlow || 'Client -> Firebase -> Render -> Aiven MySQL'} vs ${flowContext?.actualFlow || 'check live'}),`,
+    `active faults (${(faults || []).map((f) => f.code).join(', ') || 'none'}), and verify requireAdminPortal RBAC, parameterized SQL, utf8mb4_0900_ai_ci, and Deadfall 0 CULPRIT.`,
+  ].join(' ');
 
   if (poolBefore.configuredSlots === 0) {
     return {
@@ -1017,9 +1046,12 @@ async function runAdminAiDiagnosis({ tab = 'backend', mode = 'audit', summary = 
       status: 'KEY_REQUIRED',
       tab: cleanTab,
       mode: cleanMode,
+      modelUsed: selectedModel,
+      apiVersion: 'v1beta',
       provenance: 'key-required',
       fallbackReason: 'NO_KEYS_CONFIGURED',
       actionRequired: 'Assign at least one Gemini API key in /admin -> Gemini 24h Key Pool or via Telegram /addkey.',
+      generatedPrompt: blockedPrompt,
       attemptedSlots: [],
     };
   }
@@ -1029,9 +1061,12 @@ async function runAdminAiDiagnosis({ tab = 'backend', mode = 'audit', summary = 
       status: 'ALL_SLOTS_COOLDOWN',
       tab: cleanTab,
       mode: cleanMode,
+      modelUsed: selectedModel,
+      apiVersion: 'v1beta',
       provenance: 'cooldown-exhausted',
       fallbackReason: 'ALL_SLOTS_IN_COOLDOWN_24H',
       actionRequired: 'All configured Gemini slots are in COOLDOWN_24H. Click Reset Cooldowns in /admin -> Gemini 24h Key Pool or hot-swap a key via Telegram /addkey.',
+      generatedPrompt: blockedPrompt,
       attemptedSlots: [],
     };
   }
@@ -1043,9 +1078,12 @@ async function runAdminAiDiagnosis({ tab = 'backend', mode = 'audit', summary = 
       status: 'KEY_REQUIRED',
       tab: cleanTab,
       mode: cleanMode,
+      modelUsed: selectedModel,
+      apiVersion: 'v1beta',
       provenance: 'offline-blocked',
       fallbackReason: 'TEST_SANDBOX_OFFLINE',
       actionRequired: 'Live Gemini API calls require network access or an active Gemini slot key.',
+      generatedPrompt: blockedPrompt,
       attemptedSlots: [],
     };
   }
@@ -1071,7 +1109,34 @@ async function runAdminAiDiagnosis({ tab = 'backend', mode = 'audit', summary = 
 
   const attemptedSlots = [];
   let lastReason = 'UPSTREAM_ERROR';
+  let lastUpstreamError = null;
+  let effectiveModel = selectedModel;
   const maxAttempts = _state.slots.length;
+
+  async function _callGemini(apiKey, modelName, useJsonMime = true) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const generationConfig = useJsonMime
+      ? { responseMimeType: 'application/json', temperature: 0.2 }
+      : { temperature: 0.2 };
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 15000);
+    try {
+      const resp = await fetchFn(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: ctrl.signal,
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig,
+        }),
+      });
+      clearTimeout(timer);
+      return resp;
+    } catch (err) {
+      clearTimeout(timer);
+      throw err;
+    }
+  }
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const slot = selectActiveSlot();
@@ -1087,20 +1152,38 @@ async function runAdminAiDiagnosis({ tab = 'backend', mode = 'audit', summary = 
 
     slot.requestsCount += 1;
     const startedAt = Date.now();
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 15000);
     try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
-      const resp = await fetchFn(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: ctrl.signal,
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: 'application/json' },
-        }),
-      });
-      clearTimeout(timer);
+      let modelUsed = effectiveModel;
+      let resp = await _callGemini(apiKey, modelUsed, true);
+
+      // Safe retry-once fallback ONLY on model-not-found (404) or unsupported JSON mime (400)
+      if (resp.status === 404 || resp.status === 400) {
+        const errBody = await resp.json().catch(() => ({}));
+        const errStatus = String(errBody?.error?.status || '');
+        const errMsg = _sanitizeUpstreamMessage(errBody?.error?.message || '');
+        const isModelMissing = resp.status === 404 || errStatus === 'NOT_FOUND' || /not found|unsupported.*model/i.test(errMsg);
+        const isMimeUnsupported = resp.status === 400 && /response_mime_type|responseMimeType|JSON mode/i.test(errMsg);
+
+        if (isModelMissing && modelUsed !== 'gemini-2.5-flash-lite') {
+          modelUsed = 'gemini-2.5-flash-lite';
+          resp = await _callGemini(apiKey, modelUsed, true);
+        } else if (isMimeUnsupported) {
+          resp = await _callGemini(apiKey, modelUsed, false);
+        } else {
+          lastReason = `HTTP_${resp.status}`;
+          lastUpstreamError = {
+            httpStatus: resp.status,
+            status: errStatus || 'INVALID_ARGUMENT',
+            message: errMsg || `Gemini API returned HTTP ${resp.status}`,
+            modelUsed,
+            apiVersion: 'v1beta',
+          };
+          slot.lastErrorCode = lastReason;
+          attemptedSlots.push(`Slot #${slot.slotIndex + 1} (${lastReason}: ${lastUpstreamError.status})`);
+          break;
+        }
+      }
+
       const latencyMs = Date.now() - startedAt;
 
       if (resp.status === 429 || resp.status === 403) {
@@ -1110,7 +1193,15 @@ async function runAdminAiDiagnosis({ tab = 'backend', mode = 'audit', summary = 
         continue;
       }
       if (!resp.ok) {
+        const errBody = await resp.json().catch(() => ({}));
         lastReason = `HTTP_${resp.status}`;
+        lastUpstreamError = {
+          httpStatus: resp.status,
+          status: String(errBody?.error?.status || lastReason),
+          message: _sanitizeUpstreamMessage(errBody?.error?.message || `Gemini API returned HTTP ${resp.status}`),
+          modelUsed,
+          apiVersion: 'v1beta',
+        };
         slot.lastErrorCode = lastReason;
         attemptedSlots.push(`Slot #${slot.slotIndex + 1} (${lastReason})`);
         break;
@@ -1120,15 +1211,24 @@ async function runAdminAiDiagnosis({ tab = 'backend', mode = 'audit', summary = 
       const parsed = _extractJsonObject(data?.candidates?.[0]?.content?.parts?.[0]?.text || '');
       if (!parsed || typeof parsed.summary !== 'string') {
         lastReason = 'INVALID_JSON_SCHEMA';
+        lastUpstreamError = {
+          httpStatus: 200,
+          status: 'INVALID_JSON_SCHEMA',
+          message: 'Model returned non-JSON or missing summary field.',
+          modelUsed,
+          apiVersion: 'v1beta',
+        };
         slot.lastErrorCode = lastReason;
         attemptedSlots.push(`Slot #${slot.slotIndex + 1} (${lastReason})`);
         break;
       }
 
-      attemptedSlots.push(`Slot #${slot.slotIndex + 1} (ACTIVE, ${latencyMs}ms)`);
+      effectiveModel = modelUsed;
+      attemptedSlots.push(`Slot #${slot.slotIndex + 1} (ACTIVE, ${modelUsed}, ${latencyMs}ms)`);
       return _normalizeDiagnosisPayload(parsed, {
         tab: cleanTab,
         mode: cleanMode,
+        model: modelUsed,
         flowContext,
         slot,
         attempt,
@@ -1136,8 +1236,14 @@ async function runAdminAiDiagnosis({ tab = 'backend', mode = 'audit', summary = 
         attemptedSlots,
       });
     } catch (err) {
-      clearTimeout(timer);
       lastReason = err?.name === 'AbortError' ? 'UPSTREAM_TIMEOUT' : 'NETWORK_ERR';
+      lastUpstreamError = {
+        httpStatus: 0,
+        status: lastReason,
+        message: _sanitizeUpstreamMessage(err?.message || lastReason),
+        modelUsed: effectiveModel,
+        apiVersion: 'v1beta',
+      };
       slot.lastErrorCode = lastReason;
       attemptedSlots.push(`Slot #${slot.slotIndex + 1} (${lastReason})`);
       break;
@@ -1150,13 +1256,61 @@ async function runAdminAiDiagnosis({ tab = 'backend', mode = 'audit', summary = 
     status: isCooldown ? 'ALL_SLOTS_COOLDOWN' : 'UPSTREAM_ERROR',
     tab: cleanTab,
     mode: cleanMode,
-    provenance: isCooldown ? 'cooldown-exhausted' : 'upstream-error',
+    modelUsed: effectiveModel,
+    apiVersion: 'v1beta',
+    provenance: isCooldown ? 'cooldown-exhausted' : 'diagnostic-blocked',
     fallbackReason: lastReason,
+    upstreamError: lastUpstreamError,
     actionRequired: isCooldown
       ? 'All active Gemini slots hit 429/403 and rotated to COOLDOWN_24H. Reset Cooldowns or hot-swap a key via /admin or Telegram /addkey.'
-      : `Live Gemini call failed (${lastReason}). Check key validity with Test Slot in /admin -> Gemini 24h Key Pool.`,
+      : `Live Gemini call failed (${lastReason}${lastUpstreamError?.message ? ': ' + lastUpstreamError.message : ''}). Switch model in-place or check key with Test Slot.`,
+    generatedPrompt: blockedPrompt,
     attemptedSlots,
   };
+}
+
+async function listAvailableModelsAsync(slotIndex = null) {
+  await ensureHydratedFromVault(true);
+  const idx = slotIndex !== null && slotIndex !== undefined && slotIndex !== '' ? Number(slotIndex) : null;
+  const slot = (idx !== null && Number.isInteger(idx) && idx >= 0 && idx < _state.slots.length && _state.slots[idx]?.sealedKey)
+    ? _state.slots[idx]
+    : selectActiveSlot();
+  if (!slot || !slot.sealedKey) {
+    return { ok: false, code: 'KEY_REQUIRED', models: CURATED_GEMINI_MODELS.map((id) => ({ id, displayName: id })) };
+  }
+  const apiKey = _unsealSecret(slot.sealedKey);
+  const fetchFn = _overrideFetch || (typeof fetch === 'function' ? fetch : null);
+  if (!apiKey || !fetchFn || (process.env.NODE_ENV === 'test' && !_overrideFetch)) {
+    return { ok: true, source: 'curated', slotIndex: slot.slotIndex, models: CURATED_GEMINI_MODELS.map((id) => ({ id, displayName: id })) };
+  }
+  try {
+    const resp = await fetchFn(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
+    if (!resp.ok) {
+      return {
+        ok: false,
+        code: `HTTP_${resp.status}`,
+        slotIndex: slot.slotIndex,
+        models: CURATED_GEMINI_MODELS.map((id) => ({ id, displayName: id })),
+      };
+    }
+    const data = await resp.json().catch(() => ({}));
+    const fetched = (Array.isArray(data.models) ? data.models : [])
+      .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+      .map((m) => ({
+        id: String(m.name || '').replace(/^models\//, ''),
+        displayName: String(m.displayName || m.name || '').slice(0, 80),
+      }))
+      .filter((m) => m.id && /gemini/i.test(m.id))
+      .slice(0, 25);
+    return {
+      ok: true,
+      source: 'gemini-v1beta',
+      slotIndex: slot.slotIndex,
+      models: fetched.length > 0 ? fetched : CURATED_GEMINI_MODELS.map((id) => ({ id, displayName: id })),
+    };
+  } catch (_) {
+    return { ok: false, code: 'NETWORK_ERR', slotIndex: slot.slotIndex, models: CURATED_GEMINI_MODELS.map((id) => ({ id, displayName: id })) };
+  }
 }
 
 async function testSlotAsync(slotIndex) {
@@ -1381,6 +1535,8 @@ module.exports = {
   getPoolStatus,
   getPoolStatusAsync,
   testSlotAsync,
+  listAvailableModelsAsync,
+  CURATED_GEMINI_MODELS,
   summarizeContextWindow,
   sanitizeManifest,
   buildDeterministicDiagram,

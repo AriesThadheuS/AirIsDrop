@@ -689,6 +689,95 @@ async function run() {
     }
   });
 
+  await test('Model override, sanitized HTTP_400 diagnostic-blocked prompt, /gemini-pool/models RBAC, and zero location.reload', async () => {
+    try {
+      geminiKeyPool._resetForTests();
+      geminiKeyPool.configureSlots([{ slotIndex: 0, label: 'Slot 1', apiKey: 'AIzaSyMODEL_TEST_1234' }], 5);
+
+      const auditLayer = adminRoutes.stack.find((l) => l.route && l.route.path === '/ai/audit-tab');
+      const fixLayer = adminRoutes.stack.find((l) => l.route && l.route.path === '/ai/fix-tab');
+      const modelsLayer = adminRoutes.stack.find((l) => l.route && l.route.path === '/gemini-pool/models');
+      assert.ok(modelsLayer && modelsLayer.route.stack.some((s) => s.handle === adminRoutes.requireAdminPortal));
+
+      // 1) Model override on /ai/audit-tab
+      let capturedUrl = '';
+      geminiKeyPool._setFetchForTests(async (url) => {
+        capturedUrl = url;
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            candidates: [{
+              content: {
+                parts: [{
+                  text: JSON.stringify({
+                    summary: 'Model override succeeded.',
+                    severity: 'INFO',
+                    positives: ['OK'],
+                    negatives: [],
+                    flowComparison: { expectedFlow: 'A->B', actualFlow: 'A->B', mismatchDetected: false, diagramDelta: 'Aligned' },
+                    generatedPrompt: 'Verify model override.',
+                  }),
+                }],
+              },
+            }],
+          }),
+        };
+      });
+      const rOverride = mockRes();
+      await auditLayer.route.stack[auditLayer.route.stack.length - 1].handle({ body: { tab: 'backend', model: 'gemini-2.5-flash-lite' } }, rOverride);
+      assert.strictEqual(rOverride.statusCode, 200);
+      assert.ok(capturedUrl.includes('gemini-2.5-flash-lite:generateContent'));
+      assert.strictEqual(rOverride.body.diagnosis.model, 'gemini-2.5-flash-lite');
+
+      // 2) Sanitized HTTP_400 diagnostic-blocked + copyable prompt on /ai/fix-tab
+      geminiKeyPool._setFetchForTests(async () => ({
+        ok: false,
+        status: 400,
+        json: async () => ({
+          error: {
+            status: 'INVALID_ARGUMENT',
+            message: 'API key AIzaSyMODEL_TEST_1234 rejected for payload',
+          },
+        }),
+      }));
+      const r400 = mockRes();
+      await fixLayer.route.stack[fixLayer.route.stack.length - 1].handle({ body: { tab: 'backend', model: 'gemini-2.5-pro', confirm: false } }, r400);
+      assert.strictEqual(r400.statusCode, 502);
+      assert.strictEqual(r400.body.diagnosis.provenance, 'diagnostic-blocked');
+      assert.strictEqual(r400.body.diagnosis.upstreamError.status, 'INVALID_ARGUMENT');
+      assert.ok(r400.body.diagnosis.upstreamError.message.includes('[REDACTED_KEY]'));
+      assert.ok(!JSON.stringify(r400.body).includes('AIzaSyMODEL_TEST_1234'));
+      assert.ok(r400.body.diagnosis.generatedPrompt.length > 20);
+
+      // 3) GET /gemini-pool/models lists generateContent models
+      geminiKeyPool._setFetchForTests(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          models: [
+            { name: 'models/gemini-2.5-flash', displayName: 'Gemini 2.5 Flash', supportedGenerationMethods: ['generateContent'] },
+            { name: 'models/embedding-001', displayName: 'Embedding', supportedGenerationMethods: ['embedContent'] },
+          ],
+        }),
+      }));
+      const rModels = mockRes();
+      await modelsLayer.route.stack[modelsLayer.route.stack.length - 1].handle({ query: {} }, rModels);
+      assert.strictEqual(rModels.statusCode, 200);
+      assert.strictEqual(rModels.body.models.length, 1);
+      assert.strictEqual(rModels.body.models[0].id, 'gemini-2.5-flash');
+
+      // 4) UI hygiene: admin.html has model selector & admin-console.js never triggers location.reload()
+      const rootDir = path.join(__dirname, '..', '..');
+      const adminHtml = fs.readFileSync(path.join(rootDir, 'public', 'admin.html'), 'utf8');
+      const adminJs = fs.readFileSync(path.join(rootDir, 'public', 'js', 'admin-console.js'), 'utf8');
+      assert.ok(adminHtml.includes('id="admin-ai-model-select"') && adminHtml.includes('id="btn-fetch-ai-models"'));
+      assert.ok(!adminJs.includes('location.reload'));
+    } finally {
+      geminiKeyPool._resetForTests();
+    }
+  });
+
   await test('New Deep-Flow & Telegram admin routes enforce requireAdminPortal', () => {
     const guarded = [
       '/audit/wiring', '/audit/commit-run', '/audit/deep-flows',
@@ -1364,6 +1453,95 @@ async function run() {
       process.env.NODE_ENV = prevEnv;
       if (prevVault === undefined) delete process.env.GEMINI_KEY_VAULT_SECRET; else process.env.GEMINI_KEY_VAULT_SECRET = prevVault;
       if (prevAdminVault === undefined) delete process.env.ADMIN_VAULT_KEY; else process.env.ADMIN_VAULT_KEY = prevAdminVault;
+      geminiKeyPool._resetForTests();
+    }
+  });
+
+  await test('Model override, sanitized HTTP_400 diagnostic-blocked prompt, /gemini-pool/models RBAC, and zero location.reload', async () => {
+    try {
+      geminiKeyPool._resetForTests();
+      geminiKeyPool.configureSlots([{ slotIndex: 0, label: 'Slot 1', apiKey: 'AIzaSyMODEL_TEST_1234' }], 5);
+
+      const auditLayer = adminRoutes.stack.find((l) => l.route && l.route.path === '/ai/audit-tab');
+      const fixLayer = adminRoutes.stack.find((l) => l.route && l.route.path === '/ai/fix-tab');
+      const modelsLayer = adminRoutes.stack.find((l) => l.route && l.route.path === '/gemini-pool/models');
+      assert.ok(modelsLayer && modelsLayer.route.stack.some((s) => s.handle === adminRoutes.requireAdminPortal));
+
+      // 1) Model override on /ai/audit-tab
+      let capturedUrl = '';
+      geminiKeyPool._setFetchForTests(async (url) => {
+        capturedUrl = url;
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            candidates: [{
+              content: {
+                parts: [{
+                  text: JSON.stringify({
+                    summary: 'Model override succeeded.',
+                    severity: 'INFO',
+                    positives: ['OK'],
+                    negatives: [],
+                    flowComparison: { expectedFlow: 'A->B', actualFlow: 'A->B', mismatchDetected: false, diagramDelta: 'Aligned' },
+                    generatedPrompt: 'Verify model override.',
+                  }),
+                }],
+              },
+            }],
+          }),
+        };
+      });
+      const rOverride = mockRes();
+      await auditLayer.route.stack[auditLayer.route.stack.length - 1].handle({ body: { tab: 'backend', model: 'gemini-2.5-flash-lite' } }, rOverride);
+      assert.strictEqual(rOverride.statusCode, 200);
+      assert.ok(capturedUrl.includes('gemini-2.5-flash-lite:generateContent'));
+      assert.strictEqual(rOverride.body.diagnosis.model, 'gemini-2.5-flash-lite');
+
+      // 2) Sanitized HTTP_400 diagnostic-blocked + copyable prompt on /ai/fix-tab
+      geminiKeyPool._setFetchForTests(async () => ({
+        ok: false,
+        status: 400,
+        json: async () => ({
+          error: {
+            status: 'INVALID_ARGUMENT',
+            message: 'API key AIzaSyMODEL_TEST_1234 rejected for payload',
+          },
+        }),
+      }));
+      const r400 = mockRes();
+      await fixLayer.route.stack[fixLayer.route.stack.length - 1].handle({ body: { tab: 'backend', model: 'gemini-2.5-pro', confirm: false } }, r400);
+      assert.strictEqual(r400.statusCode, 502);
+      assert.strictEqual(r400.body.diagnosis.provenance, 'diagnostic-blocked');
+      assert.strictEqual(r400.body.diagnosis.upstreamError.status, 'INVALID_ARGUMENT');
+      assert.ok(r400.body.diagnosis.upstreamError.message.includes('[REDACTED_KEY]'));
+      assert.ok(!JSON.stringify(r400.body).includes('AIzaSyMODEL_TEST_1234'));
+      assert.ok(r400.body.diagnosis.generatedPrompt.length > 20);
+
+      // 3) GET /gemini-pool/models lists generateContent models
+      geminiKeyPool._setFetchForTests(async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          models: [
+            { name: 'models/gemini-2.5-flash', displayName: 'Gemini 2.5 Flash', supportedGenerationMethods: ['generateContent'] },
+            { name: 'models/embedding-001', displayName: 'Embedding', supportedGenerationMethods: ['embedContent'] },
+          ],
+        }),
+      }));
+      const rModels = mockRes();
+      await modelsLayer.route.stack[modelsLayer.route.stack.length - 1].handle({ query: {} }, rModels);
+      assert.strictEqual(rModels.statusCode, 200);
+      assert.strictEqual(rModels.body.models.length, 1);
+      assert.strictEqual(rModels.body.models[0].id, 'gemini-2.5-flash');
+
+      // 4) UI hygiene: admin.html has model selector & admin-console.js never triggers location.reload()
+      const rootDir = path.join(__dirname, '..', '..');
+      const adminHtml = fs.readFileSync(path.join(rootDir, 'public', 'admin.html'), 'utf8');
+      const adminJs = fs.readFileSync(path.join(rootDir, 'public', 'js', 'admin-console.js'), 'utf8');
+      assert.ok(adminHtml.includes('id="admin-ai-model-select"') && adminHtml.includes('id="btn-fetch-ai-models"'));
+      assert.ok(!adminJs.includes('location.reload'));
+    } finally {
       geminiKeyPool._resetForTests();
     }
   });

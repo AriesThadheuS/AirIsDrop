@@ -8,6 +8,7 @@
 (function () {
   const SESSION_TOKEN_KEY = 'airisdrop_admin_audit_token';
   const SESSION_ROLE_KEY = 'airisdrop_admin_audit_role';
+  const AI_MODEL_KEY = 'airisdrop_admin_ai_model';
 
   const API_BASE = (function () {
     if (window.__AIRISDROP_API_BASE) return String(window.__AIRISDROP_API_BASE).replace(/\/+$/, '');
@@ -20,6 +21,8 @@
     debugToken: '',
     lastDiagnostic: null,
     activeTab: 'frontend',
+    selectedModel: sessionStorage.getItem(AI_MODEL_KEY) || 'gemini-2.5-flash',
+    availableModels: ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-pro', 'gemini-2.0-flash'],
     cache: {},
   };
 
@@ -50,11 +53,66 @@
   const deployRefreshBtn = document.getElementById('btn-deploy-refresh');
   const aiTabLabelEl = document.getElementById('admin-ai-tab-label');
   const aiProvenanceEl = document.getElementById('admin-ai-provenance');
+  const aiModelSelectEl = document.getElementById('admin-ai-model-select');
+  const aiFetchModelsBtn = document.getElementById('btn-fetch-ai-models');
   const aiAuditBtn = document.getElementById('btn-audit-with-ai');
   const aiFixBtn = document.getElementById('btn-fix-with-ai');
   const aiPromptAuditBtn = document.getElementById('btn-prompt-audit');
   const aiOutputEl = document.getElementById('admin-ai-output');
   const tabButtons = Array.from(document.querySelectorAll('.audit-tab'));
+
+  function syncModelSelectors(modelList) {
+    if (Array.isArray(modelList) && modelList.length > 0) {
+      const ids = modelList.map((m) => (typeof m === 'string' ? m : m.id)).filter(Boolean);
+      if (ids.length > 0) state.availableModels = ids;
+    }
+    if (!state.availableModels.includes(state.selectedModel)) {
+      state.availableModels = [state.selectedModel].concat(state.availableModels);
+    }
+    const targets = [aiModelSelectEl, document.getElementById('gemini-pool-model-select')].filter(Boolean);
+    targets.forEach(function (sel) {
+      clearEl(sel);
+      state.availableModels.forEach(function (id) {
+        const opt = document.createElement('option');
+        opt.value = id;
+        opt.textContent = id;
+        if (id === state.selectedModel) opt.selected = true;
+        sel.appendChild(opt);
+      });
+    });
+  }
+
+  function setSelectedModel(modelId) {
+    const clean = String(modelId || 'gemini-2.5-flash').trim() || 'gemini-2.5-flash';
+    state.selectedModel = clean;
+    try { sessionStorage.setItem(AI_MODEL_KEY, clean); } catch (_) {}
+    syncModelSelectors();
+  }
+
+  async function fetchAvailableModels(slotIndex) {
+    try {
+      const q = (slotIndex !== undefined && slotIndex !== null) ? ('?slotIndex=' + encodeURIComponent(String(slotIndex))) : '';
+      const res = await apiFetch('/api/admin/gemini-pool/models' + q);
+      if (Array.isArray(res.models) && res.models.length > 0) {
+        syncModelSelectors(res.models);
+        showBanner('Fetched ' + res.models.length + ' Gemini model(s) (' + (res.source || 'curated') + '). Active model: ' + state.selectedModel);
+      }
+    } catch (err) {
+      showBanner('Model fetch failed: ' + err.message);
+    }
+  }
+
+  if (aiModelSelectEl) {
+    syncModelSelectors();
+    aiModelSelectEl.addEventListener('change', function () {
+      setSelectedModel(aiModelSelectEl.value);
+    });
+  }
+  if (aiFetchModelsBtn) {
+    aiFetchModelsBtn.addEventListener('click', function () {
+      fetchAvailableModels();
+    });
+  }
 
   function clearEl(el) {
     while (el.firstChild) el.removeChild(el.firstChild);
@@ -584,7 +642,7 @@
     }
 
     const ctrl = makeEl('div', 'flex flex-wrap items-center justify-between gap-3 mb-4 p-3 rounded-lg bg-slate-950 border border-slate-800');
-    const left = makeEl('div', 'flex items-center gap-2');
+    const left = makeEl('div', 'flex flex-wrap items-center gap-2');
     left.appendChild(makeEl('label', 'text-xs font-semibold text-slate-300', 'Pool Slot Count (5–10):'));
     const countSel = document.createElement('select');
     countSel.className = 'px-3 py-2 min-h-[44px] rounded-lg bg-slate-900 border border-slate-700 text-sm text-white';
@@ -596,6 +654,23 @@
       countSel.appendChild(opt);
     }
     left.appendChild(countSel);
+
+    const modelSel = document.createElement('select');
+    modelSel.id = 'gemini-pool-model-select';
+    modelSel.className = 'px-3 py-2 min-h-[44px] rounded-lg bg-slate-900 border border-slate-700 text-xs text-white';
+    state.availableModels.forEach(function (mId) {
+      const opt = document.createElement('option');
+      opt.value = mId;
+      opt.textContent = 'Model: ' + mId;
+      if (mId === state.selectedModel) opt.selected = true;
+      modelSel.appendChild(opt);
+    });
+    modelSel.addEventListener('change', function () { setSelectedModel(modelSel.value); });
+    const fetchModelsBtn = makeEl('button', 'px-3 py-2 min-h-[44px] rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-200 border border-cyan-700/50 text-xs font-semibold', 'Fetch Available Models');
+    fetchModelsBtn.type = 'button';
+    fetchModelsBtn.addEventListener('click', function () { fetchAvailableModels(); });
+    left.appendChild(modelSel);
+    left.appendChild(fetchModelsBtn);
 
     const actions = makeEl('div', 'flex flex-wrap items-center gap-2');
     const rotateBtn = makeEl('button', 'px-3.5 py-2 min-h-[44px] rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold', 'Rotate Active Key');
@@ -1244,7 +1319,7 @@
 
     const topRow = makeEl('div', 'flex flex-wrap items-center justify-between gap-2 mb-3');
     const titleEl = makeEl('div', 'font-bold text-cyan-300',
-      'Agent Running · ' + mode.toUpperCase() + ' [' + state.activeTab + '] · model=gemini-2.5-flash');
+      'Agent Running · ' + mode.toUpperCase() + ' [' + state.activeTab + '] · model=' + state.selectedModel);
     const rightMeta = makeEl('div', 'flex items-center gap-2');
     const timerEl = makeEl('span', 'admin-deploy-chip', '0.0s');
     const cancelBtn = makeEl('button', 'px-2.5 py-1 rounded bg-rose-900/70 hover:bg-rose-800 border border-rose-600/50 text-rose-100 text-xs font-semibold', 'Cancel');
@@ -1300,24 +1375,64 @@
     clearEl(aiOutputEl);
     aiOutputEl.classList.remove('hidden');
     const data = err?.data || {};
+    const diag = data.diagnosis || {};
+    const up = diag.upstreamError || {};
     const statusLabel = data.status || err?.code || 'AI_ERROR';
-    if (aiProvenanceEl) aiProvenanceEl.textContent = statusLabel;
+    if (aiProvenanceEl) aiProvenanceEl.textContent = (diag.provenance || statusLabel) + ' · ' + (diag.modelUsed || state.selectedModel);
+
     aiOutputEl.appendChild(makeEl('div', 'font-bold text-rose-300 mb-1',
       'Live Gemini ' + mode.toUpperCase() + ' Blocked: ' + statusLabel + (data.fallbackReason ? ' (' + data.fallbackReason + ')' : '')));
+    if (up.message || up.status) {
+      aiOutputEl.appendChild(makeEl('div', 'p-2.5 rounded bg-rose-950/30 border border-rose-700/50 text-rose-200 text-xs font-mono mb-2',
+        'Upstream [' + (up.apiVersion || 'v1beta') + ' · ' + (up.modelUsed || state.selectedModel) + ' · ' + (up.status || data.fallbackReason || 'ERROR') + ']: ' + (up.message || '')));
+    }
     aiOutputEl.appendChild(makeEl('div', 'text-slate-200 text-xs mb-3',
       data.actionRequired || err?.message || 'Unable to reach Gemini API.'));
-    const btnRow = makeEl('div', 'flex flex-wrap gap-2');
-    const goPoolBtn = makeEl('button', 'admin-btn-vault', 'Open Gemini 24h Key Pool');
-    goPoolBtn.type = 'button';
-    goPoolBtn.addEventListener('click', function () { loadTab('gemini', true); });
-    btnRow.appendChild(goPoolBtn);
+
+    const btnRow = makeEl('div', 'flex flex-wrap items-center gap-2 mb-3');
+    const inlineModelSel = document.createElement('select');
+    inlineModelSel.className = 'px-2.5 py-2 min-h-[40px] rounded-lg bg-slate-900 border border-slate-700 text-xs text-white';
+    state.availableModels.forEach(function (mId) {
+      const opt = document.createElement('option');
+      opt.value = mId;
+      opt.textContent = 'Switch model: ' + mId;
+      if (mId === state.selectedModel) opt.selected = true;
+      inlineModelSel.appendChild(opt);
+    });
+    inlineModelSel.addEventListener('change', function () { setSelectedModel(inlineModelSel.value); });
+    btnRow.appendChild(inlineModelSel);
+
     if (typeof onRetry === 'function') {
-      const retryBtn = makeEl('button', 'admin-btn-ai', 'Retry');
+      const retryBtn = makeEl('button', 'admin-btn-ai', 'Retry In-Place');
       retryBtn.type = 'button';
       retryBtn.addEventListener('click', onRetry);
       btnRow.appendChild(retryBtn);
     }
+    const goPoolBtn = makeEl('button', 'admin-btn-vault', 'Open Gemini 24h Key Pool (No Reload)');
+    goPoolBtn.type = 'button';
+    goPoolBtn.addEventListener('click', function () { loadTab('gemini', false); });
+    btnRow.appendChild(goPoolBtn);
     aiOutputEl.appendChild(btnRow);
+
+    if (diag.generatedPrompt) {
+      const pWrap = makeEl('div', 'p-3 rounded-lg bg-slate-950 border border-amber-700/50');
+      const pHead = makeEl('div', 'flex items-center justify-between gap-2 mb-2');
+      pHead.appendChild(makeEl('div', 'text-xs font-bold text-amber-300',
+        'Fallback Diagnostic + Copyable 14+ yr Prompt (provenance: ' + (diag.provenance || 'diagnostic-blocked') + ')'));
+      const cpBtn = makeEl('button', 'px-3 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold', 'Copy Prompt');
+      cpBtn.type = 'button';
+      cpBtn.addEventListener('click', async function () {
+        try {
+          await navigator.clipboard.writeText(diag.generatedPrompt);
+          cpBtn.textContent = 'Copied!';
+          setTimeout(function () { cpBtn.textContent = 'Copy Prompt'; }, 1800);
+        } catch (_) {}
+      });
+      pHead.appendChild(cpBtn);
+      pWrap.appendChild(pHead);
+      pWrap.appendChild(makeEl('pre', 'text-[11px] font-mono text-slate-200 whitespace-pre-wrap break-words', diag.generatedPrompt));
+      aiOutputEl.appendChild(pWrap);
+    }
   }
 
   function renderAiDiagnosisCard(diagnosis, fixPreviewPlan) {
@@ -1429,7 +1544,7 @@
       const res = await apiFetch('/api/admin/ai/audit-tab', {
         method: 'POST',
         signal: ctrl.signal,
-        body: JSON.stringify({ tab: state.activeTab }),
+        body: JSON.stringify({ tab: state.activeTab, model: state.selectedModel }),
       });
       renderAiDiagnosisCard(res.diagnosis, null);
     } catch (err) {
@@ -1444,7 +1559,7 @@
       const res = await apiFetch('/api/admin/ai/fix-tab', {
         method: 'POST',
         signal: ctrl.signal,
-        body: JSON.stringify({ tab: state.activeTab, confirm: false }),
+        body: JSON.stringify({ tab: state.activeTab, model: state.selectedModel, confirm: false }),
       });
       renderAiDiagnosisCard(res.diagnosis, res);
     } catch (err) {

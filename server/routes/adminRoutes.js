@@ -474,6 +474,16 @@ router.post('/gemini-pool/test-slot', requireAdminPortal, async (req, res) => {
 });
 
 /**
+ * GET /api/admin/gemini-pool/models
+ * Lists free/eligible Gemini models supported by the active (or specified) slot key.
+ */
+router.get('/gemini-pool/models', requireAdminPortal, async (req, res) => {
+  const slotIndex = req.query?.slotIndex !== undefined ? req.query.slotIndex : null;
+  const result = await geminiKeyPool.listAvailableModelsAsync(slotIndex);
+  return res.json({ status: result.ok ? 'ok' : 'fallback', ...result });
+});
+
+/**
  * POST /api/admin/audit/diagram-synthesize
  * Accepts a redacted folder manifest (never secrets) and returns an Eraser.io-style graph.
  */
@@ -1154,10 +1164,12 @@ async function _buildTabAiContext(tab) {
 router.post('/ai/audit-tab', requireAdminPortal, async (req, res) => {
   const rawTab = typeof req.body?.tab === 'string' ? req.body.tab.trim().toLowerCase() : 'backend';
   const tab = ALLOWED_AUDIT_TABS.has(rawTab) ? rawTab : 'backend';
+  const model = typeof req.body?.model === 'string' ? req.body.model.trim() : 'gemini-2.5-flash';
   const ctx = await _buildTabAiContext(tab);
   const diagnosis = await geminiKeyPool.runAdminAiDiagnosis({
     tab,
     mode: 'audit',
+    model,
     summary: ctx.summary,
     faults: ctx.faults,
     flowContext: ctx.flowContext,
@@ -1238,9 +1250,11 @@ router.post('/ai/fix-tab', requireAdminPortal, async (req, res) => {
   };
 
   if (!confirm) {
+    const model = typeof req.body?.model === 'string' ? req.body.model.trim() : 'gemini-2.5-flash';
     const diagnosis = await geminiKeyPool.runAdminAiDiagnosis({
       tab,
       mode: 'fix',
+      model,
       summary: ctx.summary,
       faults: ctx.faults,
       flowContext: ctx.flowContext,
