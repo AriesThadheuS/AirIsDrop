@@ -2232,6 +2232,44 @@ async function run() {
     assert.ok(adminJs.includes('Wake Render & Retry') && adminJs.includes('targetUrl:'));
   });
 
+  await test('Node Inspector, transferRoutes staging fail-closed, socketSignaling & readiness parity', async () => {
+    const transferSrc = fs.readFileSync(path.join(__dirname, '..', 'routes', 'transferRoutes.js'), 'utf8');
+    const sigInitSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'signaling-init.js'), 'utf8');
+    const { createSignalingServer } = require('../routes/socketSignaling');
+    const http = require('http');
+
+    assert.ok(transferSrc.includes('STAGING_UNCONFIGURED_FAIL_CLOSED'), 'transferRoutes must handle STAGING_UNCONFIGURED_FAIL_CLOSED');
+    assert.ok(transferSrc.includes('download_count < max_downloads'), 'atomic max_downloads CAS UPDATE preserved');
+    assert.ok(transferSrc.includes('WHERE id = ? OR firebase_uid = ?'), 'dual-identity fallback preserved');
+    assert.ok(sigInitSrc.includes('socket.disconnected') && sigInitSrc.includes('socket.connect()'), 'signaling-init must reconnect on visible wake');
+
+    const dummySrv = http.createServer();
+    const sig = createSignalingServer(dummySrv, null, null);
+    const sigMetrics = sig.getMetrics();
+    assert.strictEqual(sigMetrics.redisAdapterAttached, false);
+    assert.strictEqual(sigMetrics.signalingMode, 'REDIS_SINGLE_POD');
+    sig.shutdown();
+
+    const prevRe = process.env.REDIS_ENABLED;
+    const prevRu = process.env.REDIS_URL;
+    try {
+      process.env.REDIS_ENABLED = 'true';
+      process.env.REDIS_URL = 'rediss://unit-redis:6379';
+      const obs = require('../services/observabilityEngine');
+      const ready = await obs.getReadinessReport();
+      const beLayer = adminRoutes.stack.find((l) => l.route && l.route.path === '/audit/backend');
+      const rBe = mockRes();
+      await beLayer.route.stack[beLayer.route.stack.length - 1].handle({ adminUser: { authType: 'jwt' } }, rBe);
+      assert.strictEqual(rBe.statusCode, 200);
+      assert.strictEqual(rBe.body.infrastructure.signalingStatus, ready.dependencies.signaling.status);
+      assert.strictEqual(rBe.body.infrastructure.stagingStatus, ready.dependencies.staging.status);
+      assert.strictEqual(rBe.body.infrastructure.signalingStatus, 'MULTI_POD_REDIS');
+    } finally {
+      if (prevRe === undefined) delete process.env.REDIS_ENABLED; else process.env.REDIS_ENABLED = prevRe;
+      if (prevRu === undefined) delete process.env.REDIS_URL; else process.env.REDIS_URL = prevRu;
+    }
+  });
+
   console.log(`\nadmin_audit_console.test.cjs: ${passed} passed, ${failed} failed\n`);
   process.exit(failed > 0 ? 1 : 0);
 }

@@ -193,9 +193,11 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
   });
 
   // ── Redis Pub/Sub Adapter (scales across multiple Node.js pods) ─────────
+  let _redisAdapterAttached = false;
   if (redisPub && redisSub) {
     try {
       io.adapter(createAdapter(redisPub, redisSub));
+      _redisAdapterAttached = true;
       log('info', 'Redis Pub/Sub adapter attached — multi-pod signaling enabled');
     } catch (err) {
       log('warn', 'Redis adapter failed — running in single-instance mode', { error: err.message });
@@ -735,6 +737,8 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
       iceBatchQueuesActive:    _iceBatchQueues.size,
       pendingCandidateBuffers: _pendingCandidates.size,
       maxConcurrentSessions:   MAX_CONCURRENT_SESSIONS,
+      redisAdapterAttached:    _redisAdapterAttached,
+      signalingMode:           _redisAdapterAttached ? 'MULTI_POD_REDIS' : 'REDIS_SINGLE_POD',
       timestamp:               new Date().toISOString(),
     };
   }

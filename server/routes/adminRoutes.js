@@ -49,12 +49,24 @@ function _buildPipelineDiagnostics({ dbConnected, dbLatencyMs, metrics, bio, poo
   if (!dbConnected) {
     faults.push({ nodeId: 'mysql-db', severity: 'CRITICAL', code: 'DB_DISCONNECTED', message: 'Aiven MySQL health check failed' });
   }
-  const stagingBackend = stagingAdapter.getBackend();
-  if (stagingBackend === 'memory') {
+  const stagingStatus = stagingAdapter.getStagingStatus
+    ? stagingAdapter.getStagingStatus()
+    : { backend: stagingAdapter.getBackend(), durable: stagingAdapter.getBackend() !== 'memory', status: 'STAGING_DEGRADED' };
+  const stagingBackend = stagingStatus.backend;
+  if (!stagingStatus.durable) {
     faults.push({ nodeId: 'staging-store', severity: 'WARN', code: 'STAGING_MEMORY_FALLBACK', message: 'STAGING_S3_BUCKET / STAGING_GCS_BUCKET unset; blobs in-memory only' });
   }
-  if (process.env.REDIS_ENABLED !== 'true') {
-    faults.push({ nodeId: 'ws-signal', severity: 'WARN', code: 'REDIS_SINGLE_POD', message: 'REDIS_ENABLED != true; signaling & nonces use process-local Map' });
+  const redisEnabled = process.env.REDIS_ENABLED === 'true';
+  const redisConfigured = redisEnabled && Boolean((process.env.REDIS_URL || process.env.REDIS_HOST || '').trim());
+  if (!redisConfigured) {
+    faults.push({
+      nodeId: 'ws-signal',
+      severity: 'WARN',
+      code: 'REDIS_SINGLE_POD',
+      message: redisEnabled
+        ? 'REDIS_ENABLED=true but REDIS_URL/REDIS_HOST unset; signaling & nonces use process-local Map'
+        : 'REDIS_ENABLED != true; signaling & nonces use process-local Map',
+    });
   }
   if ((metrics.status5xx || 0) > 0 || (bio.pipelineTransitions?.expired_status_blocks || 0) > 0) {
     faults.push({
@@ -93,7 +105,10 @@ function _buildPipelineDiagnostics({ dbConnected, dbLatencyMs, metrics, bio, poo
     },
     infrastructure: {
       stagingBackend,
-      redisEnabled: process.env.REDIS_ENABLED === 'true',
+      stagingStatus: stagingStatus.durable ? stagingStatus.status : 'STAGING_DEGRADED',
+      redisEnabled,
+      redisConfigured,
+      signalingStatus: redisConfigured ? 'MULTI_POD_REDIS' : 'REDIS_SINGLE_POD',
       biometricOnlyMode: process.env.BIOMETRIC_ONLY_MODE === 'true',
       requireChallengeNonce: process.env.REQUIRE_CHALLENGE_NONCE === 'true',
     },

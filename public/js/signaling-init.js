@@ -334,6 +334,9 @@
         }, 30000);
       } else if (document.visibilityState === 'visible') {
         if (_visTimer) { clearTimeout(_visTimer); _visTimer = null; }
+        if (socket && socket.disconnected && typeof socket.connect === 'function') {
+          socket.connect();
+        }
       }
     });
   };

@@ -880,14 +880,19 @@ router.post('/upload-staged', verifyToken, (req, res, next) => {
     }
 
     // SRE: Use persistent staging adapter (S3/GCS/memory) with encrypted envelope (never raw plaintext).
+    const stagingStatus = stagingAdapter.getStagingStatus ? stagingAdapter.getStagingStatus() : { backend: stagingAdapter.getBackend(), status: 'UNKNOWN' };
     try {
       await _stagingPut(stagingSessionId, stagedEnvelopeBuf);
     } catch (storeErr) {
+      if (storeErr && storeErr.code === 'STAGING_UNCONFIGURED_FAIL_CLOSED') {
+        console.warn('[TransferAPI] Staging fail-closed in production:', storeErr.message);
+        return err(res, 503, 'STAGING_UNCONFIGURED_FAIL_CLOSED', storeErr.message);
+      }
       console.warn('[TransferAPI] Staging store full:', storeErr.message);
       return err(res, 503, 'STAGING_FULL', storeErr.message);
     }
 
-    console.log(`[TransferAPI] ✓ File staged successfully: ${stagingSessionId}`);
+    console.log(`[TransferAPI] ✓ File staged successfully: ${stagingSessionId} (${stagingStatus.status})`);
 
     return ok(res, {
       stagingSessionId,

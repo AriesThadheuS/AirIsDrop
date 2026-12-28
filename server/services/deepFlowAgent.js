@@ -97,21 +97,24 @@ async function computeWiringAudit() {
     status: dbOk ? 'perfect' : 'error',
   });
 
-  const stagingBackend = stagingAdapter.getBackend();
+  const stagingStatus = stagingAdapter.getStagingStatus
+    ? stagingAdapter.getStagingStatus()
+    : { backend: stagingAdapter.getBackend(), durable: stagingAdapter.getBackend() !== 'memory' };
+  const stagingBackend = stagingStatus.backend;
   checks.push({
     id: 'staging-adapter',
     layer: 'Staging',
     target: `stagingAdapter (${stagingBackend})`,
     wired: true,
-    degraded: stagingBackend === 'memory',
-    status: stagingBackend === 'memory' ? 'error' : 'perfect',
+    degraded: !stagingStatus.durable,
+    status: !stagingStatus.durable ? 'error' : 'perfect',
   });
 
-  const redisEnabled = process.env.REDIS_ENABLED === 'true';
+  const redisEnabled = process.env.REDIS_ENABLED === 'true' && Boolean((process.env.REDIS_URL || process.env.REDIS_HOST || '').trim());
   checks.push({
     id: 'redis-adapter',
     layer: 'Signaling/Cache',
-    target: redisEnabled ? 'Redis Pub/Sub + Nonce Store' : 'Process-local Map fallback',
+    target: redisEnabled ? 'Redis Pub/Sub + Nonce Store (MULTI_POD_REDIS)' : 'Process-local Map fallback (REDIS_SINGLE_POD)',
     wired: true,
     degraded: !redisEnabled,
     status: redisEnabled ? 'perfect' : 'error',
@@ -150,7 +153,7 @@ async function runDeepFlowChecks(dbConnected = null) {
   const bio = getBiometricSummary();
   const poolSt = await geminiKeyPool.getPoolStatusAsync();
   const stagingBackend = stagingAdapter.getBackend();
-  const redisEnabled = process.env.REDIS_ENABLED === 'true';
+  const redisEnabled = process.env.REDIS_ENABLED === 'true' && Boolean((process.env.REDIS_URL || process.env.REDIS_HOST || '').trim());
 
   const flows = [
     {
@@ -341,7 +344,7 @@ async function runWorkflowProbe({ fixtureType = 'image', simulateFaultLayer = nu
   }
 
   const stagingBackend = stagingAdapter.getBackend();
-  const redisEnabled = process.env.REDIS_ENABLED === 'true';
+  const redisEnabled = process.env.REDIS_ENABLED === 'true' && Boolean((process.env.REDIS_URL || process.env.REDIS_HOST || '').trim());
 
   const onionLayers = [
     {
