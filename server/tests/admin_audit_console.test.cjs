@@ -2220,6 +2220,18 @@ async function run() {
     assert.ok(typeof ready.buildId === 'string' && ready.buildId.length > 0);
   });
 
+  await test('CORS allowedHeaders permit Cache-Control/Pragma & admin-console exposes NETWORK_OR_CORS_ERROR diagnostics', async () => {
+    const serverSrc = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+    const apiCfgSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'api-config.js'), 'utf8');
+    const adminJs = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'admin-console.js'), 'utf8');
+
+    assert.ok(serverSrc.includes("'https://airisdrop.web.app'"));
+    assert.ok(serverSrc.includes("'Cache-Control'") && serverSrc.includes("'Pragma'"));
+    assert.ok(apiCfgSrc.includes("https://airisdrop-1.onrender.com"));
+    assert.ok(!adminJs.includes("'Cache-Control': 'no-cache'"), 'apiFetch should use fetch cache:no-store without triggering extra CORS header preflight');
+    assert.ok(adminJs.includes('Wake Render & Retry') && adminJs.includes('targetUrl:'));
+  });
+
   console.log(`\nadmin_audit_console.test.cjs: ${passed} passed, ${failed} failed\n`);
   process.exit(failed > 0 ? 1 : 0);
 }

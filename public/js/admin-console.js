@@ -10,7 +10,7 @@
   const SESSION_ROLE_KEY = 'airisdrop_admin_audit_role';
   const AI_MODEL_KEY = 'airisdrop_admin_ai_model';
 
-  const FRONTEND_BUILD = '20261228-14';
+  const FRONTEND_BUILD = '20261228-15';
   const API_BASE = (function () {
     if (window.__AIRISDROP_API_BASE) return String(window.__AIRISDROP_API_BASE).replace(/\/+$/, '');
     if (window.AIRISDROP_API_BASE) return String(window.AIRISDROP_API_BASE).replace(/\/+$/, '');
@@ -199,47 +199,72 @@
 
   async function apiFetch(path, options) {
     const opts = options || {};
-    const headers = Object.assign({
-      'Content-Type': 'application/json',
-      'Cache-Control': 'no-cache',
-      'Pragma': 'no-cache',
-    }, opts.headers || {});
+    const targetUrl = API_BASE + path;
+    const headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {});
     if (state.token) {
       headers.Authorization = 'Bearer ' + state.token;
     } else if (state.debugToken) {
       headers['X-Admin-Debug-Token'] = state.debugToken;
     }
+    const reqInit = Object.assign({ cache: 'no-store' }, opts, { headers });
+    const method = String(reqInit.method || 'GET').toUpperCase();
+    const canRetryTransient = method === 'GET' || path === '/api/admin/ai/audit-tab' || path === '/api/admin/ai/fix-tab';
+
     let resp;
-    try {
-      resp = await fetch(API_BASE + path, Object.assign({ cache: 'no-store' }, opts, { headers }));
-    } catch (netErr) {
-      state.lastDiagnostic = {
-        status: 0,
-        code: 'NETWORK_OR_CORS_ERROR',
-        timestamp: new Date().toISOString(),
-        serviceId: 'srv-dc6fr497lnhs73f1e7hg',
-        route: path,
-      };
-      const err = new Error('0 NETWORK_OR_CORS_ERROR: ' + (netErr?.message || 'Backend unreachable'));
-      err.status = 0;
-      err.code = 'NETWORK_OR_CORS_ERROR';
-      throw err;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        resp = await fetch(targetUrl, reqInit);
+        if ((resp.status === 502 || resp.status === 503) && canRetryTransient && attempt === 0 && !reqInit.signal?.aborted) {
+          await new Promise(function (r) { setTimeout(r, 1500); });
+          continue;
+        }
+        break;
+      } catch (netErr) {
+        if (netErr?.name === 'AbortError') throw netErr;
+        if (canRetryTransient && attempt === 0 && !reqInit.signal?.aborted) {
+          await new Promise(function (r) { setTimeout(r, 1500); });
+          continue;
+        }
+        const diag = {
+          status: 0,
+          code: 'NETWORK_OR_CORS_ERROR',
+          timestamp: new Date().toISOString(),
+          serviceId: 'srv-dc6fr497lnhs73f1e7hg',
+          route: path,
+          targetUrl: targetUrl,
+          apiBase: API_BASE,
+          origin: window.location.origin,
+          online: typeof navigator !== 'undefined' ? navigator.onLine : true,
+        };
+        state.lastDiagnostic = diag;
+        const err = new Error('0 NETWORK_OR_CORS_ERROR: ' + (netErr?.message || 'Backend unreachable'));
+        err.status = 0;
+        err.code = 'NETWORK_OR_CORS_ERROR';
+        err.diagnostic = diag;
+        throw err;
+      }
     }
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) {
       const code = data.code || data.error_type || ('HTTP_' + resp.status);
-      state.lastDiagnostic = {
+      const diag = {
         status: resp.status,
         code: code,
         timestamp: new Date().toISOString(),
         serviceId: 'srv-dc6fr497lnhs73f1e7hg',
         route: path,
+        targetUrl: targetUrl,
+        apiBase: API_BASE,
+        origin: window.location.origin,
+        online: typeof navigator !== 'undefined' ? navigator.onLine : true,
       };
+      state.lastDiagnostic = diag;
       const msg = resp.status + ' ' + code + (data.detail ? ' — ' + data.detail : '');
       const err = new Error(msg);
       err.status = resp.status;
       err.code = code;
       err.data = data;
+      err.diagnostic = diag;
       throw err;
     }
     state.lastDiagnostic = {
@@ -248,6 +273,10 @@
       timestamp: new Date().toISOString(),
       serviceId: 'srv-dc6fr497lnhs73f1e7hg',
       route: path,
+      targetUrl: targetUrl,
+      apiBase: API_BASE,
+      origin: window.location.origin,
+      online: typeof navigator !== 'undefined' ? navigator.onLine : true,
     };
     return data;
   }
@@ -1500,6 +1529,15 @@
       aiOutputEl.appendChild(makeEl('div', 'p-2.5 rounded-lg bg-amber-950/60 border border-amber-500/60 text-amber-100 text-xs sm:text-sm mb-3',
         'Provider Hint: If you pasted a Groq key (gsk_...), re-save it in Gemini 24h Key Pool so auto-detection routes it to Groq OpenAI-Compat instead of Gemini v1beta.'));
     }
+    const netDiag = err?.diagnostic || state.lastDiagnostic;
+    if (err?.code === 'NETWORK_OR_CORS_ERROR' || err?.status === 0) {
+      const netBox = makeEl('div', 'p-3 rounded-lg bg-slate-950 border border-amber-600/60 text-amber-100 text-xs font-mono mb-3 space-y-1');
+      netBox.appendChild(makeEl('div', 'font-bold text-amber-300', 'Network / CORS Preflight Diagnostics'));
+      netBox.appendChild(makeEl('div', '', 'targetUrl: ' + (netDiag?.targetUrl || API_BASE)));
+      netBox.appendChild(makeEl('div', '', 'apiBase:   ' + (netDiag?.apiBase || API_BASE) + ' | origin: ' + (netDiag?.origin || window.location.origin)));
+      netBox.appendChild(makeEl('div', '', 'online:    ' + String(netDiag?.online ?? navigator.onLine) + ' | serviceId: srv-dc6fr497lnhs73f1e7hg'));
+      aiOutputEl.appendChild(netBox);
+    }
     aiOutputEl.appendChild(makeEl('div', 'text-slate-100 text-sm mb-3 leading-relaxed',
       data.actionRequired || err?.message || 'Unable to reach AI provider.'));
 
@@ -1525,6 +1563,19 @@
       retryBtn.type = 'button';
       retryBtn.addEventListener('click', onRetry);
       btnRow.appendChild(retryBtn);
+      if (err?.code === 'NETWORK_OR_CORS_ERROR' || err?.status === 0) {
+        const wakeBtn = makeEl('button', 'admin-btn-secondary', 'Wake Render & Retry');
+        wakeBtn.type = 'button';
+        wakeBtn.addEventListener('click', async function () {
+          wakeBtn.disabled = true;
+          wakeBtn.textContent = 'Waking Render…';
+          try {
+            await fetch(API_BASE + '/health/live', { cache: 'no-store' });
+          } catch (_) {}
+          onRetry();
+        });
+        btnRow.appendChild(wakeBtn);
+      }
     }
     const goPoolBtn = makeEl('button', 'admin-btn-vault', 'Open Key Pool (No Reload)');
     goPoolBtn.type = 'button';
@@ -1532,10 +1583,17 @@
     btnRow.appendChild(goPoolBtn);
     aiOutputEl.appendChild(btnRow);
 
-    if (diag.generatedPrompt) {
+    const fallbackPromptText = diag.generatedPrompt || (
+      (err?.code === 'NETWORK_OR_CORS_ERROR' || err?.status === 0)
+        ? ('Act as a Principal Security & Network Reliability Engineer (14+ yrs) on AirIsDrop. Diagnose 0 NETWORK_OR_CORS_ERROR on ' +
+          (netDiag?.targetUrl || API_BASE) + ' from origin ' + (netDiag?.origin || window.location.origin) +
+          '. Verify Render srv-dc6fr497lnhs73f1e7hg /health/live, OPTIONS preflight Access-Control-Allow-Origin & Access-Control-Allow-Headers, and preserve requireAdminPortal RBAC + zero raw key leakage.')
+        : ''
+    );
+    if (fallbackPromptText) {
       aiOutputEl.appendChild(renderPromptBox(
         'Fallback Diagnostic + Copyable 14+ yr Prompt (provenance: ' + (diag.provenance || 'diagnostic-blocked') + ')',
-        diag.generatedPrompt,
+        fallbackPromptText,
         true
       ));
     }
