@@ -87,6 +87,12 @@
     return merged;
   }
 
+  function getActiveProviderHint() {
+    const slots = state.latestPool?.slots || [];
+    const active = slots.find((s) => s.hasKey && s.state === 'ACTIVE') || slots.find((s) => s.hasKey);
+    return active?.provider || (/^(llama|qwen|mixtral)/i.test(state.selectedModel) ? 'groq' : 'gemini');
+  }
+
   function syncModelSelectors(modelList) {
     const ids = getEffectiveModels(modelList);
     state.availableModels = ids;
@@ -101,10 +107,12 @@
         const opt = document.createElement('option');
         opt.value = id;
         opt.textContent = id;
-        opt.className = 'bg-slate-900 text-slate-100';
+        opt.style.backgroundColor = '#0f172a';
+        opt.style.color = '#f8fafc';
         if (id === state.selectedModel) opt.selected = true;
         sel.appendChild(opt);
       });
+      sel.value = state.selectedModel;
     });
   }
 
@@ -113,6 +121,9 @@
     state.selectedModel = clean;
     try { sessionStorage.setItem(AI_MODEL_KEY, clean); } catch (_) {}
     syncModelSelectors();
+    if (aiProvenanceEl && (aiProvenanceEl.textContent === 'ready' || aiProvenanceEl.textContent.includes('·'))) {
+      aiProvenanceEl.textContent = getActiveProviderHint() + ' · ' + clean;
+    }
   }
 
   async function fetchAvailableModels(slotIndex) {
@@ -120,8 +131,15 @@
       const q = (slotIndex !== undefined && slotIndex !== null) ? ('?slotIndex=' + encodeURIComponent(String(slotIndex))) : '';
       const res = await apiFetch('/api/admin/gemini-pool/models' + q);
       if (Array.isArray(res.models) && res.models.length > 0) {
+        const provLabel = res.provider === 'groq' ? 'Groq' : 'Gemini';
+        const fetchedIds = res.models.map((m) => (typeof m === 'string' ? m : m.id)).filter(Boolean);
+        if (fetchedIds.length > 0 && !fetchedIds.includes(state.selectedModel)) {
+          state.selectedModel = fetchedIds[0];
+          try { sessionStorage.setItem(AI_MODEL_KEY, state.selectedModel); } catch (_) {}
+        }
         syncModelSelectors(res.models);
-        showBanner('Fetched ' + res.models.length + ' Gemini model(s) (' + (res.source || 'curated') + '). Active model: ' + state.selectedModel);
+        if (aiProvenanceEl) aiProvenanceEl.textContent = (res.provider || getActiveProviderHint()) + ' · ' + state.selectedModel;
+        showBanner('Fetched ' + res.models.length + ' ' + provLabel + ' model(s) (' + (res.source || 'curated') + '). Active model: ' + state.selectedModel);
       }
     } catch (err) {
       showBanner('Model fetch failed: ' + err.message);
@@ -683,14 +701,17 @@
 
     const modelSel = document.createElement('select');
     modelSel.id = 'gemini-pool-model-select';
-    modelSel.className = 'px-3 py-2 min-h-[44px] rounded-lg bg-slate-900 border border-slate-700 text-xs text-white';
-    state.availableModels.forEach(function (mId) {
+    modelSel.className = 'admin-select-dark min-h-[44px]';
+    getEffectiveModels().forEach(function (mId) {
       const opt = document.createElement('option');
       opt.value = mId;
-      opt.textContent = 'Model: ' + mId;
+      opt.textContent = mId;
+      opt.style.backgroundColor = '#0f172a';
+      opt.style.color = '#f8fafc';
       if (mId === state.selectedModel) opt.selected = true;
       modelSel.appendChild(opt);
     });
+    modelSel.value = state.selectedModel;
     modelSel.addEventListener('change', function () { setSelectedModel(modelSel.value); });
     const fetchModelsBtn = makeEl('button', 'px-3 py-2 min-h-[44px] rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-200 border border-cyan-700/50 text-xs font-semibold', 'Fetch Available Models');
     fetchModelsBtn.type = 'button';
@@ -1424,13 +1445,19 @@
     const diag = data.diagnosis || {};
     const up = diag.upstreamError || {};
     const statusLabel = data.status || err?.code || 'AI_ERROR';
-    if (aiProvenanceEl) aiProvenanceEl.textContent = (diag.provenance || statusLabel) + ' · ' + (diag.modelUsed || state.selectedModel);
+    const actualProvider = up.provider || diag.provider || getActiveProviderHint();
+    const actualModel = up.modelUsed || diag.modelUsed || state.selectedModel;
+    const provTitle = actualProvider === 'groq' ? 'Groq' : 'Gemini';
+    if (Array.isArray(diag.availableModels) && diag.availableModels.length > 0) {
+      syncModelSelectors(diag.availableModels);
+    }
+    if (aiProvenanceEl) aiProvenanceEl.textContent = actualProvider + ' · ' + actualModel + ' (' + (diag.provenance || statusLabel) + ')';
 
     aiOutputEl.appendChild(makeEl('div', 'text-sm font-bold text-rose-200 mb-2',
-      'Live AI ' + mode.toUpperCase() + ' Blocked: ' + statusLabel + (data.fallbackReason ? ' (' + data.fallbackReason + ')' : '')));
+      'Live ' + provTitle + ' ' + mode.toUpperCase() + ' Blocked: ' + statusLabel + (data.fallbackReason ? ' (' + data.fallbackReason + ')' : '')));
     if (up.message || up.status) {
       aiOutputEl.appendChild(makeEl('div', 'p-3 rounded-lg bg-rose-950/60 border border-rose-500/60 text-rose-100 text-xs sm:text-sm font-mono mb-3 leading-relaxed',
-        'Upstream [' + (up.provider || 'provider') + ' · ' + (up.apiVersion || 'v1beta') + ' · ' + (up.modelUsed || state.selectedModel) + ' · ' + (up.status || data.fallbackReason || 'ERROR') + ']: ' + (up.message || '')));
+        'Upstream [' + actualProvider + ' · ' + (up.apiVersion || 'v1beta') + ' · ' + actualModel + ' · ' + (up.status || data.fallbackReason || 'ERROR') + ']: ' + (up.message || '')));
     }
     if (/API key not valid/i.test(up.message || '')) {
       aiOutputEl.appendChild(makeEl('div', 'p-2.5 rounded-lg bg-amber-950/60 border border-amber-500/60 text-amber-100 text-xs sm:text-sm mb-3',
@@ -1442,15 +1469,17 @@
     const btnRow = makeEl('div', 'flex flex-wrap items-center gap-2 mb-3');
     const inlineModelSel = document.createElement('select');
     inlineModelSel.id = 'admin-ai-inline-model-select';
-    inlineModelSel.className = 'px-3 py-2 min-h-[40px] rounded-lg bg-slate-900 border border-slate-600 text-xs sm:text-sm text-slate-100';
-    getEffectiveModels().forEach(function (mId) {
+    inlineModelSel.className = 'admin-select-dark';
+    getEffectiveModels(diag.availableModels).forEach(function (mId) {
       const opt = document.createElement('option');
       opt.value = mId;
       opt.textContent = mId;
-      opt.className = 'bg-slate-900 text-slate-100';
+      opt.style.backgroundColor = '#0f172a';
+      opt.style.color = '#f8fafc';
       if (mId === state.selectedModel) opt.selected = true;
       inlineModelSel.appendChild(opt);
     });
+    inlineModelSel.value = state.selectedModel;
     inlineModelSel.addEventListener('change', function () { setSelectedModel(inlineModelSel.value); });
     btnRow.appendChild(inlineModelSel);
 
@@ -1493,12 +1522,13 @@
     clearEl(aiOutputEl);
     aiOutputEl.classList.remove('hidden');
     if (aiProvenanceEl) {
-      aiProvenanceEl.textContent = diagnosis.provenance + ' · Slot #' + (diagnosis.slotNumber || 1) + ' · ' + (diagnosis.latencyMs || 0) + 'ms';
+      aiProvenanceEl.textContent = (diagnosis.provider || 'gemini') + ' · ' + (diagnosis.model || state.selectedModel) + ' (' + diagnosis.provenance + ' · ' + (diagnosis.latencyMs || 0) + 'ms)';
     }
 
     const head = makeEl('div', 'flex flex-wrap items-center justify-between gap-2 mb-3');
+    const provHeading = (diagnosis.provider === 'groq' ? 'Groq' : 'Gemini');
     head.appendChild(makeEl('div', 'font-bold text-cyan-300',
-      'Live Gemini ' + (diagnosis.mode || 'audit').toUpperCase() + ' [' + diagnosis.tab + '] · ' + diagnosis.provenance + ' · Slot #' + (diagnosis.slotNumber || 1) + ' · ' + (diagnosis.model || 'gemini-2.5-flash') + ' (' + (diagnosis.latencyMs || 0) + 'ms)'));
+      'Live ' + provHeading + ' ' + (diagnosis.mode || 'audit').toUpperCase() + ' [' + diagnosis.tab + '] · ' + diagnosis.provenance + ' · Slot #' + (diagnosis.slotNumber || 1) + ' · ' + (diagnosis.model || state.selectedModel) + ' (' + (diagnosis.latencyMs || 0) + 'ms)'));
     head.appendChild(makeEl('span', 'admin-deploy-chip', 'severity: ' + (diagnosis.severity || 'INFO')));
     aiOutputEl.appendChild(head);
 

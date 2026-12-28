@@ -379,6 +379,24 @@ body.admin-body {
   box-shadow: 0 6px 18px rgba(37, 99, 235, 0.35);
 }
 
+.admin-select-dark {
+  background-color: #0f172a !important;
+  color: #f8fafc !important;
+  border: 1px solid rgba(148, 163, 184, 0.45) !important;
+  color-scheme: dark;
+  min-width: 210px;
+  min-height: 40px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.admin-select-dark option {
+  background-color: #0f172a;
+  color: #f8fafc;
+}
+
 .admin-ai-card {
   padding: 14px 16px;
   border-radius: 12px;

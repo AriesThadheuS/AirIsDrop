@@ -1144,7 +1144,9 @@ async function runAdminAiDiagnosis({ tab = 'backend', mode = 'audit', model = 'g
   const attemptedSlots = [];
   let lastReason = 'UPSTREAM_ERROR';
   let lastUpstreamError = null;
-  let effectiveModel = selectedModel;
+  let lastProvider = poolBefore.slots?.find((s) => s.hasKey && s.state === 'ACTIVE')?.provider || 'gemini';
+  let effectiveModel = _resolveModelName(model, lastProvider);
+  let fetchedFallbackModels = null;
   const maxAttempts = _state.slots.length;
 
   async function _callProvider(apiKey, provider, modelName, useJsonMime = true) {
@@ -1204,10 +1206,12 @@ async function runAdminAiDiagnosis({ tab = 'backend', mode = 'audit', model = 'g
 
     const slotProvider = _detectKeyProvider(apiKey, slot.provider);
     slot.provider = slotProvider;
+    lastProvider = slotProvider;
     slot.requestsCount += 1;
     const startedAt = Date.now();
     try {
       let modelUsed = _resolveModelName(model, slotProvider);
+      effectiveModel = modelUsed;
       let resp = await _callProvider(apiKey, slotProvider, modelUsed, true);
 
       // Safe retry-once fallback ONLY on model-not-found (404) or unsupported JSON mime (400)
@@ -1217,11 +1221,35 @@ async function runAdminAiDiagnosis({ tab = 'backend', mode = 'audit', model = 'g
         const errMsg = _sanitizeUpstreamMessage(errBody?.error?.message || '');
         const isModelMissing = resp.status === 404 || errStatus === 'NOT_FOUND' || /not found|model_not_found|does not exist|unsupported.*model/i.test(errMsg);
         const isMimeUnsupported = resp.status === 400 && /response_mime_type|responseMimeType|response_format|JSON mode/i.test(errMsg);
-        const fallbackModel = slotProvider === 'groq' ? 'llama-3.1-8b-instant' : 'gemini-2.5-flash-lite';
 
-        if (isModelMissing && modelUsed !== fallbackModel) {
-          modelUsed = fallbackModel;
-          resp = await _callProvider(apiKey, slotProvider, modelUsed, true);
+        if (isModelMissing) {
+          let candidateFallback = slotProvider === 'groq' ? 'llama-3.3-70b-versatile' : 'gemini-2.5-flash-lite';
+          if (slotProvider === 'groq') {
+            const liveList = await listAvailableModelsAsync(slot.slotIndex);
+            if (Array.isArray(liveList.models) && liveList.models.length > 0) {
+              fetchedFallbackModels = liveList.models.map((m) => m.id);
+              const alt = fetchedFallbackModels.find((id) => id !== modelUsed);
+              if (alt) candidateFallback = alt;
+            }
+          }
+          if (modelUsed !== candidateFallback) {
+            modelUsed = candidateFallback;
+            effectiveModel = modelUsed;
+            resp = await _callProvider(apiKey, slotProvider, modelUsed, true);
+          } else {
+            lastReason = `HTTP_${resp.status}`;
+            lastUpstreamError = {
+              httpStatus: resp.status,
+              status: errStatus || 'NOT_FOUND',
+              message: errMsg || `${_providerLabel(slotProvider)} returned HTTP ${resp.status}`,
+              provider: slotProvider,
+              modelUsed,
+              apiVersion: slotProvider === 'groq' ? 'openai/v1' : 'v1beta',
+            };
+            slot.lastErrorCode = lastReason;
+            attemptedSlots.push(`Slot #${slot.slotIndex + 1} (${slotProvider} ${lastReason}: ${lastUpstreamError.status})`);
+            break;
+          }
         } else if (isMimeUnsupported) {
           resp = await _callProvider(apiKey, slotProvider, modelUsed, false);
         } else {
@@ -1313,19 +1341,23 @@ async function runAdminAiDiagnosis({ tab = 'backend', mode = 'audit', model = 'g
   }
 
   const isCooldown = lastReason === 'ALL_SLOTS_IN_COOLDOWN_24H';
+  const provName = lastProvider === 'groq' ? 'Groq' : 'Gemini';
   return {
     ok: false,
     status: isCooldown ? 'ALL_SLOTS_COOLDOWN' : 'UPSTREAM_ERROR',
     tab: cleanTab,
     mode: cleanMode,
+    provider: lastProvider,
+    providerLabel: _providerLabel(lastProvider),
     modelUsed: effectiveModel,
-    apiVersion: 'v1beta',
+    apiVersion: lastProvider === 'groq' ? 'openai/v1' : 'v1beta',
     provenance: isCooldown ? 'cooldown-exhausted' : 'diagnostic-blocked',
     fallbackReason: lastReason,
     upstreamError: lastUpstreamError,
+    availableModels: fetchedFallbackModels || (lastProvider === 'groq' ? CURATED_GROQ_MODELS : CURATED_GEMINI_MODELS),
     actionRequired: isCooldown
-      ? 'All active Gemini slots hit 429/403 and rotated to COOLDOWN_24H. Reset Cooldowns or hot-swap a key via /admin or Telegram /addkey.'
-      : `Live Gemini call failed (${lastReason}${lastUpstreamError?.message ? ': ' + lastUpstreamError.message : ''}). Switch model in-place or check key with Test Slot.`,
+      ? `All active ${provName} slots hit 429/403 and rotated to COOLDOWN_24H. Reset Cooldowns or hot-swap a key via /admin or Telegram /addkey.`
+      : `Live ${provName} call failed (${lastReason}${lastUpstreamError?.message ? ': ' + lastUpstreamError.message : ''}). Switch model in-place or check key with Test Slot.`,
     generatedPrompt: blockedPrompt,
     attemptedSlots,
   };

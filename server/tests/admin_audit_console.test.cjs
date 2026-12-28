@@ -851,11 +851,50 @@ async function run() {
       assert.strictEqual(rGroqPing.body.provider, 'groq');
       assert.ok(!JSON.stringify(rGroqPing.body).includes('gsk_UNIT_GROQ_KEY_9999_SECRET'));
 
-      // 4) UI inline model selector & high-contrast error card checks
+      // 4) UI inline model selector, dark contrast & provider-accurate label checks
       const rootDir = path.join(__dirname, '..', '..');
       const adminJs = fs.readFileSync(path.join(rootDir, 'public', 'js', 'admin-console.js'), 'utf8');
+      const adminCss = fs.readFileSync(path.join(rootDir, 'public', 'css', 'admin-console.css'), 'utf8');
       assert.ok(adminJs.includes('admin-ai-inline-model-select') && adminJs.includes('getEffectiveModels'));
       assert.ok(adminJs.includes('Provider Hint:') && adminJs.includes('Open Key Pool (No Reload)'));
+      assert.ok(adminCss.includes('.admin-select-dark') && adminCss.includes('color-scheme: dark'));
+      assert.ok(adminJs.includes("'Groq'") && adminJs.includes("'Gemini'"));
+
+      // 5) Groq HTTP_404 model_not_found auto-recovers via live /openai/v1/models
+      let step = 0;
+      geminiKeyPool._setFetchForTests(async (url) => {
+        step += 1;
+        if (step === 1) {
+          return { ok: false, status: 404, json: async () => ({ error: { code: 'model_not_found', message: 'Model llama-3.1-8b-instant not found' } }) };
+        }
+        if (step === 2) {
+          assert.strictEqual(url, 'https://api.groq.com/openai/v1/models');
+          return { ok: true, status: 200, json: async () => ({ data: [{ id: 'llama-3.3-70b-versatile' }] }) };
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            choices: [{
+              message: {
+                content: JSON.stringify({
+                  summary: 'Recovered via live Groq model.',
+                  severity: 'INFO',
+                  positives: ['Live model fallback worked'],
+                  negatives: [],
+                  flowComparison: { expectedFlow: 'A->B', actualFlow: 'A->B', mismatchDetected: false, diagramDelta: 'Aligned' },
+                  generatedPrompt: 'Verify Groq 404 fallback.',
+                }),
+              },
+            }],
+          }),
+        };
+      });
+      const r404Recover = mockRes();
+      await auditLayer.route.stack[auditLayer.route.stack.length - 1].handle({ body: { tab: 'frontend', model: 'llama-3.1-8b-instant' } }, r404Recover);
+      assert.strictEqual(r404Recover.statusCode, 200);
+      assert.strictEqual(r404Recover.body.diagnosis.model, 'llama-3.3-70b-versatile');
+      assert.strictEqual(r404Recover.body.diagnosis.provider, 'groq');
     } finally {
       geminiKeyPool._resetForTests();
     }
@@ -1777,11 +1816,50 @@ async function run() {
       assert.strictEqual(rGroqPing.body.provider, 'groq');
       assert.ok(!JSON.stringify(rGroqPing.body).includes('gsk_UNIT_GROQ_KEY_9999_SECRET'));
 
-      // 4) UI inline model selector & high-contrast error card checks
+      // 4) UI inline model selector, dark contrast & provider-accurate label checks
       const rootDir = path.join(__dirname, '..', '..');
       const adminJs = fs.readFileSync(path.join(rootDir, 'public', 'js', 'admin-console.js'), 'utf8');
+      const adminCss = fs.readFileSync(path.join(rootDir, 'public', 'css', 'admin-console.css'), 'utf8');
       assert.ok(adminJs.includes('admin-ai-inline-model-select') && adminJs.includes('getEffectiveModels'));
       assert.ok(adminJs.includes('Provider Hint:') && adminJs.includes('Open Key Pool (No Reload)'));
+      assert.ok(adminCss.includes('.admin-select-dark') && adminCss.includes('color-scheme: dark'));
+      assert.ok(adminJs.includes("'Groq'") && adminJs.includes("'Gemini'"));
+
+      // 5) Groq HTTP_404 model_not_found auto-recovers via live /openai/v1/models
+      let step = 0;
+      geminiKeyPool._setFetchForTests(async (url) => {
+        step += 1;
+        if (step === 1) {
+          return { ok: false, status: 404, json: async () => ({ error: { code: 'model_not_found', message: 'Model llama-3.1-8b-instant not found' } }) };
+        }
+        if (step === 2) {
+          assert.strictEqual(url, 'https://api.groq.com/openai/v1/models');
+          return { ok: true, status: 200, json: async () => ({ data: [{ id: 'llama-3.3-70b-versatile' }] }) };
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            choices: [{
+              message: {
+                content: JSON.stringify({
+                  summary: 'Recovered via live Groq model.',
+                  severity: 'INFO',
+                  positives: ['Live model fallback worked'],
+                  negatives: [],
+                  flowComparison: { expectedFlow: 'A->B', actualFlow: 'A->B', mismatchDetected: false, diagramDelta: 'Aligned' },
+                  generatedPrompt: 'Verify Groq 404 fallback.',
+                }),
+              },
+            }],
+          }),
+        };
+      });
+      const r404Recover = mockRes();
+      await auditLayer.route.stack[auditLayer.route.stack.length - 1].handle({ body: { tab: 'frontend', model: 'llama-3.1-8b-instant' } }, r404Recover);
+      assert.strictEqual(r404Recover.statusCode, 200);
+      assert.strictEqual(r404Recover.body.diagnosis.model, 'llama-3.3-70b-versatile');
+      assert.strictEqual(r404Recover.body.diagnosis.provider, 'groq');
     } finally {
       geminiKeyPool._resetForTests();
     }
