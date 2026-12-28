@@ -277,6 +277,8 @@ function getBackend() {
   return 'memory';
 }
 
+const _fallbackOps = { puts: 0, gets: 0, lastFallbackAt: null };
+
 function getStagingStatus() {
   const backend = getBackend();
   const durable = backend === 's3' || backend === 'gcs';
@@ -287,6 +289,7 @@ function getStagingStatus() {
     degraded: !durable,
     status: durable ? `DURABLE_${backend.toUpperCase()}` : (failClosed ? 'STAGING_FAIL_CLOSED' : 'STAGING_DEGRADED'),
     failClosedInProd: failClosed,
+    fallbackOps: { ..._fallbackOps },
   };
 }
 
@@ -317,6 +320,8 @@ async function put(sessionId, buffer) {
   } else if (_gcsReady) {
     await _gcsPut(sessionId, buffer);
   } else {
+    _fallbackOps.puts += 1;
+    _fallbackOps.lastFallbackAt = new Date().toISOString();
     _memPut(sessionId, buffer); // may throw STAGING_FULL
   }
 
@@ -349,6 +354,8 @@ async function get(sessionId) {
   } else if (_gcsReady) {
     return _gcsGet(sessionId);
   } else {
+    _fallbackOps.gets += 1;
+    _fallbackOps.lastFallbackAt = new Date().toISOString();
     return _memGet(sessionId);
   }
 }

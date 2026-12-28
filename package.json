@@ -18,7 +18,8 @@
     "distribute:apk": "scripts\\firebase_distribute.bat",
     "db:setup": "mysql -h  -u  -p  < sql/setup_canonical.sql",
     "db:setup:local": "node server/scripts/run_canonical_setup.js",
-    "db:migrate:role": "node server/scripts/migrate_users_role.js"
+    "db:migrate:role": "node server/scripts/migrate_users_role.js",
+    "ci:verify-pipeline": "node server/scripts/ci_verify_pipeline.js"
   },
   "dependencies": {
     "@aws-sdk/client-kms": "^3.1163.0",

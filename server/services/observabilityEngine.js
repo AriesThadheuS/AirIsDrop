@@ -25,6 +25,7 @@ const { getObservabilityMetrics, getRecentLogs } = require('./logger');
 const { defaultWebhookQueue } = require('../utils/webhookRetryQueue');
 
 const _rumBuffer = [];
+const _cspBuffer = [];
 const _latencies = [];
 const _counters = {
   totalRequests: 0,
@@ -37,9 +38,43 @@ const _counters = {
   circuitBreakerOpens: 0,
   rumErrors: 0,
   rumSlowNet: 0,
+  cspViolations: 0,
+  redisHealthChecks: 0,
+  redisHealthFailures: 0,
+  lastRedisLatencyMs: null,
   honeypotHits: 0,
   unauthorizedBotStarts: 0,
 };
+
+function _stripUriQuery(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return 'unknown';
+  const qIdx = s.indexOf('?');
+  return (qIdx >= 0 ? s.slice(0, qIdx) : s).slice(0, 140);
+}
+
+function recordCspViolation(payload = {}) {
+  const report = payload['csp-report'] || payload.body || payload || {};
+  _counters.cspViolations += 1;
+  const entry = {
+    violatedDirective: String(report['violated-directive'] || report.violatedDirective || report.effectiveDirective || 'unknown').slice(0, 64),
+    blockedUri: _stripUriQuery(report['blocked-uri'] || report.blockedURL || report.blockedUri),
+    documentUri: _stripUriQuery(report['document-uri'] || report.documentURL || report.documentUri),
+    disposition: String(report.disposition || 'enforce').slice(0, 16),
+    timestamp: new Date().toISOString(),
+  };
+  _cspBuffer.push(entry);
+  if (_cspBuffer.length > 50) _cspBuffer.shift();
+  return entry;
+}
+
+function recordRedisHealth(ok, latencyMs = null) {
+  _counters.redisHealthChecks += 1;
+  if (!ok) _counters.redisHealthFailures += 1;
+  if (Number.isFinite(latencyMs) && latencyMs >= 0) {
+    _counters.lastRedisLatencyMs = Math.round(latencyMs);
+  }
+}
 
 function recordUnauthorizedBotStart(chatIdMasked = 'unknown') {
   _counters.unauthorizedBotStarts += 1;
@@ -119,9 +154,20 @@ async function getReadinessReport() {
 
   const dependencies = {
     mysql: { status: dbOk ? 'UP' : 'DOWN', latencyMs: dbLatencyMs },
-    redis: { status: redisConfigured ? 'UP' : (redisEnabled ? 'REDIS_CONFIG_MISSING' : 'DEGRADED_MEMORY_FALLBACK'), enabled: redisEnabled },
+    redis: {
+      status: redisConfigured ? 'UP' : (redisEnabled ? 'REDIS_CONFIG_MISSING' : 'DEGRADED_MEMORY_FALLBACK'),
+      enabled: redisEnabled,
+      latencyMs: _counters.lastRedisLatencyMs,
+      healthChecks: _counters.redisHealthChecks,
+      healthFailures: _counters.redisHealthFailures,
+    },
     signaling: { status: redisConfigured ? 'MULTI_POD_REDIS' : 'SINGLE_POD_MAP' },
-    staging: { status: stagingStatus.durable ? stagingStatus.status : 'STAGING_DEGRADED', backend: stagingStatus.backend, durable: stagingStatus.durable },
+    staging: {
+      status: stagingStatus.durable ? stagingStatus.status : 'STAGING_DEGRADED',
+      backend: stagingStatus.backend,
+      durable: stagingStatus.durable,
+      fallbackOps: stagingStatus.fallbackOps || { puts: 0, gets: 0, lastFallbackAt: null },
+    },
     auth: { status: Boolean((process.env.JWT_SECRET || '').trim()) ? 'CONFIGURED' : 'UNCONFIGURED' },
     geminiPool: {
       status: poolSt.activeCount > 0 ? 'ACTIVE' : (poolSt.configuredSlots > 0 ? 'COOLDOWN_24H' : 'UNCONFIGURED'),
@@ -234,6 +280,12 @@ async function buildEightPillarReport() {
       severity: _counters.unauthorizedBotStarts > 0 ? 'WARN' : 'OK',
       detail: `unauthorizedBotStarts=${_counters.unauthorizedBotStarts}`,
     },
+    {
+      pattern: 'CSP violation spike / policy drift',
+      triggered: _counters.cspViolations > 0,
+      severity: _counters.cspViolations > 0 ? 'WARN' : 'OK',
+      detail: `cspViolations=${_counters.cspViolations}`,
+    },
   ];
 
   const sloAlerts = [];
@@ -267,7 +319,14 @@ async function buildEightPillarReport() {
       staleServes: _counters.staleServes,
       circuitBreakerOpens: _counters.circuitBreakerOpens,
       stagingDegraded,
+      storageFallbackCount: (readiness.dependencies.staging.fallbackOps?.puts || 0) + (readiness.dependencies.staging.fallbackOps?.gets || 0),
+      storageFallbackOps: readiness.dependencies.staging.fallbackOps || { puts: 0, gets: 0, lastFallbackAt: null },
       redisDegraded,
+      redisHealth: {
+        checks: _counters.redisHealthChecks,
+        failures: _counters.redisHealthFailures,
+        lastLatencyMs: _counters.lastRedisLatencyMs,
+      },
       webhookQueue: dlqStats,
       geminiPool: readiness.dependencies.geminiPool,
     },
@@ -287,6 +346,8 @@ async function buildEightPillarReport() {
       authFailureCount: (loggerMetrics.status401 || 0) + (loggerMetrics.status403 || 0),
       rumErrors: _counters.rumErrors,
       rumSlowNet: _counters.rumSlowNet,
+      cspViolations: _counters.cspViolations,
+      recentCspViolations: _cspBuffer.slice(-10),
       honeypotHits: _counters.honeypotHits,
       unauthorizedBotStarts: _counters.unauthorizedBotStarts,
       recentRum: _rumBuffer.slice(-10),
@@ -300,13 +361,16 @@ async function buildEightPillarReport() {
 
 function _resetForTests() {
   _rumBuffer.length = 0;
+  _cspBuffer.length = 0;
   _latencies.length = 0;
-  Object.keys(_counters).forEach((k) => { _counters[k] = 0; });
+  Object.keys(_counters).forEach((k) => { _counters[k] = k === 'lastRedisLatencyMs' ? null : 0; });
 }
 
 module.exports = {
   recordHttpSample,
   recordRumEvent,
+  recordCspViolation,
+  recordRedisHealth,
   recordHoneypotHit,
   recordUnauthorizedBotStart,
   getReadinessReport,

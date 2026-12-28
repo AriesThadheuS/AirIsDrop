@@ -1,4 +1,4 @@
-﻿name: "AirIsDrop — Production Deploy + Verify"
+name: "AirIsDrop — Production Deploy + Verify"
 # ============================================================
 # Every push to main:
 #   1. Lint gate (fast-fail)
@@ -69,6 +69,8 @@ jobs:
           exit $FAIL
       - name: "Validate firebase.json"
         run: node -e "JSON.parse(require('fs').readFileSync('firebase.json','utf8')); console.log('firebase.json valid')"
+      - name: "Verify CSP headers and zero runtime Tailwind CDN"
+        run: node server/scripts/ci_verify_pipeline.js
       - name: "Validate render.yaml"
         run: python3 -c "import yaml; yaml.safe_load(open('render.yaml')); print('render.yaml valid')"
       - name: "npm audit — root dependencies (high+ severity)"
@@ -157,7 +159,7 @@ jobs:
             {"key":"DB_USER",       "value":"avnadmin"},
             {"key":"DB_NAME",       "value":"defaultdb"},
             {"key":"DB_SSL",        "value":"true"},
-            {"key":"REDIS_ENABLED", "value":"false"},
+            {"key":"REDIS_ENABLED", "value":"${{ vars.REDIS_ENABLED || 'true' }}"},
             {"key":"NODE_ENV",      "value":"production"}
           ]'
 
@@ -292,6 +294,15 @@ jobs:
             -X OPTIONS \
             "${{ env.RENDER_BASE_URL }}/api/health" --max-time 15)
           echo "CORS OPTIONS: HTTP $CODE"
+      - name: "Readiness probe (MySQL, Redis, Staging, Vault)"
+        run: |
+          node server/scripts/ci_verify_pipeline.js --probe-url "${{ env.RENDER_BASE_URL }}"
+      - name: "Live Firebase CSP header validation"
+        run: |
+          CSP_HDR=$(curl -sI "${{ env.FIREBASE_BASE_URL }}/admin.html" | grep -i '^content-security-policy:' || true)
+          echo "Live CSP: $CSP_HDR"
+          echo "$CSP_HDR" | grep -qi "report-uri" || echo "::warning::Live Firebase CSP missing report-uri"
+          echo "$CSP_HDR" | grep -qi "cdn.tailwindcss.com" && { echo "FAIL: Live CSP still allows cdn.tailwindcss.com"; exit 1; } || true
 
   # ─────────────────────────────────────────────────────────────
   # JOB 5: Ansible DB Init + Smoke Test

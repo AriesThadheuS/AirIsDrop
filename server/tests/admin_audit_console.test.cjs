@@ -2120,6 +2120,77 @@ async function run() {
     assert.strictEqual(mig2.indexCreated, false);
   });
 
+  await test('Observability instruments storage fallback, Redis health, CSP violations & CI pipeline checks pass', async () => {
+    const obs = require('../services/observabilityEngine');
+    const staging = require('../storage/stagingAdapter');
+    const ci = require('../scripts/ci_verify_pipeline');
+
+    obs._resetForTests();
+
+    // 1) Storage fallback counter increments when memory fallback is used
+    const beforeOps = staging.getStagingStatus().fallbackOps;
+    await staging.put('sess-obs-fallback', Buffer.from('hello'));
+    await staging.get('sess-obs-fallback');
+    const stStatus = staging.getStagingStatus();
+    assert.ok(stStatus.fallbackOps.puts >= beforeOps.puts + 1);
+    assert.ok(stStatus.fallbackOps.gets >= beforeOps.gets + 1);
+    await staging.del('sess-obs-fallback');
+
+    // 2) Redis health & CSP violation telemetry (query strings stripped)
+    obs.recordRedisHealth(false, 42);
+    obs.recordRedisHealth(true, 9);
+    const cspEntry = obs.recordCspViolation({
+      'csp-report': {
+        'violated-directive': 'script-src',
+        'blocked-uri': 'https://evil.example/script.js?token=SECRET_SHOULD_STRIP',
+        'document-uri': 'https://airisdrop.web.app/admin?code=123',
+      },
+    });
+    assert.ok(!cspEntry.blockedUri.includes('SECRET_SHOULD_STRIP'));
+    assert.ok(!cspEntry.documentUri.includes('code=123'));
+
+    const report = await obs.buildEightPillarReport();
+    assert.ok(report.pillar3_fallbacks.storageFallbackCount >= 2);
+    assert.strictEqual(report.pillar3_fallbacks.redisHealth.checks, 2);
+    assert.strictEqual(report.pillar3_fallbacks.redisHealth.failures, 1);
+    assert.strictEqual(report.pillar3_fallbacks.redisHealth.lastLatencyMs, 9);
+    assert.strictEqual(report.pillar7_edgeRum.cspViolations, 1);
+    assert.ok(report.pillar8_incidentPlaybook.silentFailures.some((s) => s.pattern.includes('CSP violation') && s.triggered));
+
+    // 3) CI pipeline static CSP + env + readiness probe checks
+    const cspCheck = ci.validateCspAndStaticAssets();
+    assert.strictEqual(cspCheck.ok, true, `CSP errors: ${cspCheck.errors.join('; ')}`);
+
+    const envRes = ci.checkRequiredEnvVars({
+      JWT_SECRET: 'x',
+      GEMINI_KEY_VAULT_SECRET: 'y',
+      DB_HOST: 'h',
+      DB_NAME: 'd',
+      STAGING_S3_BUCKET: 'b',
+      REDIS_ENABLED: 'true',
+      REDIS_URL: 'rediss://r:6379',
+    });
+    assert.strictEqual(envRes.ok, true);
+
+    const probeRes = await ci.probeReadinessEndpoint('https://unit.example', async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        ready: true,
+        dependencies: {
+          mysql: { status: 'UP' },
+          geminiPool: { vaultKeyConfigured: true },
+          redis: { status: 'UP' },
+          staging: { durable: true, status: 'DURABLE_S3' },
+        },
+      }),
+    }));
+    assert.strictEqual(probeRes.ok, true);
+    assert.strictEqual(probeRes.issues.length, 0);
+
+    obs._resetForTests();
+  });
+
   console.log(`\nadmin_audit_console.test.cjs: ${passed} passed, ${failed} failed\n`);
   process.exit(failed > 0 ? 1 : 0);
 }

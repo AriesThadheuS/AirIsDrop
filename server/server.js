@@ -407,6 +407,15 @@ app.post('/api/telemetry/rum', apiLimiter, (req, res) => {
   const saved = observabilityEngine.recordRumEvent(req.body || {});
   return res.status(202).json({ ok: true, recordedAt: saved.timestamp });
 });
+app.post(
+  '/api/telemetry/csp-report',
+  apiLimiter,
+  express.json({ type: ['application/json', 'application/csp-report', 'application/reports+json'], limit: '64kb' }),
+  (req, res) => {
+    const saved = observabilityEngine.recordCspViolation(req.body || {});
+    return res.status(202).json({ ok: true, recordedAt: saved.timestamp });
+  }
+);
 
 // P1-A4: Express error boundary with structured redacted JSON logging
 app.use((err, req, res, next) => {
