@@ -22,12 +22,15 @@
  * ============================================================
  */
 
-const Redis = require('ioredis');
 const { timingSafeTokenEqual } = require('./authMiddleware');
 const { RateLimiterRedis, RateLimiterMemory } = require('rate-limiter-flexible');
+const {
+  formatRedisError,
+  isRedisEnabled,
+  buildIoRedisOptions,
+  createIoRedisClient,
+} = require('../config/redisClient');
 
-const redisHost = process.env.REDIS_HOST || 'localhost';
-const redisPort = parseInt(process.env.REDIS_PORT, 10) || 6379;
 const redisDB = 1; // Use separate DB when connecting via host/port
 
 let redisClient = null;
@@ -41,34 +44,10 @@ let rateLimiterBiometric = null;
 let _lastErrorLogAt = 0;
 let _lastErrorKey = '';
 
-/**
- * Format Redis/Valkey errors safely (handles Node 20+ AggregateError where err.message is "").
- * Never includes connection strings, URLs, or credentials.
- */
-function formatRedisError(err) {
-  if (!err) return 'UNKNOWN_REDIS_ERROR';
-  const nested = Array.isArray(err.errors) && err.errors.length > 0 ? err.errors[0] : null;
-  const code = err.code || nested?.code || '';
-  const msg = (err.message && String(err.message).trim()) || (nested?.message && String(nested.message).trim()) || '';
-  const name = err.name || 'RedisError';
-  if (code && msg && !msg.includes(code)) return `${code}: ${msg}`;
-  return code || msg || name || String(err);
-}
-
 function _buildRedisClientOptions(redisUrl) {
-  const baseOpts = {
-    retryStrategy: (times) => Math.min(times * 200, 5000),
-    maxRetriesPerRequest: 2,
-    enableOfflineQueue: false,
-    connectTimeout: 5000,
+  return buildIoRedisOptions(redisUrl, {
     connectionName: 'airisdrop-ratelimiter',
-  };
-  if (redisUrl && redisUrl.startsWith('rediss://')) {
-    baseOpts.tls = {
-      rejectUnauthorized: process.env.REDIS_TLS_REJECT_UNAUTHORIZED !== 'false',
-    };
-  }
-  return baseOpts;
+  });
 }
 
 /**
@@ -79,36 +58,26 @@ function initializeRateLimiters() {
   if (redisClient) {
     closeRateLimiters();
   }
-  const redisUrl = (process.env.REDIS_URL || '').trim();
-  const hasRedisTarget = Boolean(redisUrl || (process.env.REDIS_HOST || '').trim());
-
-  if (process.env.REDIS_ENABLED === 'false') {
-    console.info('[RateLimiter] REDIS_ENABLED=false — using in-memory rate limiters');
-    initializeInMemoryLimiters();
-    return;
-  }
-
-  if (process.env.NODE_ENV === 'production' && !hasRedisTarget) {
-    console.info('[RateLimiter] REDIS_URL/REDIS_HOST not configured in production — using in-memory rate limiters');
-    initializeInMemoryLimiters();
-    return;
-  }
-
-  if (process.env.NODE_ENV === 'test' && !hasRedisTarget) {
+  if (!isRedisEnabled(process.env)) {
+    const reason = process.env.REDIS_ENABLED === 'false'
+      ? 'REDIS_ENABLED=false'
+      : 'REDIS_URL/REDIS_HOST not configured';
+    if (process.env.NODE_ENV !== 'test') {
+      console.info(`[RateLimiter] ${reason} — using in-memory rate limiters`);
+    }
     initializeInMemoryLimiters();
     return;
   }
 
   try {
-    const opts = _buildRedisClientOptions(redisUrl);
-    redisClient = redisUrl
-      ? new Redis(redisUrl, opts)
-      : new Redis({
-          ...opts,
-          host: redisHost,
-          port: redisPort,
-          db: redisDB,
-        });
+    redisClient = createIoRedisClient({
+      connectionName: 'airisdrop-ratelimiter',
+      db: redisDB,
+    });
+    if (!redisClient) {
+      initializeInMemoryLimiters();
+      return;
+    }
 
     redisClient.on('error', (err) => {
       const formatted = formatRedisError(err);

@@ -55,10 +55,14 @@ let redisConnected = false;
  * @param {string} options.db - Redis database (default: 2 for crypto)
  * @returns {Promise<void>}
  */
+const { buildNodeRedisOptions, isRedisEnabled, formatRedisError } = require('../config/redisClient');
+
 async function initializeRedisClient(options = {}) {
+  if (!isRedisEnabled(process.env)) {
+    redisConnected = false;
+    return;
+  }
   const {
-    host = process.env.REDIS_HOST || '127.0.0.1',
-    port = parseInt(process.env.REDIS_PORT || '6379', 10),
     db = 2, // Separate DB for IV tracking (avoid conflict with sessions/rate-limit)
     maxRetries = 5,
     retryDelayMs = 1000,
@@ -69,21 +73,20 @@ async function initializeRedisClient(options = {}) {
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
     try {
       console.log(`[CryptoEngine] Attempting Redis connection (${attempt}/${maxRetries})...`);
-      redisClient = redis.createClient({
-        host,
-        port,
-        db,
+      redisClient = redis.createClient(buildNodeRedisOptions({
+        database: db,
         socket: {
           reconnectStrategy: (retries) => {
+            if (retries > 5) return false;
             const delay = Math.min(retries * 50, 5000);
             console.warn(`[CryptoEngine] Redis reconnect attempt ${retries}, delay ${delay}ms`);
             return delay;
           },
         },
-      });
+      }));
 
       redisClient.on('error', (err) => {
-        console.error('[CryptoEngine] Redis client error:', err.message);
+        console.error('[CryptoEngine] Redis client error:', formatRedisError(err));
         redisConnected = false;
       });
 

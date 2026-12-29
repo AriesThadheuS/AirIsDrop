@@ -976,8 +976,118 @@ async function run() {
       assert.strictEqual(tgStatus.webhookSecretConfigured, true);
       assert.strictEqual(tgStatus.allowedChatsCount, 1);
       assert.ok('lastSendError' in tgStatus && 'lastReplyAt' in tgStatus && 'lastWebhookError' in tgStatus);
+      assert.ok('lastInboundAt' in tgStatus && 'lastUpdateStatus' in tgStatus);
       const tgStatusStr = JSON.stringify(tgStatus);
       assert.ok(!tgStatusStr.includes('tg-unit-secret-32chars') && !tgStatusStr.includes('999001'), 'Telegram status must redact secrets and raw chat IDs');
+
+      // 2d) Interactive /start login state machine, valid/invalid auth, /logout, and zero secret leakage
+      const prevReqLogin = process.env.TELEGRAM_REQUIRE_INTERACTIVE_LOGIN;
+      const prevAdminEmail = process.env.ADMIN_PORTAL_EMAIL;
+      const prevAdminPass = process.env.ADMIN_PORTAL_PASSWORD;
+      process.env.TELEGRAM_REQUIRE_INTERACTIVE_LOGIN = 'true';
+      process.env.ADMIN_PORTAL_EMAIL = 'tg-op@airisdrop.test';
+      process.env.ADMIN_PORTAL_PASSWORD = 'UnitTestStrongPassword!99';
+      telegramBridge._resetForTests();
+      try {
+        const rPrompt = mockRes();
+        await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { message: { chat: { id: 999001 }, text: '/start' } } }, rPrompt);
+        assert.strictEqual(rPrompt.statusCode, 200);
+        assert.ok(rPrompt.body.reply.includes('Operator Login Required'));
+
+        const rEmail = mockRes();
+        await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { message: { chat: { id: 999001 }, text: 'tg-op@airisdrop.test' } } }, rEmail);
+        assert.strictEqual(rEmail.statusCode, 200);
+        assert.ok(rEmail.body.reply.includes('Operator Password'));
+
+        const rBadPass = mockRes();
+        await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { message: { message_id: 77, chat: { id: 999001 }, text: 'WrongPass!' } } }, rBadPass);
+        assert.strictEqual(rBadPass.statusCode, 401);
+        assert.strictEqual(rBadPass.body.code, 'INVALID_CREDENTIALS');
+
+        await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { message: { chat: { id: 999001 }, text: 'tg-op@airisdrop.test' } } }, mockRes());
+        const rGoodPass = mockRes();
+        await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { message: { message_id: 78, chat: { id: 999001 }, text: 'UnitTestStrongPassword!99' } } }, rGoodPass);
+        assert.strictEqual(rGoodPass.statusCode, 200);
+        assert.ok(rGoodPass.body.reply.includes('Operator authenticated'));
+
+        const rStatusUnlocked = mockRes();
+        await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { message: { chat: { id: 999001 }, text: '/status' } } }, rStatusUnlocked);
+        assert.strictEqual(rStatusUnlocked.statusCode, 200);
+        assert.ok(rStatusUnlocked.body.reply.includes('AirIsDrop Admin Status'));
+
+        const rLogout = mockRes();
+        await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { message: { chat: { id: 999001 }, text: '/logout' } } }, rLogout);
+        assert.strictEqual(rLogout.statusCode, 200);
+        assert.ok(rLogout.body.reply.includes('logged out'));
+
+        const rAfterLogout = mockRes();
+        await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { message: { chat: { id: 999001 }, text: '/status' } } }, rAfterLogout);
+        assert.strictEqual(rAfterLogout.statusCode, 200);
+        assert.ok(rAfterLogout.body.reply.includes('Operator Login Required'));
+
+        const stAfter = JSON.stringify(telegramBridge.getTelegramStatus());
+        assert.ok(!stAfter.includes('tg-op@airisdrop.test') && !stAfter.includes('UnitTestStrongPassword!99'));
+      } finally {
+        if (prevReqLogin === undefined) delete process.env.TELEGRAM_REQUIRE_INTERACTIVE_LOGIN; else process.env.TELEGRAM_REQUIRE_INTERACTIVE_LOGIN = prevReqLogin;
+        if (prevAdminEmail === undefined) delete process.env.ADMIN_PORTAL_EMAIL; else process.env.ADMIN_PORTAL_EMAIL = prevAdminEmail;
+        if (prevAdminPass === undefined) delete process.env.ADMIN_PORTAL_PASSWORD; else process.env.ADMIN_PORTAL_PASSWORD = prevAdminPass;
+      }
+
+      // 2e) Shared Redis TLS helper, package consistency & DB SSL strict CA verification
+      const redisHelper = require('../config/redisClient');
+      const ciVerify = require('../scripts/ci_verify_pipeline');
+      const dbSsl = require('../config/dbSsl');
+      assert.strictEqual(ciVerify.validatePackageConsistency().ok, true);
+      assert.strictEqual(redisHelper.isRedisEnabled({ REDIS_ENABLED: 'false' }), false);
+      assert.ok(redisHelper.buildIoRedisOptions('rediss://u:p@host:25061').tls.rejectUnauthorized === true);
+      assert.ok(redisHelper.buildNodeRedisOptions({}, { REDIS_URL: 'rediss://u:p@host:25061' }).socket.tls === true);
+      const sslStrict = dbSsl.resolveDbSslConfig({ NODE_ENV: 'production', DB_SSL: 'true', DB_SSL_CA_PEM: '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----' });
+      assert.strictEqual(sslStrict.enabled, true);
+      assert.strictEqual(sslStrict.rejectUnauthorized, true);
+      assert.strictEqual(sslStrict.mode, 'ca-verified');
+
+      // 2f) Webhook retry idempotency (tg:upd:<id>) via Redis NX+PX & in-memory fallback
+      telegramBridge._resetForTests();
+      const rFirst = mockRes();
+      await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { update_id: 551001, message: { chat: { id: 999001 }, text: '/status' } } }, rFirst);
+      assert.strictEqual(rFirst.statusCode, 200);
+      assert.ok(rFirst.body.reply.includes('AirIsDrop Admin Status'));
+
+      const rDupMem = mockRes();
+      await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { update_id: 551001, message: { chat: { id: 999001 }, text: '/status' } } }, rDupMem);
+      assert.strictEqual(rDupMem.statusCode, 200);
+      assert.strictEqual(rDupMem.body.deduplicated, true);
+      assert.strictEqual(rDupMem.body.code, 'DUPLICATE_UPDATE');
+
+      const updStore = new Map();
+      telegramBridge._setAuthRedisForTests({
+        async get(k) { return updStore.get(k) || null; },
+        async set(k, v, _px, ttlMs, nx) {
+          const rec = updStore.get(k);
+          if (nx === 'NX' && rec && Date.now() < rec.exp) return null;
+          updStore.set(k, { v, exp: Date.now() + Number(ttlMs || 300000) });
+          return 'OK';
+        },
+        async del(k) { return updStore.delete(k) ? 1 : 0; },
+      });
+      const rRedis1 = mockRes();
+      await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { update_id: 551002, message: { chat: { id: 999001 }, text: '/status' } } }, rRedis1);
+      assert.strictEqual(rRedis1.statusCode, 200);
+      assert.strictEqual(rRedis1.body.deduplicated, undefined);
+
+      const rRedisDup = mockRes();
+      await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { update_id: 551002, message: { chat: { id: 999001 }, text: '/status' } } }, rRedisDup);
+      assert.strictEqual(rRedisDup.statusCode, 200);
+      assert.strictEqual(rRedisDup.body.deduplicated, true);
+      assert.strictEqual(rRedisDup.body.code, 'DUPLICATE_UPDATE');
+
+      // Simulate TTL expiry in Redis store -> update_id accepted again
+      updStore.set('tg:upd:551002', { v: '1', exp: Date.now() - 10 });
+      const rRedisExpired = mockRes();
+      await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { update_id: 551002, message: { chat: { id: 999001 }, text: '/status' } } }, rRedisExpired);
+      assert.strictEqual(rRedisExpired.statusCode, 200);
+      assert.strictEqual(rRedisExpired.body.deduplicated, undefined);
+      telegramBridge._setAuthRedisForTests(null);
 
       // 3) Mobile viewport CSS & attribution UI checks
       const rootDir = path.join(__dirname, '..', '..');
@@ -2050,8 +2160,118 @@ async function run() {
       assert.strictEqual(tgStatus.webhookSecretConfigured, true);
       assert.strictEqual(tgStatus.allowedChatsCount, 1);
       assert.ok('lastSendError' in tgStatus && 'lastReplyAt' in tgStatus && 'lastWebhookError' in tgStatus);
+      assert.ok('lastInboundAt' in tgStatus && 'lastUpdateStatus' in tgStatus);
       const tgStatusStr = JSON.stringify(tgStatus);
       assert.ok(!tgStatusStr.includes('tg-unit-secret-32chars') && !tgStatusStr.includes('999001'), 'Telegram status must redact secrets and raw chat IDs');
+
+      // 2d) Interactive /start login state machine, valid/invalid auth, /logout, and zero secret leakage
+      const prevReqLogin = process.env.TELEGRAM_REQUIRE_INTERACTIVE_LOGIN;
+      const prevAdminEmail = process.env.ADMIN_PORTAL_EMAIL;
+      const prevAdminPass = process.env.ADMIN_PORTAL_PASSWORD;
+      process.env.TELEGRAM_REQUIRE_INTERACTIVE_LOGIN = 'true';
+      process.env.ADMIN_PORTAL_EMAIL = 'tg-op@airisdrop.test';
+      process.env.ADMIN_PORTAL_PASSWORD = 'UnitTestStrongPassword!99';
+      telegramBridge._resetForTests();
+      try {
+        const rPrompt = mockRes();
+        await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { message: { chat: { id: 999001 }, text: '/start' } } }, rPrompt);
+        assert.strictEqual(rPrompt.statusCode, 200);
+        assert.ok(rPrompt.body.reply.includes('Operator Login Required'));
+
+        const rEmail = mockRes();
+        await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { message: { chat: { id: 999001 }, text: 'tg-op@airisdrop.test' } } }, rEmail);
+        assert.strictEqual(rEmail.statusCode, 200);
+        assert.ok(rEmail.body.reply.includes('Operator Password'));
+
+        const rBadPass = mockRes();
+        await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { message: { message_id: 77, chat: { id: 999001 }, text: 'WrongPass!' } } }, rBadPass);
+        assert.strictEqual(rBadPass.statusCode, 401);
+        assert.strictEqual(rBadPass.body.code, 'INVALID_CREDENTIALS');
+
+        await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { message: { chat: { id: 999001 }, text: 'tg-op@airisdrop.test' } } }, mockRes());
+        const rGoodPass = mockRes();
+        await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { message: { message_id: 78, chat: { id: 999001 }, text: 'UnitTestStrongPassword!99' } } }, rGoodPass);
+        assert.strictEqual(rGoodPass.statusCode, 200);
+        assert.ok(rGoodPass.body.reply.includes('Operator authenticated'));
+
+        const rStatusUnlocked = mockRes();
+        await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { message: { chat: { id: 999001 }, text: '/status' } } }, rStatusUnlocked);
+        assert.strictEqual(rStatusUnlocked.statusCode, 200);
+        assert.ok(rStatusUnlocked.body.reply.includes('AirIsDrop Admin Status'));
+
+        const rLogout = mockRes();
+        await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { message: { chat: { id: 999001 }, text: '/logout' } } }, rLogout);
+        assert.strictEqual(rLogout.statusCode, 200);
+        assert.ok(rLogout.body.reply.includes('logged out'));
+
+        const rAfterLogout = mockRes();
+        await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { message: { chat: { id: 999001 }, text: '/status' } } }, rAfterLogout);
+        assert.strictEqual(rAfterLogout.statusCode, 200);
+        assert.ok(rAfterLogout.body.reply.includes('Operator Login Required'));
+
+        const stAfter = JSON.stringify(telegramBridge.getTelegramStatus());
+        assert.ok(!stAfter.includes('tg-op@airisdrop.test') && !stAfter.includes('UnitTestStrongPassword!99'));
+      } finally {
+        if (prevReqLogin === undefined) delete process.env.TELEGRAM_REQUIRE_INTERACTIVE_LOGIN; else process.env.TELEGRAM_REQUIRE_INTERACTIVE_LOGIN = prevReqLogin;
+        if (prevAdminEmail === undefined) delete process.env.ADMIN_PORTAL_EMAIL; else process.env.ADMIN_PORTAL_EMAIL = prevAdminEmail;
+        if (prevAdminPass === undefined) delete process.env.ADMIN_PORTAL_PASSWORD; else process.env.ADMIN_PORTAL_PASSWORD = prevAdminPass;
+      }
+
+      // 2e) Shared Redis TLS helper, package consistency & DB SSL strict CA verification
+      const redisHelper = require('../config/redisClient');
+      const ciVerify = require('../scripts/ci_verify_pipeline');
+      const dbSsl = require('../config/dbSsl');
+      assert.strictEqual(ciVerify.validatePackageConsistency().ok, true);
+      assert.strictEqual(redisHelper.isRedisEnabled({ REDIS_ENABLED: 'false' }), false);
+      assert.ok(redisHelper.buildIoRedisOptions('rediss://u:p@host:25061').tls.rejectUnauthorized === true);
+      assert.ok(redisHelper.buildNodeRedisOptions({}, { REDIS_URL: 'rediss://u:p@host:25061' }).socket.tls === true);
+      const sslStrict = dbSsl.resolveDbSslConfig({ NODE_ENV: 'production', DB_SSL: 'true', DB_SSL_CA_PEM: '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----' });
+      assert.strictEqual(sslStrict.enabled, true);
+      assert.strictEqual(sslStrict.rejectUnauthorized, true);
+      assert.strictEqual(sslStrict.mode, 'ca-verified');
+
+      // 2f) Webhook retry idempotency (tg:upd:<id>) via Redis NX+PX & in-memory fallback
+      telegramBridge._resetForTests();
+      const rFirst = mockRes();
+      await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { update_id: 551001, message: { chat: { id: 999001 }, text: '/status' } } }, rFirst);
+      assert.strictEqual(rFirst.statusCode, 200);
+      assert.ok(rFirst.body.reply.includes('AirIsDrop Admin Status'));
+
+      const rDupMem = mockRes();
+      await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { update_id: 551001, message: { chat: { id: 999001 }, text: '/status' } } }, rDupMem);
+      assert.strictEqual(rDupMem.statusCode, 200);
+      assert.strictEqual(rDupMem.body.deduplicated, true);
+      assert.strictEqual(rDupMem.body.code, 'DUPLICATE_UPDATE');
+
+      const updStore = new Map();
+      telegramBridge._setAuthRedisForTests({
+        async get(k) { return updStore.get(k) || null; },
+        async set(k, v, _px, ttlMs, nx) {
+          const rec = updStore.get(k);
+          if (nx === 'NX' && rec && Date.now() < rec.exp) return null;
+          updStore.set(k, { v, exp: Date.now() + Number(ttlMs || 300000) });
+          return 'OK';
+        },
+        async del(k) { return updStore.delete(k) ? 1 : 0; },
+      });
+      const rRedis1 = mockRes();
+      await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { update_id: 551002, message: { chat: { id: 999001 }, text: '/status' } } }, rRedis1);
+      assert.strictEqual(rRedis1.statusCode, 200);
+      assert.strictEqual(rRedis1.body.deduplicated, undefined);
+
+      const rRedisDup = mockRes();
+      await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { update_id: 551002, message: { chat: { id: 999001 }, text: '/status' } } }, rRedisDup);
+      assert.strictEqual(rRedisDup.statusCode, 200);
+      assert.strictEqual(rRedisDup.body.deduplicated, true);
+      assert.strictEqual(rRedisDup.body.code, 'DUPLICATE_UPDATE');
+
+      // Simulate TTL expiry in Redis store -> update_id accepted again
+      updStore.set('tg:upd:551002', { v: '1', exp: Date.now() - 10 });
+      const rRedisExpired = mockRes();
+      await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { update_id: 551002, message: { chat: { id: 999001 }, text: '/status' } } }, rRedisExpired);
+      assert.strictEqual(rRedisExpired.statusCode, 200);
+      assert.strictEqual(rRedisExpired.body.deduplicated, undefined);
+      telegramBridge._setAuthRedisForTests(null);
 
       // 3) Mobile viewport CSS & attribution UI checks
       const rootDir = path.join(__dirname, '..', '..');

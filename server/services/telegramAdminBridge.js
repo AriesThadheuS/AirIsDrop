@@ -14,13 +14,32 @@
  */
 
 const crypto = require('crypto');
+const bcrypt = require('bcryptjs');
 const pool = require('../config/mysql');
 const stagingAdapter = require('../storage/stagingAdapter');
 const { timingSafeTokenEqual } = require('../middleware/authMiddleware');
+const {
+  isAdminPortalConfigured,
+  isAdminPortalEmail,
+  verifyAdminPassword,
+} = require('../utils/adminAuth');
 const geminiKeyPool = require('./geminiKeyPool');
 const deepFlowAgent = require('./deepFlowAgent');
 const observabilityEngine = require('./observabilityEngine');
 const { logStructured } = require('./logger');
+
+const LOGIN_STATE_TTL_MS = 5 * 60 * 1000;
+const LOGIN_LOCKOUT_MS = 15 * 60 * 1000;
+const MAX_LOGIN_ATTEMPTS = 5;
+const OPERATOR_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+const UPDATE_DEDUP_TTL_MS = 5 * 60 * 1000;
+const MAX_SEEN_UPDATES = 2000;
+const _ephemeralSessionKey = crypto.randomBytes(32);
+
+const _loginStates = new Map();      // chatHash -> state
+const _operatorSessions = new Map(); // chatHash -> encrypted token
+const _seenUpdates = new Map();      // updateId -> expiresAt
+let _overrideAuthRedis = null;
 
 const _state = {
   remoteEnabled: true,
@@ -36,9 +55,170 @@ const _state = {
   lastWebhookError: null,
   lastSendError: null,
   lastUpdateAt: null,
+  lastInboundAt: null,
   lastReplyAt: null,
+  lastUpdateStatus: null,
   sessions: new Map(), // chatHash -> masked attribution
 };
+
+function _getAuthRedis() {
+  if (_overrideAuthRedis) return _overrideAuthRedis;
+  if (process.env.REDIS_ENABLED !== 'true') return null;
+  try {
+    const srv = require('../server');
+    if (srv && srv._redisPub && srv._redisPub.status === 'ready') return srv._redisPub;
+  } catch (_) {}
+  return null;
+}
+
+function _setAuthRedisForTests(client) {
+  _overrideAuthRedis = client || null;
+}
+
+function _chatHash(chatId) {
+  return crypto.createHash('sha256').update(String(chatId || '').trim()).digest('hex').slice(0, 16);
+}
+
+function _getSessionCipherKey() {
+  const secret = _cleanEnvStr(process.env.GEMINI_KEY_VAULT_SECRET || process.env.JWT_SECRET || '');
+  if (!secret) return _ephemeralSessionKey;
+  return crypto.createHash('sha256').update(`tg-op-session:${secret}`).digest();
+}
+
+function _encryptSessionPayload(payload) {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', _getSessionCipherKey(), iv);
+  const enc = Buffer.concat([cipher.update(JSON.stringify(payload), 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `${iv.toString('hex')}.${tag.toString('hex')}.${enc.toString('hex')}`;
+}
+
+function _decryptSessionPayload(token) {
+  if (typeof token !== 'string' || !token.includes('.')) return null;
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  try {
+    const iv = Buffer.from(parts[0], 'hex');
+    const tag = Buffer.from(parts[1], 'hex');
+    const enc = Buffer.from(parts[2], 'hex');
+    const decipher = crypto.createDecipheriv('aes-256-gcm', _getSessionCipherKey(), iv);
+    decipher.setAuthTag(tag);
+    const raw = Buffer.concat([decipher.update(enc), decipher.final()]).toString('utf8');
+    return JSON.parse(raw);
+  } catch (_) {
+    return null;
+  }
+}
+
+async function _getLoginState(chatId) {
+  const hash = _chatHash(chatId);
+  const key = `tg:login:${hash}`;
+  const redis = _getAuthRedis();
+  if (redis) {
+    try {
+      const raw = await redis.get(key);
+      if (raw) return JSON.parse(raw);
+    } catch (_) {}
+  }
+  const local = _loginStates.get(hash);
+  if (!local) return null;
+  if (local.expiresAt && Date.now() > local.expiresAt && !(local.lockedUntil && Date.now() < local.lockedUntil)) {
+    _loginStates.delete(hash);
+    return null;
+  }
+  return local;
+}
+
+async function _setLoginState(chatId, state) {
+  const hash = _chatHash(chatId);
+  const key = `tg:login:${hash}`;
+  const ttlMs = state.lockedUntil && state.lockedUntil > Date.now()
+    ? Math.max(LOGIN_STATE_TTL_MS, state.lockedUntil - Date.now())
+    : LOGIN_STATE_TTL_MS;
+  const record = { ...state, expiresAt: Date.now() + ttlMs };
+  _loginStates.set(hash, record);
+  const redis = _getAuthRedis();
+  if (redis) {
+    try {
+      await redis.set(key, JSON.stringify(record), 'PX', ttlMs);
+    } catch (_) {}
+  }
+  return record;
+}
+
+async function _clearLoginState(chatId) {
+  const hash = _chatHash(chatId);
+  _loginStates.delete(hash);
+  const redis = _getAuthRedis();
+  if (redis) {
+    try { await redis.del(`tg:login:${hash}`); } catch (_) {}
+  }
+}
+
+async function _getOperatorSession(chatId) {
+  const hash = _chatHash(chatId);
+  const key = `tg:session:${hash}`;
+  let token = null;
+  const redis = _getAuthRedis();
+  if (redis) {
+    try { token = await redis.get(key); } catch (_) {}
+  }
+  if (!token) token = _operatorSessions.get(hash) || null;
+  if (!token) return null;
+  const decoded = _decryptSessionPayload(token);
+  if (!decoded || !decoded.expiresAt || Date.now() > decoded.expiresAt || decoded.chatHash !== hash) {
+    await _clearOperatorSession(chatId);
+    return null;
+  }
+  return decoded;
+}
+
+async function _setOperatorSession(chatId, email) {
+  const hash = _chatHash(chatId);
+  const expiresAt = Date.now() + OPERATOR_SESSION_TTL_MS;
+  const emailHash = crypto.createHash('sha256').update(String(email || '').trim().toLowerCase()).digest('hex').slice(0, 16);
+  const token = _encryptSessionPayload({ chatHash: hash, emailHash, expiresAt });
+  _operatorSessions.set(hash, token);
+  const redis = _getAuthRedis();
+  if (redis) {
+    try { await redis.set(`tg:session:${hash}`, token, 'PX', OPERATOR_SESSION_TTL_MS); } catch (_) {}
+  }
+  return { expiresAt };
+}
+
+async function _clearOperatorSession(chatId) {
+  const hash = _chatHash(chatId);
+  _operatorSessions.delete(hash);
+  const redis = _getAuthRedis();
+  if (redis) {
+    try { await redis.del(`tg:session:${hash}`); } catch (_) {}
+  }
+}
+
+function isInteractiveLoginRequired() {
+  const flag = _cleanEnvStr(process.env.TELEGRAM_REQUIRE_INTERACTIVE_LOGIN || '').toLowerCase();
+  if (flag === 'true') return true;
+  if (flag === 'false') return false;
+  return process.env.NODE_ENV === 'production' && isAdminPortalConfigured();
+}
+
+async function _verifyOperatorCredentials(email, password) {
+  const candidateEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+  if (!candidateEmail || typeof password !== 'string' || !password) return false;
+  if (isAdminPortalConfigured() && isAdminPortalEmail(candidateEmail)) {
+    if (await verifyAdminPassword(password)) return true;
+  }
+  try {
+    const [rows] = await pool.execute(
+      'SELECT password_hash FROM admin_users WHERE LOWER(email) = ? LIMIT 1',
+      [candidateEmail]
+    );
+    if (rows && rows.length > 0 && rows[0].password_hash) {
+      return await bcrypt.compare(password, rows[0].password_hash);
+    }
+  } catch (_) {}
+  return false;
+}
 
 function _maskIdentifier(raw, visible = 2) {
   const s = String(raw || '').trim();
@@ -129,7 +309,9 @@ function getTelegramStatus() {
     lastWebhookError: _state.lastWebhookError || null,
     lastSendError: _state.lastSendError || null,
     lastUpdateAt: _state.lastUpdateAt || null,
+    lastInboundAt: _state.lastInboundAt || _state.lastUpdateAt || null,
     lastReplyAt: _state.lastReplyAt || null,
+    lastUpdateStatus: _state.lastUpdateStatus || null,
     allowedChatsCount: allowed.size,
     lastUpdatedAt: _state.lastUpdatedAt,
     lastUpdatedBy: _state.lastUpdatedBy,
@@ -371,17 +553,60 @@ function _formatPromptAuditForTelegram(rep) {
   ].join('\n');
 }
 
+async function _markAndCheckDuplicateUpdate(updateId) {
+  if (updateId === undefined || updateId === null || updateId === '') return false;
+  const id = String(updateId).trim();
+  if (!id) return false;
+  const redis = _getAuthRedis();
+  if (redis) {
+    try {
+      const res = await redis.set(`tg:upd:${id}`, '1', 'PX', UPDATE_DEDUP_TTL_MS, 'NX');
+      return res === null;
+    } catch (_) {}
+  }
+  const now = Date.now();
+  const existingExp = _seenUpdates.get(id);
+  if (existingExp && now < existingExp) {
+    return true;
+  }
+  if (_seenUpdates.size >= MAX_SEEN_UPDATES) {
+    for (const [k, exp] of _seenUpdates.entries()) {
+      if (now >= exp) _seenUpdates.delete(k);
+    }
+    if (_seenUpdates.size >= MAX_SEEN_UPDATES) {
+      const firstKey = _seenUpdates.keys().next().value;
+      _seenUpdates.delete(firstKey);
+    }
+  }
+  _seenUpdates.set(id, now + UPDATE_DEDUP_TTL_MS);
+  return false;
+}
+
 async function handleUpdate(update = {}) {
   try {
-    _state.lastUpdateAt = new Date().toISOString();
+    if (await _markAndCheckDuplicateUpdate(update.update_id)) {
+      _state.lastUpdateStatus = 'DUPLICATE_UPDATE';
+      return {
+        ok: true,
+        status: 200,
+        deduplicated: true,
+        code: 'DUPLICATE_UPDATE',
+        reply: 'Duplicate update ignored.',
+      };
+    }
+    const nowIso = new Date().toISOString();
+    _state.lastUpdateAt = nowIso;
+    _state.lastInboundAt = nowIso;
     const msg = update.message || update.callback_query?.message || {};
     const chatId = msg.chat?.id ?? update.callback_query?.from?.id;
+    const messageId = update.message?.message_id || null;
     const rawText = (update.callback_query?.data || update.message?.text || '').trim();
     if (update.callback_query?.id) {
       answerCallbackQuery(update.callback_query.id).catch(() => {});
     }
 
     if (!chatId) {
+      _state.lastUpdateStatus = 'MISSING_CHAT_ID';
       return { ok: false, status: 400, reply: 'Missing chat_id' };
     }
     const allowed = isChatAuthorized(chatId);
@@ -405,15 +630,105 @@ async function handleUpdate(update = {}) {
       } else {
         logStructured('WARN', 'telegram_unauthorized_chat', { chatId: String(chatId).slice(0, 4) + '***' });
       }
+      _state.lastUpdateStatus = isStart ? 'UNAUTHORIZED_START_ATTEMPT' : 'UNAUTHORIZED_CHAT';
       const unauthReply = '⛔ Unauthorized Telegram chat ID. Access is restricted to allowlisted AirIsDrop operators.';
       await sendTelegramMessage(chatId, unauthReply);
       return { ok: false, status: 403, code: isStart ? 'UNAUTHORIZED_START_ATTEMPT' : 'UNAUTHORIZED_CHAT', reply: unauthReply };
     }
 
     if (!_state.remoteEnabled) {
+      _state.lastUpdateStatus = 'TELEGRAM_REMOTE_OFF';
       const offReply = '🔒 Telegram Remote Access: OFF (Desktop Monitor Only). Enable it from /admin to resume remote commands.';
       await sendTelegramMessage(chatId, offReply);
       return { ok: false, status: 403, code: 'TELEGRAM_REMOTE_OFF', reply: offReply };
+    }
+
+    const parts = rawText.split(/\s+/);
+    const cmd = (parts[0] || '/help').toLowerCase().split('@')[0];
+
+    if (cmd === '/logout') {
+      await _clearOperatorSession(chatId);
+      await _clearLoginState(chatId);
+      const outReply = '🔒 Operator session logged out. Send /start or /login to authenticate again.';
+      await sendTelegramMessage(chatId, outReply);
+      _state.lastUpdateStatus = 'LOGGED_OUT';
+      return { ok: true, status: 200, cmd: '/logout', reply: outReply };
+    }
+
+    // Interactive Operator Login State Machine (Redis-backed with in-memory fallback)
+    const loginState = await _getLoginState(chatId);
+    if (loginState?.lockedUntil && Date.now() < loginState.lockedUntil) {
+      const waitSec = Math.ceil((loginState.lockedUntil - Date.now()) / 1000);
+      const lockReply = `⛔ Too many failed login attempts. Try again in ${waitSec}s.`;
+      await sendTelegramMessage(chatId, lockReply);
+      _state.lastUpdateStatus = 'LOGIN_LOCKED';
+      return { ok: false, status: 429, code: 'TELEGRAM_LOGIN_LOCKED', reply: lockReply };
+    }
+
+    if (cmd === '/login') {
+      await _setLoginState(chatId, { step: 'awaiting_email', attempts: loginState?.attempts || 0 });
+      const promptReply = '🔐 AirIsDrop Operator Login\nReply with your Admin Email/Username (e.g. admin@gmail.com).\n⚠️ Never leave plaintext credentials in shared chats.';
+      await sendTelegramMessage(chatId, promptReply);
+      _state.lastUpdateStatus = 'AWAITING_EMAIL';
+      return { ok: true, status: 200, cmd: '/login', reply: promptReply };
+    }
+
+    if (loginState && rawText && !rawText.startsWith('/')) {
+      if (loginState.step === 'awaiting_email') {
+        await _setLoginState(chatId, {
+          step: 'awaiting_password',
+          email: rawText.trim().toLowerCase(),
+          attempts: loginState.attempts || 0,
+        });
+        const passPrompt = '🔑 Now reply with your Operator Password.\n⚠️ We will attempt to delete your password message from chat history, but please also clear sensitive messages if needed.';
+        await sendTelegramMessage(chatId, passPrompt);
+        _state.lastUpdateStatus = 'AWAITING_PASSWORD';
+        return { ok: true, status: 200, action: 'login_awaiting_password', reply: passPrompt };
+      }
+
+      if (loginState.step === 'awaiting_password') {
+        if (messageId) {
+          _telegramApiCall('deleteMessage', { chat_id: chatId, message_id: messageId }).catch(() => {});
+        }
+        const verified = await _verifyOperatorCredentials(loginState.email, rawText);
+        if (!verified) {
+          const nextAttempts = (loginState.attempts || 0) + 1;
+          if (nextAttempts >= MAX_LOGIN_ATTEMPTS) {
+            await _setLoginState(chatId, {
+              step: 'locked',
+              attempts: nextAttempts,
+              lockedUntil: Date.now() + LOGIN_LOCKOUT_MS,
+            });
+            const lockedMsg = '⛔ Invalid operator credentials. Too many attempts — locked for 15 minutes.';
+            await sendTelegramMessage(chatId, lockedMsg);
+            _state.lastUpdateStatus = 'LOGIN_LOCKED';
+            return { ok: false, status: 429, code: 'TELEGRAM_LOGIN_LOCKED', reply: lockedMsg };
+          }
+          await _setLoginState(chatId, { step: 'awaiting_email', attempts: nextAttempts });
+          const failMsg = `❌ Invalid operator email or password (attempt ${nextAttempts}/${MAX_LOGIN_ATTEMPTS}). Reply with your Admin Email/Username to retry.`;
+          await sendTelegramMessage(chatId, failMsg);
+          _state.lastUpdateStatus = 'LOGIN_FAILED';
+          return { ok: false, status: 401, code: 'INVALID_CREDENTIALS', reply: failMsg };
+        }
+
+        await _clearLoginState(chatId);
+        await _setOperatorSession(chatId, loginState.email);
+        const okLoginMsg = '✅ Operator authenticated. Remote console unlocked (/status, /pool, /audit, /fix, /addkey, /reconcile, /toggle, /logout).';
+        await sendTelegramMessage(chatId, okLoginMsg, buildInlineKeyboard());
+        _state.lastUpdateStatus = 'AUTHENTICATED';
+        return { ok: true, status: 200, action: 'login_success', reply: okLoginMsg };
+      }
+    }
+
+    if (isInteractiveLoginRequired()) {
+      const opSession = await _getOperatorSession(chatId);
+      if (!opSession) {
+        await _setLoginState(chatId, { step: 'awaiting_email', attempts: loginState?.attempts || 0 });
+        const authPrompt = '🔐 AirIsDrop Operator Login Required\nReply with your Admin Email/Username (e.g. admin@gmail.com).\n⚠️ Never leave plaintext credentials in shared chats.';
+        await sendTelegramMessage(chatId, authPrompt);
+        _state.lastUpdateStatus = 'AUTH_REQUIRED';
+        return { ok: true, status: 200, cmd, code: 'TELEGRAM_AUTH_REQUIRED', reply: authPrompt };
+      }
     }
 
     const chatKey = String(chatId);
@@ -452,8 +767,6 @@ async function handleUpdate(update = {}) {
       }
     }
 
-    const parts = rawText.split(/\s+/);
-    const cmd = (parts[0] || '/help').toLowerCase().split('@')[0];
     let reply = '';
 
     if (cmd === '/start') {
@@ -677,8 +990,10 @@ async function handleUpdate(update = {}) {
   }
 
     await sendTelegramMessage(chatId, reply, buildInlineKeyboard());
+    _state.lastUpdateStatus = 'OK';
     return { ok: true, status: 200, cmd, reply };
   } catch (err) {
+    _state.lastUpdateStatus = 'HANDLER_ERROR';
     logStructured('ERROR', 'telegram_handle_update_error', { errorMessage: err?.message || 'unknown' });
     return { ok: false, status: 500, code: 'TELEGRAM_HANDLER_ERROR', reply: 'Internal Telegram handler error.' };
   }
@@ -695,18 +1010,26 @@ function _resetForTests() {
   _state.lastWebhookError = null;
   _state.lastSendError = null;
   _state.lastUpdateAt = null;
+  _state.lastInboundAt = null;
   _state.lastReplyAt = null;
+  _state.lastUpdateStatus = null;
+  _loginStates.clear();
+  _operatorSessions.clear();
+  _seenUpdates.clear();
+  _overrideAuthRedis = null;
 }
 
 module.exports = {
   isChatAuthorized,
   isWebhookSecretMissingInProd,
   verifyWebhookSecret,
+  isInteractiveLoginRequired,
   getTelegramStatus,
   getBotLivenessStatus,
   setTelegramRemoteEnabled,
   ensureTelegramWebhookRegistered,
   notifyOperators,
   handleUpdate,
+  _setAuthRedisForTests,
   _resetForTests,
 };

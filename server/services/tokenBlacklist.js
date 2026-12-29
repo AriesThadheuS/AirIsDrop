@@ -32,20 +32,21 @@
  */
 
 const redis = require('redis');
+const { buildNodeRedisOptions, isRedisEnabled, formatRedisError } = require('../config/redisClient');
 
-// Redis client with reconnect strategy
-const client = redis.createClient({
-  url: process.env.REDIS_URL || 'redis://localhost:6379',
+// Redis client with unified rediss:// TLS and reconnect strategy
+const _nodeRedisOpts = buildNodeRedisOptions({
   socket: {
     reconnectStrategy: (retries) => {
+      if (!isRedisEnabled(process.env) || retries > 5) return false;
       const delay = Math.min(retries * 50, 3000);
       console.log(`[tokenBlacklist] Redis reconnect attempt ${retries}, delay: ${delay}ms`);
       return delay;
     },
     connectTimeout: 5000,
   },
-  lazyConnect: true, // Don't auto-connect in constructor
 });
+const client = redis.createClient(_nodeRedisOpts);
 
 let isRedisConnected = false;
 let isRedisConnecting = false;
@@ -61,6 +62,11 @@ const pendingRevocations = new Map(); // jti -> { expiresIn, reason }
  * Initialize Redis connection (non-blocking)
  */
 async function initializeRedis() {
+  if (!isRedisEnabled(process.env)) {
+    isRedisConnected = false;
+    isRedisConnecting = false;
+    return;
+  }
   if (isRedisConnecting || isRedisConnected) return;
 
   isRedisConnecting = true;
@@ -91,7 +97,7 @@ client.on('connect', async () => {
 
 client.on('error', (err) => {
   isRedisConnected = false;
-  console.warn('[tokenBlacklist] Redis error:', err.message);
+  console.warn('[tokenBlacklist] Redis error:', formatRedisError(err));
 });
 
 client.on('reconnecting', () => {

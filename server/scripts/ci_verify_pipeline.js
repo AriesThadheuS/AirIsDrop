@@ -92,6 +92,29 @@ async function probeReadinessEndpoint(baseUrl, fetchImpl = global.fetch) {
   };
 }
 
+function validatePackageConsistency(rootDir = path.resolve(__dirname, '../..')) {
+  const errors = [];
+  const rootPkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
+  const serverPkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'server', 'package.json'), 'utf8'));
+  const renderYaml = fs.readFileSync(path.join(rootDir, 'render.yaml'), 'utf8');
+
+  if (!/rootDir:\s*server/.test(renderYaml)) {
+    errors.push('render.yaml must specify rootDir: server.');
+  }
+
+  const rootDeps = rootPkg.dependencies || {};
+  const serverDeps = serverPkg.dependencies || {};
+  if (serverDeps['airisdrop-backend']) {
+    errors.push('server/package.json must not contain circular self-dependency "airisdrop-backend".');
+  }
+  for (const [pkg, ver] of Object.entries(serverDeps)) {
+    if (rootDeps[pkg] && rootDeps[pkg] !== ver) {
+      errors.push(`Dependency drift for "${pkg}": root=${rootDeps[pkg]} vs server=${ver}`);
+    }
+  }
+  return { ok: errors.length === 0, errors };
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const strictEnv = args.includes('--strict-env');
@@ -104,6 +127,13 @@ async function main() {
   console.log(`[CI] CSP & Static HTML check: ok=${cspRes.ok} htmlChecked=${cspRes.htmlChecked}`);
   if (!cspRes.ok) {
     cspRes.errors.forEach((e) => console.error(`  FAIL: ${e}`));
+    process.exit(1);
+  }
+
+  const pkgRes = validatePackageConsistency();
+  console.log(`[CI] Package & Render rootDir consistency check: ok=${pkgRes.ok}`);
+  if (!pkgRes.ok) {
+    pkgRes.errors.forEach((e) => console.error(`  FAIL: ${e}`));
     process.exit(1);
   }
 
@@ -137,6 +167,7 @@ if (require.main === module) {
 
 module.exports = {
   validateCspAndStaticAssets,
+  validatePackageConsistency,
   checkRequiredEnvVars,
   probeReadinessEndpoint,
 };

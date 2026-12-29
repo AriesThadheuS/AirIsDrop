@@ -38,6 +38,7 @@ router.post('/webhook', async (req, res) => {
   const result = await telegramAdminBridge.handleUpdate(req.body || {});
   return res.status(result.status || 200).json({
     ok: result.ok,
+    ...(result.deduplicated ? { deduplicated: true } : {}),
     code: result.code || null,
     reply: result.reply,
   });

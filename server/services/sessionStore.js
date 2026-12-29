@@ -118,11 +118,16 @@ function _parseSentinels(sentinelString) {
  * the same master/replica endpoints.
  */
 function _createConnectionPool(poolRole, minConnections, maxConnections) {
+  const { buildIoRedisOptions, isRedisEnabled, formatRedisError } = require('../config/redisClient');
   const sentinelString = process.env.REDIS_SENTINELS || null;
   const masterName = process.env.REDIS_MASTER_NAME || 'mymaster';
   const redisUrl = process.env.REDIS_URL || null;
 
-  const commonOpts = {
+  if (!isRedisEnabled(process.env)) {
+    return null;
+  }
+
+  const commonOpts = buildIoRedisOptions(redisUrl || '', {
     password:       process.env.REDIS_PASSWORD || undefined,
     db:             parseInt(process.env.REDIS_DB || process.env.REDIS_DB_SESSIONS || '0', 10),
     connectTimeout: 2000,
@@ -132,8 +137,7 @@ function _createConnectionPool(poolRole, minConnections, maxConnections) {
     lazyConnect: true,
     // PHASE 2: Pool settings for connection reuse
     enableOfflineQueue: true,
-    enableReadyCheck: true,
-  };
+  });
 
   let client = null;
 
@@ -158,20 +162,29 @@ function _createConnectionPool(poolRole, minConnections, maxConnections) {
 
   // ── Mode 2: Standalone Redis (Phase 1 config) ────────────────────────────
   if (!client) {
-    const urlParsed = _parseRedisUrl(redisUrl);
-    const host = urlParsed?.host || process.env.REDIS_HOST || '127.0.0.1';
-    const port = urlParsed?.port || parseInt(process.env.REDIS_PORT || '6379', 10);
-
-    console.log(`[SessionStore] Creating ${poolRole} pool (${minConnections}-${maxConnections} conns) standalone (${host}:${port})`);
-    client = new Redis({
-      ...commonOpts,
-      host,
-      port,
-      retryStrategy: (times) => {
-        if (times > 3) return null;
-        return Math.min(times * 300, 1000);
-      },
-    });
+    if (redisUrl) {
+      console.log(`[SessionStore] Creating ${poolRole} pool (${minConnections}-${maxConnections} conns) via REDIS_URL`);
+      client = new Redis(redisUrl, {
+        ...commonOpts,
+        retryStrategy: (times) => {
+          if (times > 3) return null;
+          return Math.min(times * 300, 1000);
+        },
+      });
+    } else {
+      const host = process.env.REDIS_HOST || '127.0.0.1';
+      const port = parseInt(process.env.REDIS_PORT || '6379', 10);
+      console.log(`[SessionStore] Creating ${poolRole} pool (${minConnections}-${maxConnections} conns) standalone (${host}:${port})`);
+      client = new Redis({
+        ...commonOpts,
+        host,
+        port,
+        retryStrategy: (times) => {
+          if (times > 3) return null;
+          return Math.min(times * 300, 1000);
+        },
+      });
+    }
   }
 
   // ── Event Handlers ────────────────────────────────────────────────────────
@@ -186,7 +199,7 @@ function _createConnectionPool(poolRole, minConnections, maxConnections) {
 
   client.on('error', (err) => {
     _healthy = false;
-    console.warn(`[SessionStore] ${poolRole} pool error (falling back to MySQL-only mode):`, err.message);
+    console.warn(`[SessionStore] ${poolRole} pool error (falling back to MySQL-only mode):`, formatRedisError(err));
   });
 
   client.on('close', () => {
@@ -466,7 +479,7 @@ function getPoolMetrics() {
   
   return {
     read: {
-      ...._poolMetrics.read,
+      ..._poolMetrics.read,
       avgLatencyPerOpMs: _poolMetrics.read.operations > 0
         ? (_poolMetrics.read.totalLatencyMs / _poolMetrics.read.operations).toFixed(3)
         : 0,

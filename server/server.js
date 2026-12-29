@@ -58,59 +58,39 @@ const { startSessionCleanup, stopSessionCleanup } = require('./utils/session-exp
 // createSignalingServer accepts (httpServer, redisPub, redisSub) and attaches the
 // @socket.io/redis-adapter so ICE candidates are routed across ALL PM2 workers.
 const { createSignalingServer } = require('./routes/socketSignaling');
-const Redis = require('ioredis');
+const { createIoRedisClient, formatRedisError } = require('./config/redisClient');
 
 /**
  * PR1 FIX: Create two dedicated ioredis clients for Socket.io pub/sub.
  * Socket.io's Redis adapter requires separate publish + subscribe connections
  * because a Redis client in SUBSCRIBE mode cannot issue other commands.
- * We create them here â€” before the server starts â€” so they are ready when
+ * We create them here — before the server starts — so they are ready when
  * createSignalingServer() is called in the boot sequence below.
  *
  * Falls back gracefully: if Redis is unreachable, the server starts in
  * single-instance mode (no multi-worker signaling) rather than crashing.
  */
-const hasRedisConfig = !!(process.env.REDIS_HOST || process.env.REDIS_URL);
-const skipRedisInProd = process.env.NODE_ENV === 'production' && !hasRedisConfig;
-
-const _redisSignalingOpts = {
-  host:                 process.env.REDIS_HOST || 'localhost',
-  port:                 parseInt(process.env.REDIS_PORT, 10) || 6379,
-  db:                   2,          // DB 2 — isolated from rate-limiter (DB 1) and sessions (DB 0)
-  retryStrategy:        (times) => (times > 3 ? null : Math.min(times * 200, 2000)),
-  enableOfflineQueue:   false,      // Don't queue commands while disconnected
-  lazyConnect:          true,       // Don't connect until .connect() is called
-  connectTimeout:       5000,
-};
 function _buildSignalingRedis(connectionName) {
-  if (skipRedisInProd || process.env.REDIS_ENABLED === 'false') return null;
-  const redisUrl = (process.env.REDIS_URL || '').trim();
-  if (redisUrl) {
-    const opts = {
-      retryStrategy: _redisSignalingOpts.retryStrategy,
-      enableOfflineQueue: false,
-      lazyConnect: true,
-      connectTimeout: 5000,
-      connectionName,
-    };
-    if (redisUrl.startsWith('rediss://')) {
-      opts.tls = { rejectUnauthorized: process.env.REDIS_TLS_REJECT_UNAUTHORIZED !== 'false' };
-    }
-    return new Redis(redisUrl, opts);
-  }
-  return new Redis({ ..._redisSignalingOpts, connectionName });
+  return createIoRedisClient({
+    db: 2, // DB 2 when connecting via host/port — isolated from rate-limiter (DB 1) and sessions (DB 0)
+    retryStrategy: (times) => (times > 3 ? null : Math.min(times * 200, 2000)),
+    enableOfflineQueue: false,
+    lazyConnect: true,
+    connectTimeout: 5000,
+    connectionName,
+  });
 }
 const _redisPub = _buildSignalingRedis('sio-pub');
 const _redisSub = _buildSignalingRedis('sio-sub');
 
-if (skipRedisInProd || !_redisPub || !_redisSub) {
+if (!_redisPub || !_redisSub) {
   console.info('[SocketIO/Redis] REDIS_HOST/REDIS_URL not active — running in single-instance mode');
 } else {
   // Log Redis adapter connection events for observability
   _redisPub.on('connect', () => console.log('[SocketIO/Redis] Publisher connected'));
-  _redisPub.on('error',   (e) => console.warn('[SocketIO/Redis] Publisher error (single-instance fallback):', e?.code || e?.message || e?.name || 'REDIS_ERR'));
+  _redisPub.on('error',   (e) => console.warn('[SocketIO/Redis] Publisher error (single-instance fallback):', formatRedisError(e)));
   _redisSub.on('connect', () => console.log('[SocketIO/Redis] Subscriber connected'));
-  _redisSub.on('error',   (e) => console.warn('[SocketIO/Redis] Subscriber error (single-instance fallback):', e?.code || e?.message || e?.name || 'REDIS_ERR'));
+  _redisSub.on('error',   (e) => console.warn('[SocketIO/Redis] Subscriber error (single-instance fallback):', formatRedisError(e)));
 }
 
 const app  = express();
