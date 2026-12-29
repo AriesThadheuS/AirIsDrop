@@ -1150,6 +1150,27 @@ async function run() {
       const liveSt = await telegramBridge.getBotLivenessStatus();
       assert.strictEqual(liveSt.remoteEnabled, false);
       telegramBridge._setAuthRedisForTests(null);
+
+      // 2i) Mobile 320px-430px ergonomics, Step 1->2 CTA, grab notification & 21-pt liveness/geometry
+      const handRegHtml = fs.readFileSync(path.join(rootDir, 'public', 'hand-registration.html'), 'utf8');
+      const senderHtml = fs.readFileSync(path.join(rootDir, 'public', 'sender.html'), 'utf8');
+      const handTrackJs = fs.readFileSync(path.join(rootDir, 'public', 'js', 'hand-tracking.js'), 'utf8');
+      assert.ok(handRegHtml.includes('overflow-x-hidden') && handRegHtml.includes('min-h-[340px]') && handRegHtml.includes('id="camera-guidance-slot"'));
+      assert.ok(handRegHtml.includes('id="btn-proceed-to-send"') && handRegHtml.includes('Proceed to Send Data'));
+      assert.ok(senderHtml.includes('overflow-x-hidden') && senderHtml.includes('id="sender-camera-preview"') && senderHtml.includes('Hand Grabbed'));
+      assert.ok(handTrackJs.includes('frameImageData = null') && handTrackJs.includes('_recordLivenessSample') && !handTrackJs.includes('banner.innerHTML'));
+
+      const { validateBiometricGeometry, validateLivenessMeta } = require('../utils/hand-normalization');
+      const mkLandmarks = (tipScale) => Array.from({ length: 21 }, (_, idx) => {
+        if (idx === 0) return { x: 0.5, y: 0.8, z: 0 };
+        if (idx === 9) return { x: 0.5, y: 0.5, z: 0 };
+        if ([4, 8, 12, 16, 20].includes(idx)) return { x: 0.5 + (idx - 12) * 0.01, y: 0.8 - tipScale * 0.3, z: 0.01 };
+        return { x: 0.5, y: 0.6, z: 0 };
+      });
+      assert.strictEqual(validateBiometricGeometry(mkLandmarks(1.8), mkLandmarks(0.6)).valid, true);
+      assert.strictEqual(validateBiometricGeometry(mkLandmarks(1.2), mkLandmarks(1.2)).valid, false, 'Identical open/closed hands must be rejected');
+      assert.strictEqual(validateLivenessMeta({ frameCount: 1, temporalDelta: 0, zVariance: 0 }, true).valid, false, 'Static photo must be rejected');
+      assert.strictEqual(validateLivenessMeta({ frameCount: 5, temporalDelta: 0.01, zVariance: 0.002 }, true).valid, true);
     } finally {
       obs._resetForTests();
       telegramBridge._resetForTests();
@@ -2386,6 +2407,27 @@ async function run() {
       const liveSt = await telegramBridge.getBotLivenessStatus();
       assert.strictEqual(liveSt.remoteEnabled, false);
       telegramBridge._setAuthRedisForTests(null);
+
+      // 2i) Mobile 320px-430px ergonomics, Step 1->2 CTA, grab notification & 21-pt liveness/geometry
+      const handRegHtml = fs.readFileSync(path.join(rootDir, 'public', 'hand-registration.html'), 'utf8');
+      const senderHtml = fs.readFileSync(path.join(rootDir, 'public', 'sender.html'), 'utf8');
+      const handTrackJs = fs.readFileSync(path.join(rootDir, 'public', 'js', 'hand-tracking.js'), 'utf8');
+      assert.ok(handRegHtml.includes('overflow-x-hidden') && handRegHtml.includes('min-h-[340px]') && handRegHtml.includes('id="camera-guidance-slot"'));
+      assert.ok(handRegHtml.includes('id="btn-proceed-to-send"') && handRegHtml.includes('Proceed to Send Data'));
+      assert.ok(senderHtml.includes('overflow-x-hidden') && senderHtml.includes('id="sender-camera-preview"') && senderHtml.includes('Hand Grabbed'));
+      assert.ok(handTrackJs.includes('frameImageData = null') && handTrackJs.includes('_recordLivenessSample') && !handTrackJs.includes('banner.innerHTML'));
+
+      const { validateBiometricGeometry, validateLivenessMeta } = require('../utils/hand-normalization');
+      const mkLandmarks = (tipScale) => Array.from({ length: 21 }, (_, idx) => {
+        if (idx === 0) return { x: 0.5, y: 0.8, z: 0 };
+        if (idx === 9) return { x: 0.5, y: 0.5, z: 0 };
+        if ([4, 8, 12, 16, 20].includes(idx)) return { x: 0.5 + (idx - 12) * 0.01, y: 0.8 - tipScale * 0.3, z: 0.01 };
+        return { x: 0.5, y: 0.6, z: 0 };
+      });
+      assert.strictEqual(validateBiometricGeometry(mkLandmarks(1.8), mkLandmarks(0.6)).valid, true);
+      assert.strictEqual(validateBiometricGeometry(mkLandmarks(1.2), mkLandmarks(1.2)).valid, false, 'Identical open/closed hands must be rejected');
+      assert.strictEqual(validateLivenessMeta({ frameCount: 1, temporalDelta: 0, zVariance: 0 }, true).valid, false, 'Static photo must be rejected');
+      assert.strictEqual(validateLivenessMeta({ frameCount: 5, temporalDelta: 0.01, zVariance: 0.002 }, true).valid, true);
     } finally {
       obs._resetForTests();
       telegramBridge._resetForTests();

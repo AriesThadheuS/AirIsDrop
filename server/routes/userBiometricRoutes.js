@@ -289,6 +289,24 @@ router.post('/hand-biometrics', verifyToken, async (req, res) => {
       });
     }
 
+    const { validateBiometricGeometry, validateLivenessMeta } = require('../utils/hand-normalization');
+    const geomCheck = validateBiometricGeometry(openHand, closedFist);
+    if (!geomCheck.valid) {
+      return res.status(400).json({
+        error: 'INVALID_HAND_GEOMETRY',
+        code: 'INVALID_HAND_GEOMETRY',
+        detail: geomCheck.reason,
+      });
+    }
+    const livenessCheck = validateLivenessMeta(req.body.livenessMeta, process.env.REQUIRE_BIOMETRIC_LIVENESS === 'true');
+    if (!livenessCheck.valid) {
+      return res.status(403).json({
+        error: 'SPOOF_STATIC_IMAGE_DETECTED',
+        code: 'SPOOF_STATIC_IMAGE_DETECTED',
+        detail: livenessCheck.reason,
+      });
+    }
+
     // â”€â”€ FIX 1: Serialize Float32-compatible landmark arrays as JSON â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     // The MySQL column landmark_vector is JSON NOT NULL.
     // We store a combined structure so a single row encodes the full biometric.

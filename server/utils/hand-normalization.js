@@ -137,8 +137,65 @@ function validateNormalizedLandmarks(landmarks) {
   return { valid: true };
 }
 
+/**
+ * Validate 21-landmark geometry across BOTH Open Palm and Closed Fist states.
+ * Rejects flat/generic/identical hands where open vs closed ratio does not match
+ * real finger extension vs curl kinematics.
+ */
+function validateBiometricGeometry(openHand, closedFist) {
+  if (!Array.isArray(openHand) || openHand.length !== 21 || !Array.isArray(closedFist) || closedFist.length !== 21) {
+    return { valid: false, reason: 'Both openHand and closedFist must contain 21 landmarks.' };
+  }
+  let normOpen, normClosed;
+  try {
+    normOpen = normalizeHandLandmarks(openHand);
+    normClosed = normalizeHandLandmarks(closedFist);
+  } catch (e) {
+    return { valid: false, reason: e.message || 'Hand scale normalization failed.' };
+  }
+  if (!Array.isArray(normOpen) || normOpen.length !== 21 || !Array.isArray(normClosed) || normClosed.length !== 21) {
+    return { valid: false, reason: 'Failed to normalize 21 hand landmarks.' };
+  }
+  const wrist = { x: 0, y: 0, z: 0 };
+  const tipIndices = [4, 8, 12, 16, 20];
+  const openAvg = tipIndices.reduce((s, idx) => s + distance(wrist, normOpen[idx]), 0) / tipIndices.length;
+  const closedAvg = tipIndices.reduce((s, idx) => s + distance(wrist, normClosed[idx]), 0) / tipIndices.length;
+
+  if (!Number.isFinite(openAvg) || !Number.isFinite(closedAvg)) {
+    return { valid: false, reason: 'Non-finite landmark geometry detected.' };
+  }
+  if (openAvg < 0.85) {
+    return { valid: false, reason: 'Open hand pose does not show extended fingers.' };
+  }
+  if (openAvg <= closedAvg * 1.10) {
+    return { valid: false, reason: 'Open palm and closed fist poses are too similar (invalid or generic hand).' };
+  }
+  return { valid: true, openAvg, closedAvg };
+}
+
+/**
+ * Validate temporal liveness metadata to reject static photos/screenshots/printed images.
+ */
+function validateLivenessMeta(livenessMeta, required = false) {
+  if (!livenessMeta) {
+    if (required) {
+      return { valid: false, reason: 'Live temporal hand motion is required (static images rejected).' };
+    }
+    return { valid: true };
+  }
+  const frameCount = Number(livenessMeta.frameCount || 0);
+  const temporalDelta = Number(livenessMeta.temporalDelta || 0);
+  const zVariance = Number(livenessMeta.zVariance || 0);
+  if (frameCount < 3 || (!Number.isFinite(temporalDelta) && !Number.isFinite(zVariance)) || (temporalDelta <= 0.0005 && zVariance <= 0.0001)) {
+    return { valid: false, reason: 'Static photo or zero-motion spoof detected — live hand movement required.' };
+  }
+  return { valid: true };
+}
+
 module.exports = {
   normalizeHandLandmarks,
   validateNormalizedLandmarks,
+  validateBiometricGeometry,
+  validateLivenessMeta,
   distance,
 };

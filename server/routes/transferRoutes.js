@@ -1273,7 +1273,8 @@ router.post('/grab', verifyToken, biometricLimiter, async (req, res) => {
       stagingSessionId,
       closedFistHash,       // SHA-256 hash of closed hand landmarks
       closedFistLandmarks,  // 21-point MediaPipe landmarks for verification
-      challengeNonce        // Optional single-use replay-defense nonce
+      challengeNonce,       // Optional single-use replay-defense nonce
+      livenessMeta,         // Optional temporal liveness variance telemetry
     } = req.body;
 
     // SECURITY FIX: Extract userId from authenticated user, not request body
@@ -1305,6 +1306,13 @@ router.post('/grab', verifyToken, biometricLimiter, async (req, res) => {
     // ── PART 1B-1: Validate incoming landmarks ─────────────────────────────
     if (!Array.isArray(closedFistLandmarks) || closedFistLandmarks.length !== 21) {
       return err(res, 400, 'INVALID_LANDMARKS', 'closedFistLandmarks must be array of 21 MediaPipe points');
+    }
+
+    const { validateLivenessMeta } = require('../utils/hand-normalization');
+    const grabLiveness = validateLivenessMeta(livenessMeta, process.env.REQUIRE_BIOMETRIC_LIVENESS === 'true');
+    if (!grabLiveness.valid) {
+      recordBiometricAttempt(senderUserId, false, 0, Date.now() - _grabStartMs, true);
+      return err(res, 403, 'SPOOF_STATIC_IMAGE_DETECTED', grabLiveness.reason);
     }
 
     // Normalize incoming landmarks for scale-invariance
@@ -1494,6 +1502,7 @@ router.post('/ungrab', verifyToken, biometricLimiter, async (req, res) => {
       pin,                  // SEC-PIN: optional 4-8 digit PIN to verify against stored pin_hash
       challengeNonce,       // Optional single-use replay-defense nonce
       releaseTransition,    // Optional 'CLOSED_FIST->OPEN_PALM' FSM latch marker
+      livenessMeta,         // Optional temporal liveness variance telemetry
     } = req.body;
 
     // SECURITY FIX: Extract userId from authenticated user, not request body
@@ -1548,6 +1557,13 @@ router.post('/ungrab', verifyToken, biometricLimiter, async (req, res) => {
       if (!Array.isArray(openHandLandmarks) || openHandLandmarks.length !== 21 ||
           !Array.isArray(registeredOpenHand) || registeredOpenHand.length !== 21) {
         return err(res, 400, 'INVALID_LANDMARKS', 'openHandLandmarks must be array of 21 MediaPipe points');
+      }
+
+      const { validateLivenessMeta } = require('../utils/hand-normalization');
+      const ungrabLiveness = validateLivenessMeta(livenessMeta, process.env.REQUIRE_BIOMETRIC_LIVENESS === 'true');
+      if (!ungrabLiveness.valid) {
+        recordBiometricAttempt(receiverUserId, false, 0, Date.now() - _ungrabStartMs, true);
+        return err(res, 403, 'SPOOF_STATIC_IMAGE_DETECTED', ungrabLiveness.reason);
       }
 
       const normCurrentOpen = normalizeHandLandmarks(openHandLandmarks);

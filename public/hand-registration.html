@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html class="dark" lang="en">
+<html class="dark overflow-x-hidden" lang="en">
 
 <head>
   <meta charset="utf-8">
@@ -162,7 +162,7 @@
   </header>
 
   <!-- MAIN -->
-  <main class="w-full max-w-[1440px] mx-auto px-4 md:px-gutter-desktop py-space-xl flex-1 flex flex-col items-center">
+  <main class="w-full max-w-[1440px] mx-auto px-3 sm:px-4 md:px-gutter-desktop py-space-xl flex-1 flex flex-col items-center min-w-0">
     <!-- Header -->
     <div class="text-center max-w-3xl mb-space-lg">
       <div
@@ -171,7 +171,7 @@
           class="text-label-sm font-label-sm uppercase text-primary tracking-widest">Hardware-Isolated Biometric
           Hash</span></div>
       <h1
-        class="text-headline-xl font-headline-xl font-bold tracking-tight bg-gradient-to-r from-primary via-primary-container to-secondary bg-clip-text text-transparent drop-shadow-[0_0_24px_rgba(0,240,255,0.35)]">
+        class="text-2xl sm:text-headline-xl font-headline-xl font-bold tracking-tight bg-gradient-to-r from-primary via-primary-container to-secondary bg-clip-text text-transparent drop-shadow-[0_0_24px_rgba(0,240,255,0.35)]">
         Hand Biometric Registration</h1>
       <p class="text-body-lg font-body-lg text-on-surface-variant mt-2 max-w-2xl mx-auto">Enroll your zero-knowledge
         optical hand gesture signets for airgap stream authorization</p>
@@ -193,48 +193,48 @@
     </div>
 
     <!-- Mode Toggle -->
-    <div class="flex items-center justify-center mb-space-xl">
+    <div class="flex items-center justify-center mb-space-xl w-full">
       <div
-        class="p-1 rounded-xl bg-surface-container-lowest/80 border border-outline-variant/60 backdrop-blur-xl flex gap-1 shadow-[0_0_20px_rgba(0,0,0,0.5)]">
+        class="p-1 rounded-xl bg-surface-container-lowest/80 border border-outline-variant/60 backdrop-blur-xl flex flex-wrap justify-center gap-1 shadow-[0_0_20px_rgba(0,0,0,0.5)] max-w-full">
         <button
-          class="flex items-center gap-2 px-6 py-2.5 rounded-lg bg-primary-container/15 text-primary-container border border-primary-container/60 shadow-[0_0_18px_rgba(0,240,255,0.3)] text-label-md font-label-lg transition-all"
+          class="flex items-center gap-2 px-3.5 sm:px-6 py-2.5 rounded-lg bg-primary-container/15 text-primary-container border border-primary-container/60 shadow-[0_0_18px_rgba(0,240,255,0.3)] text-label-md font-label-lg transition-all"
           id="btn-image-mode" type="button"><span class="material-symbols-outlined text-[18px]">image</span><span>Image
             Upload</span></button>
         <button
-          class="flex items-center gap-2 px-6 py-2.5 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high/40 transition-all text-label-md font-label-lg"
+          class="flex items-center gap-2 px-3.5 sm:px-6 py-2.5 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high/40 transition-all text-label-md font-label-lg"
           id="btn-camera-mode" type="button"><span
             class="material-symbols-outlined text-[18px]">videocam</span><span>Live Camera</span></button>
       </div>
     </div>
 
     <!-- Camera preview (hidden — activated by Live Camera mode) -->
-    <!-- CULPRIT 1 FIX: Single centered viewport w-full max-w-2xl aspect-video with MediaPipe overlay only -->
-    <div id="camera-container" class="hidden w-full max-w-2xl mx-auto mb-space-md">
+    <!-- Dedicated non-overlapping guidance slot above camera + enlarged mobile viewport -->
+    <div id="camera-container" class="hidden w-full max-w-2xl mx-auto mb-space-md min-w-0">
+      <div id="camera-guidance-slot" role="status" class="mb-3 flex flex-col gap-2">
+        <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-surface-container-lowest/90 border border-primary-container/30">
+          <div id="hand-quality-chip"
+            class="px-2.5 py-1 rounded-full bg-surface-container/80 border border-outline-variant/50 font-mono text-[11px] text-outline tracking-wide">
+            👁 Waiting for hand…
+          </div>
+          <div id="handedness-badge"
+            class="hidden px-3 py-1 rounded-full bg-surface-container/80 border border-primary-container/60 font-mono text-label-sm font-bold text-primary-container tracking-wider">
+            <span id="handedness-label">LEFT HAND</span>
+          </div>
+        </div>
+        <div id="bio-gesture-label"
+          class="w-full px-4 py-2 rounded-xl bg-surface-container-lowest/90 border border-primary-container/40 text-primary-container font-mono text-label-md text-center font-bold">
+          GESTURE: DETECTING…
+        </div>
+        <div class="px-3 py-1 rounded-lg bg-surface-container-lowest/70 border border-outline-variant/30 text-[11px] font-mono text-outline text-center tracking-wide">
+          Hold your full hand inside the guide frame and move fingers naturally for liveness
+        </div>
+      </div>
       <div
-        class="relative w-full aspect-video rounded-xl overflow-hidden border border-primary-container/40 shadow-[0_0_20px_rgba(0,240,255,0.2)] bg-surface-container-lowest flex items-center justify-center">
+        class="relative w-full min-h-[340px] sm:min-h-[420px] sm:aspect-video rounded-xl overflow-hidden border border-primary-container/40 shadow-[0_0_20px_rgba(0,240,255,0.2)] bg-surface-container-lowest flex items-center justify-center">
         <video id="bio-video" class="absolute inset-0 w-full h-full object-cover" playsinline autoplay muted></video>
         <canvas id="bio-canvas" class="absolute inset-0 w-full h-full"
           role="img"
           aria-label="Live camera feed showing your hand for biometric registration. Position your hand inside the guide frame and hold steady."></canvas>
-        <!-- CULPRIT 2 FIX: Live handedness badge (RIGHT/LEFT HAND DETECTED) -->
-        <div id="handedness-badge"
-          class="absolute top-4 right-4 hidden px-4 py-2 rounded-full bg-surface-container-lowest/90 border border-primary-container/60 backdrop-blur-md shadow-[0_0_12px_rgba(0,240,255,0.4)] font-mono text-label-md font-bold text-primary-container tracking-wider">
-          <span id="handedness-label">LEFT HAND</span>
-        </div>
-        <!-- Gesture label overlay -->
-        <div id="bio-gesture-label"
-          class="absolute bottom-4 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-surface-container-lowest/90 border border-primary-container/40 backdrop-blur-md text-primary-container font-mono text-label-md text-center font-bold">
-          GESTURE: DETECTING…
-        </div>
-        <!-- HAND-VISIBILITY QUALITY CHIP — updated by handQuality events -->
-        <div id="hand-quality-chip"
-          class="absolute top-4 left-4 px-3 py-1 rounded-full bg-surface-container-lowest/90 border border-outline-variant/50 backdrop-blur-md font-mono text-[11px] text-outline tracking-wide">
-          👁 Waiting for hand…
-        </div>
-        <!-- Framing hint (pairs with the canvas reticle drawn by hand-tracking.js) -->
-        <div class="absolute bottom-16 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-surface-container-lowest/70 border border-outline-variant/30 backdrop-blur text-[10px] font-mono text-outline tracking-wider pointer-events-none">
-          Hold your hand inside the dashed guide — steady for auto-capture
-        </div>
       </div>
     </div>
 
@@ -380,9 +380,16 @@
         <span id="save-btn-spinner"
           class="hidden w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
       </button>
-      <div class="flex items-center gap-2 text-label-sm font-label-sm text-outline"><span
+      <div class="flex items-center gap-2 text-label-sm font-label-sm text-outline text-center"><span
           class="material-symbols-outlined text-[14px]">lock</span><span>Biometric data is instantly zeroized into
           polynomial commitment hashes. Raw images are never retained.</span></div>
+      <div id="proceed-to-send-wrap" class="hidden w-full max-w-xl mt-2">
+        <a id="btn-proceed-to-send" href="sender.html"
+          class="w-full py-3.5 px-6 rounded-xl bg-tertiary-container/20 border border-tertiary-container/60 text-tertiary-container font-headline-sm font-bold tracking-wider uppercase flex items-center justify-center gap-2 hover:bg-tertiary-container/30 transition-all shadow-[0_0_20px_rgba(0,249,133,0.2)]">
+          <span>Proceed to Send Data</span>
+          <span class="material-symbols-outlined text-[20px]">arrow_forward</span>
+        </a>
+      </div>
     </div>
   </main>
 
@@ -447,6 +454,7 @@
             metaEl.textContent = handTxt + dateTxt;
           }
           if (uploadSec) uploadSec.classList.add('hidden');
+          document.getElementById('proceed-to-send-wrap')?.classList.remove('hidden');
         };
 
         document.getElementById('btn-bio-reregister')?.addEventListener('click', () => {
@@ -988,8 +996,9 @@
           if (hashEl) hashEl.textContent = displayId;
           const gestureLabel = document.getElementById('bio-gesture-label');
           if (gestureLabel && displayId !== '--') gestureLabel.textContent = `BIOMETRICS SAVED ✓ (${displayId})`;
-          // Show inline Approved banner
+          // Show inline Approved banner + Step 2 CTA
           _showEnrollmentResult('approved', `✅ Hand Registered — ${displayId}`, `Your ${result?.handDetected || ''} hand has been enrolled successfully. Unique ID: ${displayId}`);
+          document.getElementById('proceed-to-send-wrap')?.classList.remove('hidden');
           toast?.classList.remove('hidden');
           setTimeout(() => toast?.classList.add('hidden'), 5000);
           window.showToast?.('Hand biometrics saved to secure enclave', 'success');

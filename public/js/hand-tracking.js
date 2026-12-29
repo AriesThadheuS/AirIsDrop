@@ -353,12 +353,16 @@ function onHandResults(results) {
         HandTrackingState._prevQualityLandmarks || null,
         confidenceScore
     );
+    frameImageData = null; // Discard raw frame pixel buffer immediately after feature extraction
     quality.streak = HandTrackingState._detStreak;
     quality.stable = HandTrackingState._detStreak >= 3 && quality.jitter <= 0.045;
     quality.handedness = HandTrackingState.handedness || results.multiHandedness?.[0]?.label || null;
     quality.enrollmentMode = !!HandTrackingState.enrollmentMode;
     HandTrackingState._prevQualityLandmarks = detectedLandmarks;
     HandTrackingState._lastQuality = quality;
+    if (detectedLandmarks) {
+        _recordLivenessSample(detectedLandmarks);
+    }
 
     try {
         window.dispatchEvent(new CustomEvent('handQuality', { detail: quality }));
@@ -418,11 +422,10 @@ function onHandResults(results) {
             if (HandTrackingState._prodHoldFrames >= HOLD_FRAMES_REQUIRED) {
                 if (gesture === GESTURES.CLOSED_FIST && HandTrackingState._lastQuality && !HandTrackingState._lastQuality.okForGrab) {
                     updateBioGestureLabel(HandTrackingState._lastQuality.guidance || 'Adjust hand framing & lighting');
-                    return;
                 }
                 HandTrackingState._prodHoldFrames = 0;
                 HandTrackingState._prodLastGesture = null;
-                window.dispatchEvent(new CustomEvent('handGesture', { detail: { gesture, landmarks, handedness: HandTrackingState.handedness, confidence: results.multiHandedness?.[0]?.score || 0, quality: HandTrackingState._lastQuality || null } }));
+                window.dispatchEvent(new CustomEvent('handGesture', { detail: { gesture, landmarks, handedness: HandTrackingState.handedness, confidence: results.multiHandedness?.[0]?.score || 0, quality: HandTrackingState._lastQuality || null, livenessMeta: HandTrackingState._livenessMeta || null } }));
             }
         } else {
             // In enrollment mode dispatch every frame so the enrollment UI stays responsive
@@ -1029,6 +1032,26 @@ function calculateLandmarkSimilarity(current, enrolled) {
     return 1 - (avgDistance / maxAvgDistance);
 }
 
+function _recordLivenessSample(landmarks) {
+    if (!Array.isArray(landmarks) || landmarks.length !== 21) return;
+    const prev = HandTrackingState._lastLivenessLandmarks;
+    const meta = HandTrackingState._livenessMeta || { frameCount: 0, temporalDelta: 0, zVariance: 0 };
+    meta.frameCount += 1;
+    if (prev && prev.length === 21) {
+        let deltaSum = 0;
+        for (let i = 0; i < 21; i++) {
+            deltaSum += Math.abs((landmarks[i].x || 0) - (prev[i].x || 0)) + Math.abs((landmarks[i].y || 0) - (prev[i].y || 0));
+        }
+        meta.temporalDelta = Math.max(meta.temporalDelta, deltaSum / 21);
+    }
+    const zVals = landmarks.map((l) => l.z || 0);
+    const zMean = zVals.reduce((a, b) => a + b, 0) / 21;
+    const zVar = zVals.reduce((s, z) => s + (z - zMean) ** 2, 0) / 21;
+    meta.zVariance = Math.max(meta.zVariance, zVar);
+    HandTrackingState._lastLivenessLandmarks = landmarks.map((l) => ({ x: l.x, y: l.y, z: l.z || 0 }));
+    HandTrackingState._livenessMeta = meta;
+}
+
 // Get current state
 function getState() {
     return {
@@ -1036,6 +1059,8 @@ function getState() {
         currentGesture: HandTrackingState.currentGesture,
         hasLandmarks: !!HandTrackingState.landmarks,
         landmarks: HandTrackingState.landmarks || null,   // DEADFALL R-06 FIX: expose array
+        handedness: HandTrackingState.handedness || null,
+        livenessMeta: HandTrackingState._livenessMeta || null,
         enrollmentMode: HandTrackingState.enrollmentMode,
         enrollmentStep: HandTrackingState.enrollmentStep,
         enrolled: !!HandTrackingState.enrolledLandmarks.openHand && 
@@ -1258,113 +1283,73 @@ async function validateTransferStatus() {
  * Displays cyberpunk-styled warning with explicit next steps
  */
 function showAlertBanner(status, message) {
-  // Remove old banner if exists
   const oldBanner = document.getElementById('receiver-alert-banner');
   if (oldBanner) oldBanner.remove();
 
   const banner = document.createElement('div');
   banner.id = 'receiver-alert-banner';
-  banner.style.cssText = `
-    position: fixed;
-    top: 80px;
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 9999;
-    max-width: 600px;
-    width: calc(100% - 32px);
-    margin: 0 16px;
-    animation: slideInDown 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
-  `;
+  banner.setAttribute('role', 'alert');
 
-  let bgColor, borderColor, iconName;
+  let borderColor = '#00F0FF';
+  let bgColor = 'rgba(0, 240, 255, 0.1)';
+  let iconName = 'info';
+  let titleTxt = 'System Status';
 
   if (status === 'HAND_NOT_REGISTERED') {
     bgColor = 'rgba(255, 107, 107, 0.1)';
     borderColor = '#FF6B6B';
     iconName = 'warning';
+    titleTxt = 'Hand Not Registered';
   } else if (status === 'NO_SENDER_PAYLOAD') {
     bgColor = 'rgba(255, 193, 7, 0.1)';
     borderColor = '#FFC107';
     iconName = 'hourglass_empty';
-  } else {
-    bgColor = 'rgba(0, 240, 255, 0.1)';
-    borderColor = '#00F0FF';
-    iconName = 'info';
+    titleTxt = 'No Sender Data';
   }
 
-  banner.innerHTML = `
-    <div style="
-      background: ${bgColor};
-      border: 2px solid ${borderColor};
-      border-radius: 12px;
-      padding: 16px 20px;
-      display: flex;
-      align-items: center;
-      gap: 16px;
-      box-shadow: 0 0 30px ${borderColor}40, inset 0 1px 0 rgba(255,255,255,0.1);
-      backdrop-filter: blur(20px);
-      -webkit-backdrop-filter: blur(20px);
-    ">
-      <span class="material-symbols-outlined" style="
-        font-size: 28px;
-        color: ${borderColor};
-        flex-shrink: 0;
-        animation: pulse 2s ease-in-out infinite;
-      " id="alert-icon">${iconName}</span>
-      <div style="flex: 1; min-width: 0;">
-        <div style="
-          font-weight: 700;
-          font-size: 14px;
-          color: ${borderColor};
-          margin-bottom: 4px;
-          text-transform: uppercase;
-          letter-spacing: 0.08em;
-        " id="alert-title">
-          ${status === 'HAND_NOT_REGISTERED' ? '⚠️ Hand Not Registered' : status === 'NO_SENDER_PAYLOAD' ? '⏳ No Sender Data' : 'ℹ️ System Status'}
-        </div>
-        <div style="
-          font-size: 13px;
-          color: #e2e2ec;
-          line-height: 1.5;
-        " id="alert-message"></div>
-      </div>
-      <button id="alert-dismiss-btn" style="
-        background: none;
-        border: none;
-        color: ${borderColor};
-        cursor: pointer;
-        padding: 8px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        flex-shrink: 0;
-        font-size: 20px;
-      ">×</button>
-    </div>
-  `;
+  const card = document.createElement('div');
+  card.style.cssText = `background:${bgColor};border:2px solid ${borderColor};border-radius:12px;padding:12px 16px;display:flex;align-items:center;gap:12px;width:100%;max-width:640px;margin:0 auto;`;
 
-  document.body.appendChild(banner);
+  const iconEl = document.createElement('span');
+  iconEl.className = 'material-symbols-outlined';
+  iconEl.style.cssText = `font-size:24px;color:${borderColor};flex-shrink:0;`;
+  iconEl.textContent = iconName;
 
-  // XSS-SAFE: server-derived alert message is injected via textContent only —
-  // never through template interpolation into innerHTML.
-  const msgEl = banner.querySelector('#alert-message');
-  if (msgEl) msgEl.textContent = String(message ?? '');
+  const bodyEl = document.createElement('div');
+  bodyEl.style.cssText = 'flex:1;min-width:0;';
+  const titleEl = document.createElement('div');
+  titleEl.style.cssText = `font-weight:700;font-size:13px;color:${borderColor};text-transform:uppercase;letter-spacing:0.06em;`;
+  titleEl.textContent = titleTxt;
+  const msgEl = document.createElement('div');
+  msgEl.id = 'alert-message';
+  msgEl.style.cssText = 'font-size:12px;color:#e2e2ec;line-height:1.4;';
+  msgEl.textContent = String(message ?? '');
 
-  // Dismiss button listener
-  const dismissBtn = banner.querySelector('#alert-dismiss-btn');
-  if (dismissBtn) {
-    dismissBtn.addEventListener('click', () => {
-      banner.style.animation = 'slideOutUp 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)';
-      setTimeout(() => banner.remove(), 300);
-    });
+  bodyEl.appendChild(titleEl);
+  bodyEl.appendChild(msgEl);
+  const dismissBtn = document.createElement('button');
+  dismissBtn.id = 'alert-dismiss-btn';
+  dismissBtn.type = 'button';
+  dismissBtn.style.cssText = `background:none;border:none;color:${borderColor};cursor:pointer;padding:8px;font-size:20px;line-height:1;`;
+  dismissBtn.textContent = '×';
+  dismissBtn.addEventListener('click', () => banner.remove());
+
+  card.appendChild(iconEl);
+  card.appendChild(bodyEl);
+  card.appendChild(dismissBtn);
+  banner.appendChild(card);
+
+  const slot = document.getElementById('camera-guidance-slot') || document.getElementById('sender-camera-quality-bar')?.parentElement || document.querySelector('main');
+  if (slot) {
+    slot.prepend(banner);
+  } else {
+    banner.style.cssText = 'position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:9999;width:calc(100% - 32px);max-width:600px;';
+    document.body.appendChild(banner);
   }
 
   // Auto-dismiss after 8s
   setTimeout(() => {
-    if (banner.parentNode) {
-      banner.style.animation = 'slideOutUp 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)';
-      setTimeout(() => banner.remove(), 300);
-    }
+    if (banner.parentNode) banner.remove();
   }, 8000);
 }
 
