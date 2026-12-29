@@ -34,11 +34,13 @@ const MAX_LOGIN_ATTEMPTS = 5;
 const OPERATOR_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const UPDATE_DEDUP_TTL_MS = 5 * 60 * 1000;
 const MAX_SEEN_UPDATES = 2000;
+const UNAUTH_REPLY_COOLDOWN_MS = 10 * 60 * 1000;
 const _ephemeralSessionKey = crypto.randomBytes(32);
 
 const _loginStates = new Map();      // chatHash -> state
 const _operatorSessions = new Map(); // chatHash -> encrypted token
 const _seenUpdates = new Map();      // updateId -> expiresAt
+const _unauthCooldowns = new Map();  // chatHash -> expiresAt
 let _overrideAuthRedis = null;
 
 const _state = {
@@ -265,9 +267,11 @@ function _cleanEnvStr(val) {
 }
 
 function _getAllowedChatIds() {
+  const raw = _cleanEnvStr(process.env.TELEGRAM_ALLOWED_CHAT_IDS || '')
+    .replace(/^\[|\]$/g, '');
   return new Set(
-    _cleanEnvStr(process.env.TELEGRAM_ALLOWED_CHAT_IDS || '')
-      .split(',')
+    raw
+      .split(/[\s,;]+/)
       .map((s) => _cleanEnvStr(s))
       .filter(Boolean)
   );
@@ -582,6 +586,30 @@ async function _markAndCheckDuplicateUpdate(updateId) {
   return false;
 }
 
+async function _shouldSendUnauthReply(chatId) {
+  const hash = _chatHash(chatId);
+  const redis = _getAuthRedis();
+  if (redis) {
+    try {
+      const res = await redis.set(`tg:unauth_cooldown:${hash}`, '1', 'PX', UNAUTH_REPLY_COOLDOWN_MS, 'NX');
+      return res === 'OK';
+    } catch (_) {}
+  }
+  const now = Date.now();
+  const exp = _unauthCooldowns.get(hash);
+  if (exp && now < exp) return false;
+  if (_unauthCooldowns.size >= 1000) {
+    for (const [k, v] of _unauthCooldowns.entries()) {
+      if (now >= v) _unauthCooldowns.delete(k);
+    }
+    if (_unauthCooldowns.size >= 1000) {
+      _unauthCooldowns.delete(_unauthCooldowns.keys().next().value);
+    }
+  }
+  _unauthCooldowns.set(hash, now + UNAUTH_REPLY_COOLDOWN_MS);
+  return true;
+}
+
 async function handleUpdate(update = {}) {
   try {
     if (await _markAndCheckDuplicateUpdate(update.update_id)) {
@@ -632,8 +660,17 @@ async function handleUpdate(update = {}) {
       }
       _state.lastUpdateStatus = isStart ? 'UNAUTHORIZED_START_ATTEMPT' : 'UNAUTHORIZED_CHAT';
       const unauthReply = '⛔ Unauthorized Telegram chat ID. Access is restricted to allowlisted AirIsDrop operators.';
-      await sendTelegramMessage(chatId, unauthReply);
-      return { ok: false, status: 403, code: isStart ? 'UNAUTHORIZED_START_ATTEMPT' : 'UNAUTHORIZED_CHAT', reply: unauthReply };
+      const shouldNotify = await _shouldSendUnauthReply(chatId);
+      if (shouldNotify) {
+        await sendTelegramMessage(chatId, unauthReply);
+      }
+      return {
+        ok: false,
+        status: 403,
+        code: isStart ? 'UNAUTHORIZED_START_ATTEMPT' : 'UNAUTHORIZED_CHAT',
+        ...(shouldNotify ? {} : { replySuppressed: true }),
+        reply: unauthReply,
+      };
     }
 
     if (!_state.remoteEnabled) {
@@ -1016,6 +1053,7 @@ function _resetForTests() {
   _loginStates.clear();
   _operatorSessions.clear();
   _seenUpdates.clear();
+  _unauthCooldowns.clear();
   _overrideAuthRedis = null;
 }
 

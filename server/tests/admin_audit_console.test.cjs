@@ -1089,6 +1089,20 @@ async function run() {
       assert.strictEqual(rRedisExpired.body.deduplicated, undefined);
       telegramBridge._setAuthRedisForTests(null);
 
+      // 2g) Per-chat unauthorized reply cooldown prevents 400+ retry flood & flexible allowlist parsing
+      telegramBridge._resetForTests();
+      process.env.TELEGRAM_ALLOWED_CHAT_IDS = ' 999001 ; 999002 ';
+      assert.strictEqual(telegramBridge.isChatAuthorized('999002'), true);
+      const rUnauth1 = mockRes();
+      await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { update_id: 660001, message: { chat: { id: 777123 }, text: '/start' } } }, rUnauth1);
+      assert.strictEqual(rUnauth1.statusCode, 403);
+      const rUnauth2 = mockRes();
+      await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { update_id: 660002, message: { chat: { id: 777123 }, text: '/start' } } }, rUnauth2);
+      assert.strictEqual(rUnauth2.statusCode, 403);
+      // Second distinct update_id within 10m cooldown is suppressed from sending another Telegram message
+      const resDirect2 = await telegramBridge.handleUpdate({ update_id: 660003, message: { chat: { id: 777123 }, text: '/start' } });
+      assert.strictEqual(resDirect2.replySuppressed, true);
+
       // 3) Mobile viewport CSS & attribution UI checks
       const rootDir = path.join(__dirname, '..', '..');
       const adminCss = fs.readFileSync(path.join(rootDir, 'public', 'css', 'admin-console.css'), 'utf8');
@@ -2272,6 +2286,20 @@ async function run() {
       assert.strictEqual(rRedisExpired.statusCode, 200);
       assert.strictEqual(rRedisExpired.body.deduplicated, undefined);
       telegramBridge._setAuthRedisForTests(null);
+
+      // 2g) Per-chat unauthorized reply cooldown prevents 400+ retry flood & flexible allowlist parsing
+      telegramBridge._resetForTests();
+      process.env.TELEGRAM_ALLOWED_CHAT_IDS = ' 999001 ; 999002 ';
+      assert.strictEqual(telegramBridge.isChatAuthorized('999002'), true);
+      const rUnauth1 = mockRes();
+      await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { update_id: 660001, message: { chat: { id: 777123 }, text: '/start' } } }, rUnauth1);
+      assert.strictEqual(rUnauth1.statusCode, 403);
+      const rUnauth2 = mockRes();
+      await whHandler({ headers: { 'x-telegram-bot-api-secret-token': 'tg-unit-secret-32chars' }, body: { update_id: 660002, message: { chat: { id: 777123 }, text: '/start' } } }, rUnauth2);
+      assert.strictEqual(rUnauth2.statusCode, 403);
+      // Second distinct update_id within 10m cooldown is suppressed from sending another Telegram message
+      const resDirect2 = await telegramBridge.handleUpdate({ update_id: 660003, message: { chat: { id: 777123 }, text: '/start' } });
+      assert.strictEqual(resDirect2.replySuppressed, true);
 
       // 3) Mobile viewport CSS & attribution UI checks
       const rootDir = path.join(__dirname, '..', '..');
