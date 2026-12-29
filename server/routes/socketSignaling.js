@@ -356,7 +356,7 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
       socket.sessionId = sessionId;
       socket.role      = role;
 
-      // Update session index
+      // Update session index & sync cross-pod Redis presence (F-04)
       if (!_sessions.has(sessionId)) {
         _sessions.set(sessionId, {
           senderId:     role === 'sender'   ? socket.id : null,
@@ -369,6 +369,19 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
         const sess = _sessions.get(sessionId);
         if (role === 'sender')   sess.senderId   = socket.id;
         if (role === 'receiver') sess.receiverId = socket.id;
+      }
+      if (redisPub && redisPub.status === 'ready') {
+        const sessSnap = _sessions.get(sessionId);
+        redisPub.set(
+          `${SESSION_PRESENCE_PREFIX}${sessionId}`,
+          JSON.stringify({
+            senderId: sessSnap.senderId,
+            receiverId: sessSnap.receiverId,
+            createdAt: sessSnap.createdAt,
+          }),
+          'EX',
+          SESSION_TTL_SECONDS
+        ).catch(() => {});
       }
 
       socket.emit('session_joined', { sessionId, role, socketId: socket.id });
@@ -421,9 +434,9 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
 
     // ── EVENT: sdp_offer ──────────────────────────────────────────────────
     // Sender → Receiver: relay the SDP offer
-    socket.on('sdp_offer', ({ sessionId, sdp } = {}) => {
+    socket.on('sdp_offer', async ({ sessionId, sdp } = {}) => {
       if (!_checkTokenExpiry(socket)) return;
-      if (!_validateSessionAccess(socket, sessionId, 'sender')) return;
+      if (!(await _validateSessionAccessAsync(socket, sessionId, 'sender'))) return;
 
       const start = Date.now();
       const offerPayload = { sessionId, sdp, fromSocketId: socket.id };
@@ -435,9 +448,9 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
 
     // ── EVENT: sdp_answer ─────────────────────────────────────────────────
     // Receiver → Sender: relay the SDP answer
-    socket.on('sdp_answer', ({ sessionId, sdp } = {}) => {
+    socket.on('sdp_answer', async ({ sessionId, sdp } = {}) => {
       if (!_checkTokenExpiry(socket)) return;
-      if (!_validateSessionAccess(socket, sessionId, 'receiver')) return;
+      if (!(await _validateSessionAccessAsync(socket, sessionId, 'receiver'))) return;
 
       const start = Date.now();
       socket.to(sessionId).emit('sdp_answer', { sessionId, sdp, fromSocketId: socket.id });
@@ -446,11 +459,14 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
 
     // ── EVENT: ice_candidate ──────────────────────────────────────────────
     // Either peer: relay ICE candidate (batched for throughput)
-    socket.on('ice_candidate', ({ sessionId, candidate } = {}) => {
+    socket.on('ice_candidate', async ({ sessionId, candidate } = {}) => {
       if (!_checkTokenExpiry(socket)) return;
       if (!sessionId || !candidate) return;
 
-      const sess = _sessions.get(sessionId);
+      let sess = _sessions.get(sessionId);
+      if (!sess && (await _hydrateSessionFromRedis(sessionId))) {
+        sess = _sessions.get(sessionId);
+      }
       if (!sess) {
         return socket.emit('error', { code: 'SESSION_NOT_FOUND', message: `Session ${sessionId} not found` });
       }
@@ -700,7 +716,26 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
 
   // ── Internal helpers ───────────────────────────────────────────────────
 
-  function _validateSessionAccess(socket, sessionId, expectedRole) {
+  async function _hydrateSessionFromRedis(sessionId) {
+    if (_sessions.has(sessionId)) return true;
+    if (!redisPub || redisPub.status !== 'ready') return false;
+    try {
+      const raw = await redisPub.get(`${SESSION_PRESENCE_PREFIX}${sessionId}`);
+      if (!raw) return false;
+      const parsed = JSON.parse(raw);
+      _sessions.set(sessionId, {
+        senderId: parsed.senderId || null,
+        receiverId: parsed.receiverId || null,
+        createdAt: parsed.createdAt || Date.now(),
+        candidateCount: 0,
+      });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async function _validateSessionAccessAsync(socket, sessionId, expectedRole) {
     if (!sessionId || socket.sessionId !== sessionId) {
       socket.emit('error', { code: 'SESSION_MISMATCH', message: 'Session ID mismatch' });
       return false;
@@ -709,7 +744,7 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
       socket.emit('error', { code: 'ROLE_MISMATCH', message: `Expected role ${expectedRole}` });
       return false;
     }
-    if (!_sessions.has(sessionId)) {
+    if (!_sessions.has(sessionId) && !(await _hydrateSessionFromRedis(sessionId))) {
       socket.emit('error', { code: 'SESSION_NOT_FOUND', message: `Session ${sessionId} not found` });
       return false;
     }
@@ -719,6 +754,9 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
   function _destroySession(sessionId) {
     _cleanupIceBatch(sessionId);
     _sessions.delete(sessionId);
+    if (redisPub && redisPub.status === 'ready') {
+      redisPub.del(`${SESSION_PRESENCE_PREFIX}${sessionId}`).catch(() => {});
+    }
     // BUG-013 FIX: Clean up any pending (pre-join) ICE candidate buffers for this session
     for (const role of ['sender', 'receiver']) {
       _pendingCandidates.delete(`${sessionId}:${role}:pending`);

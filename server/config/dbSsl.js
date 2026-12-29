@@ -116,10 +116,14 @@ function resolveDbSslConfig(env = process.env) {
     if (hasCa) {
       rejectUnauthorized = true;
     } else {
+      const strictSsl = cleanEnv(env.DB_SSL_STRICT).toLowerCase() === 'true';
+      if (isProd && strictSsl) {
+        throw new Error('[dbSsl] DB_SSL_STRICT=true in production requires DB_SSL_CA_PEM or DB_SSL_CA_PATH.');
+      }
       if (isProd) {
         console.warn(
           '[dbSsl] WARNING: TLS enabled in production without DB_SSL_CA_PEM/DB_SSL_CA_PATH; ' +
-          'set DB_SSL_CA_PEM or DB_SSL_CA_PATH to enforce strict certificate verification.'
+          'set DB_SSL_CA_PEM (Aiven ca.pem) in Render Environment to enforce strict certificate verification.'
         );
       }
       rejectUnauthorized = false;

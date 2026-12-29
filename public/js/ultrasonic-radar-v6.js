@@ -495,10 +495,13 @@ function updateRadarUI() {
   const senderList = panel.querySelector('.radar-senders-list');
   if (!senderList) return;
 
-  senderList.innerHTML = '';
+  while (senderList.firstChild) senderList.removeChild(senderList.firstChild);
 
   if (receiverRadarState.nearestSenders.length === 0) {
-    senderList.innerHTML = '<div class="text-on-surface-variant text-center py-4">No senders detected</div>';
+    const emptyEl = document.createElement('div');
+    emptyEl.className = 'text-on-surface-variant text-center py-4';
+    emptyEl.textContent = 'No senders detected';
+    senderList.appendChild(emptyEl);
     return;
   }
 
@@ -510,24 +513,35 @@ function updateRadarUI() {
     item.className =
       'flex items-center justify-between p-3 rounded-lg bg-surface-container-highest border border-outline-variant/40 hover:border-primary-container/60 cursor-pointer transition-all';
 
-    item.innerHTML = `
-      <div class="flex-1">
-        <div class="text-body-md font-semibold text-on-surface">${sender.id.substring(7, 15)}</div>
-        <div class="text-body-sm text-on-surface-variant">
-          <span class="material-symbols-outlined text-[14px] align-text-bottom">near_me</span>
-          ${sender.distance.toFixed(1)}m • ${sender.frequency.toFixed(0)} Hz
-        </div>
-      </div>
-      <button class="px-3 py-1 rounded-lg bg-primary-container text-on-primary-container font-label-sm hover:brightness-110 transition-all radar-connect-btn" data-sender-id="${sender.id}">
-        Connect
-      </button>
-    `;
+    const infoWrap = document.createElement('div');
+    infoWrap.className = 'flex-1';
 
-    // Connect button handler
-    item.querySelector('.radar-connect-btn').addEventListener('click', () => {
+    const titleEl = document.createElement('div');
+    titleEl.className = 'text-body-md font-semibold text-on-surface';
+    titleEl.textContent = String(sender.id || '').substring(7, 15);
+
+    const metaEl = document.createElement('div');
+    metaEl.className = 'text-body-sm text-on-surface-variant';
+    const iconEl = document.createElement('span');
+    iconEl.className = 'material-symbols-outlined text-[14px] align-text-bottom';
+    iconEl.textContent = 'near_me';
+    metaEl.appendChild(iconEl);
+    metaEl.appendChild(document.createTextNode(` ${Number(sender.distance || 0).toFixed(1)}m • ${Number(sender.frequency || 0).toFixed(0)} Hz`));
+
+    infoWrap.appendChild(titleEl);
+    infoWrap.appendChild(metaEl);
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'px-3 py-1 rounded-lg bg-primary-container text-on-primary-container font-label-sm hover:brightness-110 transition-all radar-connect-btn';
+    btn.dataset.senderId = String(sender.id || '');
+    btn.textContent = 'Connect';
+    btn.addEventListener('click', () => {
       onRadarSenderSelected(sender);
     });
 
+    item.appendChild(infoWrap);
+    item.appendChild(btn);
     senderList.appendChild(item);
   });
 }

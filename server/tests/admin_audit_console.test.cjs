@@ -1112,6 +1112,44 @@ async function run() {
       assert.ok(adminCss.includes('.admin-prompt-card') && adminCss.includes('min-width: 0') && adminCss.includes('.admin-copy-btn'));
       assert.ok(adminJs.includes('Telegram Bot Liveness & Who Started It'));
       assert.ok(adminJs.includes('function renderPromptBox') && adminJs.includes('admin-copy-btn'));
+
+      // 2h) Torture-audit remediation checks (F-01..F-07)
+      const transferSrc = fs.readFileSync(path.join(rootDir, 'server', 'routes', 'transferRoutes.js'), 'utf8');
+      assert.ok(transferSrc.includes('link:revoked:') && transferSrc.includes('es.status AS session_status'), 'F-01: GET /link/:token must enforce DB + Redis revocation');
+      assert.ok(transferSrc.includes("AND status = 'STAGED'") && transferSrc.includes('SESSION_STATE_CONFLICT'), 'F-05: POST /grab must enforce atomic CAS state guard');
+
+      const radarSrc = fs.readFileSync(path.join(rootDir, 'public', 'js', 'ultrasonic-radar-v6.js'), 'utf8');
+      assert.ok(!radarSrc.includes('item.innerHTML') && radarSrc.includes('dataset.senderId'), 'F-02: ultrasonic-radar-v6.js must avoid innerHTML sink');
+
+      const tokenBlacklist = require('../services/tokenBlacklist');
+      await assert.rejects(
+        () => tokenBlacklist.isTokenRevoked('jti-fail-closed-test', { failClosed: true }),
+        (e) => e && e.code === 'REVOCATION_CHECK_UNAVAILABLE',
+        'F-03: isTokenRevoked(failClosed=true) must reject when Redis unavailable'
+      );
+
+      const sigSrc = fs.readFileSync(path.join(rootDir, 'server', 'routes', 'socketSignaling.js'), 'utf8');
+      assert.ok(sigSrc.includes('_hydrateSessionFromRedis') && sigSrc.includes('SESSION_PRESENCE_PREFIX'), 'F-04: socketSignaling must hydrate cross-pod presence from Redis');
+
+      assert.throws(
+        () => dbSsl.resolveDbSslConfig({ NODE_ENV: 'production', DB_SSL: 'true', DB_SSL_STRICT: 'true' }),
+        /DB_SSL_STRICT=true/,
+        'F-06: DB_SSL_STRICT=true in production without CA must fail closed'
+      );
+
+      // F-07: Telegram remoteEnabled persists & hydrates via Redis
+      const tgStore = new Map();
+      telegramBridge._setAuthRedisForTests({
+        async get(k) { return tgStore.get(k) || null; },
+        async set(k, v) { tgStore.set(k, String(v)); return 'OK'; },
+        async del(k) { return tgStore.delete(k) ? 1 : 0; },
+      });
+      telegramBridge.setTelegramRemoteEnabled(false, 'unit_op');
+      await new Promise((r) => setTimeout(r, 10));
+      assert.strictEqual(tgStore.get('tg:remote_enabled'), '0');
+      const liveSt = await telegramBridge.getBotLivenessStatus();
+      assert.strictEqual(liveSt.remoteEnabled, false);
+      telegramBridge._setAuthRedisForTests(null);
     } finally {
       obs._resetForTests();
       telegramBridge._resetForTests();
@@ -2310,6 +2348,44 @@ async function run() {
       assert.ok(adminCss.includes('.admin-prompt-card') && adminCss.includes('min-width: 0') && adminCss.includes('.admin-copy-btn'));
       assert.ok(adminJs.includes('Telegram Bot Liveness & Who Started It'));
       assert.ok(adminJs.includes('function renderPromptBox') && adminJs.includes('admin-copy-btn'));
+
+      // 2h) Torture-audit remediation checks (F-01..F-07)
+      const transferSrc = fs.readFileSync(path.join(rootDir, 'server', 'routes', 'transferRoutes.js'), 'utf8');
+      assert.ok(transferSrc.includes('link:revoked:') && transferSrc.includes('es.status AS session_status'), 'F-01: GET /link/:token must enforce DB + Redis revocation');
+      assert.ok(transferSrc.includes("AND status = 'STAGED'") && transferSrc.includes('SESSION_STATE_CONFLICT'), 'F-05: POST /grab must enforce atomic CAS state guard');
+
+      const radarSrc = fs.readFileSync(path.join(rootDir, 'public', 'js', 'ultrasonic-radar-v6.js'), 'utf8');
+      assert.ok(!radarSrc.includes('item.innerHTML') && radarSrc.includes('dataset.senderId'), 'F-02: ultrasonic-radar-v6.js must avoid innerHTML sink');
+
+      const tokenBlacklist = require('../services/tokenBlacklist');
+      await assert.rejects(
+        () => tokenBlacklist.isTokenRevoked('jti-fail-closed-test', { failClosed: true }),
+        (e) => e && e.code === 'REVOCATION_CHECK_UNAVAILABLE',
+        'F-03: isTokenRevoked(failClosed=true) must reject when Redis unavailable'
+      );
+
+      const sigSrc = fs.readFileSync(path.join(rootDir, 'server', 'routes', 'socketSignaling.js'), 'utf8');
+      assert.ok(sigSrc.includes('_hydrateSessionFromRedis') && sigSrc.includes('SESSION_PRESENCE_PREFIX'), 'F-04: socketSignaling must hydrate cross-pod presence from Redis');
+
+      assert.throws(
+        () => dbSsl.resolveDbSslConfig({ NODE_ENV: 'production', DB_SSL: 'true', DB_SSL_STRICT: 'true' }),
+        /DB_SSL_STRICT=true/,
+        'F-06: DB_SSL_STRICT=true in production without CA must fail closed'
+      );
+
+      // F-07: Telegram remoteEnabled persists & hydrates via Redis
+      const tgStore = new Map();
+      telegramBridge._setAuthRedisForTests({
+        async get(k) { return tgStore.get(k) || null; },
+        async set(k, v) { tgStore.set(k, String(v)); return 'OK'; },
+        async del(k) { return tgStore.delete(k) ? 1 : 0; },
+      });
+      telegramBridge.setTelegramRemoteEnabled(false, 'unit_op');
+      await new Promise((r) => setTimeout(r, 10));
+      assert.strictEqual(tgStore.get('tg:remote_enabled'), '0');
+      const liveSt = await telegramBridge.getBotLivenessStatus();
+      assert.strictEqual(liveSt.remoteEnabled, false);
+      telegramBridge._setAuthRedisForTests(null);
     } finally {
       obs._resetForTests();
       telegramBridge._resetForTests();

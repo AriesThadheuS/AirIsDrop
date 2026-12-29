@@ -283,6 +283,34 @@ const PLAN_LIMITS = {
 };
 const _inFlightQuotaByUser = new Map();
 const _revokedSessions = new Set();
+
+function _getTransferRedis() {
+  if (process.env.REDIS_ENABLED !== 'true') return null;
+  try {
+    const srv = require('../server');
+    if (srv && srv._redisPub && srv._redisPub.status === 'ready') return srv._redisPub;
+  } catch (_) {}
+  return null;
+}
+
+async function _markSessionRevokedRedis(sessionId) {
+  const redis = _getTransferRedis();
+  if (!redis) return;
+  try {
+    await redis.set(`link:revoked:${sessionId}`, '1', 'EX', 86400);
+  } catch (_) {}
+}
+
+async function _isSessionRevokedRedis(sessionId) {
+  const redis = _getTransferRedis();
+  if (!redis) return false;
+  try {
+    const val = await redis.get(`link:revoked:${sessionId}`);
+    return val === '1';
+  } catch (_) {
+    return false;
+  }
+}
 // Default to FREE if plan_tier is unrecognised / null
 const _planLimits = (tier) => PLAN_LIMITS[tier] || PLAN_LIMITS['FREE'];
 
@@ -1377,38 +1405,45 @@ router.post('/grab', verifyToken, biometricLimiter, async (req, res) => {
 
       if (isProGrab) {
         proWindowExpiresAt = await _registerProWindow(stagingSessionId, effectiveGrabTier, PRO_WINDOW_MS);
-        // Persist to DB so other server processes and /pending-grabs can read it
-        await pool.execute(
+        // F-05: Atomic state guard — allow initial STAGED -> GRABBED or controlled PRO window refresh
+        const [proUpdateRes] = await pool.execute(
           `UPDATE encrypted_sessions
            SET status = 'GRABBED', sender_verified = TRUE,
                sender_plan_tier = ?,
                pro_window_started_at = NOW(),
                pro_window_expires_at = DATE_ADD(NOW(), INTERVAL 60 SECOND),
                updated_at = NOW()
-           WHERE session_id = ? AND sender_id = ?`,
+           WHERE session_id = ? AND sender_id = ? AND status IN ('STAGED', 'GRABBED')`,
           [effectiveGrabTier, stagingSessionId, senderUserId]
         );
+        if (proUpdateRes.affectedRows === 0) {
+          const [existsRows] = await pool.execute(
+            `SELECT status FROM encrypted_sessions WHERE session_id = ? AND sender_id = ? LIMIT 1`,
+            [stagingSessionId, senderUserId]
+          );
+          if (existsRows.length > 0) {
+            return err(res, 409, 'SESSION_STATE_CONFLICT', `Cannot grab session in state ${existsRows[0].status}`);
+          }
+          return err(res, 404, 'SESSION_NOT_FOUND', 'Staging session not found or not owned by sender');
+        }
       } else {
+        // F-05: Atomic CAS guard — only STAGED sessions may transition to GRABBED
         const [updateResult] = await pool.execute(
           `UPDATE encrypted_sessions
            SET status = 'GRABBED', sender_verified = TRUE,
                sender_plan_tier = ?,
                updated_at = NOW()
-           WHERE session_id = ? AND sender_id = ?`,
+           WHERE session_id = ? AND sender_id = ? AND status = 'STAGED'`,
           [effectiveGrabTier, stagingSessionId, senderUserId]
         );
         if (updateResult.affectedRows === 0) {
-          return err(res, 404, 'SESSION_NOT_FOUND', 'Staging session not found or not owned by sender');
-        }
-      }
-
-      // Verify update succeeded for PRO path
-      if (isProGrab) {
-        const [proUpdateCheck] = await pool.execute(
-          `SELECT session_id FROM encrypted_sessions WHERE session_id = ? AND sender_id = ? AND status = 'GRABBED'`,
-          [stagingSessionId, senderUserId]
-        );
-        if (proUpdateCheck.length === 0) {
+          const [existsRows] = await pool.execute(
+            `SELECT status FROM encrypted_sessions WHERE session_id = ? AND sender_id = ? LIMIT 1`,
+            [stagingSessionId, senderUserId]
+          );
+          if (existsRows.length > 0) {
+            return err(res, 409, 'SESSION_STATE_CONFLICT', `Cannot grab session in state ${existsRows[0].status}`);
+          }
           return err(res, 404, 'SESSION_NOT_FOUND', 'Staging session not found or not owned by sender');
         }
       }
@@ -3093,10 +3128,12 @@ router.get('/link/:token', verifyToken, async (req, res) => {
 
     const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
     const [rows] = await pool.execute(
-      `SELECT session_id, file_name, mime_type, file_size_bytes, file_md5,
-              encrypted_payload, iv_b64, key_id, expires_at, download_count, max_downloads
-       FROM encrypted_file_links
-       WHERE token_hash = ?
+      `SELECT efl.session_id, efl.file_name, efl.mime_type, efl.file_size_bytes, efl.file_md5,
+              efl.encrypted_payload, efl.iv_b64, efl.key_id, efl.expires_at, efl.download_count, efl.max_downloads,
+              es.status AS session_status
+       FROM encrypted_file_links efl
+       LEFT JOIN encrypted_sessions es ON es.session_id = efl.session_id
+       WHERE efl.token_hash = ?
        LIMIT 1`,
       [tokenHash]
     );
@@ -3106,7 +3143,11 @@ router.get('/link/:token', verifyToken, async (req, res) => {
     }
 
     const link = rows[0];
-    if (_revokedSessions.has(link.session_id)) {
+    if (
+      _revokedSessions.has(link.session_id) ||
+      link.session_status === 'REVOKED' ||
+      (await _isSessionRevokedRedis(link.session_id))
+    ) {
       return err(res, 410, 'LINK_REVOKED', 'This encrypted share link has been revoked');
     }
     if (link.expires_at && new Date(link.expires_at) < new Date()) {
@@ -3163,6 +3204,7 @@ router.post('/link/:sessionId/revoke', verifyToken, async (req, res) => {
       return err(res, 403, 'FORBIDDEN', 'Only the session owner may revoke this share link');
     }
     _revokedSessions.add(sessionId);
+    await _markSessionRevokedRedis(sessionId);
     await pool.execute(
       `UPDATE encrypted_sessions SET status = 'REVOKED', updated_at = NOW() WHERE session_id = ? AND sender_id = ?`,
       [sessionId, userId]

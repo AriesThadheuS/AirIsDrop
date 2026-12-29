@@ -202,8 +202,9 @@ async function revokeAllUserTokens(userId, reason = 'cascade-revocation', expire
  * Check if a token is revoked
  * P0 FIX: Checks memory first (fastest), then Redis
  */
-async function isTokenRevoked(jti) {
+async function isTokenRevoked(jti, options = {}) {
   if (!jti) return false;
+  const failClosed = Boolean(options.failClosed || process.env.FAIL_CLOSED_REVOCATION === 'true');
 
   // Check memory cache first (fastest path, always available)
   if (memoryFallback.has(jti)) {
@@ -219,19 +220,43 @@ async function isTokenRevoked(jti) {
   if (isRedisConnected) {
     try {
       const key = `p2p:revoked:jti:${jti}`;
-      const val = await Promise.race([client.get(key), new Promise(function(r) { setTimeout(function() { r(null); }, 500); })]); // V10 BE FIX: 500ms timeout prevents Redis hang
+      const TIMEOUT_SENTINEL = Symbol('REDIS_TIMEOUT');
+      const val = await Promise.race([
+        client.get(key),
+        new Promise((r) => setTimeout(() => r(TIMEOUT_SENTINEL), 500)),
+      ]);
+
+      if (val === TIMEOUT_SENTINEL) {
+        if (failClosed) {
+          const err = new Error('Revocation check timed out');
+          err.code = 'REVOCATION_CHECK_UNAVAILABLE';
+          throw err;
+        }
+        return memoryFallback.has(jti);
+      }
 
       if (val === null) {
-        // Double-check memory (race condition safety)
         return memoryFallback.has(jti);
       }
 
       return true;
     } catch (err) {
+      if (err && err.code === 'REVOCATION_CHECK_UNAVAILABLE') throw err;
       isRedisConnected = false;
-      console.warn('[tokenBlacklist] Redis read failed, checking memory fallback:', err.message);
+      console.warn('[tokenBlacklist] Redis read failed, checking memory fallback:', formatRedisError(err));
+      if (failClosed) {
+        const fcErr = new Error('Revocation backend unavailable');
+        fcErr.code = 'REVOCATION_CHECK_UNAVAILABLE';
+        throw fcErr;
+      }
       return memoryFallback.has(jti);
     }
+  }
+
+  if (failClosed) {
+    const fcErr = new Error('Revocation backend unavailable');
+    fcErr.code = 'REVOCATION_CHECK_UNAVAILABLE';
+    throw fcErr;
   }
 
   // Redis unavailable: use only memory cache

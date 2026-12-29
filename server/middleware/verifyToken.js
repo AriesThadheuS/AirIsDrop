@@ -152,7 +152,12 @@ const verifyToken = async (req, res, next) => {
         // Check revocation list (Redis)
         const tokenBlacklist = require('../services/tokenBlacklist');
         if (preview && preview.jti) {
-          const isRevoked = await tokenBlacklist.isTokenRevoked(preview.jti);
+          const failClosed = Boolean(
+            process.env.FAIL_CLOSED_REVOCATION === 'true' ||
+            String(req.originalUrl || '').startsWith('/api/admin') ||
+            String(req.path || '').includes('/revoke')
+          );
+          const isRevoked = await tokenBlacklist.isTokenRevoked(preview.jti, { failClosed });
           if (isRevoked) {
             return res.status(401).json({
               error: 'Unauthorized',
@@ -192,7 +197,12 @@ const verifyToken = async (req, res, next) => {
     // Check revocation list for self-signed tokens too
     if (req.user && req.user.tokenId) {
       const tokenBlacklist = require('../services/tokenBlacklist');
-      const isRevoked = await tokenBlacklist.isTokenRevoked(req.user.tokenId);
+      const failClosed = Boolean(
+        process.env.FAIL_CLOSED_REVOCATION === 'true' ||
+        String(req.originalUrl || '').startsWith('/api/admin') ||
+        String(req.path || '').includes('/revoke')
+      );
+      const isRevoked = await tokenBlacklist.isTokenRevoked(req.user.tokenId, { failClosed });
       if (isRevoked) {
         return res.status(401).json({
           error: 'Unauthorized',
@@ -205,6 +215,13 @@ const verifyToken = async (req, res, next) => {
     return next();
 
   } catch (err) {
+    if (err && err.code === 'REVOCATION_CHECK_UNAVAILABLE') {
+      return res.status(503).json({
+        error: 'Service Unavailable',
+        detail: 'Token revocation check temporarily unavailable.',
+        code: 'REVOCATION_CHECK_UNAVAILABLE',
+      });
+    }
     const isFirebaseError = err.code && err.code.startsWith('auth/');
     const isJWTError      = err.name === 'JsonWebTokenError' || err.name === 'TokenExpiredError';
 

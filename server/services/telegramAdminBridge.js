@@ -324,6 +324,7 @@ function getTelegramStatus() {
 }
 
 async function getBotLivenessStatus() {
+  await _hydrateRemoteEnabled();
   const token = _cleanEnvStr(process.env.TELEGRAM_BOT_TOKEN || '');
   if (token && process.env.NODE_ENV !== 'test') {
     const [meRes, whRes] = await Promise.all([
@@ -343,10 +344,30 @@ async function getBotLivenessStatus() {
   return getTelegramStatus();
 }
 
+async function _persistRemoteEnabled(enabled) {
+  const redis = _getAuthRedis();
+  if (!redis) return;
+  try {
+    await redis.set('tg:remote_enabled', enabled ? '1' : '0');
+  } catch (_) {}
+}
+
+async function _hydrateRemoteEnabled() {
+  const redis = _getAuthRedis();
+  if (!redis) return _state.remoteEnabled;
+  try {
+    const val = await redis.get('tg:remote_enabled');
+    if (val === '1') _state.remoteEnabled = true;
+    else if (val === '0') _state.remoteEnabled = false;
+  } catch (_) {}
+  return _state.remoteEnabled;
+}
+
 function setTelegramRemoteEnabled(enabled, actor = 'admin_auditor') {
   _state.remoteEnabled = Boolean(enabled);
   _state.lastUpdatedAt = new Date().toISOString();
   _state.lastUpdatedBy = String(actor || 'admin_auditor');
+  _persistRemoteEnabled(_state.remoteEnabled).catch(() => {});
   deepFlowAgent.emitAuditEvent('telegram_toggle', {
     remoteEnabled: _state.remoteEnabled,
     actor: _state.lastUpdatedBy,
@@ -673,6 +694,7 @@ async function handleUpdate(update = {}) {
       };
     }
 
+    await _hydrateRemoteEnabled();
     if (!_state.remoteEnabled) {
       _state.lastUpdateStatus = 'TELEGRAM_REMOTE_OFF';
       const offReply = '🔒 Telegram Remote Access: OFF (Desktop Monitor Only). Enable it from /admin to resume remote commands.';
