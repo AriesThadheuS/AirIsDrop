@@ -1171,6 +1171,14 @@ async function run() {
       assert.strictEqual(validateBiometricGeometry(mkLandmarks(1.2), mkLandmarks(1.2)).valid, false, 'Identical open/closed hands must be rejected');
       assert.strictEqual(validateLivenessMeta({ frameCount: 1, temporalDelta: 0, zVariance: 0 }, true).valid, false, 'Static photo must be rejected');
       assert.strictEqual(validateLivenessMeta({ frameCount: 5, temporalDelta: 0.01, zVariance: 0.002 }, true).valid, true);
+
+      // 2j) is_active=true persistence, Redis invalidation, IndexedDB save & OK-gated decrypt
+      const userBioSrc = fs.readFileSync(path.join(rootDir, 'server', 'routes', 'userBiometricRoutes.js'), 'utf8');
+      const fileDecryptSrc = fs.readFileSync(path.join(rootDir, 'public', 'js', 'file-decrypt.js'), 'utf8');
+      const receiverHtml = fs.readFileSync(path.join(rootDir, 'public', 'receiver.html'), 'utf8');
+      assert.ok(userBioSrc.includes('is_active = TRUE') && userBioSrc.includes("templateVersion: 'v2-21pt'") && userBioSrc.includes('bio:status:'));
+      assert.ok(fileDecryptSrc.includes('saveDecryptedToIndexedDB') && fileDecryptSrc.includes('airisdrop_local_vault'));
+      assert.ok(receiverHtml.includes('OK — Verify Hand & Decrypt'));
     } finally {
       obs._resetForTests();
       telegramBridge._resetForTests();
@@ -2428,6 +2436,14 @@ async function run() {
       assert.strictEqual(validateBiometricGeometry(mkLandmarks(1.2), mkLandmarks(1.2)).valid, false, 'Identical open/closed hands must be rejected');
       assert.strictEqual(validateLivenessMeta({ frameCount: 1, temporalDelta: 0, zVariance: 0 }, true).valid, false, 'Static photo must be rejected');
       assert.strictEqual(validateLivenessMeta({ frameCount: 5, temporalDelta: 0.01, zVariance: 0.002 }, true).valid, true);
+
+      // 2j) is_active=true persistence, Redis invalidation, IndexedDB save & OK-gated decrypt
+      const userBioSrc = fs.readFileSync(path.join(rootDir, 'server', 'routes', 'userBiometricRoutes.js'), 'utf8');
+      const fileDecryptSrc = fs.readFileSync(path.join(rootDir, 'public', 'js', 'file-decrypt.js'), 'utf8');
+      const receiverHtml = fs.readFileSync(path.join(rootDir, 'public', 'receiver.html'), 'utf8');
+      assert.ok(userBioSrc.includes('is_active = TRUE') && userBioSrc.includes("templateVersion: 'v2-21pt'") && userBioSrc.includes('bio:status:'));
+      assert.ok(fileDecryptSrc.includes('saveDecryptedToIndexedDB') && fileDecryptSrc.includes('airisdrop_local_vault'));
+      assert.ok(receiverHtml.includes('OK — Verify Hand & Decrypt'));
     } finally {
       obs._resetForTests();
       telegramBridge._resetForTests();

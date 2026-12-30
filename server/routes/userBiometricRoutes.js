@@ -311,6 +311,7 @@ router.post('/hand-biometrics', verifyToken, async (req, res) => {
     // The MySQL column landmark_vector is JSON NOT NULL.
     // We store a combined structure so a single row encodes the full biometric.
     const landmarkVector = JSON.stringify({
+      templateVersion: 'v2-21pt',
       handedness:  normalizedHandedness,
       openHand:    openHand.map(lm => [
         parseFloat(lm.x.toFixed(8)),
@@ -358,17 +359,46 @@ router.post('/hand-biometrics', verifyToken, async (req, res) => {
     // orphaned rows. The unique constraint is (user_id, gesture_type).
     const gestureCombinedHash = hash;
 
-    await pool.execute(
-      `INSERT INTO hand_biometrics
-         (user_id, landmark_vector, gesture_type, biometric_cipher_key, cipher_salt)
-       VALUES (?, ?, 'COMBINED_OPEN_FIST', ?, ?)
-       ON DUPLICATE KEY UPDATE
-         landmark_vector = VALUES(landmark_vector),
-         biometric_cipher_key = VALUES(biometric_cipher_key),
-         cipher_salt = VALUES(cipher_salt),
-         updated_at      = CURRENT_TIMESTAMP`,
-      [userId, landmarkVector, keyGenResult.cipherKey, keyGenResult.salt]
-    );
+    try {
+      await pool.execute(
+        `INSERT INTO hand_biometrics
+           (user_id, landmark_vector, gesture_type, biometric_cipher_key, cipher_salt, is_active)
+         VALUES (?, ?, 'COMBINED_OPEN_FIST', ?, ?, TRUE)
+         ON DUPLICATE KEY UPDATE
+           landmark_vector = VALUES(landmark_vector),
+           biometric_cipher_key = VALUES(biometric_cipher_key),
+           cipher_salt = VALUES(cipher_salt),
+           is_active = TRUE,
+           updated_at = CURRENT_TIMESTAMP`,
+        [userId, landmarkVector, keyGenResult.cipherKey, keyGenResult.salt]
+      );
+    } catch (insertErr) {
+      if (String(insertErr.message || '').includes('is_active')) {
+        await pool.execute(
+          `INSERT INTO hand_biometrics
+             (user_id, landmark_vector, gesture_type, biometric_cipher_key, cipher_salt)
+           VALUES (?, ?, 'COMBINED_OPEN_FIST', ?, ?)
+           ON DUPLICATE KEY UPDATE
+             landmark_vector = VALUES(landmark_vector),
+             biometric_cipher_key = VALUES(biometric_cipher_key),
+             cipher_salt = VALUES(cipher_salt),
+             updated_at = CURRENT_TIMESTAMP`,
+          [userId, landmarkVector, keyGenResult.cipherKey, keyGenResult.salt]
+        );
+      } else {
+        throw insertErr;
+      }
+    }
+
+    // Invalidate Redis biometric status cache so stale state cannot linger across pods
+    if (process.env.REDIS_ENABLED === 'true') {
+      try {
+        const srv = require('../server');
+        if (srv && srv._redisPub && srv._redisPub.status === 'ready') {
+          await srv._redisPub.del(`bio:status:${userId}`, `bio:active:${userId}`).catch(() => {});
+        }
+      } catch (_) {}
+    }
 
     // Also store the combined SHA-256 hash + cipher key in users table if columns exist
     try {
@@ -386,8 +416,10 @@ router.post('/hand-biometrics', verifyToken, async (req, res) => {
 
     return res.json({
       success:   true,
+      isActive:  true,
+      templateVersion: 'v2-21pt',
       message:   'Biometrics enrolled successfully',
-      hash:      hash.slice(0, 16) + 'â€¦',  // truncated for logs, never return full hash
+      hash:      hash.slice(0, 16) + '…',  // truncated for logs, never return full hash
       cipherKeyLength: keyGenResult.cipherKey.length,
       timestamp: timestamp || Date.now(),
       handDetected: uniquenessCheck.handDetected,
@@ -423,6 +455,7 @@ router.get('/biometric-status', verifyToken, async (req, res) => {
 
     return res.json({
       enrolled: count > 0,
+      isActive: count > 0,
       gestureCount: count,
       handedness: savedHandedness,
       gestureType: rows[0]?.gesture_type || null,

@@ -66,6 +66,40 @@
     }
   }
 
+  /** Persist decrypted payload in browser IndexedDB (local-only, zero server copy) */
+  async function saveDecryptedToIndexedDB(sessionId, fileName, mimeType, arrayBuffer) {
+    if (typeof indexedDB === 'undefined') return false;
+    try {
+      const db = await new Promise((resolve, reject) => {
+        const req = indexedDB.open('airisdrop_local_vault', 1);
+        req.onupgradeneeded = () => {
+          if (!req.result.objectStoreNames.contains('received_files')) {
+            req.result.createObjectStore('received_files', { keyPath: 'sessionId' });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction('received_files', 'readwrite');
+        tx.objectStore('received_files').put({
+          sessionId: String(sessionId || ''),
+          fileName: String(fileName || 'airisdrop_payload'),
+          mimeType: String(mimeType || 'application/octet-stream'),
+          bytes: arrayBuffer ? arrayBuffer.byteLength : 0,
+          savedAt: new Date().toISOString(),
+          data: arrayBuffer,
+        });
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => reject(tx.error);
+      });
+      db.close();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /** Trigger browser download for a Blob */
   function triggerDownload(blob, fileName) {
     const url = URL.createObjectURL(blob);
@@ -210,7 +244,10 @@
       }
     }
 
-    // ── 5. Build Blob and trigger download ────────────────────────────────
+    // ── 5. Persist locally to IndexedDB + trigger browser download ────────
+    const savedLocally = opts.saveLocal !== false
+      ? await saveDecryptedToIndexedDB(sessionId, fileName, mimeType, mergedPlaintext)
+      : false;
     const blob = new Blob(plaintextParts, { type: mimeType || 'application/octet-stream' });
     triggerDownload(blob, fileName || 'airisdrop_payload');
 
@@ -218,10 +255,11 @@
     cryptoKey = null;
 
     return {
-      ok:        true,
-      fileName:  fileName,
-      mimeType:  mimeType,
-      bytes:     totalBytes,
+      ok:           true,
+      fileName:     fileName,
+      mimeType:     mimeType,
+      bytes:        totalBytes,
+      savedLocally,
     };
   }
 
@@ -229,6 +267,7 @@
   global.AirIsDropFileDecrypt = {
     downloadFromLink,
     extractDekFromHash,
+    saveDecryptedToIndexedDB,
     /** Exposed for unit testing only */
     _b64ToBytes: b64ToBytes,
     _triggerDownload: triggerDownload,

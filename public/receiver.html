@@ -652,32 +652,29 @@ document.addEventListener('DOMContentLoaded', () => {
           };
         }
 
-        // First-time 2-step verification panel visibility
+        // Explicit Sender Attribution + OK Confirmation gate before decrypt/download
         const twoStepPanel = document.getElementById('rx-two-step-panel');
         const twoStepDetails = document.getElementById('rx-2step-details');
         const twoStepRef = document.getElementById('rx-2step-session-ref');
         const confirm2StepBtn = document.getElementById('rx-confirm-2step-btn');
         if (twoStepPanel) {
-          if (!isTrusted) {
-            twoStepPanel.classList.remove('hidden');
-            if (twoStepRef) twoStepRef.textContent = 'Session ' + String(best.stagingSessionId).slice(-8);
-            if (twoStepDetails) twoStepDetails.textContent = `Sender "${window._activeSenderName}" wants to send "${window._activeFileName}" (${sizeStr}). Verify before download.`;
-            if (confirm2StepBtn) {
-              confirm2StepBtn.onclick = async () => {
-                const trustCb = document.getElementById('rx-trust-sender-checkbox');
-                if (trustCb && trustCb.checked) {
-                  window.AirIsDropTrustStore?.trustSender?.(window._activeSenderId, window._activeSenderName);
-                  if (radarTrustBadge) radarTrustBadge.textContent = 'TRUSTED SENDER ✓';
-                  if (revokeBtn) revokeBtn.classList.remove('hidden');
-                }
-                window._active2StepApproved = true;
-                twoStepPanel.classList.add('hidden');
-                window.showToast?.('Sender verified — proceeding to biometric download', 'success');
-                await performUngrab(window._pendingGestureDetail || null);
-              };
-            }
-          } else {
-            twoStepPanel.classList.add('hidden');
+          twoStepPanel.classList.remove('hidden');
+          if (twoStepRef) twoStepRef.textContent = 'Session ' + String(best.stagingSessionId).slice(-8);
+          if (twoStepDetails) twoStepDetails.textContent = `Sender "${window._activeSenderName}" wants to send "${window._activeFileName}" (${sizeStr}). Verify your hand and click OK to decrypt & save locally.`;
+          if (confirm2StepBtn) {
+            confirm2StepBtn.textContent = 'OK — Verify Hand & Decrypt';
+            confirm2StepBtn.onclick = async () => {
+              const trustCb = document.getElementById('rx-trust-sender-checkbox');
+              if (trustCb && trustCb.checked) {
+                window.AirIsDropTrustStore?.trustSender?.(window._activeSenderId, window._activeSenderName);
+                if (radarTrustBadge) radarTrustBadge.textContent = 'TRUSTED SENDER ✓';
+                if (revokeBtn) revokeBtn.classList.remove('hidden');
+              }
+              window._active2StepApproved = true;
+              twoStepPanel.classList.add('hidden');
+              window.showToast?.('OK confirmed — verifying 21-point hand match for decrypt', 'success');
+              await performUngrab(window._pendingGestureDetail || null);
+            };
           }
         }
         showIncomingRequest({
