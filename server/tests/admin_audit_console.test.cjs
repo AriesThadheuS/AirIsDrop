@@ -1184,6 +1184,41 @@ async function run() {
       assert.ok(transferSrc.includes('BIOMETRIC_INACTIVE') && transferSrc.includes('bioRows[0].is_active === false'));
       assert.ok(handTrackJs.includes('livenessMeta:   HandTrackingState._livenessMeta'));
       assert.ok(receiverHtml.includes('SPOOF_STATIC_IMAGE_DETECTED') && receiverHtml.includes('BIOMETRIC_INACTIVE'));
+
+      // 2l) Env-driven Integration Matrix, Semantic Funnel, Guarded CRUD & RBAC (no secret leakage)
+      const getHandler = (routePath, method = 'get') => {
+        const layer = adminRoutes.stack.find((l) => l.route && l.route.path === routePath && l.route.methods[method]);
+        assert.ok(layer, `Route ${method.toUpperCase()} ${routePath} must exist`);
+        return layer.route.stack;
+      };
+      const matrixStack = getHandler('/integrations/matrix', 'get');
+      const rMatrixUnauth = mockRes();
+      await matrixStack[0]({ headers: {} }, rMatrixUnauth, () => {});
+      assert.strictEqual(rMatrixUnauth.statusCode, 401);
+
+      const rMatrixOk = mockRes();
+      await matrixStack[matrixStack.length - 1]({ adminUser: { email: 'op@unit.local' } }, rMatrixOk);
+      assert.strictEqual(rMatrixOk.statusCode, 200);
+      assert.ok(Array.isArray(rMatrixOk.body.integrations) && rMatrixOk.body.integrations.some((i) => i.id === 'supabase' && i.status === 'UNCONFIGURED'));
+      assert.ok(Array.isArray(rMatrixOk.body.funnel) && rMatrixOk.body.funnel.length === 7);
+      assert.ok(Array.isArray(rMatrixOk.body.protocolGuards) && rMatrixOk.body.protocolGuards.every((g) => g.status === 'PASS'));
+      const matrixJson = JSON.stringify(rMatrixOk.body);
+      assert.ok(!matrixJson.includes('tg-unit-secret-32chars'), 'Integration matrix must never leak secrets');
+
+      const bioToggleStack = getHandler('/state/biometrics/toggle', 'post');
+      const rToggleNoConfirm = mockRes();
+      await bioToggleStack[bioToggleStack.length - 1]({ body: { userId: 'u_test_1', isActive: false }, adminUser: { email: 'op@unit.local' } }, rToggleNoConfirm);
+      assert.strictEqual(rToggleNoConfirm.statusCode, 400);
+      assert.strictEqual(rToggleNoConfirm.body.code, 'CONFIRMATION_REQUIRED');
+
+      const revokeStack = getHandler('/state/session/revoke', 'post');
+      const rRevokeBad = mockRes();
+      await revokeStack[revokeStack.length - 1]({ body: { sessionId: 'bad', confirm: true }, adminUser: { email: 'op@unit.local' } }, rRevokeBad);
+      assert.strictEqual(rRevokeBad.statusCode, 400);
+      assert.strictEqual(rRevokeBad.body.code, 'INVALID_SESSION_ID');
+
+      const adminConsoleSrc = fs.readFileSync(path.join(rootDir, 'public', 'js', 'admin-console.js'), 'utf8');
+      assert.ok(adminConsoleSrc.includes('/api/admin/integrations/matrix') && adminConsoleSrc.includes('Connected Integration Inventory'));
     } finally {
       obs._resetForTests();
       telegramBridge._resetForTests();
@@ -2454,6 +2489,41 @@ async function run() {
       assert.ok(transferSrc.includes('BIOMETRIC_INACTIVE') && transferSrc.includes('bioRows[0].is_active === false'));
       assert.ok(handTrackJs.includes('livenessMeta:   HandTrackingState._livenessMeta'));
       assert.ok(receiverHtml.includes('SPOOF_STATIC_IMAGE_DETECTED') && receiverHtml.includes('BIOMETRIC_INACTIVE'));
+
+      // 2l) Env-driven Integration Matrix, Semantic Funnel, Guarded CRUD & RBAC (no secret leakage)
+      const getHandler = (routePath, method = 'get') => {
+        const layer = adminRoutes.stack.find((l) => l.route && l.route.path === routePath && l.route.methods[method]);
+        assert.ok(layer, `Route ${method.toUpperCase()} ${routePath} must exist`);
+        return layer.route.stack;
+      };
+      const matrixStack = getHandler('/integrations/matrix', 'get');
+      const rMatrixUnauth = mockRes();
+      await matrixStack[0]({ headers: {} }, rMatrixUnauth, () => {});
+      assert.strictEqual(rMatrixUnauth.statusCode, 401);
+
+      const rMatrixOk = mockRes();
+      await matrixStack[matrixStack.length - 1]({ adminUser: { email: 'op@unit.local' } }, rMatrixOk);
+      assert.strictEqual(rMatrixOk.statusCode, 200);
+      assert.ok(Array.isArray(rMatrixOk.body.integrations) && rMatrixOk.body.integrations.some((i) => i.id === 'supabase' && i.status === 'UNCONFIGURED'));
+      assert.ok(Array.isArray(rMatrixOk.body.funnel) && rMatrixOk.body.funnel.length === 7);
+      assert.ok(Array.isArray(rMatrixOk.body.protocolGuards) && rMatrixOk.body.protocolGuards.every((g) => g.status === 'PASS'));
+      const matrixJson = JSON.stringify(rMatrixOk.body);
+      assert.ok(!matrixJson.includes('tg-unit-secret-32chars'), 'Integration matrix must never leak secrets');
+
+      const bioToggleStack = getHandler('/state/biometrics/toggle', 'post');
+      const rToggleNoConfirm = mockRes();
+      await bioToggleStack[bioToggleStack.length - 1]({ body: { userId: 'u_test_1', isActive: false }, adminUser: { email: 'op@unit.local' } }, rToggleNoConfirm);
+      assert.strictEqual(rToggleNoConfirm.statusCode, 400);
+      assert.strictEqual(rToggleNoConfirm.body.code, 'CONFIRMATION_REQUIRED');
+
+      const revokeStack = getHandler('/state/session/revoke', 'post');
+      const rRevokeBad = mockRes();
+      await revokeStack[revokeStack.length - 1]({ body: { sessionId: 'bad', confirm: true }, adminUser: { email: 'op@unit.local' } }, rRevokeBad);
+      assert.strictEqual(rRevokeBad.statusCode, 400);
+      assert.strictEqual(rRevokeBad.body.code, 'INVALID_SESSION_ID');
+
+      const adminConsoleSrc = fs.readFileSync(path.join(rootDir, 'public', 'js', 'admin-console.js'), 'utf8');
+      assert.ok(adminConsoleSrc.includes('/api/admin/integrations/matrix') && adminConsoleSrc.includes('Connected Integration Inventory'));
     } finally {
       obs._resetForTests();
       telegramBridge._resetForTests();

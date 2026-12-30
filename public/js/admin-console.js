@@ -1519,24 +1519,125 @@
     const p6 = data.pillar6_reconciliation || {};
     const p7 = data.pillar7_edgeRum || {};
     const p8 = data.pillar8_incidentPlaybook || {};
+    const matrix = data.matrix || {};
+    const aiven = data.aiven || {};
 
-    panelRoot.appendChild(renderKeyValueCards([
-      { label: 'RED (RPS / 5xx / p95)', value: (p1.rps || 0) + ' / ' + (p1.errorRatePct || 0) + '% / ' + (p1.p95LatencyMs || 0) + 'ms' },
-      { label: 'Readiness / Live', value: (p2.ready ? 'READY' : 'NOT READY') + ' (live=' + Boolean(p2.live) + ')' },
-      { label: 'Reconciliation Drift', value: p6.reconciliationDriftDetected ? 'DRIFT DETECTED' : 'BALANCED' },
-      { label: 'Edge 429 / RUM Errs', value: (p7.status429Count || 0) + ' / ' + (p7.rumErrors || 0) },
-    ]));
+    if (matrix.telegram) updateTelegramToggleUi(matrix.telegram);
 
-    if (p3.stagingDegraded || p3.redisDegraded || (p5.alerts || []).length > 0) {
-      const alertBox = makeEl('div', 'mb-4 p-3 rounded-lg border border-amber-600/60 bg-amber-950/40 text-amber-200 text-xs font-mono');
-      alertBox.textContent = 'FALLBACK / SLO ALERT: stagingDegraded=' + Boolean(p3.stagingDegraded) +
+    if (matrix.semanticDegraded || p3.stagingDegraded || p3.redisDegraded || (p5.alerts || []).length > 0) {
+      const tgErr = matrix.telegram?.lastWebhookError || matrix.telegram?.lastSendError || '';
+      const alertBox = makeEl('div', 'mb-4 p-3 rounded-lg border border-amber-500/70 bg-amber-950/50 text-amber-200 text-xs font-mono');
+      alertBox.textContent = 'DEGRADED / LOGIC-BROKEN ALERT: semanticDegraded=' + Boolean(matrix.semanticDegraded) +
+        ' | stagingDegraded=' + Boolean(p3.stagingDegraded) +
         ' | redisDegraded=' + Boolean(p3.redisDegraded) +
         ' | sloAlerts=' + (p5.alerts || []).length +
-        ' | Rollback Rule: ' + (p8.rollbackThreshold || '');
+        (tgErr ? (' | telegramErr=' + tgErr) : '');
       panelRoot.appendChild(alertBox);
     }
 
-    panelRoot.appendChild(makeEl('h3', 'text-sm font-semibold text-slate-300 mb-2', 'Silent-Failure Detector Matrix (Pillar 8)'));
+    panelRoot.appendChild(renderKeyValueCards([
+      { label: 'RED (RPS / 5xx / p95)', value: (p1.rps || 0) + ' / ' + (p1.errorRatePct || 0) + '% / ' + (p1.p95LatencyMs || 0) + 'ms' },
+      { label: 'Readiness / Semantic', value: (p2.ready ? 'READY' : 'NOT READY') + ' / ' + (matrix.semanticDegraded ? 'DEGRADED' : 'HEALTHY') },
+      { label: 'Biometrics (Active / Total)', value: (aiven.biometrics?.active ?? 0) + ' / ' + (aiven.biometrics?.total ?? 0) },
+      { label: 'Redis Keys (Revoked / Pres)', value: (aiven.redis?.revokedKeysCount ?? 0) + ' / ' + (aiven.redis?.presenceKeysCount ?? 0) },
+    ]));
+
+    if (Array.isArray(matrix.integrations)) {
+      panelRoot.appendChild(makeEl('h3', 'text-sm font-semibold text-slate-300 mt-4 mb-2', 'Connected Integration Inventory & Env-Driven Health Matrix'));
+      panelRoot.appendChild(renderTable(
+        ['Integration', 'Status', 'Posture / TLS / Config', 'Latency'],
+        matrix.integrations.map(function (it) {
+          return [it.name, it.status, it.posture, it.latencyMs !== null && it.latencyMs !== undefined ? (it.latencyMs + 'ms') : '-'];
+        })
+      ));
+    }
+
+    if (Array.isArray(matrix.funnel)) {
+      panelRoot.appendChild(makeEl('h3', 'text-sm font-semibold text-slate-300 mt-5 mb-2', 'Semantic 3-Point Invariant Funnel Matrix'));
+      panelRoot.appendChild(renderTable(
+        ['Stage', 'Status', 'Failure Codes'],
+        matrix.funnel.map(function (f) {
+          return [f.stage, f.status, (f.failureCodes && f.failureCodes.length) ? f.failureCodes.join(', ') : 'NONE'];
+        })
+      ));
+    }
+
+    if (Array.isArray(matrix.protocolGuards)) {
+      panelRoot.appendChild(makeEl('h3', 'text-sm font-semibold text-slate-300 mt-5 mb-2', 'Navigation & Protocol Guard Inspector'));
+      panelRoot.appendChild(renderTable(
+        ['Guard / Invariant', 'Status'],
+        matrix.protocolGuards.map(function (g) {
+          return [g.guard, g.status];
+        })
+      ));
+    }
+
+    if (Array.isArray(matrix.invariantSummary)) {
+      panelRoot.appendChild(makeEl('h3', 'text-sm font-semibold text-slate-300 mt-5 mb-2', 'Invariant Drift & Negative-Check Summary'));
+      panelRoot.appendChild(renderTable(
+        ['Suite', 'Coverage', 'Status'],
+        matrix.invariantSummary.map(function (s) {
+          return [s.suite, s.coverage, s.status];
+        })
+      ));
+    }
+
+    // Guarded Aiven & Redis State Inspection / CRUD
+    panelRoot.appendChild(makeEl('h3', 'text-sm font-semibold text-slate-300 mt-5 mb-2', 'Guarded Aiven MySQL & Redis State Console'));
+    const crudRow = makeEl('div', 'flex flex-wrap items-center gap-2 mb-3');
+    const sessInput = document.createElement('input');
+    sessInput.type = 'text';
+    sessInput.placeholder = 'Session ID (to revoke / clear presence)';
+    sessInput.className = 'px-3 py-1.5 rounded bg-slate-950 border border-slate-700 text-xs text-slate-100 min-w-[220px]';
+    const revBtn = makeEl('button', 'admin-btn-fix', 'Revoke Session');
+    revBtn.type = 'button';
+    revBtn.addEventListener('click', async function () {
+      const sid = sessInput.value.trim();
+      if (!sid) return showBanner('Enter a valid sessionId to revoke.');
+      if (!window.confirm('Confirm revoking session ***' + sid.slice(-8) + ' across MySQL + Redis?')) return;
+      try {
+        await apiFetch('/api/admin/state/session/revoke', { method: 'POST', body: JSON.stringify({ sessionId: sid, confirm: true }) });
+        showBanner('Session ***' + sid.slice(-8) + ' revoked across MySQL + Redis.');
+        loadTab('observability', true);
+      } catch (e) { showBanner('Revoke failed: ' + e.message); }
+    });
+    const clrBtn = makeEl('button', 'admin-btn-ghost', 'Clear Redis Presence');
+    clrBtn.type = 'button';
+    clrBtn.addEventListener('click', async function () {
+      const sid = sessInput.value.trim();
+      if (!sid) return showBanner('Enter a valid sessionId to clear presence.');
+      if (!window.confirm('Confirm clearing Redis p2p:presence for ***' + sid.slice(-8) + '?')) return;
+      try {
+        await apiFetch('/api/admin/state/presence/clear', { method: 'POST', body: JSON.stringify({ sessionId: sid, confirm: true }) });
+        showBanner('Cleared Redis p2p:presence for ***' + sid.slice(-8));
+        loadTab('observability', true);
+      } catch (e) { showBanner('Clear presence failed: ' + e.message); }
+    });
+    crudRow.appendChild(sessInput);
+    crudRow.appendChild(revBtn);
+    crudRow.appendChild(clrBtn);
+    panelRoot.appendChild(crudRow);
+
+    if (Array.isArray(aiven.sessions) && aiven.sessions.length > 0) {
+      panelRoot.appendChild(renderTable(
+        ['Session (Masked)', 'Status', 'Plan', 'Updated'],
+        aiven.sessions.map(function (s) {
+          return [s.sessionMasked, s.status, s.planTier, s.updatedAt || '-'];
+        })
+      ));
+    }
+
+    if (Array.isArray(matrix.errorTimeline) && matrix.errorTimeline.length > 0) {
+      panelRoot.appendChild(makeEl('h3', 'text-sm font-semibold text-slate-300 mt-5 mb-2', 'Actionable Error Timeline'));
+      panelRoot.appendChild(renderTable(
+        ['Error Code', 'Count', 'gitSha', 'Last Seen', 'Remediation Hint'],
+        matrix.errorTimeline.map(function (e) {
+          return [e.errorCode, e.count, e.gitSha, e.lastSeenAt, e.remediationHint];
+        })
+      ));
+    }
+
+    panelRoot.appendChild(makeEl('h3', 'text-sm font-semibold text-slate-300 mt-5 mb-2', 'Silent-Failure Detector Matrix (Pillar 8)'));
     panelRoot.appendChild(renderTable(
       ['Pattern', 'Status', 'Detail'],
       (p8.silentFailures || []).map(function (sf) {
@@ -1986,7 +2087,12 @@
         updateTelegramToggleUi(tg.telegram);
         data = { wiring, deepFlows };
       } else if (tab === 'observability') {
-        data = await apiFetch('/api/admin/audit/observability');
+        const [obsData, matrixData, aivenData] = await Promise.all([
+          apiFetch('/api/admin/audit/observability'),
+          apiFetch('/api/admin/integrations/matrix').catch(() => null),
+          apiFetch('/api/admin/state/aiven?page=1&limit=10').catch(() => null),
+        ]);
+        data = Object.assign({}, obsData, { matrix: matrixData || {}, aiven: aivenData || {} });
       } else {
         data = await apiFetch('/api/admin/audit/' + tab);
       }
