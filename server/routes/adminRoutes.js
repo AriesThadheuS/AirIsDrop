@@ -70,12 +70,31 @@ function _buildPipelineDiagnostics({ dbConnected, dbLatencyMs, metrics, bio, poo
         : 'REDIS_ENABLED unset; set REDIS_URL (rediss://) for MULTI_POD_REDIS or REDIS_ENABLED=false for intentional single-pod',
     });
   }
-  if ((metrics.status5xx || 0) > 0 || (bio.pipelineTransitions?.expired_status_blocks || 0) > 0) {
+  const unhandled5xx = metrics.status5xxUnhandled ?? metrics.status5xx ?? 0;
+  const failClosed503 = metrics.status503FailClosed ?? 0;
+  const expiredBlocks = bio.pipelineTransitions?.expired_status_blocks || 0;
+  if (unhandled5xx > 0) {
+    const last = metrics.last5xx ? ` last=${metrics.last5xx.status}:${metrics.last5xx.path}${metrics.last5xx.errorCode ? `(${metrics.last5xx.errorCode})` : ''}` : '';
     faults.push({
       nodeId: 'transfer-api',
-      severity: (metrics.status5xx || 0) > 0 ? 'CRITICAL' : 'WARN',
-      code: (metrics.status5xx || 0) > 0 ? 'HTTP_5XX_DETECTED' : 'EXPIRED_STATUS_BLOCKS',
-      message: `5xx=${metrics.status5xx || 0}, expiredBlocks=${bio.pipelineTransitions?.expired_status_blocks || 0}`,
+      severity: 'CRITICAL',
+      code: 'HTTP_5XX_DETECTED',
+      message: `unhandled5xx=${unhandled5xx}, failClosed503=${failClosed503}, expiredBlocks=${expiredBlocks}${last}`,
+    });
+  } else if (failClosed503 > 0) {
+    const last = metrics.last5xx ? ` last=${metrics.last5xx.path}` : '';
+    faults.push({
+      nodeId: 'transfer-api',
+      severity: 'WARN',
+      code: 'FAIL_CLOSED_503_ACTIVE',
+      message: `failClosed503=${failClosed503} (intentional guard), expiredBlocks=${expiredBlocks}${last}`,
+    });
+  } else if (expiredBlocks > 0) {
+    faults.push({
+      nodeId: 'transfer-api',
+      severity: 'WARN',
+      code: 'EXPIRED_STATUS_BLOCKS',
+      message: `unhandled5xx=0, expiredBlocks=${expiredBlocks}`,
     });
   }
   if ((bio.lockoutTriggered || 0) > 0 || (bio.spoofBlocked || 0) > 0 || (bio.pipelineTransitions?.identity_mismatches || 0) > 0) {
@@ -1166,7 +1185,7 @@ async function _buildTabAiContext(tab) {
       nodeId: 'mysql-db',
       severity: 'WARN',
       code: 'USERS_ROLE_COLUMN_MISSING',
-      message: 'users.role column missing in defaultdb.users; runtime fallback projection active',
+      message: 'users.role column missing in defaultdb.users; runtime fallback projection active (requireAdminPortal RBAC uses admin_users/ADMIN_JWT_ROLE and is unaffected)',
     });
   }
   if (!poolStatus.vaultKeyConfigured && tab === 'gemini') {

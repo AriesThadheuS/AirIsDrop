@@ -12,6 +12,9 @@ const _statusMetrics = {
   status403: 0,
   status413: 0,
   status5xx: 0,
+  status5xxUnhandled: 0,
+  status503FailClosed: 0,
+  last5xx: null,
 };
 
 /**
@@ -87,19 +90,37 @@ function requestLoggingMiddleware(req, res, next) {
   res.on('finish', () => {
     const durationMs = Date.now() - start;
     const status = res.statusCode;
+    const reqPath = req.originalUrl ? req.originalUrl.split('?')[0] : req.path;
     _statusMetrics.totalRequests += 1;
     if (status === 401) _statusMetrics.status401 += 1;
     else if (status === 403) _statusMetrics.status403 += 1;
     else if (status === 413) _statusMetrics.status413 += 1;
-    else if (status >= 500) _statusMetrics.status5xx += 1;
-    const level = status >= 500 ? 'ERROR' : status >= 400 ? 'WARN' : 'INFO';
+    else if (status >= 500) {
+      _statusMetrics.status5xx += 1;
+      if (status === 503) {
+        _statusMetrics.status503FailClosed += 1;
+      } else {
+        _statusMetrics.status5xxUnhandled += 1;
+      }
+      _statusMetrics.last5xx = {
+        status,
+        path: String(reqPath || '').slice(0, 120),
+        errorCode: res.locals?.errorCode || null,
+        requestId,
+        traceId,
+        kind: status === 503 ? 'FAIL_CLOSED_503' : 'UNHANDLED_5XX',
+        timestamp: new Date().toISOString(),
+      };
+    }
+    const level = status === 503 ? 'WARN' : status >= 500 ? 'ERROR' : status >= 400 ? 'WARN' : 'INFO';
     logStructured(level, 'http_request', {
       requestId,
       traceId,
       method: req.method,
-      path: req.originalUrl ? req.originalUrl.split('?')[0] : req.path,
+      path: reqPath,
       status,
       durationMs,
+      ...(status >= 500 ? { errorCode: res.locals?.errorCode || null, kind: status === 503 ? 'FAIL_CLOSED_503' : 'UNHANDLED_5XX' } : {}),
     });
   });
 
@@ -314,6 +335,17 @@ function getObservabilityMetrics() {
   return { ..._statusMetrics, bufferedLogs: _recentLogs.length };
 }
 
+function _resetMetricsForTests() {
+  _statusMetrics.totalRequests = 0;
+  _statusMetrics.status401 = 0;
+  _statusMetrics.status403 = 0;
+  _statusMetrics.status413 = 0;
+  _statusMetrics.status5xx = 0;
+  _statusMetrics.status5xxUnhandled = 0;
+  _statusMetrics.status503FailClosed = 0;
+  _statusMetrics.last5xx = null;
+}
+
 module.exports = {
   getLogger,
   getStaticLogger,
@@ -322,4 +354,5 @@ module.exports = {
   requestLoggingMiddleware,
   getRecentLogs,
   getObservabilityMetrics,
+  _resetMetricsForTests,
 };

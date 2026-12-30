@@ -17,6 +17,7 @@
  */
 
 const os = require('os');
+const crypto = require('crypto');
 const { execSync } = require('child_process');
 const pool = require('../config/mysql');
 const stagingAdapter = require('../storage/stagingAdapter');
@@ -31,6 +32,8 @@ const _latencies = [];
 const _counters = {
   totalRequests: 0,
   total5xx: 0,
+  total5xxUnhandled: 0,
+  total503FailClosed: 0,
   total429: 0,
   totalAuthFails: 0,
   cacheHits: 0,
@@ -103,7 +106,11 @@ function recordHoneypotHit(routePath = '/unknown', ip = 'unknown') {
 
 function recordHttpSample(statusCode, latencyMs) {
   _counters.totalRequests += 1;
-  if (statusCode >= 500) _counters.total5xx += 1;
+  if (statusCode >= 500) {
+    _counters.total5xx += 1;
+    if (statusCode === 503) _counters.total503FailClosed += 1;
+    else _counters.total5xxUnhandled += 1;
+  }
   if (statusCode === 429) _counters.total429 += 1;
   if (statusCode === 401 || statusCode === 403) _counters.totalAuthFails += 1;
   if (Number.isFinite(latencyMs) && latencyMs >= 0) {
@@ -296,7 +303,10 @@ async function reconcileOrphanedTransfers({ dryRun = true } = {}) {
   }
 }
 
-async function buildEightPillarReport() {
+async function buildEightPillarReport(options = {}) {
+  const correlationKey = String(
+    options.correlationKey || options.traceId || `obs-${Date.now().toString(36)}-${crypto.randomBytes(4).toString('hex')}`
+  ).slice(0, 64);
   const readiness = await getReadinessReport();
   const reconciliation = await runReconciliationAudit();
   const loggerMetrics = getObservabilityMetrics();
@@ -307,7 +317,10 @@ async function buildEightPillarReport() {
 
   const totalReq = Math.max(_counters.totalRequests, loggerMetrics.totalRequests || 0);
   const count5xx = Math.max(_counters.total5xx, loggerMetrics.status5xx || 0);
-  const errorRatePct = totalReq > 0 ? Number(((count5xx / totalReq) * 100).toFixed(2)) : 0;
+  const count5xxUnhandled = Math.max(_counters.total5xxUnhandled, loggerMetrics.status5xxUnhandled || 0);
+  const count503FailClosed = Math.max(_counters.total503FailClosed, loggerMetrics.status503FailClosed || 0);
+  const errorRatePct = totalReq > 0 ? Number(((count5xxUnhandled / totalReq) * 100).toFixed(2)) : 0;
+  const failClosed503RatePct = totalReq > 0 ? Number(((count503FailClosed / totalReq) * 100).toFixed(2)) : 0;
   const rps = Number((totalReq / uptimeSec).toFixed(3));
   const p95Ms = _percentile(_latencies, 95);
   const p99Ms = _percentile(_latencies, 99);
@@ -364,7 +377,14 @@ async function buildEightPillarReport() {
 
   const sloAlerts = [];
   if (errorRatePct > 1) {
-    sloAlerts.push({ severity: 'CRITICAL', code: 'SLO_5XX_BURN_RATE', detail: `5xx rate ${errorRatePct}% > 1.0% threshold` });
+    sloAlerts.push({ severity: 'CRITICAL', code: 'SLO_5XX_BURN_RATE', detail: `Unhandled 5xx rate ${errorRatePct}% > 1.0% threshold` });
+  }
+  if (count503FailClosed > 0) {
+    sloAlerts.push({
+      severity: 'WARN',
+      code: 'FAIL_CLOSED_503_ACTIVE',
+      detail: `${count503FailClosed} intentional fail-closed 503 response(s) (excluded from unhandled 5xx burn rate)`,
+    });
   }
   if (dlqJump) {
     sloAlerts.push({ severity: 'CRITICAL', code: 'WEBHOOK_DLQ_GROWTH', detail: `${dlqStats.dlq} event(s) in DLQ` });
@@ -373,12 +393,36 @@ async function buildEightPillarReport() {
     sloAlerts.push({ severity: 'WARN', code: 'AUTH_FAILURE_BURST', detail: `401/403 count=${(loggerMetrics.status401 || 0) + (loggerMetrics.status403 || 0)}` });
   }
 
+  const hasCriticalHop = !readiness.ready || reconciliation.reconciliationDriftDetected || count5xxUnhandled > 0 || dlqJump;
+  const hasDegradedHop = stagingDegraded || redisDegraded || rumUp || count503FailClosed > 0 || _counters.cspViolations > 0 || _counters.unauthorizedBotStarts > 0;
+  const overallStatus = hasCriticalHop ? 'CRITICAL' : hasDegradedHop ? 'DEGRADED' : 'HEALTHY';
+
+  const pipelineTrace = {
+    correlationKey,
+    overallStatus,
+    hops: [
+      { hop: 'edge_rum', status: rumUp ? 'DEGRADED' : 'HEALTHY', rumErrors: _counters.rumErrors, cspViolations: _counters.cspViolations },
+      { hop: 'render_red_use', status: count5xxUnhandled > 0 ? 'CRITICAL' : count503FailClosed > 0 || stagingDegraded || redisDegraded ? 'DEGRADED' : 'HEALTHY', unhandled5xx: count5xxUnhandled, failClosed503: count503FailClosed, errorRatePct },
+      { hop: 'reconciliation_audit', status: reconciliation.reconciliationDriftDetected ? 'CRITICAL' : reconciliation.dbReachable ? 'HEALTHY' : 'DEGRADED', driftCount: reconciliation.orphanedTransfers?.length || 0 },
+      { hop: 'slo_playbook', status: sloAlerts.some((a) => a.severity === 'CRITICAL') ? 'CRITICAL' : sloAlerts.length > 0 ? 'DEGRADED' : 'HEALTHY', alertCount: sloAlerts.length },
+    ],
+  };
+
   return {
     generatedAt: new Date().toISOString(),
+    correlationKey,
+    overallStatus,
+    pipelineTrace,
     pillar1_redUse: {
+      correlationKey,
       rps,
       totalRequests: totalReq,
+      total5xxCount: count5xx,
+      unhandled5xxCount: count5xxUnhandled,
+      failClosed503Count: count503FailClosed,
       errorRatePct,
+      failClosed503RatePct,
+      last5xx: loggerMetrics.last5xx || null,
       p95LatencyMs: p95Ms,
       p99LatencyMs: p99Ms,
       rssMb: Math.round(mem.rss / (1024 * 1024)),
@@ -386,7 +430,7 @@ async function buildEightPillarReport() {
       loadAvg1m: Number((os.loadavg?.()[0] || 0).toFixed(2)),
       recentTraceLogs: getRecentLogs(10).map((l) => ({ timestamp: l.timestamp, level: l.level, message: l.message, requestId: l.requestId })),
     },
-    pillar2_health: readiness,
+    pillar2_health: { ...readiness, correlationKey },
     pillar3_fallbacks: {
       cacheHits: _counters.cacheHits,
       cacheMisses: _counters.cacheMisses,
@@ -410,12 +454,16 @@ async function buildEightPillarReport() {
       replayBlocked: bio.replayBlocked || 0,
     },
     pillar5_sloAlerts: {
+      correlationKey,
       targetAvailabilityPct: 99.9,
       currentErrorRatePct: errorRatePct,
+      failClosed503RatePct,
+      overallStatus,
       alerts: sloAlerts,
     },
-    pillar6_reconciliation: reconciliation,
+    pillar6_reconciliation: { ...reconciliation, correlationKey },
     pillar7_edgeRum: {
+      correlationKey,
       status429Count: Math.max(_counters.total429, loggerMetrics.status429 || 0),
       authFailureCount: (loggerMetrics.status401 || 0) + (loggerMetrics.status403 || 0),
       rumErrors: _counters.rumErrors,
@@ -427,7 +475,9 @@ async function buildEightPillarReport() {
       recentRum: _rumBuffer.slice(-10),
     },
     pillar8_incidentPlaybook: {
-      rollbackThreshold: 'Rollback deploy if 5xx > 1% for 5m OR readiness=false OR reconciliation drift persists.',
+      correlationKey,
+      overallStatus,
+      rollbackThreshold: 'Rollback deploy if unhandled 5xx > 1% for 5m OR readiness=false OR reconciliation drift persists.',
       silentFailures,
     },
   };

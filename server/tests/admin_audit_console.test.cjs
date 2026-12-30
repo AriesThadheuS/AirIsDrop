@@ -3010,6 +3010,90 @@ async function run() {
     }
   });
 
+  // ── 2n. 503 Fail-Closed vs Unhandled 5xx & End-to-End Correlation Propagation ──
+  await test('2n: Separates intentional fail-closed 503 from unhandled 5xx and propagates correlationKey + DEGRADED status', async () => {
+    const loggerSvc = require('../services/logger');
+    const obs = require('../services/observabilityEngine');
+    const EventEmitter = require('events');
+    try {
+      loggerSvc._resetMetricsForTests();
+      obs._resetForTests();
+
+      // Simulate 10x 200 OK + 1x intentional fail-closed 503 via requestLoggingMiddleware
+      for (let i = 0; i < 10; i += 1) {
+        obs.recordHttpSample(200, 10);
+      }
+      const fakeReq = { method: 'GET', originalUrl: '/api/admin/audit?token=super_secret_should_not_leak', ip: '127.0.0.1', headers: {} };
+      const fakeRes = new EventEmitter();
+      fakeRes.statusCode = 503;
+      fakeRes.setHeader = () => {};
+      fakeRes.locals = { errorCode: 'REVOCATION_CHECK_UNAVAILABLE' };
+      loggerSvc.requestLoggingMiddleware(fakeReq, fakeRes, () => {});
+      fakeRes.emit('finish');
+      obs.recordHttpSample(503, 15);
+
+      const m = loggerSvc.getObservabilityMetrics();
+      assert.strictEqual(m.status503FailClosed, 1);
+      assert.strictEqual(m.status5xxUnhandled, 0);
+      assert.strictEqual(m.last5xx.kind, 'FAIL_CLOSED_503');
+      assert.strictEqual(m.last5xx.errorCode, 'REVOCATION_CHECK_UNAVAILABLE');
+      assert.ok(!m.last5xx.path.includes('super_secret_should_not_leak'));
+
+      const report503 = await obs.buildEightPillarReport({ correlationKey: 'corr-503-check' });
+      assert.strictEqual(report503.correlationKey, 'corr-503-check');
+      assert.strictEqual(report503.pillar1_redUse.correlationKey, 'corr-503-check');
+      assert.strictEqual(report503.pillar5_sloAlerts.correlationKey, 'corr-503-check');
+      assert.strictEqual(report503.pillar6_reconciliation.correlationKey, 'corr-503-check');
+      assert.strictEqual(report503.pillar7_edgeRum.correlationKey, 'corr-503-check');
+      assert.strictEqual(report503.pillar8_incidentPlaybook.correlationKey, 'corr-503-check');
+      assert.strictEqual(report503.pipelineTrace.correlationKey, 'corr-503-check');
+
+      assert.strictEqual(report503.pillar1_redUse.unhandled5xxCount, 0);
+      assert.strictEqual(report503.pillar1_redUse.failClosed503Count, 1);
+      assert.strictEqual(report503.pillar1_redUse.errorRatePct, 0);
+      assert.ok(report503.pillar5_sloAlerts.alerts.some((a) => a.code === 'FAIL_CLOSED_503_ACTIVE' && a.severity === 'WARN'));
+      assert.ok(!report503.pillar5_sloAlerts.alerts.some((a) => a.code === 'SLO_5XX_BURN_RATE'));
+
+      const redUseHop = report503.pipelineTrace.hops.find((h) => h.hop === 'render_red_use');
+      assert.strictEqual(redUseHop.status, 'DEGRADED');
+      assert.ok(['DEGRADED', 'CRITICAL'].includes(report503.overallStatus));
+
+      // Verify /audit/diagram-synthesize does NOT emit HTTP_5XX_DETECTED CRITICAL for 503-only
+      const diagLayer = adminRoutes.stack.find((l) => l.route && l.route.path === '/audit/diagram-synthesize');
+      const rDiag503 = mockRes();
+      await diagLayer.route.stack[diagLayer.route.stack.length - 1].handle({ body: {} }, rDiag503);
+      assert.strictEqual(rDiag503.statusCode, 200);
+      assert.ok(!rDiag503.body.faults.some((f) => f.code === 'HTTP_5XX_DETECTED'));
+      assert.ok(rDiag503.body.faults.some((f) => f.code === 'FAIL_CLOSED_503_ACTIVE' && f.severity === 'WARN'));
+
+      // Now simulate an unhandled 500 error
+      const fakeReq500 = { method: 'POST', originalUrl: '/api/transfer/grab', ip: '127.0.0.1', headers: {} };
+      const fakeRes500 = new EventEmitter();
+      fakeRes500.statusCode = 500;
+      fakeRes500.setHeader = () => {};
+      fakeRes500.locals = { errorCode: 'UNHANDLED_TRANSFER_ERR' };
+      loggerSvc.requestLoggingMiddleware(fakeReq500, fakeRes500, () => {});
+      fakeRes500.emit('finish');
+      obs.recordHttpSample(500, 22);
+
+      const report500 = await obs.buildEightPillarReport({ correlationKey: 'corr-500-check' });
+      assert.strictEqual(report500.pillar1_redUse.unhandled5xxCount, 1);
+      assert.ok(report500.pillar1_redUse.errorRatePct > 1);
+      assert.ok(report500.pillar5_sloAlerts.alerts.some((a) => a.code === 'SLO_5XX_BURN_RATE' && a.severity === 'CRITICAL'));
+      assert.strictEqual(report500.pipelineTrace.hops.find((h) => h.hop === 'render_red_use').status, 'CRITICAL');
+      assert.strictEqual(report500.overallStatus, 'CRITICAL');
+
+      const rDiag500 = mockRes();
+      await diagLayer.route.stack[diagLayer.route.stack.length - 1].handle({ body: {} }, rDiag500);
+      const http5xxFault = rDiag500.body.faults.find((f) => f.code === 'HTTP_5XX_DETECTED');
+      assert.ok(http5xxFault && http5xxFault.severity === 'CRITICAL');
+      assert.ok(http5xxFault.message.includes('/api/transfer/grab') && http5xxFault.message.includes('UNHANDLED_TRANSFER_ERR'));
+    } finally {
+      loggerSvc._resetMetricsForTests();
+      obs._resetForTests();
+    }
+  });
+
   console.log(`\nadmin_audit_console.test.cjs: ${passed} passed, ${failed} failed\n`);
   process.exit(failed > 0 ? 1 : 0);
 }
