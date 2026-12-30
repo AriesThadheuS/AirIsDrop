@@ -58,8 +58,19 @@ const STAGING_LIFECYCLE_DAYS = Math.max(
   parseInt(process.env.STAGING_LIFECYCLE_DAYS || String(Math.ceil(STAGING_TTL_MS / (24 * 3600 * 1000))), 10)
 );
 
-// ── Object key helper ─────────────────────────────────────────────────────────
+// ── Object key helpers (legacy + canonical Supabase/dual-backend path) ────────
 const _key = (sessionId) => `airisdrop-staged/${sessionId}`;
+const _canonicalKey = (sessionId, userId = 'shared') =>
+  `sessions/${String(userId || 'shared').replace(/[^a-zA-Z0-9_-]/g, '_')}/${sessionId}/payload.enc`;
+
+/**
+ * Resolve all possible object keys for a session (legacy + canonical) so
+ * dual_read and del() never leave orphan objects behind during migration.
+ */
+function resolveObjectKeys(sessionId, userId = null) {
+  const keys = [_canonicalKey(sessionId, userId || 'shared'), _key(sessionId)];
+  return [...new Set(keys)];
+}
 
 // ── In-memory metadata for TTL tracking (all drivers) ────────────────────────
 // sessionId → { expiresAt: number }
@@ -271,25 +282,137 @@ if (!_s3Ready && !_gcsReady) {
   );
 }
 
+const _fallbackOps = { puts: 0, gets: 0, lastFallbackAt: null };
+const _stagingMetrics = {
+  latenciesMs: [],
+  signedUrlFailures: 0,
+  missingObject404Count: 0,
+  orphanDeleteFailures: 0,
+};
+let _supabaseClient = null;
+let _supabaseBucket = process.env.SUPABASE_STAGING_BUCKET || 'airisdrop-staging';
+let _supabaseReady = false;
+
+function _recordBucketLatency(ms) {
+  if (!Number.isFinite(ms) || ms < 0) return;
+  _stagingMetrics.latenciesMs.push(ms);
+  if (_stagingMetrics.latenciesMs.length > 200) _stagingMetrics.latenciesMs.shift();
+}
+
+function getStagingMetrics() {
+  const arr = [..._stagingMetrics.latenciesMs].sort((a, b) => a - b);
+  const p95 = arr.length ? Math.round(arr[Math.min(arr.length - 1, Math.floor(0.95 * arr.length))]) : 0;
+  return {
+    bucketLatencyP95Ms: p95,
+    signedUrlFailures: _stagingMetrics.signedUrlFailures,
+    missingObject404Count: _stagingMetrics.missingObject404Count,
+    orphanDeleteFailures: _stagingMetrics.orphanDeleteFailures,
+  };
+}
+
+function _getStagingProvider() {
+  const raw = String(process.env.STAGING_PROVIDER || '').trim().toLowerCase();
+  if (raw === 'supabase' || raw === 'gcs' || raw === 'dual_read') return raw;
+  return null;
+}
+
+function _initSupabase() {
+  const url = (process.env.SUPABASE_URL || '').trim();
+  const key = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  if (!url || !key) return;
+  _supabaseBucket = (process.env.SUPABASE_STAGING_BUCKET || 'airisdrop-staging').trim();
+  // Lightweight REST-compatible adapter (zero extra SDK dependency required)
+  const baseUrl = url.replace(/\/+$/, '');
+  _supabaseClient = {
+    async upload(objectPath, buffer) {
+      const resp = await fetch(`${baseUrl}/storage/v1/object/${encodeURIComponent(_supabaseBucket)}/${objectPath}`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${key}`,
+          apikey: key,
+          'Content-Type': 'application/octet-stream',
+          'x-upsert': 'false',
+        },
+        body: buffer,
+      });
+      if (!resp.ok) throw new Error(`SUPABASE_UPLOAD_FAILED_${resp.status}`);
+    },
+    async download(objectPath) {
+      const resp = await fetch(`${baseUrl}/storage/v1/object/${encodeURIComponent(_supabaseBucket)}/${objectPath}`, {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${key}`, apikey: key },
+      });
+      if (resp.status === 404) {
+        _stagingMetrics.missingObject404Count += 1;
+        return null;
+      }
+      if (!resp.ok) throw new Error(`SUPABASE_DOWNLOAD_FAILED_${resp.status}`);
+      return Buffer.from(await resp.arrayBuffer());
+    },
+    async remove(objectPaths) {
+      const resp = await fetch(`${baseUrl}/storage/v1/object/${encodeURIComponent(_supabaseBucket)}`, {
+        method: 'DELETE',
+        headers: {
+          Authorization: `Bearer ${key}`,
+          apikey: key,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ prefixes: objectPaths }),
+      });
+      if (!resp.ok && resp.status !== 404) {
+        _stagingMetrics.orphanDeleteFailures += 1;
+        console.warn('[StagingAdapter] ORPHAN_STAGING_OBJECT delete failed:', resp.status, objectPaths);
+      }
+    },
+    async createSignedUrl(objectPath, expiresInSec = 60, download = true) {
+      const resp = await fetch(`${baseUrl}/storage/v1/object/sign/${encodeURIComponent(_supabaseBucket)}/${objectPath}`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${key}`,
+          apikey: key,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ expiresIn: Math.min(120, Math.max(1, Number(expiresInSec) || 60)) }),
+      });
+      if (!resp.ok) {
+        _stagingMetrics.signedUrlFailures += 1;
+        throw new Error(`SUPABASE_SIGN_FAILED_${resp.status}`);
+      }
+      const data = await resp.json();
+      const signedPath = data?.signedURL || data?.signedUrl || '';
+      const suffix = download ? '&download=' : '';
+      return signedPath.startsWith('http') ? signedPath : `${baseUrl}/storage/v1${signedPath}${suffix}`;
+    },
+  };
+  _supabaseReady = true;
+}
+_initSupabase();
+
 function getBackend() {
-  if (_s3Ready)  return 's3';
+  const provider = _getStagingProvider();
+  if (provider === 'supabase' && _supabaseReady) return 'supabase';
+  if (provider === 'dual_read' && _supabaseReady) return 'supabase';
+  if (provider === 'gcs' && _gcsReady) return 'gcs';
+  if (_s3Ready) return 's3';
   if (_gcsReady) return 'gcs';
+  if (_supabaseReady) return 'supabase';
   return 'memory';
 }
 
-const _fallbackOps = { puts: 0, gets: 0, lastFallbackAt: null };
-
 function getStagingStatus() {
   const backend = getBackend();
-  const durable = backend === 's3' || backend === 'gcs';
+  const provider = _getStagingProvider() || backend;
+  const durable = backend === 's3' || backend === 'gcs' || backend === 'supabase';
   const failClosed = process.env.NODE_ENV === 'production' && process.env.STAGING_FAIL_CLOSED_IN_PROD === 'true';
   return {
     backend,
+    provider,
     durable,
     degraded: !durable,
     status: durable ? `DURABLE_${backend.toUpperCase()}` : (failClosed ? 'STAGING_FAIL_CLOSED' : 'STAGING_DEGRADED'),
     failClosedInProd: failClosed,
     fallbackOps: { ..._fallbackOps },
+    metrics: getStagingMetrics(),
   };
 }
 
@@ -303,19 +426,24 @@ function getStagingStatus() {
  * @param {Buffer} buffer
  * @returns {{ backend: string, key: string, expiresAt: Date }}
  */
-async function put(sessionId, buffer) {
+async function put(sessionId, buffer, opts = {}) {
   if (!Buffer.isBuffer(buffer)) throw new TypeError('buffer must be a Buffer');
 
   const st = getStagingStatus();
   if (!st.durable && st.failClosedInProd) {
-    const err = new Error('STAGING_UNCONFIGURED_FAIL_CLOSED: Set STAGING_S3_BUCKET or STAGING_GCS_BUCKET in production.');
+    const err = new Error('STAGING_UNCONFIGURED_FAIL_CLOSED: Set STAGING_S3_BUCKET, STAGING_GCS_BUCKET, or SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY in production.');
     err.code = 'STAGING_UNCONFIGURED_FAIL_CLOSED';
     throw err;
   }
 
   const expiresAt = new Date(Date.now() + STAGING_TTL_MS);
+  const t0 = Date.now();
+  const backend = getBackend();
+  const outKey = backend === 'supabase' ? _canonicalKey(sessionId, opts.userId) : _key(sessionId);
 
-  if (_s3Ready) {
+  if (backend === 'supabase' && _supabaseReady) {
+    await _supabaseClient.upload(outKey, buffer);
+  } else if (_s3Ready) {
     await _s3Put(sessionId, buffer);
   } else if (_gcsReady) {
     await _gcsPut(sessionId, buffer);
@@ -324,56 +452,100 @@ async function put(sessionId, buffer) {
     _fallbackOps.lastFallbackAt = new Date().toISOString();
     _memPut(sessionId, buffer); // may throw STAGING_FULL
   }
+  _recordBucketLatency(Date.now() - t0);
 
-  _meta.set(sessionId, { expiresAt: expiresAt.getTime() });
+  _meta.set(sessionId, { expiresAt: expiresAt.getTime(), userId: opts.userId || null, key: outKey });
 
   // Schedule in-process cleanup so the meta map doesn't grow unbounded
-  setTimeout(() => del(sessionId).catch(() => {}), STAGING_TTL_MS + 5000);
+  setTimeout(() => del(sessionId, { userId: opts.userId || null }).catch(() => {}), STAGING_TTL_MS + 5000);
 
-  return { backend: getBackend(), key: _key(sessionId), expiresAt };
+  return { backend, key: outKey, expiresAt };
 }
 
 /**
  * Retrieve a file buffer.
- * Returns null when the file is not found or has expired.
- * Callers should map null → 404/STAGED_FILE_EXPIRED.
- * @param {string} sessionId
- * @returns {Promise<Buffer | null>}
+ * Supports STAGING_PROVIDER=dual_read (canonical Supabase key first, legacy GCS/S3 fallback).
  */
-async function get(sessionId) {
-  // Fast TTL check using in-memory metadata (avoids a cloud round-trip after expiry)
+async function get(sessionId, opts = {}) {
   const m = _meta.get(sessionId);
   if (m && m.expiresAt < Date.now()) {
-    // Expired — delete from cloud asynchronously (non-blocking)
-    del(sessionId).catch(() => {});
+    del(sessionId, { userId: opts.userId || m.userId }).catch(() => {});
     return null;
   }
 
+  const provider = _getStagingProvider();
+  const userId = opts.userId || m?.userId || null;
+  const t0 = Date.now();
+  let buf = null;
+
+  if ((provider === 'supabase' || provider === 'dual_read') && _supabaseReady) {
+    for (const k of resolveObjectKeys(sessionId, userId)) {
+      buf = await _supabaseClient.download(k);
+      if (buf !== null) break;
+    }
+    if (buf !== null) {
+      _recordBucketLatency(Date.now() - t0);
+      return buf;
+    }
+    if (provider === 'supabase') {
+      _recordBucketLatency(Date.now() - t0);
+      return null;
+    }
+  }
+
   if (_s3Ready) {
-    return _s3Get(sessionId);
+    buf = await _s3Get(sessionId);
   } else if (_gcsReady) {
-    return _gcsGet(sessionId);
+    buf = await _gcsGet(sessionId);
   } else {
     _fallbackOps.gets += 1;
     _fallbackOps.lastFallbackAt = new Date().toISOString();
-    return _memGet(sessionId);
+    buf = _memGet(sessionId);
   }
+  _recordBucketLatency(Date.now() - t0);
+  return buf;
 }
 
 /**
- * Delete a staged file.  Safe to call multiple times.
- * @param {string} sessionId
+ * Delete a staged file across ALL resolved keys (legacy + canonical) so
+ * dual_read migrations never leave orphan objects behind.
  */
-async function del(sessionId) {
+async function del(sessionId, opts = {}) {
+  const m = _meta.get(sessionId);
+  const userId = opts.userId || m?.userId || null;
+  const keys = resolveObjectKeys(sessionId, userId);
   _meta.delete(sessionId);
 
+  const tasks = [];
+  if (_supabaseReady && _supabaseClient) {
+    tasks.push(_supabaseClient.remove(keys).catch((e) => {
+      _stagingMetrics.orphanDeleteFailures += 1;
+      console.warn('[StagingAdapter] ORPHAN_STAGING_OBJECT supabase del failed:', e.message);
+    }));
+  }
   if (_s3Ready) {
-    await _s3Del(sessionId);
-  } else if (_gcsReady) {
-    await _gcsDel(sessionId);
+    tasks.push(_s3Del(sessionId).catch((e) => {
+      _stagingMetrics.orphanDeleteFailures += 1;
+      console.warn('[StagingAdapter] ORPHAN_STAGING_OBJECT s3 del failed:', e.message);
+    }));
+  }
+  if (_gcsReady) {
+    tasks.push(_gcsDel(sessionId).catch((e) => {
+      _stagingMetrics.orphanDeleteFailures += 1;
+      console.warn('[StagingAdapter] ORPHAN_STAGING_OBJECT gcs del failed:', e.message);
+    }));
+  }
+  if (tasks.length > 0) {
+    await Promise.all(tasks);
   } else {
     _memDel(sessionId);
   }
+}
+
+async function createSignedDownloadUrl(sessionId, userId, expiresInSec = 60) {
+  if (!_supabaseReady || !_supabaseClient?.createSignedUrl) return null;
+  const objectPath = _canonicalKey(sessionId, userId);
+  return _supabaseClient.createSignedUrl(objectPath, Math.min(60, Math.max(1, Number(expiresInSec) || 60)), true);
 }
 
 /**
@@ -477,6 +649,9 @@ module.exports = {
   put,
   get,
   del,
+  resolveObjectKeys,
+  createSignedDownloadUrl,
+  getStagingMetrics,
   cleanupExpired,
   getBackend,
   getStagingStatus,
@@ -487,7 +662,7 @@ module.exports = {
 
 /**
  * TEST INJECTION — for unit tests only.
- * Allows tests to swap in mock S3/GCS clients without installing real SDKs.
+ * Allows tests to swap in mock S3/GCS/Supabase clients without installing real SDKs.
  * Never call this in production code.
  */
 module.exports._testInject = function(overrides = {}) {
@@ -500,9 +675,18 @@ module.exports._testInject = function(overrides = {}) {
     _gcsBucket = overrides.gcsBucket;
     _gcsReady  = overrides.gcsBucket !== null;
   }
+  if (overrides.supabaseClient !== undefined) {
+    _supabaseClient = overrides.supabaseClient;
+    _supabaseReady  = overrides.supabaseClient !== null;
+  }
   if (overrides.reset) {
     // Reset to in-memory only
     _s3Client = null; _s3Ready = false;
     _gcsBucket = null; _gcsReady = false;
+    _supabaseClient = null; _supabaseReady = false;
+    _stagingMetrics.latenciesMs.length = 0;
+    _stagingMetrics.signedUrlFailures = 0;
+    _stagingMetrics.missingObject404Count = 0;
+    _stagingMetrics.orphanDeleteFailures = 0;
   }
 };

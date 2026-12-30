@@ -651,7 +651,11 @@ document.addEventListener('DOMContentLoaded', () => {
         window._activeSessionKey = stageData.data.sessionKey;
         window._activeSessionId  = sessionId;
       }
-      window._senderDbStatusActive = false;
+      window._senderStageState = stageData?.data?.status || 'WAIT';
+      window._senderDbStatusActive = Boolean(stageData?.data?.statusActive);
+      if (statusEl && window._senderStageState === 'WAIT') {
+        statusEl.textContent = 'WAIT — STAGED PENDING HAND GRAB';
+      }
       window._senderChallengeNonce = null;
 
       let challengeNonce = null;

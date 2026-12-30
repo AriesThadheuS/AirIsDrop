@@ -386,10 +386,69 @@ body {
 .toast-item.error   { background: rgba(10,14,28,0.92); border: 1px solid var(--error); color: var(--error); box-shadow: 0 0 16px rgba(255,77,77,0.22); }
 
 /* ── Telemetry numerics ─────────────────────────────────────── */
-.telemetry {
+.telemetry,
+.kinetic-nums {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.04em;
+}
+
+/* ── Bento Grid & Tactile Micro-Interactions ────────────────── */
+.bento-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+@media (min-width: 768px) {
+  .bento-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 1200px) {
+  .bento-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .bento-span-2 { grid-column: span 2 / span 2; }
+}
+.bento-card {
+  border-radius: 16px;
+  border: 1px solid rgba(0, 240, 255, 0.16);
+  background: rgba(15, 23, 42, 0.65);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  transition: transform 180ms ease, border-color 180ms ease;
+}
+.tactile-press:active {
+  transform: scale(0.97);
+}
+
+/* ── Scroll Reveal (GPU transform + opacity only) ───────────── */
+.ux-reveal {
+  opacity: 0;
+  transform: translateY(14px);
+  transition: opacity 320ms ease, transform 320ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.ux-reveal.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* ── Backdrop-Filter Fallback ───────────────────────────────── */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .bento-card,
+  .toast-item {
+    background: rgba(10, 14, 28, 0.96);
+  }
+}
+
+/* ── Reduced Motion Guard ───────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .ux-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+  }
 }
 
 /* ── Scrollbar ──────────────────────────────────────────────── */

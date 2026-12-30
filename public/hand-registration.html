@@ -996,12 +996,20 @@
           if (hashEl) hashEl.textContent = displayId;
           const gestureLabel = document.getElementById('bio-gesture-label');
           if (gestureLabel && displayId !== '--') gestureLabel.textContent = `BIOMETRICS SAVED ✓ (${displayId})`;
-          // Show inline Approved banner + Step 2 CTA
-          _showEnrollmentResult('approved', `✅ Hand Registered — ${displayId}`, `Your ${result?.handDetected || ''} hand has been enrolled successfully. Unique ID: ${displayId}`);
-          document.getElementById('proceed-to-send-wrap')?.classList.remove('hidden');
-          toast?.classList.remove('hidden');
-          setTimeout(() => toast?.classList.add('hidden'), 5000);
-          window.showToast?.('Hand biometrics saved to secure enclave', 'success');
+          if (result?.quarantined || result?.isActive === false) {
+            _showEnrollmentResult('conflict',
+              `⚠️ Quarantined — ${displayId}`,
+              'Single-frame upload saved as QUARANTINED_PENDING_LIVE_LIVENESS (is_active=false). Complete live camera verification before sending or receiving.'
+            );
+            document.getElementById('proceed-to-send-wrap')?.classList.add('hidden');
+            window.showToast?.('Uploaded hand quarantined pending live camera liveness', 'warning', 7000);
+          } else {
+            _showEnrollmentResult('approved', `✅ Hand Registered — ${displayId}`, `Your ${result?.handDetected || ''} hand has been enrolled successfully. Unique ID: ${displayId}`);
+            document.getElementById('proceed-to-send-wrap')?.classList.remove('hidden');
+            toast?.classList.remove('hidden');
+            setTimeout(() => toast?.classList.add('hidden'), 5000);
+            window.showToast?.('Hand biometrics saved to secure enclave', 'success');
+          }
         } catch (err) {
           // ── Distinguish 409 BIOMETRIC_ALREADY_REGISTERED from generic errors ──
           const isConflict = err?.status === 409 || err?.code === 'BIOMETRIC_ALREADY_REGISTERED'

@@ -73,7 +73,8 @@
         </div>
       </div>
       <button
-        class="lg:hidden p-2 rounded-lg text-primary-container hover:bg-surface-container/60  min-w-[44px] min-h-[44px] transition-colors" data-mobile-nav-toggle="mobile-nav-menu"
+        class="lg:hidden p-2 rounded-lg text-primary-container hover:bg-surface-container/60  min-w-[44px] min-h-[44px] transition-colors"
+        data-mobile-nav-toggle="mobile-nav-menu"
         aria-label="Toggle navigation"><span class="material-symbols-outlined text-2xl">menu</span></button>
       <nav id="mobile-nav-menu" class="hidden lg:flex items-center gap-6">
         <a class="text-on-surface-variant hover:text-primary-container transition-colors text-label-md font-label-md"
@@ -347,7 +348,8 @@
           </button>
           <div id="delete-account-status"
             class="hidden mt-3 p-3 rounded-lg bg-error-container/20 border border-error/40 text-body-sm text-error">
-            <p id="profile-biometric-status" class="text-xs font-mono text-primary-container mt-2">Checking biometric enrollment…</p>
+            <p id="profile-biometric-status" class="text-xs font-mono text-primary-container mt-2">Checking biometric
+              enrollment…</p>
           </div>
         </div>
       </div>
@@ -458,7 +460,22 @@
         const bioLabel = document.getElementById('profile-biometric-label');
         if (bioLabel) bioLabel.textContent = bioEnrolled ? 'Dual-Gesture Palm & Closed Fist' : 'No gestures registered';
         const bioScore = document.getElementById('profile-biometric-score');
-        if (bioScore && bioEnrolled) { bioScore.innerHTML = '<span class="material-symbols-outlined text-[13px]">bolt</span>Calibration Score: 99.8%'; bioScore.className = 'text-label-sm font-label-sm text-tertiary-container font-semibold mt-0.5 flex items-center gap-1'; }
+        if (bioScore) {
+          bioScore.textContent = '';
+          if (bioEnrolled) {
+            const ic = document.createElement('span');
+            ic.className = 'material-symbols-outlined text-[13px]';
+            ic.textContent = 'verified_user';
+            const txt = document.createElement('span');
+            const stateLabel = st.isActive === false ? 'QUARANTINED (Pending Live Liveness)' : 'ACTIVE (Masked Template)';
+            txt.textContent = `Status: ${stateLabel}${st.handedness ? ' · ' + String(st.handedness).toUpperCase() : ''}`;
+            bioScore.appendChild(ic);
+            bioScore.appendChild(txt);
+            bioScore.className = st.isActive === false
+              ? 'text-label-sm font-label-sm text-amber-300 font-semibold mt-0.5 flex items-center gap-1'
+              : 'text-label-sm font-label-sm text-tertiary-container font-semibold mt-0.5 flex items-center gap-1';
+          }
+        }
 
         // Pubkey from uid
         if (uid) {
@@ -655,28 +672,28 @@
        * in app.js uses this safe version instead of the stale cached one. */
       window.sanitizeDOM = safeSanitizeDOM;
 
-  /* Biometric enrollment status hydration */
-  (async ()=>{
-    const bioLbl=document.getElementById('profile-biometric-status');
-    if(!bioLbl) return;
-    try{
-      const r=await fetch(_API+'/api/user/biometric-status',{headers:_hdr(),credentials:'include',signal:AbortSignal.timeout(15000)});
-      if(r.ok){
-        const d=await r.json();
-        if(d.enrolled){
-          const handTxt=d.handedness?(' ('+String(d.handedness).toUpperCase()+' HAND)'):'';
-          const dateTxt=d.updatedAt?(' · Enrolled '+new Date(d.updatedAt).toLocaleDateString()):'';
-          bioLbl.textContent='Already registered — ready for transfer'+handTxt+dateTxt;
-          bioLbl.className='text-xs font-mono text-tertiary-container mt-2 font-semibold';
-          sessionStorage.setItem('airisdrop_biometric_registered','true');
-          localStorage.setItem('airisdrop_biometric_registered','true');
-        } else {
-          bioLbl.textContent='Not registered — enroll your hand on Hand Registration to send/receive.';
-          bioLbl.className='text-xs font-mono text-amber-300 mt-2';
-        }
-      }
-    }catch(_){ bioLbl.textContent='Could not check biometric status.'; }
-  })();
+      /* Biometric enrollment status hydration */
+      (async () => {
+        const bioLbl = document.getElementById('profile-biometric-status');
+        if (!bioLbl) return;
+        try {
+          const r = await fetch(_API + '/api/user/biometric-status', { headers: _hdr(), credentials: 'include', signal: AbortSignal.timeout(15000) });
+          if (r.ok) {
+            const d = await r.json();
+            if (d.enrolled) {
+              const handTxt = d.handedness ? (' (' + String(d.handedness).toUpperCase() + ' HAND)') : '';
+              const dateTxt = d.updatedAt ? (' · Enrolled ' + new Date(d.updatedAt).toLocaleDateString()) : '';
+              bioLbl.textContent = 'Already registered — ready for transfer' + handTxt + dateTxt;
+              bioLbl.className = 'text-xs font-mono text-tertiary-container mt-2 font-semibold';
+              sessionStorage.setItem('airisdrop_biometric_registered', 'true');
+              localStorage.setItem('airisdrop_biometric_registered', 'true');
+            } else {
+              bioLbl.textContent = 'Not registered — enroll your hand on Hand Registration to send/receive.';
+              bioLbl.className = 'text-xs font-mono text-amber-300 mt-2';
+            }
+          }
+        } catch (_) { bioLbl.textContent = 'Could not check biometric status.'; }
+      })();
 
       /* Also disconnect any stale MutationObserver that may already be running
        * the broken version, then re-run the safe sanitize once on load. */

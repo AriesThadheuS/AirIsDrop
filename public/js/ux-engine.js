@@ -487,10 +487,13 @@
       font-family:'Outfit',sans-serif;font-size:10px;
       letter-spacing:0.08em;text-transform:uppercase;color:#ff9a9a;
     `;
-    dot.innerHTML = `
-      <span style="width:7px;height:7px;border-radius:50%;background:#ff4d4d;box-shadow:0 0 8px #ff4d4d;animation:ux-pulse-red 1.4s ease-in-out infinite"></span>
-      <span id="ux-media-label">Cam Active</span>
-    `;
+    const pulseDot = document.createElement('span');
+    pulseDot.style.cssText = 'width:7px;height:7px;border-radius:50%;background:#ff4d4d;box-shadow:0 0 8px #ff4d4d;animation:ux-pulse-red 1.4s ease-in-out infinite';
+    const mediaLabel = document.createElement('span');
+    mediaLabel.id = 'ux-media-label';
+    mediaLabel.textContent = 'Cam Active';
+    dot.appendChild(pulseDot);
+    dot.appendChild(mediaLabel);
     document.body.appendChild(dot);
 
     // Inject keyframe once
@@ -854,6 +857,24 @@
     })();
 // PUBLIC API ──────────────────────────────────────────────
   // ─────────────────────────────────────────────────────────
+  function initScrollReveals(root = document) {
+    const els = Array.from(root.querySelectorAll('.ux-reveal'));
+    if (!els.length) return;
+    const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced || typeof IntersectionObserver !== 'function') {
+      els.forEach((el) => el.classList.add('is-visible'));
+      return;
+    }
+    const io = new IntersectionObserver((entries, obs) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) { entry.target.classList.add('is-visible'); obs.unobserve(entry.target); }
+      });
+    }, { threshold: 0.12 });
+    els.forEach((el) => io.observe(el));
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => initScrollReveals(), { once: true });
+  else initScrollReveals();
+
   window.UX = {
     // Level 5 — FSM
     fsm: { transition: fsmTransition, advance: fsmAdvance, reset: fsmReset, onChange: fsmOnChange, state: () => _currentState },
@@ -880,6 +901,7 @@
     expandHitArea,
     applyFitts,
     throttleFrame,
+    scrollReveals: initScrollReveals,
   };
 
   // Back-compat: keep window.showToast pointing here so

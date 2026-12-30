@@ -70,16 +70,16 @@ const MAX_STAGED_BYTES = parseInt(process.env.MAX_STAGED_BYTES || String(256 * 1
 const STAGING_TTL_MS = parseInt(process.env.STAGING_TTL_MS || String(10 * 60 * 1000), 10);
 
 // Thin async wrappers kept so existing call-sites need minimal changes
-async function _stagingPut(sessionId, buffer) {
-  await stagingAdapter.put(sessionId, buffer);
+async function _stagingPut(sessionId, buffer, userId = null) {
+  await stagingAdapter.put(sessionId, buffer, { userId });
 }
 
 async function _stagingGet(sessionId) {
   return stagingAdapter.get(sessionId);
 }
 
-async function _stagingDelete(sessionId) {
-  await stagingAdapter.del(sessionId).catch(e =>
+async function _stagingDelete(sessionId, userId = null) {
+  await stagingAdapter.del(sessionId, { userId }).catch(e =>
     console.warn('[TransferAPI] stagingDelete warning:', e.message)
   );
 }
@@ -968,9 +968,10 @@ router.post('/upload-staged', verifyToken, (req, res, next) => {
       md5Checksum: computedMd5,
       createdAt: new Date().toISOString(),
       expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
-      status: 'STAGED',
-      statusActive: true,
-      message: 'File staged successfully',
+      status: 'WAIT',
+      statusActive: false,
+      stageState: 'STAGED_PENDING_GRAB',
+      message: 'File staged — waiting for sender Hand Grab',
       // Encrypted link info — sender passes sessionKey to receiver via WebRTC METADATA
       encryptedLinkStored,
       sessionKey: sessionKeyB64, // base64 AES-256 key; only returned once, never stored
@@ -1802,6 +1803,7 @@ router.post('/ungrab', verifyToken, biometricLimiter, async (req, res) => {
           `similarity ${(similarity * 100).toFixed(1)}%, window active until ${dbWindowExpiry?.toISOString()}`
         );
 
+        const verificationToken = _issueUngrabVerificationToken(stagingSessionId, receiverUserId);
         return ok(res, {
           status: 'PRO_DOWNLOAD',
           statusActive: true,
@@ -1811,7 +1813,9 @@ router.post('/ungrab', verifyToken, biometricLimiter, async (req, res) => {
           similarity: parseFloat((similarity * 100).toFixed(1)),
           fileName: session.file_name,
           fileSizeBytes: session.file_size_bytes,
-          message: `✅ PRO: Receiver verified — download granted (window open for all receivers)`,
+          verificationToken,
+          requiresExplicitOk: true,
+          message: `✅ PRO: Receiver verified — click OK to decrypt and download (window open for all receivers)`,
         }, 200);
 
       } else {
@@ -1854,6 +1858,7 @@ router.post('/ungrab', verifyToken, biometricLimiter, async (req, res) => {
           `similarity ${(similarity * 100).toFixed(1)}%`
         );
 
+        const verificationToken = _issueUngrabVerificationToken(stagingSessionId, receiverUserId);
         return ok(res, {
           status: 'TRANSFERRED',
           statusActive: true,
@@ -1862,7 +1867,9 @@ router.post('/ungrab', verifyToken, biometricLimiter, async (req, res) => {
           similarity: (similarity * 100).toFixed(1),
           fileName: session.file_name,
           fileSizeBytes: session.file_size_bytes,
-          message: 'Receiver biometric verified — transfer initiated',
+          verificationToken,
+          requiresExplicitOk: true,
+          message: 'Receiver biometric verified — click OK to decrypt and download',
         }, 200);
       }
 
@@ -1942,6 +1949,81 @@ function calculateLandmarkSimilarity(current, registered) {
 const purgeTimers = new Map();
 const MAX_PURGE_TIMERS = 2000; // Safety cap: ~2000 concurrent in-flight purge timers
 
+const _consumedVerificationTokens = new Set();
+const MAX_CONSUMED_VERIFY_TOKENS = 5000;
+
+function _issueUngrabVerificationToken(sessionId, receiverUserId) {
+  const payload = JSON.stringify({
+    sid: String(sessionId || ''),
+    uid: String(receiverUserId || ''),
+    exp: Date.now() + 120000,
+    jti: crypto.randomBytes(8).toString('hex'),
+  });
+  const encoded = Buffer.from(payload, 'utf8').toString('base64url');
+  const secret = process.env.UNGRAB_TOKEN_SECRET || process.env.JWT_SECRET || 'airisdrop-ungrab-gate-secret';
+  const sig = crypto.createHmac('sha256', secret).update(encoded).digest('base64url');
+  return `${encoded}.${sig}`;
+}
+
+function verifyUngrabVerificationToken(token, expectedSessionId, expectedUserId, secret) {
+  const effectiveSecret = secret || process.env.UNGRAB_TOKEN_SECRET || process.env.JWT_SECRET || 'airisdrop-ungrab-gate-secret';
+  if (typeof token !== 'string' || !effectiveSecret) return { valid: false };
+  const parts = token.split('.');
+  if (parts.length !== 2) return { valid: false };
+
+  const [payloadB64, sigB64] = parts;
+  const expectedSig = crypto.createHmac('sha256', effectiveSecret).update(payloadB64).digest();
+  const actualSig = Buffer.from(sigB64, 'base64url');
+  if (actualSig.length !== expectedSig.length) return { valid: false };
+  if (!crypto.timingSafeEqual(actualSig, expectedSig)) return { valid: false };
+
+  let payload;
+  try {
+    payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
+  } catch {
+    return { valid: false };
+  }
+  if (!payload || String(payload.sid) !== String(expectedSessionId) || String(payload.uid) !== String(expectedUserId)) {
+    return { valid: false };
+  }
+  if (typeof payload.exp !== 'number' || payload.exp < Date.now()) {
+    return { valid: false };
+  }
+  return { valid: true, jti: payload.jti || null, payload };
+}
+
+async function consumeVerificationTokenOnce(jti) {
+  if (!jti) return false;
+  const redis = _getTransferRedis();
+  if (redis) {
+    try {
+      const res = await redis.set(`verify_tok:used:${jti}`, '1', 'EX', 120, 'NX');
+      return res === 'OK';
+    } catch (_) {
+      // fall through to bounded in-memory set
+    }
+  }
+  if (_consumedVerificationTokens.has(jti)) return false;
+  if (_consumedVerificationTokens.size >= MAX_CONSUMED_VERIFY_TOKENS) {
+    _consumedVerificationTokens.clear();
+  }
+  _consumedVerificationTokens.add(jti);
+  return true;
+}
+
+async function purgeScopedSession(dbConn, stagingDeleteFn, sessionId) {
+  const [result] = await dbConn.execute(
+    `DELETE FROM encrypted_sessions
+     WHERE session_id = ?
+       AND status IN ('TRANSFERRED', 'DOWNLOAD_FETCHED')`,
+    [sessionId]
+  );
+  if (typeof stagingDeleteFn === 'function') {
+    await stagingDeleteFn(sessionId).catch(() => { });
+  }
+  return result?.affectedRows || 0;
+}
+
 function scheduleSessionPurge(sessionId, delayMs) {
   // Clear any existing timer for this session
   if (purgeTimers.has(sessionId)) {
@@ -1963,7 +2045,9 @@ function scheduleSessionPurge(sessionId, delayMs) {
     try {
       const [result] = await pool.execute(
         `DELETE FROM encrypted_sessions 
-         WHERE session_id = ? AND status = 'TRANSFERRED' AND transferred_at < DATE_SUB(NOW(), INTERVAL 1 MINUTE)`,
+         WHERE session_id = ?
+           AND status IN ('TRANSFERRED', 'DOWNLOAD_FETCHED')
+           AND COALESCE(transferred_at, updated_at) < DATE_SUB(NOW(), INTERVAL 1 MINUTE)`,
         [sessionId]
       );
       if (result.affectedRows > 0) {
@@ -3056,6 +3140,26 @@ router.get('/download/:sessionId', verifyToken, async (req, res) => {
     if (!userId) return err(res, 401, 'UNAUTHORIZED', 'Authentication required');
     if (!sessionId) return err(res, 400, 'MISSING_PARAMS', 'sessionId required');
 
+    const verificationToken = (
+      typeof req.get === 'function'
+        ? req.get('X-Verification-Token')
+        : (req.headers?.['x-verification-token'] || req.headers?.['X-Verification-Token'])
+    ) || req.query?.vt || '';
+    const tokenCheck = verifyUngrabVerificationToken(
+      verificationToken,
+      sessionId,
+      String(userId),
+      process.env.UNGRAB_TOKEN_SECRET || process.env.JWT_SECRET
+    );
+    if (!tokenCheck.valid || (tokenCheck.jti && !(await consumeVerificationTokenOnce(tokenCheck.jti)))) {
+      return res.status(403).json({
+        ok: false,
+        code: 'VERIFICATION_TOKEN_REQUIRED',
+        error_type: 'VERIFICATION_TOKEN_REQUIRED',
+        message: 'Explicit OK confirmation token is required before download.',
+      });
+    }
+
     // 1. Verify the caller is the confirmed receiver of this TRANSFERRED session
     let identityIds = [String(userId)];
     let [sessionRows] = await pool.execute(
@@ -3341,6 +3445,41 @@ router.post('/link/:sessionId/revoke', verifyToken, async (req, res) => {
   }
 });
 
+// ─────────────────────────────────────────────────────────────────────────────
+// POST /api/v1/transfer/session/:sessionId/ack-saved
+// Receiver ACK after local decrypt + IndexedDB/file save — scoped purge only
+// (never touches other users' sessions or transfer_audit_history)
+// ─────────────────────────────────────────────────────────────────────────────
+router.post('/session/:sessionId/ack-saved', verifyToken, async (req, res) => {
+  const userId = String(req.user?.id || req.user?.uid || '');
+  const sessionId = String(req.params.sessionId || '').trim();
+  if (!userId) return err(res, 401, 'UNAUTHORIZED', 'Authentication required');
+  if (!/^[a-zA-Z0-9_-]{8,64}$/.test(sessionId)) return err(res, 400, 'INVALID_SESSION_ID', 'Invalid session ID');
+  if (req.body?.savedLocal !== true) {
+    return err(res, 400, 'SAVED_LOCAL_ACK_REQUIRED', 'savedLocal=true confirmation required');
+  }
+  try {
+    const [rows] = await pool.execute(
+      `SELECT session_id, receiver_id, status FROM encrypted_sessions WHERE session_id = ? LIMIT 1`,
+      [sessionId]
+    );
+    if (!rows || rows.length === 0) {
+      return ok(res, { purged: true, affectedRows: 0, alreadyPurged: true });
+    }
+    const row = rows[0];
+    if (String(row.receiver_id || '') !== userId) {
+      return err(res, 403, 'FORBIDDEN', 'Only the verified receiver may acknowledge and purge this session');
+    }
+    if (!['TRANSFERRED', 'DOWNLOAD_FETCHED'].includes(row.status)) {
+      return err(res, 409, 'SESSION_NOT_COMPLETED', `Cannot purge session in state ${row.status}`);
+    }
+    const affectedRows = await purgeScopedSession(pool, _stagingDelete, sessionId);
+    return ok(res, { purged: true, affectedRows, sessionId });
+  } catch (e) {
+    return err(res, 500, 'SERVER_ERROR', e.message);
+  }
+});
+
 module.exports = router;
 module.exports._proWindows = _proWindows;
 module.exports._inFlightQuotaByUser = _inFlightQuotaByUser;
@@ -3348,3 +3487,7 @@ module.exports._revokedSessions = _revokedSessions;
 module.exports.isDangerousFile = isDangerousFile;
 module.exports.sanitizeFilename = sanitizeFilename;
 module.exports.calculateLandmarkSimilarity = calculateLandmarkSimilarity;
+module.exports.purgeScopedSession = purgeScopedSession;
+module.exports._issueUngrabVerificationToken = _issueUngrabVerificationToken;
+module.exports.verifyUngrabVerificationToken = verifyUngrabVerificationToken;
+module.exports.consumeVerificationTokenOnce = consumeVerificationTokenOnce;

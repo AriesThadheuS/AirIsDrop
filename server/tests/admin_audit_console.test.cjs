@@ -1176,7 +1176,7 @@ async function run() {
       const userBioSrc = fs.readFileSync(path.join(rootDir, 'server', 'routes', 'userBiometricRoutes.js'), 'utf8');
       const fileDecryptSrc = fs.readFileSync(path.join(rootDir, 'public', 'js', 'file-decrypt.js'), 'utf8');
       const receiverHtml = fs.readFileSync(path.join(rootDir, 'public', 'receiver.html'), 'utf8');
-      assert.ok(userBioSrc.includes('is_active = TRUE') && userBioSrc.includes("templateVersion: 'v2-21pt'") && userBioSrc.includes('bio:status:'));
+      assert.ok((userBioSrc.includes('is_active = VALUES(is_active)') || userBioSrc.includes('is_active = TRUE')) && userBioSrc.includes("templateVersion: 'v2-21pt'") && userBioSrc.includes('bio:status:') && userBioSrc.includes('QUARANTINED_PENDING_LIVE_LIVENESS'));
       assert.ok(fileDecryptSrc.includes('saveDecryptedToIndexedDB') && fileDecryptSrc.includes('airisdrop_local_vault'));
       assert.ok(receiverHtml.includes('OK — Verify Hand & Decrypt'));
 
@@ -2501,7 +2501,7 @@ async function run() {
       const userBioSrc = fs.readFileSync(path.join(rootDir, 'server', 'routes', 'userBiometricRoutes.js'), 'utf8');
       const fileDecryptSrc = fs.readFileSync(path.join(rootDir, 'public', 'js', 'file-decrypt.js'), 'utf8');
       const receiverHtml = fs.readFileSync(path.join(rootDir, 'public', 'receiver.html'), 'utf8');
-      assert.ok(userBioSrc.includes('is_active = TRUE') && userBioSrc.includes("templateVersion: 'v2-21pt'") && userBioSrc.includes('bio:status:'));
+      assert.ok((userBioSrc.includes('is_active = VALUES(is_active)') || userBioSrc.includes('is_active = TRUE')) && userBioSrc.includes("templateVersion: 'v2-21pt'") && userBioSrc.includes('bio:status:') && userBioSrc.includes('QUARANTINED_PENDING_LIVE_LIVENESS'));
       assert.ok(fileDecryptSrc.includes('saveDecryptedToIndexedDB') && fileDecryptSrc.includes('airisdrop_local_vault'));
       assert.ok(receiverHtml.includes('OK — Verify Hand & Decrypt'));
 
@@ -3092,6 +3092,171 @@ async function run() {
       loggerSvc._resetMetricsForTests();
       obs._resetForTests();
     }
+  });
+
+  // ── 2o. Image-Upload Liveness Quarantine, Receiver OK Gate & DOWNLOAD_FETCHED Scoped Purge ──
+  await test('2o: quarantine upload without liveness, require OK after match, scoped purge on DOWNLOAD_FETCHED', async () => {
+    const bioRoutes = require('../routes/userBiometricRoutes');
+    const transferRoutesMod = require('../routes/transferRoutes');
+    const obs = require('../services/observabilityEngine');
+
+    // 1) Image upload without livenessMeta is quarantined (is_active=0), live camera stays active (is_active=1)
+    const qUpload = bioRoutes.resolveEnrollmentQuarantine({ source: 'image_upload', livenessMeta: null });
+    assert.strictEqual(qUpload.isActive, 0);
+    assert.strictEqual(qUpload.quarantined, true);
+    assert.strictEqual(qUpload.enrollmentState, 'QUARANTINED_PENDING_LIVE_LIVENESS');
+
+    const qNoMeta = bioRoutes.resolveEnrollmentQuarantine({ source: 'camera', livenessMeta: null });
+    assert.strictEqual(qNoMeta.isActive, 0);
+    assert.strictEqual(qNoMeta.enrollmentState, 'QUARANTINED_PENDING_LIVE_LIVENESS');
+
+    const qLive = bioRoutes.resolveEnrollmentQuarantine({
+      source: 'camera',
+      livenessMeta: { frameCount: 8, temporalDelta: 0.015, zVariance: 0.002 },
+    });
+    assert.strictEqual(qLive.isActive, 1);
+    assert.strictEqual(qLive.quarantined, false);
+    assert.strictEqual(qLive.enrollmentState, 'ACTIVE');
+
+    // 2) Receiver HTML enforces explicit #rx-confirm-ok-btn gate & file-decrypt sends ack-saved
+    const rootDir = path.join(__dirname, '..', '..');
+    const receiverHtml = fs.readFileSync(path.join(rootDir, 'public', 'receiver.html'), 'utf8');
+    assert.ok(receiverHtml.includes('id="rx-confirm-ok-btn"'));
+    assert.ok(receiverHtml.includes('window._pendingVerifiedPayload'));
+    assert.ok(receiverHtml.includes('okBtn.dataset.verifiedToken'));
+    const fileDecryptJs = fs.readFileSync(path.join(rootDir, 'public', 'js', 'file-decrypt.js'), 'utf8');
+    assert.ok(fileDecryptJs.includes('/ack-saved'));
+    assert.ok(transferRoutesMod.stack.some((l) => l.route && l.route.path === '/session/:sessionId/ack-saved' && l.route.methods.post));
+
+    // 3) Scoped purge deletes ONLY target session in TRANSFERRED/DOWNLOAD_FETCHED, never other users' rows
+    const store = [
+      { session_id: 'sess_downloaded_1', status: 'DOWNLOAD_FETCHED' },
+      { session_id: 'sess_other_user_2', status: 'DOWNLOAD_FETCHED' },
+      { session_id: 'sess_staged_3', status: 'STAGED' },
+    ];
+    let stagingDeleted = [];
+    const mockDb = {
+      async execute(sql, params) {
+        assert.ok(sql.includes('WHERE session_id = ?'));
+        assert.ok(sql.includes("'TRANSFERRED'") && sql.includes("'DOWNLOAD_FETCHED'"));
+        assert.ok(!/TRUNCATE/i.test(sql));
+        const target = params[0];
+        const before = store.length;
+        for (let i = store.length - 1; i >= 0; i -= 1) {
+          if (store[i].session_id === target && ['TRANSFERRED', 'DOWNLOAD_FETCHED'].includes(store[i].status)) {
+            store.splice(i, 1);
+          }
+        }
+        return [{ affectedRows: before - store.length }];
+      },
+    };
+    const deleted = await transferRoutesMod.purgeScopedSession(mockDb, async (sid) => { stagingDeleted.push(sid); }, 'sess_downloaded_1');
+    assert.strictEqual(deleted, 1);
+    assert.deepStrictEqual(stagingDeleted, ['sess_downloaded_1']);
+    assert.ok(store.some((r) => r.session_id === 'sess_other_user_2'));
+    assert.ok(store.some((r) => r.session_id === 'sess_staged_3'));
+
+    // 4) Observability surfaces BIOMETRIC_LIVENESS_OPTIONAL (WARN) when REQUIRE_BIOMETRIC_LIVENESS !== 'true'
+    const prevReqLive = process.env.REQUIRE_BIOMETRIC_LIVENESS;
+    try {
+      delete process.env.REQUIRE_BIOMETRIC_LIVENESS;
+      const rep = await obs.buildEightPillarReport({ correlationKey: 'corr-2o-liveness' });
+      assert.ok(rep.pillar5_sloAlerts.alerts.some((a) => a.code === 'BIOMETRIC_LIVENESS_OPTIONAL' && a.severity === 'WARN'));
+    } finally {
+      if (prevReqLive === undefined) delete process.env.REQUIRE_BIOMETRIC_LIVENESS;
+      else process.env.REQUIRE_BIOMETRIC_LIVENESS = prevReqLive;
+    }
+  });
+
+  // ── 2p. WAIT Stage Contract & Server-Side HMAC verificationToken Guard ──
+  await test('2p: /upload-staged WAIT contract and server-side HMAC verificationToken + replay guard', async () => {
+    const transferRoutesMod = require('../routes/transferRoutes');
+    const rootDir = path.join(__dirname, '..', '..');
+    const transferSrc = fs.readFileSync(path.join(rootDir, 'server', 'routes', 'transferRoutes.js'), 'utf8');
+    const fileDecryptJs = fs.readFileSync(path.join(rootDir, 'public', 'js', 'file-decrypt.js'), 'utf8');
+
+    // 1) /upload-staged emits WAIT / statusActive: false / STAGED_PENDING_GRAB
+    assert.ok(transferSrc.includes("status: 'WAIT'") && transferSrc.includes('statusActive: false') && transferSrc.includes("stageState: 'STAGED_PENDING_GRAB'"));
+    assert.ok(fileDecryptJs.includes('X-Verification-Token'));
+
+    // 2) Valid token passes; wrong sessionId / wrong userId / tampered / missing fail
+    const vt = transferRoutesMod._issueUngrabVerificationToken('sess_hmac_ok_1', 'user_rx_1');
+    const okCheck = transferRoutesMod.verifyUngrabVerificationToken(vt, 'sess_hmac_ok_1', 'user_rx_1');
+    assert.strictEqual(okCheck.valid, true);
+    assert.ok(okCheck.jti);
+
+    assert.strictEqual(transferRoutesMod.verifyUngrabVerificationToken(vt, 'sess_wrong_2', 'user_rx_1').valid, false);
+    assert.strictEqual(transferRoutesMod.verifyUngrabVerificationToken(vt, 'sess_hmac_ok_1', 'user_wrong_2').valid, false);
+    assert.strictEqual(transferRoutesMod.verifyUngrabVerificationToken(vt + 'x', 'sess_hmac_ok_1', 'user_rx_1').valid, false);
+    assert.strictEqual(transferRoutesMod.verifyUngrabVerificationToken('', 'sess_hmac_ok_1', 'user_rx_1').valid, false);
+
+    // 3) One-time replay guard rejects second use of same jti
+    const firstUse = await transferRoutesMod.consumeVerificationTokenOnce(okCheck.jti);
+    const secondUse = await transferRoutesMod.consumeVerificationTokenOnce(okCheck.jti);
+    assert.strictEqual(firstUse, true);
+    assert.strictEqual(secondUse, false);
+
+    // 4) GET /download/:sessionId returns 403 VERIFICATION_TOKEN_REQUIRED without valid token
+    const dlLayer = transferRoutesMod.stack.find((l) => l.route && l.route.path === '/download/:sessionId' && l.route.methods.get);
+    const dlHandler = dlLayer.route.stack[dlLayer.route.stack.length - 1].handle;
+    const rMissing = mockRes();
+    await dlHandler({ params: { sessionId: 'sess_hmac_ok_1' }, user: { id: 'user_rx_1' }, headers: {}, query: {}, get: () => '' }, rMissing);
+    assert.strictEqual(rMissing.statusCode, 403);
+    assert.strictEqual(rMissing.body.code, 'VERIFICATION_TOKEN_REQUIRED');
+  });
+
+  // ── 2q. Dual-Backend Supabase/GCS Key Migration, Bucket Metrics & Phase 1 UI Hygiene ──
+  await test('2q: staging dual_read/del cleans canonical+legacy keys, exposes bucket metrics, and UI preserves XSS/motion safety', async () => {
+    const sa = require('../storage/stagingAdapter');
+    const obs = require('../services/observabilityEngine');
+    const rootDir = path.join(__dirname, '..', '..');
+
+    // 1) Dual-backend key resolver includes canonical + legacy paths
+    const keys = sa.resolveObjectKeys('sess_mig_1', 'user_42');
+    assert.ok(keys.includes('sessions/user_42/sess_mig_1/payload.enc'));
+    assert.ok(keys.includes('airisdrop-staged/sess_mig_1'));
+
+    // 2) Mock Supabase dual_read + del removes BOTH canonical and legacy keys
+    const removedPrefixes = [];
+    const mockSupa = {
+      async upload() {},
+      async download(k) { return k === 'airisdrop-staged/sess_mig_1' ? Buffer.from('enc-legacy') : null; },
+      async remove(arr) { removedPrefixes.push(...arr); },
+      async createSignedUrl(k, exp) { return `https://example.supabase.co/storage/v1/object/sign/${k}?exp=${exp}`; },
+    };
+    const prevProv = process.env.STAGING_PROVIDER;
+    try {
+      process.env.STAGING_PROVIDER = 'dual_read';
+      sa._testInject({ supabaseClient: mockSupa });
+      assert.strictEqual(sa.getBackend(), 'supabase');
+      const got = await sa.get('sess_mig_1', { userId: 'user_42' });
+      assert.strictEqual(got.toString('utf8'), 'enc-legacy');
+      const signed = await sa.createSignedDownloadUrl('sess_mig_1', 'user_42', 60);
+      assert.ok(signed.includes('sessions/user_42/sess_mig_1/payload.enc'));
+      await sa.del('sess_mig_1', { userId: 'user_42' });
+      assert.ok(removedPrefixes.includes('sessions/user_42/sess_mig_1/payload.enc'));
+      assert.ok(removedPrefixes.includes('airisdrop-staged/sess_mig_1'));
+
+      const rep = await obs.buildEightPillarReport({ correlationKey: 'corr-2q-supa' });
+      assert.ok(rep.pillar3_fallbacks.stagingMetrics);
+      assert.strictEqual(typeof rep.pillar3_fallbacks.stagingMetrics.bucketLatencyP95Ms, 'number');
+    } finally {
+      if (prevProv === undefined) delete process.env.STAGING_PROVIDER; else process.env.STAGING_PROVIDER = prevProv;
+      sa._testInject({ reset: true });
+    }
+
+    // 3) Phase 1 UI/motion/XSS hygiene assertions
+    const stitchCss = fs.readFileSync(path.join(rootDir, 'public', 'css', 'stitch.css'), 'utf8');
+    const uxJs = fs.readFileSync(path.join(rootDir, 'public', 'js', 'ux-engine.js'), 'utf8');
+    const profileHtml = fs.readFileSync(path.join(rootDir, 'public', 'profile.html'), 'utf8');
+    const handRegHtml = fs.readFileSync(path.join(rootDir, 'public', 'hand-registration.html'), 'utf8');
+    const senderHtml = fs.readFileSync(path.join(rootDir, 'public', 'sender.html'), 'utf8');
+
+    assert.ok(stitchCss.includes('@supports not') && stitchCss.includes('prefers-reduced-motion') && stitchCss.includes('.bento-grid') && stitchCss.includes('.ux-reveal'));
+    assert.ok(uxJs.includes('initScrollReveals') && !uxJs.includes('dot.innerHTML'));
+    assert.ok(!profileHtml.includes('99.8%'));
+    assert.ok(handRegHtml.includes('QUARANTINED_PENDING_LIVE_LIVENESS'));
+    assert.ok(senderHtml.includes('WAIT — STAGED PENDING HAND GRAB'));
   });
 
   console.log(`\nadmin_audit_console.test.cjs: ${passed} passed, ${failed} failed\n`);

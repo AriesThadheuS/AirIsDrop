@@ -133,8 +133,12 @@
     // ── 1. Fetch encrypted payload from server ───────────────────────────
     let payload;
     try {
+      const dlHeaders = { 'Authorization': `Bearer ${token}` };
+      if (opts.verificationToken) {
+        dlHeaders['X-Verification-Token'] = String(opts.verificationToken);
+      }
       const res = await fetch(`${apiBase}/api/v1/transfer/download/${encodeURIComponent(sessionId)}`, {
-        headers: { 'Authorization': `Bearer ${token}` },
+        headers: dlHeaders,
       });
 
       if (res.status === 404) {
@@ -250,6 +254,18 @@
       : false;
     const blob = new Blob(plaintextParts, { type: mimeType || 'application/octet-stream' });
     triggerDownload(blob, fileName || 'airisdrop_payload');
+
+    // Best-effort scoped purge ACK after local save/download (preserves audit history)
+    if (token && sessionId) {
+      fetch(`${apiBase}/api/v1/transfer/session/${encodeURIComponent(sessionId)}/ack-saved`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify({ savedLocal: true }),
+      }).catch(() => {});
+    }
 
     // Zero session key reference from local scope (forward secrecy best-effort)
     cryptoKey = null;

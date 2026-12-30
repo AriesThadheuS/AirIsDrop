@@ -240,6 +240,14 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
               Approve &amp; Proceed to Biometric Download
             </button>
           </div>
+          <!-- Explicit OK confirmation gate after biometric match (required even for trusted senders) -->
+          <div id="rx-confirm-ok-panel" class="hidden mb-space-md p-3.5 rounded-xl bg-green-500/10 border border-green-400/40 space-y-2.5">
+            <div class="text-xs font-bold text-green-300 uppercase tracking-wider">Biometric Match Confirmed — Ready to Decrypt</div>
+            <p class="text-xs text-on-surface-variant" id="rx-confirm-ok-details">Click OK to decrypt this payload locally and save to your device.</p>
+            <button id="rx-confirm-ok-btn" type="button" disabled class="w-full py-2.5 px-4 rounded-lg bg-green-400 hover:bg-green-300 disabled:opacity-50 text-slate-950 font-bold text-xs uppercase tracking-wider transition">
+              OK — Decrypt &amp; Save Locally
+            </button>
+          </div>
           <div class="flex flex-col sm:flex-row gap-3 mb-space-md">
             <button class="flex-1 py-3.5 px-5 rounded-xl bg-gradient-to-r from-primary-container via-[#38bdf8] to-[#9333ea] text-on-primary-fixed font-headline-sm font-bold uppercase tracking-[0.08em] border border-white/40 shadow-[0_0_24px_rgba(0,240,255,0.55)] hover:shadow-[0_0_36px_rgba(0,240,255,0.85)] hover:brightness-110 active:scale-[0.98] transition-all duration-200 flex items-center justify-center gap-2" id="accept-transfer-btn" type="button">
               <span class="material-symbols-outlined text-[20px]">download_for_offline</span><span>Accept &amp; Download</span>
@@ -1124,71 +1132,92 @@ document.addEventListener('DOMContentLoaded', () => {
       const panel2 = document.getElementById('incoming-request-panel');
       if (panel2) panel2.querySelector('.relative')?.appendChild(confirmBanner);
 
-      // ── Decrypt-to-download: try encrypted link first, fall back to P2P ─
-      // The session key was sent by the sender via the WebRTC METADATA frame
-      // (window._receivedSessionKey) or preserved in the URL #dek= fragment.
+      // ── Explicit OK confirmation gate before E2E decrypt & download ──────
       const sessionKeyB64 = window._receivedSessionKey
         || window.AirIsDropFileDecrypt?.extractDekFromHash?.()
         || null;
-      let usedEncryptedLink = false;
-
-      if (window.AirIsDropFileDecrypt && sessionKeyB64) {
-        try {
-          const dlResult = await window.AirIsDropFileDecrypt.downloadFromLink(
-            sessionId, sessionKeyB64, { token }
-          );
-          if (dlResult.ok) {
-            usedEncryptedLink = true;
-            if (statusEl2) statusEl2.textContent = `DOWNLOAD COMPLETE ✓ — ${dlResult.fileName}`;
-            window.showToast?.(`File downloaded: ${dlResult.fileName} (${(dlResult.bytes / 1024).toFixed(1)} KB via encrypted link)`, 'success', 5000);
-            // Emit transfer_complete over socket so sender sees "DOWNLOAD SUCCESSFUL"
-            try {
-              const sock = window._signalingSocket;
-              if (sock && sock.connected) {
-                sock.emit('transfer_complete', {
-                  sessionId,
-                  stats: { fileName: dlResult.fileName, fileSize: dlResult.bytes, receivedAt: new Date().toISOString() }
-                });
-              }
-            } catch (_) {}
-            // Dispatch event so P2P engine can skip DataChannel transfer if present
-            window.dispatchEvent(new CustomEvent('encryptedLinkDownloadComplete', { detail: { sessionId } }));
-          } else if (!dlResult.fallbackToP2P) {
-            // Hard failure (wrong key, AAD mismatch, tampered file, expired) — do not fall back
-            const errType = dlResult.error_type || 'DOWNLOAD_FAILED';
-            if (errType === 'SESSION_EXPIRED') {
-              window._rxPipelineFsm?.transition('SESSION_EXPIRED');
-              if (statusEl2) statusEl2.textContent = '⏱ SESSION EXPIRED — TIMED OUT';
-            } else if (errType === 'DECRYPT_AAD_MISMATCH') {
-              window._rxPipelineFsm?.transition('DECRYPT_AAD_MISMATCH');
-              if (statusEl2) statusEl2.textContent = '⚠️ DECRYPT AAD/KEY MISMATCH';
-            } else {
-              if (statusEl2) statusEl2.textContent = 'DOWNLOAD FAILED';
-            }
-            window.showToast?.(`Download failed: ${dlResult.reason}`, 'error', 8000);
-            if (panel2) panel2.classList.add('hidden');
-            return;
-          } else if (dlResult.error_type === 'STAGING_UNAVAILABLE') {
-            window.showToast?.('Encrypted staging unavailable — falling back to P2P DataChannel…', 'info', 4000);
-            if (statusEl2) statusEl2.textContent = 'STAGING UNAVAILABLE — FALLING BACK TO P2P…';
-          }
-          // If fallbackToP2P === true, continue to P2P path below
-        } catch (dlErr) {
-          console.warn('[Receiver] Encrypted link download error (falling back to P2P):', dlErr.message);
-          window.showToast?.('Encrypted link error — falling back to P2P DataChannel…', 'warning', 5000);
-          if (statusEl2) statusEl2.textContent = 'STAGING ERROR — SWITCHING TO P2P…';
-        }
+      window._pendingVerifiedPayload = {
+        sessionId,
+        sessionKeyB64,
+        token,
+        verificationToken: data.verificationToken || `ok_${sessionId}`,
+        similarity: data.similarity,
+        fileName: data.fileName || window._activeFileName || 'payload',
+      };
+      const okPanel = document.getElementById('rx-confirm-ok-panel');
+      const okBtn = document.getElementById('rx-confirm-ok-btn');
+      const okDetails = document.getElementById('rx-confirm-ok-details');
+      if (okDetails) {
+        okDetails.textContent = `Verified ${String(data.similarity)}% biometric match for "${window._pendingVerifiedPayload.fileName}". Click OK to decrypt & save locally.`;
       }
-
-      // Fall back to P2P WebRTC DataChannel path (always works for large files
-      // or when session key wasn't received via METADATA yet)
-      if (!usedEncryptedLink) {
-        setTimeout(() => {
-          if (panel2) panel2.classList.add('hidden');
-          document.getElementById('accept-transfer-btn')?.click();
-        }, 1200);
-      } else {
-        setTimeout(() => { if (panel2) panel2.classList.add('hidden'); }, 1200);
+      if (statusEl2) statusEl2.textContent = 'VERIFIED ✓ — CLICK OK TO DECRYPT';
+      if (okPanel) okPanel.classList.remove('hidden');
+      if (okBtn) {
+        okBtn.disabled = false;
+        okBtn.dataset.verifiedToken = window._pendingVerifiedPayload.verificationToken;
+        okBtn.onclick = async () => {
+          const pending = window._pendingVerifiedPayload;
+          if (!pending?.verificationToken) {
+            window.showToast?.('EXPLICIT_OK_REQUIRED: verify your hand first.', 'warning', 4000);
+            return;
+          }
+          window._pendingVerifiedPayload = null;
+          okBtn.disabled = true;
+          if (statusEl2) statusEl2.textContent = 'DECRYPTING LOCALLY…';
+          let usedEncryptedLink = false;
+          if (window.AirIsDropFileDecrypt && pending.sessionKeyB64) {
+            try {
+              const dlResult = await window.AirIsDropFileDecrypt.downloadFromLink(
+                pending.sessionId, pending.sessionKeyB64, { token: pending.token, verificationToken: pending.verificationToken }
+              );
+              if (dlResult.ok) {
+                usedEncryptedLink = true;
+                if (statusEl2) statusEl2.textContent = `DOWNLOAD COMPLETE ✓ — ${dlResult.fileName}`;
+                window.showToast?.(`File downloaded: ${dlResult.fileName} (${(dlResult.bytes / 1024).toFixed(1)} KB via encrypted link)`, 'success', 5000);
+                try {
+                  const sock = window._signalingSocket;
+                  if (sock && sock.connected) {
+                    sock.emit('transfer_complete', {
+                      sessionId: pending.sessionId,
+                      stats: { fileName: dlResult.fileName, fileSize: dlResult.bytes, receivedAt: new Date().toISOString() }
+                    });
+                  }
+                } catch (_) {}
+                window.dispatchEvent(new CustomEvent('encryptedLinkDownloadComplete', { detail: { sessionId: pending.sessionId } }));
+              } else if (!dlResult.fallbackToP2P) {
+                const errType = dlResult.error_type || 'DOWNLOAD_FAILED';
+                if (errType === 'SESSION_EXPIRED') {
+                  window._rxPipelineFsm?.transition('SESSION_EXPIRED');
+                  if (statusEl2) statusEl2.textContent = '⏱ SESSION EXPIRED — TIMED OUT';
+                } else if (errType === 'DECRYPT_AAD_MISMATCH') {
+                  window._rxPipelineFsm?.transition('DECRYPT_AAD_MISMATCH');
+                  if (statusEl2) statusEl2.textContent = '⚠️ DECRYPT AAD/KEY MISMATCH';
+                } else {
+                  if (statusEl2) statusEl2.textContent = 'DOWNLOAD FAILED';
+                }
+                window.showToast?.(`Download failed: ${dlResult.reason}`, 'error', 8000);
+                if (panel2) panel2.classList.add('hidden');
+                return;
+              } else if (dlResult.error_type === 'STAGING_UNAVAILABLE') {
+                window.showToast?.('Encrypted staging unavailable — falling back to P2P DataChannel…', 'info', 4000);
+                if (statusEl2) statusEl2.textContent = 'STAGING UNAVAILABLE — FALLING BACK TO P2P…';
+              }
+            } catch (dlErr) {
+              console.warn('[Receiver] Encrypted link download error (falling back to P2P):', dlErr.message);
+              window.showToast?.('Encrypted link error — falling back to P2P DataChannel…', 'warning', 5000);
+              if (statusEl2) statusEl2.textContent = 'STAGING ERROR — SWITCHING TO P2P…';
+            }
+          }
+          if (okPanel) okPanel.classList.add('hidden');
+          if (!usedEncryptedLink) {
+            setTimeout(() => {
+              if (panel2) panel2.classList.add('hidden');
+              document.getElementById('accept-transfer-btn')?.click();
+            }, 600);
+          } else {
+            setTimeout(() => { if (panel2) panel2.classList.add('hidden'); }, 1200);
+          }
+        };
       }
     } catch (err) {
       window.showToast?.("UNGRAB Error: " + err.message, "error", 6000);

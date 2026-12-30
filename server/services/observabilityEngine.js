@@ -392,6 +392,13 @@ async function buildEightPillarReport(options = {}) {
   if ((loggerMetrics.status401 || 0) + (loggerMetrics.status403 || 0) > 25) {
     sloAlerts.push({ severity: 'WARN', code: 'AUTH_FAILURE_BURST', detail: `401/403 count=${(loggerMetrics.status401 || 0) + (loggerMetrics.status403 || 0)}` });
   }
+  if (process.env.REQUIRE_BIOMETRIC_LIVENESS !== 'true') {
+    sloAlerts.push({
+      severity: 'WARN',
+      code: 'BIOMETRIC_LIVENESS_OPTIONAL',
+      detail: 'REQUIRE_BIOMETRIC_LIVENESS is not true; single-frame uploads are quarantined pending live liveness.',
+    });
+  }
 
   const hasCriticalHop = !readiness.ready || reconciliation.reconciliationDriftDetected || count5xxUnhandled > 0 || dlqJump;
   const hasDegradedHop = stagingDegraded || redisDegraded || rumUp || count503FailClosed > 0 || _counters.cspViolations > 0 || _counters.unauthorizedBotStarts > 0;
@@ -439,6 +446,7 @@ async function buildEightPillarReport(options = {}) {
       stagingDegraded,
       storageFallbackCount: (readiness.dependencies.staging.fallbackOps?.puts || 0) + (readiness.dependencies.staging.fallbackOps?.gets || 0),
       storageFallbackOps: readiness.dependencies.staging.fallbackOps || { puts: 0, gets: 0, lastFallbackAt: null },
+      stagingMetrics: typeof stagingAdapter.getStagingMetrics === 'function' ? stagingAdapter.getStagingMetrics() : { bucketLatencyP95Ms: 0, signedUrlFailures: 0, missingObject404Count: 0, orphanDeleteFailures: 0 },
       redisDegraded,
       redisHealth: {
         checks: _counters.redisHealthChecks,

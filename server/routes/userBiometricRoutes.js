@@ -298,14 +298,27 @@ router.post('/hand-biometrics', verifyToken, async (req, res) => {
         detail: geomCheck.reason,
       });
     }
-    const livenessCheck = validateLivenessMeta(req.body.livenessMeta, process.env.REQUIRE_BIOMETRIC_LIVENESS === 'true');
-    if (!livenessCheck.valid) {
+    const requireLivenessStrict = process.env.REQUIRE_BIOMETRIC_LIVENESS === 'true';
+    const isUploadedImageEnrollment = req.body?.source === 'image_upload' || !req.body?.livenessMeta;
+    const livenessCheck = validateLivenessMeta(req.body?.livenessMeta, requireLivenessStrict);
+    if (!livenessCheck.valid && !isUploadedImageEnrollment) {
       return res.status(403).json({
         error: 'SPOOF_STATIC_IMAGE_DETECTED',
         code: 'SPOOF_STATIC_IMAGE_DETECTED',
         detail: livenessCheck.reason,
       });
     }
+    if (!livenessCheck.valid && requireLivenessStrict && req.body?.source !== 'image_upload') {
+      return res.status(403).json({
+        error: 'SPOOF_STATIC_IMAGE_DETECTED',
+        code: 'SPOOF_STATIC_IMAGE_DETECTED',
+        detail: livenessCheck.reason,
+      });
+    }
+    const strictLiveness = validateLivenessMeta(req.body?.livenessMeta, true);
+    const shouldQuarantine = isUploadedImageEnrollment && !strictLiveness.valid;
+    const effectiveIsActive = shouldQuarantine ? 0 : 1;
+    const enrollmentState = shouldQuarantine ? 'QUARANTINED_PENDING_LIVE_LIVENESS' : 'ACTIVE';
 
     // â”€â”€ FIX 1: Serialize Float32-compatible landmark arrays as JSON â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     // The MySQL column landmark_vector is JSON NOT NULL.
@@ -363,14 +376,14 @@ router.post('/hand-biometrics', verifyToken, async (req, res) => {
       await pool.execute(
         `INSERT INTO hand_biometrics
            (user_id, landmark_vector, gesture_type, biometric_cipher_key, cipher_salt, is_active)
-         VALUES (?, ?, 'COMBINED_OPEN_FIST', ?, ?, TRUE)
+         VALUES (?, ?, 'COMBINED_OPEN_FIST', ?, ?, ?)
          ON DUPLICATE KEY UPDATE
            landmark_vector = VALUES(landmark_vector),
            biometric_cipher_key = VALUES(biometric_cipher_key),
            cipher_salt = VALUES(cipher_salt),
-           is_active = TRUE,
+           is_active = VALUES(is_active),
            updated_at = CURRENT_TIMESTAMP`,
-        [userId, landmarkVector, keyGenResult.cipherKey, keyGenResult.salt]
+        [userId, landmarkVector, keyGenResult.cipherKey, keyGenResult.salt, effectiveIsActive]
       );
     } catch (insertErr) {
       if (String(insertErr.message || '').includes('is_active')) {
@@ -416,9 +429,13 @@ router.post('/hand-biometrics', verifyToken, async (req, res) => {
 
     return res.json({
       success:   true,
-      isActive:  true,
+      isActive:  Boolean(effectiveIsActive),
+      quarantined: shouldQuarantine,
+      enrollmentState,
       templateVersion: 'v2-21pt',
-      message:   'Biometrics enrolled successfully',
+      message:   shouldQuarantine
+        ? 'Hand uploaded and quarantined pending live camera liveness verification'
+        : 'Biometrics enrolled successfully',
       hash:      hash.slice(0, 16) + '…',  // truncated for logs, never return full hash
       cipherKeyLength: keyGenResult.cipherKey.length,
       timestamp: timestamp || Date.now(),
@@ -683,6 +700,20 @@ router.delete('/hand-biometrics', verifyToken, async (req, res) => {
   }
 });
 
+function resolveEnrollmentQuarantine({ source = null, livenessMeta = null } = {}) {
+  const { validateLivenessMeta } = require('../utils/hand-normalization');
+  const isUploadedImageEnrollment = source === 'image_upload' || !livenessMeta;
+  const strictLiveness = validateLivenessMeta(livenessMeta, true);
+  const shouldQuarantine = isUploadedImageEnrollment && !strictLiveness.valid;
+  const effectiveIsActive = shouldQuarantine ? 0 : 1;
+  const enrollmentState = shouldQuarantine ? 'QUARANTINED_PENDING_LIVE_LIVENESS' : 'ACTIVE';
+  return {
+    isActive: effectiveIsActive,
+    quarantined: shouldQuarantine,
+    enrollmentState,
+  };
+}
+
 module.exports = router;
 module.exports.getUserLandmarks = getUserLandmarks;
 module.exports.checkHandUniqueness = checkHandUniqueness;
@@ -690,6 +721,4 @@ module.exports.calculateLandmarkSimilarity = calculateLandmarkSimilarity;
 module.exports.detectHandedness = detectHandedness;
 module.exports.generateBiometricCipherKey = generateBiometricCipherKey;
 module.exports.deriveAesKeyFromCipherKey = deriveAesKeyFromCipherKey;
-module.exports.detectHandedness = detectHandedness;
-module.exports.generateBiometricCipherKey = generateBiometricCipherKey;
-module.exports.deriveAesKeyFromCipherKey = deriveAesKeyFromCipherKey;
+module.exports.resolveEnrollmentQuarantine = resolveEnrollmentQuarantine;
