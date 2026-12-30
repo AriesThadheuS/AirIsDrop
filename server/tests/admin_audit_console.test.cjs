@@ -1357,7 +1357,7 @@ async function run() {
     pool.execute = async (sql) => {
       if (sql.includes('SELECT 1')) return [[{ '1': 1 }]];
       if (sql.includes("status IN ('STAGED', 'GRABBED')")) return [[{ cnt: 1 }]];
-      if (sql.includes("status = 'TRANSFERRED'")) return [[{ cnt: 5 }]];
+      if (sql.includes("status = 'TRANSFERRED'") || sql.includes("TRANSFERRED")) return [[{ cnt: 5 }]];
       if (sql.includes('transfer_audit_history')) return [[{ cnt: 0 }]];
       return [[]];
     };
