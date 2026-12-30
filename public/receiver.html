@@ -1148,7 +1148,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const okBtn = document.getElementById('rx-confirm-ok-btn');
       const okDetails = document.getElementById('rx-confirm-ok-details');
       if (okDetails) {
-        okDetails.textContent = `Verified ${String(data.similarity)}% biometric match for "${window._pendingVerifiedPayload.fileName}". Click OK to decrypt & save locally.`;
+        okDetails.textContent = `Verified ${String(data.similarity)}% biometric match for "${window._pendingVerifiedPayload.fileName}". Click OK to decrypt & save locally to IndexedDB (airisdrop_local_vault).`;
       }
       if (statusEl2) statusEl2.textContent = 'VERIFIED ✓ — CLICK OK TO DECRYPT';
       if (okPanel) okPanel.classList.remove('hidden');

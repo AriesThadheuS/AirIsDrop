@@ -729,6 +729,12 @@ document.addEventListener('DOMContentLoaded', () => {
             const dropZoneEl = document.getElementById('file-drop-zone');
             dropZoneEl?.parentNode?.insertBefore(bannerB12, dropZoneEl);
           }
+        } else if (errType === 'SPOOF_STATIC_IMAGE_DETECTED') {
+          window.showToast?.('⚠️ Static photo or spoof detected — live hand movement is required before grabbing.', 'error', 9000);
+          if (statusEl) statusEl.textContent = 'SPOOF DETECTED — SHOW LIVE HAND';
+        } else if (errType === 'BIOMETRIC_INACTIVE') {
+          window.showToast?.('⚠️ Hand biometric is inactive (quarantined). Complete live camera verification on Hand Registration.', 'error', 9000);
+          if (statusEl) statusEl.textContent = 'BIOMETRIC INACTIVE — LIVE VERIFICATION REQUIRED';
         } else if (isWrongUser) {
           window.showToast?.('⚠️ WRONG HAND: This hand does not match your registered biometric. Only your enrolled hand can grab files.', 'error', 8000);
           if (statusEl) statusEl.textContent = 'WRONG USER HAND — GRAB BLOCKED';

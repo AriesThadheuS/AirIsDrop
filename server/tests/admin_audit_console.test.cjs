@@ -3259,6 +3259,96 @@ async function run() {
     assert.ok(senderHtml.includes('WAIT — STAGED PENDING HAND GRAB'));
   });
 
+  // ── 2r. Strict Audit Closure: Sender UI Branches, /ungrab sender_verified, Supabase Negatives & /grab CAS Race ──
+  await test('2r: sender UI spoof/inactive branches, /ungrab SENDER_NOT_VERIFIED, Supabase auth/TTL/orphan, and /grab CAS race', async () => {
+    const rootDir = path.join(__dirname, '..', '..');
+    const senderHtml = fs.readFileSync(path.join(rootDir, 'public', 'sender.html'), 'utf8');
+    const receiverHtml = fs.readFileSync(path.join(rootDir, 'public', 'receiver.html'), 'utf8');
+    const transferSrc = fs.readFileSync(path.join(rootDir, 'server', 'routes', 'transferRoutes.js'), 'utf8');
+    const sa = require('../storage/stagingAdapter');
+    const dbMod = require('../config/mysql');
+    const transferRoutesMod = require('../routes/transferRoutes');
+
+    // 1) Sender UI reason-specific branches & IndexedDB copy alignment
+    assert.ok(senderHtml.includes("errType === 'SPOOF_STATIC_IMAGE_DETECTED'"));
+    assert.ok(senderHtml.includes("errType === 'BIOMETRIC_INACTIVE'"));
+    assert.ok(senderHtml.includes('SPOOF DETECTED — SHOW LIVE HAND'));
+    assert.ok(senderHtml.includes('BIOMETRIC INACTIVE — LIVE VERIFICATION REQUIRED'));
+    assert.ok(receiverHtml.includes('IndexedDB (airisdrop_local_vault)'));
+
+    // 2) /ungrab asserts sender_verified fail-closed with 403 SENDER_NOT_VERIFIED
+    assert.ok(transferSrc.includes('if (!session.sender_verified)') && transferSrc.includes('SENDER_NOT_VERIFIED'));
+
+    // 3) Supabase negative/contract checks: 401/403 denial, expiresIn <= 60 cap, orphan delete failure
+    let lastExpiresIn = null;
+    const mockSupaNeg = {
+      async upload() { const e = new Error('SUPABASE_UPLOAD_FAILED_403'); e.status = 403; throw e; },
+      async download() { const e = new Error('SUPABASE_DOWNLOAD_FAILED_401'); e.status = 401; throw e; },
+      async remove() { throw new Error('SUPABASE_DELETE_500'); },
+      async createSignedUrl(k, exp) { lastExpiresIn = exp; return `https://example.supabase.co/storage/v1/object/sign/${k}?exp=${exp}`; },
+    };
+    const prevProv = process.env.STAGING_PROVIDER;
+    try {
+      process.env.STAGING_PROVIDER = 'supabase';
+      sa._testInject({ supabaseClient: mockSupaNeg });
+      await assert.rejects(() => sa.put('sess_neg_1', Buffer.from('x'), { userId: 'u1' }), /403/);
+      await assert.rejects(() => sa.get('sess_neg_1', { userId: 'u1' }), /401/);
+      await sa.createSignedDownloadUrl('sess_neg_1', 'u1', 999);
+      assert.strictEqual(lastExpiresIn, 60, 'Signed download URL TTL must be capped at 60s');
+      await sa.del('sess_neg_1', { userId: 'u1' });
+      assert.ok(sa.getStagingMetrics().orphanDeleteFailures >= 1, 'orphanDeleteFailures must increment on delete error');
+    } finally {
+      if (prevProv === undefined) delete process.env.STAGING_PROVIDER; else process.env.STAGING_PROVIDER = prevProv;
+      sa._testInject({ reset: true });
+    }
+
+    // 4) Multi-request concurrent /grab handler-level CAS race (1 winner 200, others 409)
+    const grabLayer = transferRoutesMod.stack.find((l) => l.route && l.route.path === '/grab' && l.route.methods.post);
+    const grabHandler = grabLayer.route.stack[grabLayer.route.stack.length - 1].handle;
+    const landmarks21 = Array.from({ length: 21 }, (_, i) => ({ x: 0.1 + i * 0.02, y: 0.2 + (i % 5) * 0.05, z: 0.001 * i }));
+    const savedExec = dbMod.execute;
+    let sessionState = 'STAGED';
+    dbMod.execute = async (sql) => {
+      if (sql.includes('FROM hand_biometrics')) {
+        return [[{ landmark_vector: JSON.stringify({ openHand: landmarks21, closedFist: landmarks21 }), is_active: 1 }]];
+      }
+      if (sql.includes('FROM users')) {
+        return [[{ plan_tier: 'FREE', plan_expires_at: null }]];
+      }
+      if (sql.includes('UPDATE encrypted_sessions') && sql.includes("status = 'GRABBED'")) {
+        await new Promise((r) => setTimeout(r, 15));
+        if (sessionState === 'STAGED') {
+          sessionState = 'GRABBED';
+          return [{ affectedRows: 1 }];
+        }
+        return [{ affectedRows: 0 }];
+      }
+      if (sql.includes('SELECT status FROM encrypted_sessions')) {
+        return [[{ status: sessionState }]];
+      }
+      return [[]];
+    };
+    try {
+      const callGrab = async (idx) => {
+        const res = mockRes();
+        await grabHandler({
+          user: { id: `cas_user_${idx}`, uid: `cas_user_${idx}` },
+          body: {
+            stagingSessionId: 'sess_cas_race_01',
+            closedFistHash: 'a'.repeat(64),
+            closedFistLandmarks: landmarks21,
+          },
+        }, res);
+        return res.statusCode;
+      };
+      const codes = await Promise.all([callGrab(1), callGrab(2), callGrab(3)]);
+      assert.strictEqual(codes.filter((c) => c === 200).length, 1, `Expected 1 winner 200, got ${JSON.stringify(codes)}`);
+      assert.strictEqual(codes.filter((c) => c === 409).length, 2, `Expected 2 conflicts 409, got ${JSON.stringify(codes)}`);
+    } finally {
+      dbMod.execute = savedExec;
+    }
+  });
+
   console.log(`\nadmin_audit_console.test.cjs: ${passed} passed, ${failed} failed\n`);
   process.exit(failed > 0 ? 1 : 0);
 }

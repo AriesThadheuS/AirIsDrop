@@ -1694,9 +1694,9 @@ router.post('/ungrab', verifyToken, biometricLimiter, async (req, res) => {
         }
       }
 
-      // Similarity passed — re-verify DB status === 'GRABBED' (server-authoritative)
+      // Similarity passed — re-verify DB status === 'GRABBED' AND sender_verified (server-authoritative)
       const [sessions] = await pool.execute(
-        `SELECT session_id, sender_id, file_name, file_size_bytes, status, expires_at,
+        `SELECT session_id, sender_id, sender_verified, file_name, file_size_bytes, status, expires_at,
                 sender_plan_tier, pro_window_expires_at
          FROM encrypted_sessions WHERE session_id = ? LIMIT 1`,
         [stagingSessionId]
@@ -1714,6 +1714,9 @@ router.post('/ungrab', verifyToken, biometricLimiter, async (req, res) => {
       }
       if (session.status !== 'GRABBED') {
         return err(res, 404, 'SESSION_NOT_GRABBED', 'Transfer session not in GRABBED status (sender may not have verified)');
+      }
+      if (!session.sender_verified) {
+        return err(res, 403, 'SENDER_NOT_VERIFIED', 'Sender biometric attestation is missing; transfer blocked fail-closed.');
       }
 
       // ── G1 FIX: PRO multi-receiver vs FREE single-receiver ───────────────
