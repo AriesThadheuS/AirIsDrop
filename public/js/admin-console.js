@@ -1547,7 +1547,8 @@
       panelRoot.appendChild(renderTable(
         ['Integration', 'Status', 'Posture / TLS / Config', 'Latency'],
         matrix.integrations.map(function (it) {
-          return [it.name, it.status, it.posture, it.latencyMs !== null && it.latencyMs !== undefined ? (it.latencyMs + 'ms') : '-'];
+          const lat = (it.latencyMs !== null && it.latencyMs !== undefined) ? (it.latencyMs + 'ms') : (it.latencyLabel || 'unavailable');
+          return [it.name, it.status, it.posture, lat];
         })
       ));
     }
@@ -1613,9 +1614,24 @@
         loadTab('observability', true);
       } catch (e) { showBanner('Clear presence failed: ' + e.message); }
     });
+    const reconBtn = makeEl('button', 'admin-btn-secondary', 'Reconcile Audit Drift');
+    reconBtn.type = 'button';
+    reconBtn.addEventListener('click', async function () {
+      try {
+        const preview = await apiFetch('/api/admin/state/reconcile-audit', { method: 'POST', body: JSON.stringify({ dryRun: true }) });
+        if ((preview.orphanedCount || 0) === 0) {
+          return showBanner('Reconciliation balanced: 0 orphaned completed transfers.');
+        }
+        if (!window.confirm('Backfill ' + preview.orphanedCount + ' orphaned completed transfer(s) into transfer_audit_history?')) return;
+        const applied = await apiFetch('/api/admin/state/reconcile-audit', { method: 'POST', body: JSON.stringify({ dryRun: false, confirm: true }) });
+        showBanner('Reconciled ' + (applied.backfilledCount || 0) + ' completed transfer(s) into transfer_audit_history.');
+        loadTab('observability', true);
+      } catch (e) { showBanner('Reconcile failed: ' + e.message); }
+    });
     crudRow.appendChild(sessInput);
     crudRow.appendChild(revBtn);
     crudRow.appendChild(clrBtn);
+    crudRow.appendChild(reconBtn);
     panelRoot.appendChild(crudRow);
 
     if (Array.isArray(aiven.sessions) && aiven.sessions.length > 0) {
@@ -1630,9 +1646,9 @@
     if (Array.isArray(matrix.errorTimeline) && matrix.errorTimeline.length > 0) {
       panelRoot.appendChild(makeEl('h3', 'text-sm font-semibold text-slate-300 mt-5 mb-2', 'Actionable Error Timeline'));
       panelRoot.appendChild(renderTable(
-        ['Error Code', 'Count', 'gitSha', 'Last Seen', 'Remediation Hint'],
+        ['Error Code', 'Route / Category', 'Count', 'gitSha', 'Last Seen', 'Remediation Hint'],
         matrix.errorTimeline.map(function (e) {
-          return [e.errorCode, e.count, e.gitSha, e.lastSeenAt, e.remediationHint];
+          return [e.errorCode, e.routeContext || 'core', e.count, e.gitSha, e.lastSeenAt, e.remediationHint];
         })
       ));
     }

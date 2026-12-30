@@ -1629,7 +1629,8 @@ router.get('/integrations/matrix', requireAdminPortal, async (_req, res) => {
       status: readiness.ready ? 'UP' : 'DEGRADED',
       configured: true,
       posture: `gitSha=${readiness.gitSha} · uptime=${Math.round(process.uptime())}s`,
-      latencyMs: null,
+      latencyMs: obs?.pillar1_redUse?.p95LatencyMs ?? 0,
+      latencyLabel: `${obs?.pillar1_redUse?.p95LatencyMs ?? 0}ms (p95)`,
     },
     {
       id: 'firebase',
@@ -1638,14 +1639,16 @@ router.get('/integrations/matrix', requireAdminPortal, async (_req, res) => {
       configured: firebaseConfigured,
       posture: `adminSdk=${firebaseConfigured} · corsOrigins=${String(process.env.CORS_ORIGIN || '').split(',').filter(Boolean).length}`,
       latencyMs: null,
+      latencyLabel: firebaseConfigured ? 'local-sdk' : 'unconfigured',
     },
     {
       id: 'aiven-mysql',
       name: 'Aiven MySQL (defaultdb)',
       status: readiness.dependencies?.mysql?.status || 'DOWN',
       configured: Boolean((process.env.DB_HOST || '').trim()),
-      posture: `tls=${dbSslPosture.mode} · hasCa=${dbSslPosture.hasCa} · strict=${process.env.DB_SSL_STRICT === 'true'}`,
+      posture: `tls=${dbSslPosture.mode} · hasCa=${dbSslPosture.hasCa} · strict=${process.env.DB_SSL_STRICT === 'true'} (${dbSslPosture.hasCa ? 'ca-verified' : 'hardening-item: set DB_SSL_CA_PEM'})`,
       latencyMs: readiness.dependencies?.mysql?.latencyMs ?? null,
+      latencyLabel: readiness.dependencies?.mysql?.latencyMs !== null && readiness.dependencies?.mysql?.latencyMs !== undefined ? `${readiness.dependencies.mysql.latencyMs}ms` : 'unavailable',
     },
     {
       id: 'redis-valkey',
@@ -1654,6 +1657,7 @@ router.get('/integrations/matrix', requireAdminPortal, async (_req, res) => {
       configured: redisEnabled && Boolean((process.env.REDIS_URL || process.env.REDIS_HOST || '').trim()),
       posture: `tls=${redisUrlTls ? 'rediss' : 'plain'} · failClosedRevocation=${process.env.FAIL_CLOSED_REVOCATION === 'true'}`,
       latencyMs: redisPingMs ?? readiness.dependencies?.redis?.latencyMs ?? null,
+      latencyLabel: (redisPingMs ?? readiness.dependencies?.redis?.latencyMs) !== null && (redisPingMs ?? readiness.dependencies?.redis?.latencyMs) !== undefined ? `${redisPingMs ?? readiness.dependencies.redis.latencyMs}ms` : (redisEnabled ? 'unavailable' : 'unconfigured'),
     },
     {
       id: 'supabase',
@@ -1662,6 +1666,7 @@ router.get('/integrations/matrix', requireAdminPortal, async (_req, res) => {
       configured: supabaseConfigured,
       posture: supabaseConfigured ? 'env_configured' : 'not_wired_in_env',
       latencyMs: null,
+      latencyLabel: supabaseConfigured ? 'unavailable' : 'unconfigured',
     },
     {
       id: 'staging',
@@ -1670,6 +1675,7 @@ router.get('/integrations/matrix', requireAdminPortal, async (_req, res) => {
       configured: Boolean(stagingSt.durable),
       posture: `backend=${stagingSt.backend} · failClosed=${process.env.STAGING_FAIL_CLOSED_IN_PROD === 'true'}`,
       latencyMs: null,
+      latencyLabel: stagingSt.durable ? 'sdk-ready' : 'unavailable',
     },
     {
       id: 'telegram',
@@ -1678,6 +1684,7 @@ router.get('/integrations/matrix', requireAdminPortal, async (_req, res) => {
       configured: Boolean(tg.botTokenConfigured),
       posture: `webhook=${tg.webhookRegistered} · allowlist=${tg.allowedChatsCount} · remote=${tg.remoteEnabled}`,
       latencyMs: null,
+      latencyLabel: tg.botTokenConfigured ? (tg.lastWebhookError ? 'error' : 'webhook-push') : 'unconfigured',
     },
     {
       id: 'gemini-pool',
@@ -1686,6 +1693,7 @@ router.get('/integrations/matrix', requireAdminPortal, async (_req, res) => {
       configured: poolSt.configuredSlots > 0,
       posture: `active=${poolSt.activeCount}/${poolSt.configuredSlots} · vault=${poolSt.vaultStatus} · store=${poolSt.storageMode}`,
       latencyMs: null,
+      latencyLabel: poolSt.activeCount > 0 ? 'pool-active' : 'unconfigured',
     },
   ];
 
@@ -1701,39 +1709,54 @@ router.get('/integrations/matrix', requireAdminPortal, async (_req, res) => {
     SESSION_STATE_CONFLICT: 'Concurrent /grab or invalid state transition blocked by CAS WHERE guard.',
     LINK_REVOKED: 'Link was revoked across pods (MySQL + Redis link:revoked:<id>).',
     REVOCATION_CHECK_UNAVAILABLE: 'Redis unavailable under FAIL_CLOSED_REVOCATION=true; restore Valkey or unset flag.',
+    RECONCILIATION_DRIFT: 'Completed transfers exist without transfer_audit_history rows; run Reconcile Drift in Admin.',
+    admin_login_failed: 'Failed operator login attempt(s) detected; verify credentials and monitor for brute force.',
   };
 
   for (const entry of recentLogs) {
     const level = String(entry.level || '').toUpperCase();
     const code = String(entry.code || entry.message || 'LOG_EVENT');
+    const routeCtx = String(entry.path || entry.route || entry.category || entry.service || 'core');
     if (level === 'WARN' || level === 'ERROR' || level === 'FATAL') {
       codeCounts[code] = (codeCounts[code] || 0) + 1;
-      if (!errorTimelineMap.has(code)) {
-        errorTimelineMap.set(code, {
+      const timelineKey = `${code}::${routeCtx}`;
+      if (!errorTimelineMap.has(timelineKey)) {
+        errorTimelineMap.set(timelineKey, {
           errorCode: code,
+          routeContext: routeCtx,
           count: 1,
           lastSeenAt: entry.timestamp || new Date().toISOString(),
           gitSha: readiness.gitSha,
           remediationHint: remediationHints[code] || 'Inspect redacted telemetry & /api/admin/audit/observability.',
         });
       } else {
-        errorTimelineMap.get(code).count += 1;
+        const existing = errorTimelineMap.get(timelineKey);
+        existing.count += 1;
+        if (entry.timestamp && entry.timestamp > existing.lastSeenAt) {
+          existing.lastSeenAt = entry.timestamp;
+        }
       }
     }
   }
 
+  const recon = obs?.pillar6_reconciliation || {};
+  const reconDrift = Boolean(recon.reconciliationDriftDetected || (recon.completedTransfersWithoutAudit || 0) > 0);
+  const authFailures = ['admin_login_failed', 'INVALID_CREDENTIALS', 'MISSING_ADMIN_TOKEN', 'UNAUTHORIZED'].filter((c) => codeCounts[c]);
+  const stage7Failures = ['LINK_REVOKED', 'REVOCATION_CHECK_UNAVAILABLE'].filter((c) => codeCounts[c]);
+  if (reconDrift) stage7Failures.push('RECONCILIATION_DRIFT');
+
   const bio = getBiometricSummary();
   const funnel = [
-    { stage: '1. Auth / Session', status: readiness.dependencies?.auth?.status === 'CONFIGURED' ? 'HEALTHY' : 'DEGRADED', failureCodes: [] },
+    { stage: '1. Auth / Session', status: (readiness.dependencies?.auth?.status !== 'CONFIGURED' || authFailures.length > 0) ? 'DEGRADED' : 'HEALTHY', failureCodes: authFailures },
     { stage: '2. Step 1 Hand Registration', status: (codeCounts.INVALID_HAND_GEOMETRY || codeCounts.SPOOF_STATIC_IMAGE_DETECTED) ? 'DEGRADED' : 'HEALTHY', failureCodes: ['INVALID_HAND_GEOMETRY', 'SPOOF_STATIC_IMAGE_DETECTED'].filter((c) => codeCounts[c]) },
     { stage: '3. is_active Persistence & Cache', status: codeCounts.BIOMETRIC_INACTIVE ? 'DEGRADED' : 'HEALTHY', failureCodes: ['BIOMETRIC_INACTIVE'].filter((c) => codeCounts[c]) },
     { stage: '4. Sender Verification & /grab CAS', status: (codeCounts.WRONG_USER_HAND || codeCounts.SESSION_STATE_CONFLICT) ? 'DEGRADED' : 'HEALTHY', failureCodes: ['WRONG_USER_HAND', 'SESSION_STATE_CONFLICT'].filter((c) => codeCounts[c]) },
     { stage: '5. Signaling Presence (p2p:presence)', status: readiness.dependencies?.signaling?.status === 'MULTI_POD_REDIS' ? 'HEALTHY' : 'DEGRADED', failureCodes: [] },
     { stage: '6. /ungrab & Receiver Match', status: bio.spoofBlocked > 0 || codeCounts.WRONG_USER_HAND ? 'DEGRADED' : 'HEALTHY', failureCodes: bio.spoofBlocked > 0 ? ['SPOOF_BLOCKED'] : [] },
-    { stage: '7. OK Confirmation & E2E Decrypt', status: (codeCounts.LINK_REVOKED || codeCounts.REVOCATION_CHECK_UNAVAILABLE) ? 'DEGRADED' : 'HEALTHY', failureCodes: ['LINK_REVOKED', 'REVOCATION_CHECK_UNAVAILABLE'].filter((c) => codeCounts[c]) },
+    { stage: '7. OK Confirmation & E2E Decrypt', status: stage7Failures.length > 0 ? 'DEGRADED' : 'HEALTHY', failureCodes: stage7Failures },
   ];
 
-  const semanticDegraded = funnel.some((f) => f.status !== 'HEALTHY') || Boolean(tg.lastWebhookError || tg.lastSendError);
+  const semanticDegraded = funnel.some((f) => f.status !== 'HEALTHY') || reconDrift || Boolean(tg.lastWebhookError || tg.lastSendError);
 
   // Navigation & Protocol Guard Inspector
   const rootDir = path.join(__dirname, '..', '..');
@@ -1926,6 +1949,25 @@ router.post('/state/presence/clear', requireAdminPortal, async (req, res) => {
   deepFlowAgent.emitAuditEvent('admin_presence_cleared', { sessionTail: sessionId.slice(-8), cleared, actor });
   logStructured('INFO', 'admin_presence_cleared', { sessionTail: sessionId.slice(-8), cleared, actor });
   return res.json({ status: 'ok', cleared: Number(cleared || 0), sessionTail: sessionId.slice(-8) });
+});
+
+/**
+ * POST /api/admin/state/reconcile-audit
+ * Guarded CRUD: dry-run or backfill orphaned completed transfers into transfer_audit_history.
+ */
+router.post('/state/reconcile-audit', requireAdminPortal, async (req, res) => {
+  const dryRun = req.body?.dryRun !== false && req.body?.confirm !== true;
+  const actor = maskEmail(req.adminUser?.email || 'admin');
+  try {
+    const result = await observabilityEngine.reconcileOrphanedTransfers({ dryRun });
+    if (!dryRun) {
+      deepFlowAgent.emitAuditEvent('admin_reconcile_audit_backfill', { ...result, actor });
+      logStructured('INFO', 'admin_reconcile_audit_backfill', { ...result, actor });
+    }
+    return res.json({ status: 'ok', ...result });
+  } catch (e) {
+    return res.status(503).json({ error: 'Service Unavailable', code: 'RECONCILE_FAILED', detail: e.message });
+  }
 });
 
 module.exports = router;

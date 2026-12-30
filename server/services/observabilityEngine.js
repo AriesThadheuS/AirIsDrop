@@ -205,15 +205,27 @@ async function runReconciliationAudit() {
   let stagedCount = 0;
   let completedCount = 0;
   let auditLogCount = 0;
+  let orphanedCompletedCount = 0;
   let dbReachable = false;
 
   try {
     const [sRows] = await pool.execute(`SELECT COUNT(*) AS cnt FROM encrypted_sessions WHERE status IN ('STAGED', 'GRABBED')`);
-    const [cRows] = await pool.execute(`SELECT COUNT(*) AS cnt FROM encrypted_sessions WHERE status = 'TRANSFERRED'`);
+    const [cRows] = await pool.execute(`SELECT COUNT(*) AS cnt FROM encrypted_sessions WHERE status IN ('TRANSFERRED', 'DOWNLOAD_FETCHED')`);
     const [aRows] = await pool.execute(`SELECT COUNT(*) AS cnt FROM transfer_audit_history`);
     stagedCount = Number(sRows?.[0]?.cnt || 0);
     completedCount = Number(cRows?.[0]?.cnt || 0);
     auditLogCount = Number(aRows?.[0]?.cnt || 0);
+    try {
+      const [oRows] = await pool.execute(
+        `SELECT COUNT(*) AS cnt
+         FROM encrypted_sessions es
+         LEFT JOIN transfer_audit_history tah ON tah.session_id = es.session_id
+         WHERE es.status IN ('TRANSFERRED', 'DOWNLOAD_FETCHED') AND tah.session_id IS NULL`
+      );
+      orphanedCompletedCount = Number(oRows?.[0]?.cnt || 0);
+    } catch (_) {
+      orphanedCompletedCount = completedCount > 0 && auditLogCount === 0 ? completedCount : 0;
+    }
     dbReachable = true;
   } catch (_) {
     dbReachable = false;
@@ -221,7 +233,7 @@ async function runReconciliationAudit() {
 
   const poolSt = geminiKeyPool.getPoolStatus();
   const poolDrift = poolSt.slots.filter((s) => s.configured && s.state !== 'ACTIVE' && s.state !== 'COOLDOWN_24H').length;
-  const countGap = dbReachable && completedCount > 0 && auditLogCount === 0;
+  const countGap = dbReachable && (orphanedCompletedCount > 0 || (completedCount > 0 && auditLogCount === 0));
 
   return {
     generatedAt: new Date().toISOString(),
@@ -229,12 +241,55 @@ async function runReconciliationAudit() {
     stagedOrGrabbed: stagedCount,
     completedTransfers: completedCount,
     auditHistoryRows: auditLogCount,
+    completedTransfersWithoutAudit: orphanedCompletedCount,
     geminiPoolDriftCount: poolDrift,
     reconciliationDriftDetected: countGap || poolDrift > 0,
     note: !dbReachable
       ? 'DB unreachable — reconciliation deferred'
-      : (countGap ? 'HTTP 200 completed transfers exist with 0 transfer_audit_history rows' : 'Reconciliation balanced'),
+      : (countGap
+          ? `${orphanedCompletedCount || completedCount} completed transfer(s) missing transfer_audit_history rows`
+          : 'Reconciliation balanced'),
   };
+}
+
+/**
+ * Safely backfill orphaned TRANSFERRED/DOWNLOAD_FETCHED sessions into transfer_audit_history.
+ * Supports dryRun=true for non-destructive preview.
+ */
+async function reconcileOrphanedTransfers({ dryRun = true } = {}) {
+  const [orphans] = await pool.execute(
+    `SELECT es.session_id, es.sender_id, es.receiver_id, es.file_name, es.file_size_bytes,
+            es.status, COALESCE(es.transferred_at, es.updated_at, es.created_at) AS completed_at
+     FROM encrypted_sessions es
+     LEFT JOIN transfer_audit_history tah ON tah.session_id = es.session_id
+     WHERE es.status IN ('TRANSFERRED', 'DOWNLOAD_FETCHED') AND tah.session_id IS NULL
+     ORDER BY es.updated_at DESC
+     LIMIT 200`
+  );
+  const count = Array.isArray(orphans) ? orphans.length : 0;
+  if (dryRun || count === 0) {
+    return { dryRun: Boolean(dryRun), orphanedCount: count, backfilledCount: 0 };
+  }
+  let backfilledCount = 0;
+  for (const row of orphans) {
+    const [res] = await pool.execute(
+      `INSERT IGNORE INTO transfer_audit_history
+         (session_id, sender_id, receiver_id, last_transfer_at, last_file_name, file_size_bytes, transfer_status, transferred_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        row.session_id,
+        row.sender_id ? String(row.sender_id) : null,
+        row.receiver_id ? String(row.receiver_id) : null,
+        row.completed_at || new Date(),
+        row.file_name || null,
+        row.file_size_bytes !== null && row.file_size_bytes !== undefined ? Number(row.file_size_bytes) : null,
+        row.status || 'TRANSFERRED',
+        row.completed_at || new Date(),
+      ]
+    );
+    backfilledCount += Number(res?.affectedRows || 0);
+  }
+  return { dryRun: false, orphanedCount: count, backfilledCount };
 }
 
 async function buildEightPillarReport() {
@@ -390,6 +445,7 @@ module.exports = {
   recordUnauthorizedBotStart,
   getReadinessReport,
   runReconciliationAudit,
+  reconcileOrphanedTransfers,
   buildEightPillarReport,
   _resetForTests,
 };

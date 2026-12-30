@@ -293,6 +293,44 @@ function _getTransferRedis() {
   return null;
 }
 
+async function _recordTransferAuditHistory(execTarget, {
+  sessionId,
+  senderId = null,
+  receiverId = null,
+  fileName = null,
+  fileSizeBytes = null,
+  transferStatus = 'TRANSFERRED',
+  transferredAt = new Date(),
+}) {
+  if (!sessionId || !execTarget || typeof execTarget.execute !== 'function') return;
+  try {
+    await execTarget.execute(
+      `INSERT INTO transfer_audit_history
+         (session_id, sender_id, receiver_id, last_transfer_at, last_file_name, file_size_bytes, transfer_status, transferred_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         receiver_id = COALESCE(VALUES(receiver_id), receiver_id),
+         last_transfer_at = VALUES(last_transfer_at),
+         last_file_name = COALESCE(VALUES(last_file_name), last_file_name),
+         file_size_bytes = COALESCE(VALUES(file_size_bytes), file_size_bytes),
+         transfer_status = VALUES(transfer_status),
+         transferred_at = COALESCE(transferred_at, VALUES(transferred_at))`,
+      [
+        sessionId,
+        senderId ? String(senderId) : null,
+        receiverId ? String(receiverId) : null,
+        transferredAt,
+        fileName || null,
+        fileSizeBytes !== null && fileSizeBytes !== undefined ? Number(fileSizeBytes) : null,
+        transferStatus,
+        transferredAt,
+      ]
+    );
+  } catch (auditErr) {
+    console.warn('[TransferAPI] transfer_audit_history upsert warning:', auditErr.message);
+  }
+}
+
 async function _markSessionRevokedRedis(sessionId) {
   const redis = _getTransferRedis();
   if (!redis) return;
@@ -1794,6 +1832,15 @@ router.post('/ungrab', verifyToken, biometricLimiter, async (req, res) => {
               `UPDATE p2p_sessions SET receiver_uid = ? WHERE session_id = ? AND receiver_uid IS NULL`,
               [String(receiverUserId), stagingSessionId]
             );
+            await _recordTransferAuditHistory(conn, {
+              sessionId: stagingSessionId,
+              senderId: session.sender_id,
+              receiverId: receiverUserId,
+              fileName: session.file_name,
+              fileSizeBytes: session.file_size_bytes,
+              transferStatus: 'TRANSFERRED',
+              transferredAt,
+            });
           }
         });
         if (freeUpdatedRows === 0) {
@@ -2164,13 +2211,22 @@ router.post('/complete', verifyToken, async (req, res) => {
       return err(res, 400, 'CHECKSUM_MISMATCH', 'Delivery integrity check failed — file corrupted in transit');
     }
 
-    // Mark transfer as complete
+    // Mark transfer as complete + record immutable audit history
     await pool.execute(
       `UPDATE encrypted_sessions 
        SET status = 'TRANSFERRED', transfer_completed_at = NOW()
        WHERE session_id = ? AND receiver_id = ?`,
       [stagingSessionId, receiverUserId]
     );
+    await _recordTransferAuditHistory(pool, {
+      sessionId: stagingSessionId,
+      senderId: sessions[0].sender_id || null,
+      receiverId: receiverUserId,
+      fileName: sessions[0].file_name || null,
+      fileSizeBytes: sessions[0].file_size_bytes || null,
+      transferStatus: 'TRANSFERRED',
+      transferredAt: new Date(),
+    });
 
     console.log(`[TransferAPI] ✓ Transfer completed: ${stagingSessionId} by receiver ${receiverUserId}`);
 
@@ -3136,12 +3192,21 @@ router.get('/download/:sessionId', verifyToken, async (req, res) => {
       `for session ${sessionId} (${link.file_name}, ${link.file_size_bytes} bytes)`
     );
 
-    // 4. Mark as fetched (soft — idempotent, don't block on failure)
-    pool.execute(
+    // 4. Mark as fetched + upsert transfer_audit_history
+    await pool.execute(
       `UPDATE encrypted_sessions SET status = 'DOWNLOAD_FETCHED', updated_at = NOW()
        WHERE session_id = ? AND receiver_id = ?`,
       [sessionId, userId]
     ).catch(e => console.warn('[TransferAPI] /download: status update failed:', e.message));
+    await _recordTransferAuditHistory(pool, {
+      sessionId,
+      senderId: session.sender_id || null,
+      receiverId: userId,
+      fileName: link.file_name,
+      fileSizeBytes: link.file_size_bytes,
+      transferStatus: 'DOWNLOAD_FETCHED',
+      transferredAt: new Date(),
+    });
 
     // 5. Return encrypted payload + metadata — receiver decrypts in browser
     return ok(res, {

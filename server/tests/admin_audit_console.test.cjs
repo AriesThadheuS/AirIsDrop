@@ -1219,6 +1219,26 @@ async function run() {
 
       const adminConsoleSrc = fs.readFileSync(path.join(rootDir, 'public', 'js', 'admin-console.js'), 'utf8');
       assert.ok(adminConsoleSrc.includes('/api/admin/integrations/matrix') && adminConsoleSrc.includes('Connected Integration Inventory'));
+
+      // 2m) Reconciliation drift, transfer_audit_history upsert, Stage 1/7 funnel downgrades & timeline correlation
+      const { logStructured } = require('../services/logger');
+      logStructured('WARN', 'admin_login_failed', { path: '/api/admin/login', code: 'admin_login_failed' });
+      logStructured('WARN', 'http_request', { path: '/api/v1/transfer/grab', code: 'SESSION_STATE_CONFLICT' });
+      const rMatrixDrift = mockRes();
+      await matrixStack[matrixStack.length - 1].handle({ adminUser: { email: 'op@unit.local' } }, rMatrixDrift);
+      assert.strictEqual(rMatrixDrift.statusCode, 200);
+      const stage1 = rMatrixDrift.body.funnel.find((f) => f.stage.startsWith('1.'));
+      assert.strictEqual(stage1.status, 'DEGRADED', 'Stage 1 must downgrade when admin_login_failed occurs');
+      assert.ok(stage1.failureCodes.includes('admin_login_failed'));
+      assert.ok(rMatrixDrift.body.errorTimeline.some((e) => e.errorCode === 'admin_login_failed' && e.routeContext === '/api/admin/login'));
+      assert.ok(transferSrc.includes('_recordTransferAuditHistory') && transferSrc.includes('INSERT INTO transfer_audit_history'));
+
+      const reconDry = await obs.reconcileOrphanedTransfers({ dryRun: true });
+      assert.strictEqual(reconDry.dryRun, true);
+      const reconStack = getHandler('/state/reconcile-audit', 'post');
+      const rReconDry = mockRes();
+      await reconStack[reconStack.length - 1].handle({ body: { dryRun: true }, adminUser: { email: 'op@unit.local' } }, rReconDry);
+      assert.strictEqual(rReconDry.statusCode, 200);
     } finally {
       obs._resetForTests();
       telegramBridge._resetForTests();
@@ -2524,6 +2544,26 @@ async function run() {
 
       const adminConsoleSrc = fs.readFileSync(path.join(rootDir, 'public', 'js', 'admin-console.js'), 'utf8');
       assert.ok(adminConsoleSrc.includes('/api/admin/integrations/matrix') && adminConsoleSrc.includes('Connected Integration Inventory'));
+
+      // 2m) Reconciliation drift, transfer_audit_history upsert, Stage 1/7 funnel downgrades & timeline correlation
+      const { logStructured } = require('../services/logger');
+      logStructured('WARN', 'admin_login_failed', { path: '/api/admin/login', code: 'admin_login_failed' });
+      logStructured('WARN', 'http_request', { path: '/api/v1/transfer/grab', code: 'SESSION_STATE_CONFLICT' });
+      const rMatrixDrift = mockRes();
+      await matrixStack[matrixStack.length - 1].handle({ adminUser: { email: 'op@unit.local' } }, rMatrixDrift);
+      assert.strictEqual(rMatrixDrift.statusCode, 200);
+      const stage1 = rMatrixDrift.body.funnel.find((f) => f.stage.startsWith('1.'));
+      assert.strictEqual(stage1.status, 'DEGRADED', 'Stage 1 must downgrade when admin_login_failed occurs');
+      assert.ok(stage1.failureCodes.includes('admin_login_failed'));
+      assert.ok(rMatrixDrift.body.errorTimeline.some((e) => e.errorCode === 'admin_login_failed' && e.routeContext === '/api/admin/login'));
+      assert.ok(transferSrc.includes('_recordTransferAuditHistory') && transferSrc.includes('INSERT INTO transfer_audit_history'));
+
+      const reconDry = await obs.reconcileOrphanedTransfers({ dryRun: true });
+      assert.strictEqual(reconDry.dryRun, true);
+      const reconStack = getHandler('/state/reconcile-audit', 'post');
+      const rReconDry = mockRes();
+      await reconStack[reconStack.length - 1].handle({ body: { dryRun: true }, adminUser: { email: 'op@unit.local' } }, rReconDry);
+      assert.strictEqual(rReconDry.statusCode, 200);
     } finally {
       obs._resetForTests();
       telegramBridge._resetForTests();
