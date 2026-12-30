@@ -18,7 +18,7 @@ const crypto = require('crypto');
 const path = require('path');
 const fs = require('fs').promises;
 const pool = require('../config/mysql');
-const db   = require('../config/db');   // PART1-2: withTransaction for atomic multi-table writes
+const db = require('../config/db');   // PART1-2: withTransaction for atomic multi-table writes
 const { normalizeHandLandmarks, validateLivenessMeta } = require('../utils/hand-normalization');
 const {
   isSessionWithinWindow,
@@ -29,7 +29,7 @@ const {
   getAuditHistory,
 } = require('../utils/session-expiry-manager');
 const verifyToken = require('../middleware/verifyToken');
-const superUser   = require('../middleware/superUser');
+const superUser = require('../middleware/superUser');
 const { biometricLimiter } = require('../middleware/rateLimiter'); // SEC-P2C
 const stagingAdapter = require('../storage/stagingAdapter');      // SRE: persistent staging store
 const {
@@ -46,7 +46,7 @@ const router = express.Router();
 
 // Helper functions
 const ok = (res, data, code = 200) => res.status(code).json({ status: 'ok', data });
-const err = (res, code, error_type, message) => 
+const err = (res, code, error_type, message) =>
   res.status(code).json({ status: 'error', code, error_type, message });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -66,8 +66,8 @@ const err = (res, code, error_type, message) =>
 // ─────────────────────────────────────────────────────────────────────────────
 
 // MAX_STAGED_BYTES / STAGING_TTL_MS remain env-driven for in-memory cap
-const MAX_STAGED_BYTES  = parseInt(process.env.MAX_STAGED_BYTES  || String(256 * 1024 * 1024), 10);
-const STAGING_TTL_MS    = parseInt(process.env.STAGING_TTL_MS    || String(10 * 60 * 1000),    10);
+const MAX_STAGED_BYTES = parseInt(process.env.MAX_STAGED_BYTES || String(256 * 1024 * 1024), 10);
+const STAGING_TTL_MS = parseInt(process.env.STAGING_TTL_MS || String(10 * 60 * 1000), 10);
 
 // Thin async wrappers kept so existing call-sites need minimal changes
 async function _stagingPut(sessionId, buffer) {
@@ -277,9 +277,9 @@ const upload = multer({
 //   ENTERPRISE $29.99    50 GB / unlimited
 // ─────────────────────────────────────────────────────────────────────────────
 const PLAN_LIMITS = {
-  FREE:       { fileSizeBytes: 100  * 1024 * 1024, monthlyCount:  5   },
-  PRO:        { fileSizeBytes: 5120 * 1024 * 1024, monthlyCount: 100  },
-  ENTERPRISE: { fileSizeBytes: 51200* 1024 * 1024, monthlyCount: null },
+  FREE: { fileSizeBytes: 100 * 1024 * 1024, monthlyCount: 5 },
+  PRO: { fileSizeBytes: 5120 * 1024 * 1024, monthlyCount: 100 },
+  ENTERPRISE: { fileSizeBytes: 51200 * 1024 * 1024, monthlyCount: null },
 };
 const _inFlightQuotaByUser = new Map();
 const _revokedSessions = new Set();
@@ -289,7 +289,7 @@ function _getTransferRedis() {
   try {
     const srv = require('../server');
     if (srv && srv._redisPub && srv._redisPub.status === 'ready') return srv._redisPub;
-  } catch (_) {}
+  } catch (_) { }
   return null;
 }
 
@@ -298,7 +298,7 @@ async function _markSessionRevokedRedis(sessionId) {
   if (!redis) return;
   try {
     await redis.set(`link:revoked:${sessionId}`, '1', 'EX', 86400);
-  } catch (_) {}
+  } catch (_) { }
 }
 
 async function _isSessionRevokedRedis(sessionId) {
@@ -385,7 +385,7 @@ const _planLimits = (tier) => PLAN_LIMITS[tier] || PLAN_LIMITS['FREE'];
   const columnsNeeded = [
     { col: 'pro_window_started_at', ddl: 'TIMESTAMP NULL COMMENT "PRO multi-receiver window start (NULL = FREE transfer)"' },
     { col: 'pro_window_expires_at', ddl: 'TIMESTAMP NULL COMMENT "PRO multi-receiver window expiry (started_at + 60s)"' },
-    { col: 'sender_plan_tier',      ddl: 'VARCHAR(32) NULL COMMENT "Sender plan tier at grab time (FREE/PRO/ENTERPRISE)"' },
+    { col: 'sender_plan_tier', ddl: 'VARCHAR(32) NULL COMMENT "Sender plan tier at grab time (FREE/PRO/ENTERPRISE)"' },
   ];
   for (const { col, ddl } of columnsNeeded) {
     try {
@@ -729,58 +729,58 @@ router.post('/upload-staged', verifyToken, (req, res, next) => {
       // Super-users proceed directly to staging — no quota checks applied.
       console.info(`[transfer] super-user bypass: userId=${userId}`);
     } else
-    try {
-      const [userRows] = await pool.execute(
-        `SELECT plan_tier, plan_expires_at FROM users WHERE id = ? OR firebase_uid = ? LIMIT 1`,
-        [userId, String(userId)]
-      );
-      const rawTier = userRows[0]?.plan_tier || 'FREE';
-      // Treat expired paid plans as FREE
-      const planExpiry = userRows[0]?.plan_expires_at ? new Date(userRows[0].plan_expires_at) : null;
-      const effectiveTier = (planExpiry && planExpiry < new Date()) ? 'FREE' : rawTier;
-      const limits = _planLimits(effectiveTier);
-
-      // 1. Per-file size check
-      if (req.file.size > limits.fileSizeBytes) {
-        const limitMB = Math.round(limits.fileSizeBytes / (1024 * 1024));
-        return err(res, 413, 'FILE_TOO_LARGE',
-          `Your ${effectiveTier} plan allows files up to ${limitMB} MB. ` +
-          `This file is ${Math.round(req.file.size / (1024 * 1024))} MB. ` +
-          `Upgrade to Pro to send up to 5 GB.`
+      try {
+        const [userRows] = await pool.execute(
+          `SELECT plan_tier, plan_expires_at FROM users WHERE id = ? OR firebase_uid = ? LIMIT 1`,
+          [userId, String(userId)]
         );
-      }
+        const rawTier = userRows[0]?.plan_tier || 'FREE';
+        // Treat expired paid plans as FREE
+        const planExpiry = userRows[0]?.plan_expires_at ? new Date(userRows[0].plan_expires_at) : null;
+        const effectiveTier = (planExpiry && planExpiry < new Date()) ? 'FREE' : rawTier;
+        const limits = _planLimits(effectiveTier);
 
-      // 2. Monthly transfer count check + atomic in-flight reservation (prevents parallel quota double-spend)
-      if (limits.monthlyCount !== null) {
-        const quotaKey = String(userId);
-        const currentInFlight = _inFlightQuotaByUser.get(quotaKey) || 0;
-        const [countRows] = await pool.execute(
-          `SELECT COUNT(*) AS cnt FROM encrypted_sessions
+        // 1. Per-file size check
+        if (req.file.size > limits.fileSizeBytes) {
+          const limitMB = Math.round(limits.fileSizeBytes / (1024 * 1024));
+          return err(res, 413, 'FILE_TOO_LARGE',
+            `Your ${effectiveTier} plan allows files up to ${limitMB} MB. ` +
+            `This file is ${Math.round(req.file.size / (1024 * 1024))} MB. ` +
+            `Upgrade to Pro to send up to 5 GB.`
+          );
+        }
+
+        // 2. Monthly transfer count check + atomic in-flight reservation (prevents parallel quota double-spend)
+        if (limits.monthlyCount !== null) {
+          const quotaKey = String(userId);
+          const currentInFlight = _inFlightQuotaByUser.get(quotaKey) || 0;
+          const [countRows] = await pool.execute(
+            `SELECT COUNT(*) AS cnt FROM encrypted_sessions
            WHERE sender_id = ?
              AND status IN ('STAGED_FOR_TRANSFER','GRABBED','TRANSFER_IN_PROGRESS','TRANSFERRED')
              AND YEAR(created_at)  = YEAR(NOW())
              AND MONTH(created_at) = MONTH(NOW())`,
-          [userId]
-        );
-        const used = Number(countRows[0]?.cnt || 0);
-        if ((used + currentInFlight) >= limits.monthlyCount) {
-          return err(res, 402, 'PLAN_QUOTA_EXCEEDED',
-            `Your ${effectiveTier} plan allows ${limits.monthlyCount} transfers per month. ` +
-            `You have used ${used}/${limits.monthlyCount} this month. ` +
-            `Upgrade to Pro for 100 transfers/month or Enterprise for unlimited.`
+            [userId]
           );
+          const used = Number(countRows[0]?.cnt || 0);
+          if ((used + currentInFlight) >= limits.monthlyCount) {
+            return err(res, 402, 'PLAN_QUOTA_EXCEEDED',
+              `Your ${effectiveTier} plan allows ${limits.monthlyCount} transfers per month. ` +
+              `You have used ${used}/${limits.monthlyCount} this month. ` +
+              `Upgrade to Pro for 100 transfers/month or Enterprise for unlimited.`
+            );
+          }
+          _inFlightQuotaByUser.set(quotaKey, currentInFlight + 1);
+          res.on('finish', () => {
+            const cur = _inFlightQuotaByUser.get(quotaKey) || 0;
+            if (cur <= 1) _inFlightQuotaByUser.delete(quotaKey);
+            else _inFlightQuotaByUser.set(quotaKey, cur - 1);
+          });
         }
-        _inFlightQuotaByUser.set(quotaKey, currentInFlight + 1);
-        res.on('finish', () => {
-          const cur = _inFlightQuotaByUser.get(quotaKey) || 0;
-          if (cur <= 1) _inFlightQuotaByUser.delete(quotaKey);
-          else _inFlightQuotaByUser.set(quotaKey, cur - 1);
-        });
+      } catch (quotaErr) {
+        // Non-fatal: log and continue rather than blocking legitimate users on DB hiccup
+        console.warn('[TransferAPI] Plan quota check failed (non-fatal):', quotaErr.message);
       }
-    } catch (quotaErr) {
-      // Non-fatal: log and continue rather than blocking legitimate users on DB hiccup
-      console.warn('[TransferAPI] Plan quota check failed (non-fatal):', quotaErr.message);
-    }
     // ── END PLAN QUOTA ENFORCEMENT ─────────────────────────────────────────
 
     // Verify MD5 checksum
@@ -854,16 +854,16 @@ router.post('/upload-staged', verifyToken, (req, res, next) => {
 
     // Encrypt buffer up front with AES-256-GCM (AAD = sessionId:0) so NEITHER DB nor _stagingPut ever holds plaintext
     const sessionKey = crypto.randomBytes(32);                      // 256-bit AES key
-    const iv         = crypto.randomBytes(12);                      // 96-bit GCM IV
-    const cipher     = crypto.createCipheriv('aes-256-gcm', sessionKey, iv);
+    const iv = crypto.randomBytes(12);                      // 96-bit GCM IV
+    const cipher = crypto.createCipheriv('aes-256-gcm', sessionKey, iv);
     cipher.setAAD(Buffer.from(`${stagingSessionId}:0`, 'utf8'));    // C-13 FIX: bind ciphertext to sessionId:0
-    const ct1        = cipher.update(fileBuffer);
-    const ct2        = cipher.final();
-    const authTag    = cipher.getAuthTag();
+    const ct1 = cipher.update(fileBuffer);
+    const ct2 = cipher.final();
+    const authTag = cipher.getAuthTag();
     const ciphertext = Buffer.concat([ct1, ct2, authTag]);          // ciphertext || authTag (16 bytes)
     const encPayload = ciphertext.toString('base64');
-    const ivB64      = iv.toString('base64');
-    sessionKeyB64    = sessionKey.toString('base64');               // returned to sender
+    const ivB64 = iv.toString('base64');
+    sessionKeyB64 = sessionKey.toString('base64');               // returned to sender
     const stagedEnvelopeBuf = Buffer.from(
       JSON.stringify({ v: 1, alg: 'aes-256-gcm', aad: `${stagingSessionId}:0`, ivB64, payloadB64: encPayload }),
       'utf8'
@@ -871,9 +871,9 @@ router.post('/upload-staged', verifyToken, (req, res, next) => {
 
     if (fileBuffer.length <= MEDIUMTEXT_MAX_PAYLOAD_BYTES) {
       try {
-        const keyId      = crypto.randomBytes(16).toString('hex');      // opaque key reference
-        shareToken       = crypto.randomBytes(24).toString('base64url');
-        const tokenHash  = crypto.createHash('sha256').update(shareToken).digest('hex');
+        const keyId = crypto.randomBytes(16).toString('hex');      // opaque key reference
+        shareToken = crypto.randomBytes(24).toString('base64url');
+        const tokenHash = crypto.createHash('sha256').update(shareToken).digest('hex');
         const maxDownloads = Math.max(0, parseInt(req.body.maxDownloads || '0', 10) || 0);
         const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
@@ -955,7 +955,7 @@ router.get('/staging-status/:stagingSessionId', verifyToken, async (req, res) =>
   try {
     const { stagingSessionId } = req.params;
     const userId = req.user?.id || req.user?.uid;
-    
+
     if (!userId) {
       return err(res, 401, 'UNAUTHORIZED', 'Authentication required');
     }
@@ -1043,7 +1043,7 @@ router.post('/cancel-staging', verifyToken, async (req, res) => {
   try {
     const { stagingSessionId } = req.body;
     const userId = req.user?.id || req.user?.uid;
-    
+
     if (!userId) {
       return err(res, 401, 'UNAUTHORIZED', 'Authentication required');
     }
@@ -1077,7 +1077,7 @@ router.post('/cancel-staging', verifyToken, async (req, res) => {
     console.log(`[TransferAPI] Staging cancelled: ${stagingSessionId} by user ${userId}`);
 
     // SRE: Delete from persistent staging store (async, non-blocking)
-    _stagingDelete(stagingSessionId).catch(() => {});
+    _stagingDelete(stagingSessionId).catch(() => { });
 
     return ok(res, {
       stagingSessionId,
@@ -1119,7 +1119,7 @@ router.post('/cancel-staging', verifyToken, async (req, res) => {
 // ─────────────────────────────────────────────────────────────────────────────
 
 const MAX_PIN_EDITS = 2; // PRD §3.3: max 2 edits per session
-const PIN_HEX_RE    = /^[0-9]{4,8}$/; // 4–8 digit numeric PINs
+const PIN_HEX_RE = /^[0-9]{4,8}$/; // 4–8 digit numeric PINs
 
 router.put('/update-pin', verifyToken, superUser.middleware, async (req, res) => {
   try {
@@ -1173,8 +1173,8 @@ router.put('/update-pin', verifyToken, superUser.middleware, async (req, res) =>
     }
 
     // ── Hash the new PIN (SHA-256 hex, matching receiver verification) ────
-    const crypto      = require('crypto');
-    const newPinHash  = crypto.createHash('sha256').update(newPin.trim()).digest('hex');
+    const crypto = require('crypto');
+    const newPinHash = crypto.createHash('sha256').update(newPin.trim()).digest('hex');
 
     // ── Atomic conditional UPDATE ─────────────────────────────────────────
     // The WHERE clause on pin_edit_count provides a last-write-wins guard
@@ -1207,8 +1207,8 @@ router.put('/update-pin', verifyToken, superUser.middleware, async (req, res) =>
       );
     }
 
-    const newCount      = currentCount + 1;
-    const remaining     = req.isSuperUser
+    const newCount = currentCount + 1;
+    const remaining = req.isSuperUser
       ? null   // unlimited for super-users
       : Math.max(0, MAX_PIN_EDITS - newCount);
 
@@ -1219,9 +1219,9 @@ router.put('/update-pin', verifyToken, superUser.middleware, async (req, res) =>
 
     return ok(res, {
       stagingSessionId,
-      pinEditCount:   newCount,
+      pinEditCount: newCount,
       remainingEdits: remaining,
-      message:        remaining === 0
+      message: remaining === 0
         ? 'PIN updated. No further changes are permitted for this session.'
         : `PIN updated. You have ${remaining} edit${remaining === 1 ? '' : 's'} remaining.`,
     });
@@ -1269,7 +1269,7 @@ router.get('/biometric-challenge', verifyToken, (req, res) => {
 router.post('/grab', verifyToken, biometricLimiter, async (req, res) => {
   const _grabStartMs = Date.now();
   try {
-    const { 
+    const {
       stagingSessionId,
       closedFistHash,       // SHA-256 hash of closed hand landmarks
       closedFistLandmarks,  // 21-point MediaPipe landmarks for verification
@@ -1327,19 +1327,39 @@ router.post('/grab', verifyToken, biometricLimiter, async (req, res) => {
 
     // ── PART 1B-2: Retrieve sender's registered biometric ──────────────────
     try {
-      const [bioRows] = await pool.execute(
-        `SELECT landmark_vector FROM hand_biometrics 
-         WHERE user_id = ? OR user_id = (
-           SELECT id FROM users WHERE firebase_uid = ? LIMIT 1
-         )
-         ORDER BY updated_at DESC LIMIT 1`,
-        [senderUserId, String(senderUserId)]
-      );
+      let bioRows;
+      try {
+        [bioRows] = await pool.execute(
+          `SELECT landmark_vector, is_active FROM hand_biometrics 
+           WHERE user_id = ? OR user_id = (
+             SELECT id FROM users WHERE firebase_uid = ? LIMIT 1
+           )
+           ORDER BY updated_at DESC LIMIT 1`,
+          [senderUserId, String(senderUserId)]
+        );
+      } catch (colErr) {
+        if (String(colErr.message || '').includes('is_active')) {
+          [bioRows] = await pool.execute(
+            `SELECT landmark_vector FROM hand_biometrics 
+             WHERE user_id = ? OR user_id = (
+               SELECT id FROM users WHERE firebase_uid = ? LIMIT 1
+             )
+             ORDER BY updated_at DESC LIMIT 1`,
+            [senderUserId, String(senderUserId)]
+          );
+        } else {
+          throw colErr;
+        }
+      }
 
       if (bioRows.length === 0) {
         console.warn(`[TransferAPI] GRAB: No registered biometric for user ${senderUserId}`);
         return err(res, 403, 'BIOMETRIC_NOT_REGISTERED',
           'Hand biometric not enrolled. Please visit the Hand Registration page to register your hand before sending files.');
+      }
+      if (bioRows[0].is_active === 0 || bioRows[0].is_active === false) {
+        return err(res, 403, 'BIOMETRIC_INACTIVE',
+          'Hand biometric is inactive (is_active=false). Re-register your hand before sending.');
       }
 
       // Parse registered landmarks (mysql2 auto-parses JSON columns into objects)
@@ -1382,9 +1402,9 @@ router.post('/grab', verifyToken, biometricLimiter, async (req, res) => {
           `[TransferAPI] GRAB DENIED: Wrong hand for user ${senderUserId}. ` +
           `Similarity ${(similarity * 100).toFixed(1)}% < threshold ${(BIOMETRIC_THRESHOLD * 100).toFixed(0)}%`
         );
-        
+
         // Return 403 WRONG_USER_HAND — covers both "wrong person's hand" and "below threshold"
-        return err(res, 403, 'WRONG_USER_HAND', 
+        return err(res, 403, 'WRONG_USER_HAND',
           `⚠️ WRONG HAND: No data grabbed — unauthorized biometric for this account. ` +
           `Transfer blocked. (Similarity: ${(similarity * 100).toFixed(1)}%, required ≥${(BIOMETRIC_THRESHOLD * 100).toFixed(0)}%)`
         );
@@ -1534,19 +1554,39 @@ router.post('/ungrab', verifyToken, biometricLimiter, async (req, res) => {
 
     // CULPRIT 7 FIX: Verify receiver's registered biometric against current UNGRAB gesture
     try {
-      const [bioRows] = await pool.execute(
-        `SELECT landmark_vector FROM hand_biometrics 
-         WHERE user_id = ? OR user_id = (
-           SELECT id FROM users WHERE firebase_uid = ? LIMIT 1
-         )
-         ORDER BY updated_at DESC LIMIT 1`,
-        [receiverUserId, String(receiverUserId)]
-      );
+      let bioRows;
+      try {
+        [bioRows] = await pool.execute(
+          `SELECT landmark_vector, is_active FROM hand_biometrics 
+           WHERE user_id = ? OR user_id = (
+             SELECT id FROM users WHERE firebase_uid = ? LIMIT 1
+           )
+           ORDER BY updated_at DESC LIMIT 1`,
+          [receiverUserId, String(receiverUserId)]
+        );
+      } catch (colErr) {
+        if (String(colErr.message || '').includes('is_active')) {
+          [bioRows] = await pool.execute(
+            `SELECT landmark_vector FROM hand_biometrics 
+             WHERE user_id = ? OR user_id = (
+               SELECT id FROM users WHERE firebase_uid = ? LIMIT 1
+             )
+             ORDER BY updated_at DESC LIMIT 1`,
+            [receiverUserId, String(receiverUserId)]
+          );
+        } else {
+          throw colErr;
+        }
+      }
 
       if (bioRows.length === 0) {
         console.warn(`[TransferAPI] UNGRAB: No registered biometric for user ${receiverUserId}`);
         return err(res, 403, 'BIOMETRIC_NOT_REGISTERED',
           'Hand biometric not enrolled for this account. Please visit the Hand Registration page to register before receiving files.');
+      }
+      if (bioRows[0].is_active === 0 || bioRows[0].is_active === false) {
+        return err(res, 403, 'BIOMETRIC_INACTIVE',
+          'Hand biometric is inactive (is_active=false). Re-register your hand before receiving.');
       }
 
       // Parse registered landmarks and compare with current UNGRAB gesture
@@ -1556,7 +1596,7 @@ router.post('/ungrab', verifyToken, biometricLimiter, async (req, res) => {
       const registeredOpenHand = registeredLandmarks.openHand || [];
 
       if (!Array.isArray(openHandLandmarks) || openHandLandmarks.length !== 21 ||
-          !Array.isArray(registeredOpenHand) || registeredOpenHand.length !== 21) {
+        !Array.isArray(registeredOpenHand) || registeredOpenHand.length !== 21) {
         return err(res, 400, 'INVALID_LANDMARKS', 'openHandLandmarks must be array of 21 MediaPipe points');
       }
 
@@ -1569,7 +1609,7 @@ router.post('/ungrab', verifyToken, biometricLimiter, async (req, res) => {
       }
 
       const normCurrentOpen = normalizeHandLandmarks(openHandLandmarks);
-      const normRegOpen     = normalizeHandLandmarks(registeredOpenHand);
+      const normRegOpen = normalizeHandLandmarks(registeredOpenHand);
 
       // Calculate similarity between current and registered open hand
       const similarity = calculateLandmarkSimilarity(normCurrentOpen, normRegOpen);
@@ -1641,7 +1681,7 @@ router.post('/ungrab', verifyToken, biometricLimiter, async (req, res) => {
       // FREE: atomic TRANSFERRED transition (original behaviour, one receiver locks it)
       // PRO:  keep status = GRABBED during the 60s window so multiple receivers can
       //       each verify and download; track each receiver in transfer_downloads.
-      const dbPlanTier    = session.sender_plan_tier || 'FREE';
+      const dbPlanTier = session.sender_plan_tier || 'FREE';
       const dbWindowExpiry = session.pro_window_expires_at ? new Date(session.pro_window_expires_at) : null;
 
       // ── SEC-P2A: Cross-verify sender plan tier from users table ─────────────
@@ -1659,7 +1699,7 @@ router.post('/ungrab', verifyToken, biometricLimiter, async (req, res) => {
           );
           if (senderRows.length > 0) {
             const senderPlanExpiry = senderRows[0].plan_expires_at ? new Date(senderRows[0].plan_expires_at) : null;
-            const senderTierLive   = (senderPlanExpiry && senderPlanExpiry < new Date())
+            const senderTierLive = (senderPlanExpiry && senderPlanExpiry < new Date())
               ? 'FREE'
               : (senderRows[0].plan_tier || 'FREE');
             // Super-users are always PRO regardless of users.plan_tier
@@ -1668,7 +1708,7 @@ router.post('/ungrab', verifyToken, biometricLimiter, async (req, res) => {
               // Downgrade if live plan is lower than cached plan
               const TIER_ORDER = { 'FREE': 0, 'PRO': 1, 'ENTERPRISE': 2, 'SUPER_USER': 3 };
               const cachedOrd = TIER_ORDER[dbPlanTier] ?? 0;
-              const liveOrd   = TIER_ORDER[senderTierLive] ?? 0;
+              const liveOrd = TIER_ORDER[senderTierLive] ?? 0;
               if (liveOrd < cachedOrd) {
                 console.warn(
                   `[TransferAPI] SEC-P2A: Plan downgrade detected for session ${stagingSessionId}: ` +
@@ -1700,7 +1740,7 @@ router.post('/ungrab', verifyToken, biometricLimiter, async (req, res) => {
                similarity      = VALUES(similarity),
                downloaded_at   = VALUES(downloaded_at)`,
             [stagingSessionId, receiverUserId, parseFloat((similarity * 100).toFixed(1)),
-             transferredAt, session.file_name, session.file_size_bytes]
+              transferredAt, session.file_name, session.file_size_bytes]
           );
         } catch (tdErr) {
           // Non-fatal — log and continue; download should still proceed
@@ -1711,7 +1751,7 @@ router.post('/ungrab', verifyToken, biometricLimiter, async (req, res) => {
         await pool.execute(
           `UPDATE p2p_sessions SET receiver_uid = ? WHERE session_id = ? AND receiver_uid IS NULL`,
           [String(receiverUserId), stagingSessionId]
-        ).catch(() => {});
+        ).catch(() => { });
 
         // Schedule purge timer only on the first receiver (others share the existing timer)
         if (!purgeTimers.has(stagingSessionId)) {
@@ -1727,13 +1767,13 @@ router.post('/ungrab', verifyToken, biometricLimiter, async (req, res) => {
         return ok(res, {
           status: 'PRO_DOWNLOAD',
           statusActive: true,
-          senderPlanTier:     dbPlanTier,
-          isProWindow:        true,
+          senderPlanTier: dbPlanTier,
+          isProWindow: true,
           proWindowExpiresAt: dbWindowExpiry ? dbWindowExpiry.toISOString() : null,
-          similarity:         parseFloat((similarity * 100).toFixed(1)),
-          fileName:           session.file_name,
-          fileSizeBytes:      session.file_size_bytes,
-          message:            `✅ PRO: Receiver verified — download granted (window open for all receivers)`,
+          similarity: parseFloat((similarity * 100).toFixed(1)),
+          fileName: session.file_name,
+          fileSizeBytes: session.file_size_bytes,
+          message: `✅ PRO: Receiver verified — download granted (window open for all receivers)`,
         }, 200);
 
       } else {
@@ -1768,14 +1808,14 @@ router.post('/ungrab', verifyToken, biometricLimiter, async (req, res) => {
         );
 
         return ok(res, {
-          status:        'TRANSFERRED',
-          statusActive:  true,
+          status: 'TRANSFERRED',
+          statusActive: true,
           senderPlanTier: dbPlanTier,
-          isProWindow:   false,
-          similarity:    (similarity * 100).toFixed(1),
-          fileName:      session.file_name,
+          isProWindow: false,
+          similarity: (similarity * 100).toFixed(1),
+          fileName: session.file_name,
           fileSizeBytes: session.file_size_bytes,
-          message:       'Receiver biometric verified — transfer initiated',
+          message: 'Receiver biometric verified — transfer initiated',
         }, 200);
       }
 
@@ -1824,18 +1864,18 @@ function calculateLandmarkSimilarity(current, registered) {
   for (let i = 0; i < current.length; i++) {
     const curr = current[i];
     const reg = registered[i];
-    
+
     if (!curr || !reg) continue;
-    
+
     // Handle both [x, y, z] arrays and {x, y, z} objects
     const cx = Array.isArray(curr) ? curr[0] : curr.x;
     const cy = Array.isArray(curr) ? curr[1] : curr.y;
     const cz = Array.isArray(curr) ? curr[2] : curr.z;
-    
+
     const rx = Array.isArray(reg) ? reg[0] : reg.x;
     const ry = Array.isArray(reg) ? reg[1] : reg.y;
     const rz = Array.isArray(reg) ? reg[2] : reg.z;
-    
+
     const dist = Math.sqrt((cx - rx) ** 2 + (cy - ry) ** 2 + (cz - rz) ** 2);
     totalDistance += dist;
   }
@@ -1872,7 +1912,7 @@ function scheduleSessionPurge(sessionId, delayMs) {
     // Always delete from map first (before async DB call that might throw)
     purgeTimers.delete(sessionId);
     // SRE: evict from persistent staging store when session TTL fires
-    _stagingDelete(sessionId).catch(() => {});
+    _stagingDelete(sessionId).catch(() => { });
     try {
       const [result] = await pool.execute(
         `DELETE FROM encrypted_sessions 
@@ -1894,7 +1934,7 @@ function scheduleSessionPurge(sessionId, delayMs) {
 // PART1-3: Idempotency-Key store for /initiate (single-instance in-memory).
 // A retried /initiate with the same Idempotency-Key within 24h returns the
 // original response instead of inserting a duplicate transfer_verification_pair.
-const IDEMPOTENCY_TTL_MS   = 24 * 60 * 60 * 1000;
+const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
 const IDEMPOTENCY_MAX_KEYS = 1000;
 const _initiateIdempotency = new Map();
 
@@ -1935,7 +1975,7 @@ async function _idempotencySetAsync(storeKey, response) {
   _initiateIdempotency.set(storeKey, { response, expiresAt: Date.now() + IDEMPOTENCY_TTL_MS });
   const redis = _getProWinRedis();
   if (redis) {
-    redis.set(`idem:${storeKey}`, JSON.stringify(response), 'PX', IDEMPOTENCY_TTL_MS).catch(() => {});
+    redis.set(`idem:${storeKey}`, JSON.stringify(response), 'PX', IDEMPOTENCY_TTL_MS).catch(() => { });
   }
 }
 
@@ -1989,7 +2029,7 @@ router.post('/initiate', verifyToken, async (req, res) => {
     );
 
     if (ownershipCheck.length === 0 ||
-        (String(ownershipCheck[0].sender_id) !== String(senderUserId))) {
+      (String(ownershipCheck[0].sender_id) !== String(senderUserId))) {
       // Also accept when the session's sender_id matches the user's numeric DB id
       // resolved from firebase_uid (covers Firebase-auth users whose DB row has
       // a numeric PK different from their uid string).
@@ -2050,13 +2090,15 @@ router.post('/initiate', verifyToken, async (req, res) => {
 
     // PART1-3: build the response once; cache under idempotency key if present
     const status = 200;
-    const body = { status: 'ok', data: {
-      stagingSessionId,
-      transferStatus: 'TRANSFER_IN_PROGRESS',
-      fileName: session.file_name,
-      fileSizeBytes: session.file_size_bytes,
-      message: 'Transfer initiated',
-    }};
+    const body = {
+      status: 'ok', data: {
+        stagingSessionId,
+        transferStatus: 'TRANSFER_IN_PROGRESS',
+        fileName: session.file_name,
+        fileSizeBytes: session.file_size_bytes,
+        message: 'Transfer initiated',
+      }
+    };
     if (storeKey) {
       await _idempotencySetAsync(storeKey, { status, body });
     }
@@ -2290,7 +2332,7 @@ router.get('/status/:sessionId', verifyToken, async (req, res) => {
   try {
     const { sessionId } = req.params;
     const userId = req.user?.id || req.user?.uid;
-    
+
     if (!userId) {
       return err(res, 401, 'UNAUTHORIZED', 'Authentication required');
     }
@@ -2355,7 +2397,7 @@ router.get('/session/:sessionId', verifyToken, async (req, res) => {
   try {
     const { sessionId } = req.params;
     const userId = req.user?.id || req.user?.uid;
-    
+
     if (!userId) {
       return err(res, 401, 'UNAUTHORIZED', 'Authentication required');
     }
@@ -2507,7 +2549,7 @@ router.get('/session/:sessionId/audit', verifyToken, async (req, res) => {
   try {
     const { sessionId } = req.params;
     const userId = req.user?.id || req.user?.uid;
-    
+
     if (!userId) {
       return err(res, 401, 'UNAUTHORIZED', 'Authentication required');
     }
@@ -2828,11 +2870,11 @@ async function fetchEncryptedPayloadFromStorage(sessionId) {
 // ─────────────────────────────────────────────────────────────────────────────
 router.get('/pending-grabs', verifyToken, async (req, res) => {
   try {
-    const userId  = req.user?.id || req.user?.uid;
+    const userId = req.user?.id || req.user?.uid;
     if (!userId) return err(res, 401, 'UNAUTHORIZED', 'Authentication required');
 
-    const rxLat  = parseFloat(req.query.lat)  || null;
-    const rxLon  = parseFloat(req.query.lon)  || null;
+    const rxLat = parseFloat(req.query.lat) || null;
+    const rxLon = parseFloat(req.query.lon) || null;
     const maxAge = Math.min(parseInt(req.query.maxAge || '300', 10), 1800); // cap at 30 min
 
     // Fetch all GRABBED or STAGED sessions from other users, fresh enough to be relevant
@@ -2874,7 +2916,7 @@ router.get('/pending-grabs', verifyToken, async (req, res) => {
       const Δφ = (lat2 - lat1) * Math.PI / 180;
       const Δλ = (lon2 - lon1) * Math.PI / 180;
       const a = Math.sin(Δφ / 2) ** 2 +
-                Math.cos(φ1) * Math.cos(φ2) * Math.sin(Δλ / 2) ** 2;
+        Math.cos(φ1) * Math.cos(φ2) * Math.sin(Δλ / 2) ** 2;
       return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 
@@ -2898,23 +2940,23 @@ router.get('/pending-grabs', verifyToken, async (req, res) => {
 
       return {
         stagingSessionId: row.session_id,
-        senderId:         row.sender_id,
-        fileName:         row.file_name,
-        fileSizeBytes:    row.file_size_bytes,
-        mimeType:         row.mime_type || 'application/octet-stream',
-        status:           row.status,
+        senderId: row.sender_id,
+        fileName: row.file_name,
+        fileSizeBytes: row.file_size_bytes,
+        mimeType: row.mime_type || 'application/octet-stream',
+        status: row.status,
         withinProximity,
         biometricOnlyMode: process.env.BIOMETRIC_ONLY_MODE === 'true',
         locationAvailable, // NEW: false = GPS unavailable on sender or receiver; proximity is unverified
         distanceMetres,
-        createdAt:        row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
-        expiresAt:        row.expires_at instanceof Date ? row.expires_at.toISOString() : (row.expires_at || null),
+        createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
+        expiresAt: row.expires_at instanceof Date ? row.expires_at.toISOString() : (row.expires_at || null),
         // G3/G7: PRO window metadata — receiver uses these to bypass 10m gate on PRO
-        senderPlanTier:      row.sender_plan_tier || 'FREE',
-        proWindowExpiresAt:  row.pro_window_expires_at instanceof Date
+        senderPlanTier: row.sender_plan_tier || 'FREE',
+        proWindowExpiresAt: row.pro_window_expires_at instanceof Date
           ? row.pro_window_expires_at.toISOString()
           : (row.pro_window_expires_at || null),
-        isProWindow:         !!(row.pro_window_expires_at && new Date(row.pro_window_expires_at) > new Date()),
+        isProWindow: !!(row.pro_window_expires_at && new Date(row.pro_window_expires_at) > new Date()),
       };
     });
 
@@ -2992,7 +3034,7 @@ router.get('/download/:sessionId', verifyToken, async (req, res) => {
             );
           }
         }
-      } catch (_) {}
+      } catch (_) { }
     }
 
     if (sessionRows.length === 0) {
@@ -3086,7 +3128,7 @@ router.get('/download/:sessionId', verifyToken, async (req, res) => {
       pool.execute(
         `UPDATE encrypted_file_links SET download_count = download_count + 1 WHERE session_id = ?`,
         [sessionId]
-      ).catch(() => {});
+      ).catch(() => { });
     }
 
     console.log(
@@ -3104,14 +3146,14 @@ router.get('/download/:sessionId', verifyToken, async (req, res) => {
     // 5. Return encrypted payload + metadata — receiver decrypts in browser
     return ok(res, {
       sessionId,
-      fileName:         link.file_name,
-      mimeType:         link.mime_type,
-      fileSizeBytes:    link.file_size_bytes,
-      fileMd5:          link.file_md5,
+      fileName: link.file_name,
+      mimeType: link.mime_type,
+      fileSizeBytes: link.file_size_bytes,
+      fileMd5: link.file_md5,
       encryptedPayload: link.encrypted_payload,  // base64 AES-256-GCM ciphertext + authTag
-      ivB64:            link.iv_b64,             // base64 12-byte IV
-      keyId:            link.key_id,             // opaque key reference (key itself comes via P2P)
-      expiresAt:        link.expires_at ? new Date(link.expires_at).toISOString() : null,
+      ivB64: link.iv_b64,             // base64 12-byte IV
+      keyId: link.key_id,             // opaque key reference (key itself comes via P2P)
+      expiresAt: link.expires_at ? new Date(link.expires_at).toISOString() : null,
     });
 
   } catch (e) {
@@ -3181,7 +3223,7 @@ router.get('/link/:token', verifyToken, async (req, res) => {
         return err(res, 410, 'DOWNLOAD_LIMIT_REACHED', 'Maximum download limit reached for this encrypted link');
       }
     } else {
-      pool.execute(`UPDATE encrypted_file_links SET download_count = download_count + 1 WHERE token_hash = ?`, [tokenHash]).catch(() => {});
+      pool.execute(`UPDATE encrypted_file_links SET download_count = download_count + 1 WHERE token_hash = ?`, [tokenHash]).catch(() => { });
     }
 
     return ok(res, {
@@ -3227,7 +3269,7 @@ router.post('/link/:sessionId/revoke', verifyToken, async (req, res) => {
       `UPDATE encrypted_sessions SET status = 'REVOKED', updated_at = NOW() WHERE session_id = ? AND sender_id = ?`,
       [sessionId, userId]
     );
-    await stagingAdapter.del(sessionId).catch(() => {});
+    await stagingAdapter.del(sessionId).catch(() => { });
     return ok(res, { revoked: true, sessionId });
   } catch (e) {
     return err(res, 500, 'SERVER_ERROR', e.message);

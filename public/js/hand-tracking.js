@@ -857,6 +857,7 @@ async function saveBiometrics() {
         openHandHash:   await generateBiometricHash(HandTrackingState.enrolledLandmarks.openHand),
         closedFistHash: await generateBiometricHash(HandTrackingState.enrolledLandmarks.closedFist),
         handedness:     HandTrackingState.handedness || null,
+        livenessMeta:   HandTrackingState._livenessMeta || null,
         timestamp: Date.now(),
         landmarks: {
             openHand:   HandTrackingState.enrolledLandmarks.openHand,

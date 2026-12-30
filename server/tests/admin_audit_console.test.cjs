@@ -1179,6 +1179,11 @@ async function run() {
       assert.ok(userBioSrc.includes('is_active = TRUE') && userBioSrc.includes("templateVersion: 'v2-21pt'") && userBioSrc.includes('bio:status:'));
       assert.ok(fileDecryptSrc.includes('saveDecryptedToIndexedDB') && fileDecryptSrc.includes('airisdrop_local_vault'));
       assert.ok(receiverHtml.includes('OK — Verify Hand & Decrypt'));
+
+      // 2k) Core 3-Point Invariant negative checks: is_active=false block & livenessMeta wiring
+      assert.ok(transferSrc.includes('BIOMETRIC_INACTIVE') && transferSrc.includes('bioRows[0].is_active === false'));
+      assert.ok(handTrackJs.includes('livenessMeta:   HandTrackingState._livenessMeta'));
+      assert.ok(receiverHtml.includes('SPOOF_STATIC_IMAGE_DETECTED') && receiverHtml.includes('BIOMETRIC_INACTIVE'));
     } finally {
       obs._resetForTests();
       telegramBridge._resetForTests();
@@ -2444,6 +2449,11 @@ async function run() {
       assert.ok(userBioSrc.includes('is_active = TRUE') && userBioSrc.includes("templateVersion: 'v2-21pt'") && userBioSrc.includes('bio:status:'));
       assert.ok(fileDecryptSrc.includes('saveDecryptedToIndexedDB') && fileDecryptSrc.includes('airisdrop_local_vault'));
       assert.ok(receiverHtml.includes('OK — Verify Hand & Decrypt'));
+
+      // 2k) Core 3-Point Invariant negative checks: is_active=false block & livenessMeta wiring
+      assert.ok(transferSrc.includes('BIOMETRIC_INACTIVE') && transferSrc.includes('bioRows[0].is_active === false'));
+      assert.ok(handTrackJs.includes('livenessMeta:   HandTrackingState._livenessMeta'));
+      assert.ok(receiverHtml.includes('SPOOF_STATIC_IMAGE_DETECTED') && receiverHtml.includes('BIOMETRIC_INACTIVE'));
     } finally {
       obs._resetForTests();
       telegramBridge._resetForTests();

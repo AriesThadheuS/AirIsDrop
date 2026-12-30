@@ -990,6 +990,7 @@ document.addEventListener('DOMContentLoaded', () => {
           openHandHash:      ungrabHash,
           openHandLandmarks: ungrabLandmarks,
           releaseTransition: 'CLOSED_FIST->OPEN_PALM',
+          ...((gestureDetail?.livenessMeta || window.HandTracking?.getState?.().livenessMeta) ? { livenessMeta: gestureDetail?.livenessMeta || window.HandTracking?.getState?.().livenessMeta } : {}),
           ...(challengeNonce ? { challengeNonce } : {})
         })
       });
@@ -1030,6 +1031,14 @@ document.addEventListener('DOMContentLoaded', () => {
             document.body.appendChild(rxBanner);
             setTimeout(() => rxBanner.remove(), 12000);
           }
+        } else if (errType === 'SPOOF_STATIC_IMAGE_DETECTED') {
+          window._rxPipelineFsm?.transition('UNAUTHORIZED_BIOMETRIC');
+          window.showToast?.('⚠️ Static photo/spoof rejected — live hand movement required.', 'error', 8000);
+          if (statusEl) statusEl.textContent = '⚠️ SPOOF DETECTED — SHOW LIVE HAND';
+        } else if (errType === 'BIOMETRIC_INACTIVE') {
+          window._rxPipelineFsm?.transition('UNAUTHORIZED_BIOMETRIC');
+          window.showToast?.('⚠️ Biometric is inactive — please re-register your hand.', 'error', 8000);
+          if (statusEl) statusEl.textContent = '⚠️ BIOMETRIC INACTIVE — RE-REGISTER';
         } else if (isWrongUser) {
           window._rxPipelineFsm?.transition('UNAUTHORIZED_BIOMETRIC');
           window.showToast?.('⚠️ No data grabbed — unauthorized biometric for your account.', 'error', 8000);
