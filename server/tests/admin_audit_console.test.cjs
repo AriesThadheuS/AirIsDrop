@@ -1193,11 +1193,11 @@ async function run() {
       };
       const matrixStack = getHandler('/integrations/matrix', 'get');
       const rMatrixUnauth = mockRes();
-      await matrixStack[0]({ headers: {} }, rMatrixUnauth, () => {});
+      await matrixStack[0].handle({ headers: {} }, rMatrixUnauth, () => {});
       assert.strictEqual(rMatrixUnauth.statusCode, 401);
 
       const rMatrixOk = mockRes();
-      await matrixStack[matrixStack.length - 1]({ adminUser: { email: 'op@unit.local' } }, rMatrixOk);
+      await matrixStack[matrixStack.length - 1].handle({ adminUser: { email: 'op@unit.local' } }, rMatrixOk);
       assert.strictEqual(rMatrixOk.statusCode, 200);
       assert.ok(Array.isArray(rMatrixOk.body.integrations) && rMatrixOk.body.integrations.some((i) => i.id === 'supabase' && i.status === 'UNCONFIGURED'));
       assert.ok(Array.isArray(rMatrixOk.body.funnel) && rMatrixOk.body.funnel.length === 7);
@@ -1207,13 +1207,13 @@ async function run() {
 
       const bioToggleStack = getHandler('/state/biometrics/toggle', 'post');
       const rToggleNoConfirm = mockRes();
-      await bioToggleStack[bioToggleStack.length - 1]({ body: { userId: 'u_test_1', isActive: false }, adminUser: { email: 'op@unit.local' } }, rToggleNoConfirm);
+      await bioToggleStack[bioToggleStack.length - 1].handle({ body: { userId: 'u_test_1', isActive: false }, adminUser: { email: 'op@unit.local' } }, rToggleNoConfirm);
       assert.strictEqual(rToggleNoConfirm.statusCode, 400);
       assert.strictEqual(rToggleNoConfirm.body.code, 'CONFIRMATION_REQUIRED');
 
       const revokeStack = getHandler('/state/session/revoke', 'post');
       const rRevokeBad = mockRes();
-      await revokeStack[revokeStack.length - 1]({ body: { sessionId: 'bad', confirm: true }, adminUser: { email: 'op@unit.local' } }, rRevokeBad);
+      await revokeStack[revokeStack.length - 1].handle({ body: { sessionId: 'bad', confirm: true }, adminUser: { email: 'op@unit.local' } }, rRevokeBad);
       assert.strictEqual(rRevokeBad.statusCode, 400);
       assert.strictEqual(rRevokeBad.body.code, 'INVALID_SESSION_ID');
 
@@ -2498,11 +2498,11 @@ async function run() {
       };
       const matrixStack = getHandler('/integrations/matrix', 'get');
       const rMatrixUnauth = mockRes();
-      await matrixStack[0]({ headers: {} }, rMatrixUnauth, () => {});
+      await matrixStack[0].handle({ headers: {} }, rMatrixUnauth, () => {});
       assert.strictEqual(rMatrixUnauth.statusCode, 401);
 
       const rMatrixOk = mockRes();
-      await matrixStack[matrixStack.length - 1]({ adminUser: { email: 'op@unit.local' } }, rMatrixOk);
+      await matrixStack[matrixStack.length - 1].handle({ adminUser: { email: 'op@unit.local' } }, rMatrixOk);
       assert.strictEqual(rMatrixOk.statusCode, 200);
       assert.ok(Array.isArray(rMatrixOk.body.integrations) && rMatrixOk.body.integrations.some((i) => i.id === 'supabase' && i.status === 'UNCONFIGURED'));
       assert.ok(Array.isArray(rMatrixOk.body.funnel) && rMatrixOk.body.funnel.length === 7);
@@ -2512,13 +2512,13 @@ async function run() {
 
       const bioToggleStack = getHandler('/state/biometrics/toggle', 'post');
       const rToggleNoConfirm = mockRes();
-      await bioToggleStack[bioToggleStack.length - 1]({ body: { userId: 'u_test_1', isActive: false }, adminUser: { email: 'op@unit.local' } }, rToggleNoConfirm);
+      await bioToggleStack[bioToggleStack.length - 1].handle({ body: { userId: 'u_test_1', isActive: false }, adminUser: { email: 'op@unit.local' } }, rToggleNoConfirm);
       assert.strictEqual(rToggleNoConfirm.statusCode, 400);
       assert.strictEqual(rToggleNoConfirm.body.code, 'CONFIRMATION_REQUIRED');
 
       const revokeStack = getHandler('/state/session/revoke', 'post');
       const rRevokeBad = mockRes();
-      await revokeStack[revokeStack.length - 1]({ body: { sessionId: 'bad', confirm: true }, adminUser: { email: 'op@unit.local' } }, rRevokeBad);
+      await revokeStack[revokeStack.length - 1].handle({ body: { sessionId: 'bad', confirm: true }, adminUser: { email: 'op@unit.local' } }, rRevokeBad);
       assert.strictEqual(rRevokeBad.statusCode, 400);
       assert.strictEqual(rRevokeBad.body.code, 'INVALID_SESSION_ID');
 
