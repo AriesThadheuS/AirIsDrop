@@ -450,6 +450,11 @@ const _planLimits = (tier) => PLAN_LIMITS[tier] || PLAN_LIMITS['FREE'];
 // the 60s window; we track each one here without locking the session.
 // ─────────────────────────────────────────────────────────────────────────────
 (async function ensureTransferDownloadsTable() {
+  // PHASE 2 FIX: Skip schema creation for PostgreSQL (uses different syntax)
+  if (process.env.USE_POSTGRES === 'true' || (process.env.DATABASE_URL || '').trim().startsWith('postgres')) {
+    return;
+  }
+  
   try {
     await pool.execute(`
       CREATE TABLE IF NOT EXISTS \`transfer_downloads\` (
@@ -608,6 +613,11 @@ module.exports._proWindows = _proWindows;
 // is wired; the table schema and /download endpoint stay identical.
 // ─────────────────────────────────────────────────────────────────────────────
 (async function ensureEncryptedFileLinksTable() {
+  // PHASE 2 FIX: Skip schema creation for PostgreSQL (uses different syntax)
+  if (process.env.USE_POSTGRES === 'true' || (process.env.DATABASE_URL || '').trim().startsWith('postgres')) {
+    return;
+  }
+  
   try {
     await pool.execute(`
       CREATE TABLE IF NOT EXISTS \`encrypted_file_links\` (

@@ -98,6 +98,12 @@ function userPayload (user) {
 async function ensureFirebaseUidColumn () {
   // V10 BE FIX: Ensure users table exists on fresh cloud DBs (e.g. Aiven defaultdb),
   // then ensure firebase_uid column exists using INFORMATION_SCHEMA check.
+  // PHASE 2 FIX: Skip schema creation for PostgreSQL (uses different syntax)
+  if (process.env.USE_POSTGRES === 'true' || (process.env.DATABASE_URL || '').trim().startsWith('postgres')) {
+    console.log('[authController] Skipping MySQL schema creation — PostgreSQL mode detected');
+    return;
+  }
+  
   try {
     await db.query(`
       CREATE TABLE IF NOT EXISTS users (

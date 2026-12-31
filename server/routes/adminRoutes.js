@@ -796,6 +796,11 @@ async function getUsersTableCapabilities(forceRefresh = false) {
 }
 
 async function ensureUsersRoleColumn() {
+  // PHASE 2 FIX: Skip schema alterations for PostgreSQL (uses different syntax)
+  if (process.env.USE_POSTGRES === 'true' || (process.env.DATABASE_URL || '').trim().startsWith('postgres')) {
+    return { altered: false, roleColumnPresent: true };
+  }
+  
   const caps = await getUsersTableCapabilities(true);
   if (caps.roleColumnPresent) return { altered: false, roleColumnPresent: true };
   try {
@@ -817,6 +822,11 @@ async function ensureUsersRoleColumn() {
 }
 
 async function ensureAdminUsersTable() {
+  // PHASE 2 FIX: Skip schema creation for PostgreSQL (uses different syntax)
+  if (process.env.USE_POSTGRES === 'true' || (process.env.DATABASE_URL || '').trim().startsWith('postgres')) {
+    return;
+  }
+  
   await pool.execute(`
     CREATE TABLE IF NOT EXISTS admin_users (
       id INT AUTO_INCREMENT PRIMARY KEY,

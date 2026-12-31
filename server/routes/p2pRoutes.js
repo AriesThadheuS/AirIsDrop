@@ -20,6 +20,12 @@ const superUser   = require('../middleware/superUser');
 
 // Ensure P2P tables exist on fresh cloud DBs
 (async function ensureP2PTables() {
+  // PHASE 2 FIX: Skip schema creation for PostgreSQL (uses different syntax)
+  if (process.env.USE_POSTGRES === 'true' || (process.env.DATABASE_URL || '').trim().startsWith('postgres')) {
+    console.log('[p2pRoutes] Skipping MySQL schema creation — PostgreSQL mode detected');
+    return;
+  }
+  
   try {
     await db.query(`
       CREATE TABLE IF NOT EXISTS p2p_sessions (
