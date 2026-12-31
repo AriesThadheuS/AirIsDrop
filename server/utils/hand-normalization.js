@@ -192,10 +192,94 @@ function validateLivenessMeta(livenessMeta, required = false) {
   return { valid: true };
 }
 
+function _angleBetween(a, b, c) {
+  const v1x = a.x - b.x, v1y = a.y - b.y, v1z = (a.z || 0) - (b.z || 0);
+  const v2x = c.x - b.x, v2y = c.y - b.y, v2z = (c.z || 0) - (b.z || 0);
+  const dot = v1x * v2x + v1y * v2y + v1z * v2z;
+  const m1 = Math.sqrt(v1x * v1x + v1y * v1y + v1z * v1z);
+  const m2 = Math.sqrt(v2x * v2x + v2y * v2y + v2z * v2z);
+  if (m1 < 1e-6 || m2 < 1e-6) return 0;
+  return Number(Math.acos(Math.max(-1, Math.min(1, dot / (m1 * m2)))).toFixed(4));
+}
+
+/**
+ * Extract canonical, scale/translation-invariant geometry descriptors:
+ * bounding span, palm width/area ratio, per-finger lengths/heights,
+ * joint/finger alignment angles, and palm/crease line descriptors.
+ */
+function extractHandGeometryFeatures(openHand, closedFist) {
+  const normOpen = normalizeHandLandmarks(openHand);
+  const normClosed = normalizeHandLandmarks(closedFist);
+  const xs = normOpen.map((p) => p.x);
+  const ys = normOpen.map((p) => p.y);
+  const boundingSpan = {
+    width: Number((Math.max(...xs) - Math.min(...xs)).toFixed(4)),
+    height: Number((Math.max(...ys) - Math.min(...ys)).toFixed(4)),
+  };
+  const palmWidth = Number(distance(normOpen[5], normOpen[17]).toFixed(4));
+  const palmLength = Number(distance(normOpen[0], normOpen[9]).toFixed(4));
+  const palmAreaRatio = Number((palmWidth * palmLength).toFixed(4));
+  const fingers = {
+    thumb: Number(distance(normOpen[1], normOpen[4]).toFixed(4)),
+    index: Number(distance(normOpen[5], normOpen[8]).toFixed(4)),
+    middle: Number(distance(normOpen[9], normOpen[12]).toFixed(4)),
+    ring: Number(distance(normOpen[13], normOpen[16]).toFixed(4)),
+    pinky: Number(distance(normOpen[17], normOpen[20]).toFixed(4)),
+  };
+  const jointAngles = {
+    indexPip: _angleBetween(normOpen[5], normOpen[6], normOpen[8]),
+    middlePip: _angleBetween(normOpen[9], normOpen[10], normOpen[12]),
+    ringPip: _angleBetween(normOpen[13], normOpen[14], normOpen[16]),
+    pinkyPip: _angleBetween(normOpen[17], normOpen[18], normOpen[20]),
+  };
+  const palmCreaseDescriptors = {
+    thenarSpan: Number(distance(normOpen[0], normOpen[5]).toFixed(4)),
+    hypothenarSpan: Number(distance(normOpen[0], normOpen[17]).toFixed(4)),
+    distalCreaseRatio: Number((palmWidth / Math.max(0.001, boundingSpan.height)).toFixed(4)),
+    curlDeltaMiddle: Number((distance(normOpen[0], normOpen[12]) - distance(normClosed[0], normClosed[12])).toFixed(4)),
+  };
+  return { boundingSpan, palmWidth, palmAreaRatio, fingers, jointAngles, palmCreaseDescriptors };
+}
+
+/**
+ * Compute server-keyed HMAC-SHA256 fingerprint for cross-account duplicate hand locking.
+ */
+function computeGeometryFingerprint(features, secret = process.env.BIOMETRIC_HMAC_SECRET || process.env.JWT_SECRET || 'airisdrop-hand-fp-key') {
+  const crypto = require('crypto');
+  const quant = (n) => Math.round(Number(n || 0) * 50) / 50; // 0.02 bucket for minor jitter stability
+  const canonical = JSON.stringify({
+    bw: quant(features?.boundingSpan?.width),
+    bh: quant(features?.boundingSpan?.height),
+    pw: quant(features?.palmWidth),
+    pa: quant(features?.palmAreaRatio),
+    f: [
+      quant(features?.fingers?.thumb),
+      quant(features?.fingers?.index),
+      quant(features?.fingers?.middle),
+      quant(features?.fingers?.ring),
+      quant(features?.fingers?.pinky),
+    ],
+    a: [
+      quant(features?.jointAngles?.indexPip),
+      quant(features?.jointAngles?.middlePip),
+      quant(features?.jointAngles?.ringPip),
+      quant(features?.jointAngles?.pinkyPip),
+    ],
+    c: [
+      quant(features?.palmCreaseDescriptors?.thenarSpan),
+      quant(features?.palmCreaseDescriptors?.hypothenarSpan),
+      quant(features?.palmCreaseDescriptors?.distalCreaseRatio),
+    ],
+  });
+  return crypto.createHmac('sha256', String(secret)).update(canonical).digest('hex');
+}
+
 module.exports = {
   normalizeHandLandmarks,
   validateNormalizedLandmarks,
   validateBiometricGeometry,
   validateLivenessMeta,
+  extractHandGeometryFeatures,
+  computeGeometryFingerprint,
   distance,
 };

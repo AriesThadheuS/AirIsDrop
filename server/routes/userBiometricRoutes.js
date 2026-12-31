@@ -289,7 +289,12 @@ router.post('/hand-biometrics', verifyToken, async (req, res) => {
       });
     }
 
-    const { validateBiometricGeometry, validateLivenessMeta } = require('../utils/hand-normalization');
+    const {
+      validateBiometricGeometry,
+      validateLivenessMeta,
+      extractHandGeometryFeatures,
+      computeGeometryFingerprint,
+    } = require('../utils/hand-normalization');
     const geomCheck = validateBiometricGeometry(openHand, closedFist);
     if (!geomCheck.valid) {
       return res.status(400).json({
@@ -298,6 +303,8 @@ router.post('/hand-biometrics', verifyToken, async (req, res) => {
         detail: geomCheck.reason,
       });
     }
+    const geometryFeatures = extractHandGeometryFeatures(openHand, closedFist);
+    const geometryFingerprint = computeGeometryFingerprint(geometryFeatures);
     const requireLivenessStrict = process.env.REQUIRE_BIOMETRIC_LIVENESS === 'true';
     const isUploadedImageEnrollment = req.body?.source === 'image_upload' || !req.body?.livenessMeta;
     const livenessCheck = validateLivenessMeta(req.body?.livenessMeta, requireLivenessStrict);
@@ -326,6 +333,8 @@ router.post('/hand-biometrics', verifyToken, async (req, res) => {
     const landmarkVector = JSON.stringify({
       templateVersion: 'v2-21pt',
       handedness:  normalizedHandedness,
+      geometryFingerprint,
+      geometryDescriptors: geometryFeatures,
       openHand:    openHand.map(lm => [
         parseFloat(lm.x.toFixed(8)),
         parseFloat(lm.y.toFixed(8)),
@@ -345,14 +354,13 @@ router.post('/hand-biometrics', verifyToken, async (req, res) => {
     });
 
     if (!uniquenessCheck.isUnique) {
-      console.warn(`[UserBiometric] Hand conflict detected: user ${userId} attempted to register hand already owned by user ${uniquenessCheck.conflictUserId}`);
+      console.warn(`[UserBiometric] Hand conflict detected: user ${userId} attempted to register an already-enrolled hand`);
       return res.status(409).json({
-        error: 'HAND_ALREADY_REGISTERED',
-        code: 'BIOMETRIC_CONFLICT',
-        message: uniquenessCheck.message,
+        error: 'DUPLICATE_HAND_ENROLLED',
+        code: 'DUPLICATE_HAND_ENROLLED',
+        message: uniquenessCheck.message || 'This hand is already enrolled under another active account. Delete that account before re-enrolling.',
         handDetected: uniquenessCheck.handDetected,
-      handedness: normalizedHandedness || uniquenessCheck.handDetected || null,
-        conflictUserId: uniquenessCheck.conflictUserId,
+        handedness: normalizedHandedness || uniquenessCheck.handDetected || null,
         similarity: uniquenessCheck.similarity,
       });
     }

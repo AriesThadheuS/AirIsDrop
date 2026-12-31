@@ -3349,6 +3349,66 @@ async function run() {
     }
   });
 
+  // ── 2s. Camera-Only Media, Geometry Features, Duplicate Hand 409 & Multi-Type AES-256-GCM ──
+  await test('2s: camera-only audio:false, geometry descriptors+HMAC, DUPLICATE_HAND_ENROLLED, and photo/video/doc/text AES-GCM', async () => {
+    const rootDir = path.join(__dirname, '..', '..');
+    const uxJs = fs.readFileSync(path.join(rootDir, 'public', 'js', 'ux-engine.js'), 'utf8');
+    const htJs = fs.readFileSync(path.join(rootDir, 'public', 'js', 'hand-tracking.js'), 'utf8');
+    const bioSrc = fs.readFileSync(path.join(rootDir, 'server', 'routes', 'userBiometricRoutes.js'), 'utf8');
+    const norm = require('../utils/hand-normalization');
+    const crypto = require('crypto');
+
+    // 1) Camera-only enforcement (zero getUserMedia({ audio: true }) in ux-engine & hand-tracking)
+    assert.ok(uxJs.includes('audio: false') && uxJs.includes('MICROPHONE_DISABLED_CAMERA_ONLY'));
+    assert.ok(!/getUserMedia\s*\(\s*\{\s*audio\s*:\s*true/.test(uxJs));
+    assert.ok(htJs.includes('audio: false'));
+
+    // 2) Geometry descriptors & HMAC-salted duplicate fingerprint
+    const openHand = Array.from({ length: 21 }, (_, i) => ({ x: 0.1 + (i % 5) * 0.08, y: 0.8 - Math.floor(i / 5) * 0.15, z: 0.002 * i }));
+    const closedFist = Array.from({ length: 21 }, (_, i) => ({ x: 0.1 + (i % 5) * 0.04, y: 0.7 - Math.floor(i / 5) * 0.05, z: 0.003 * i }));
+    const feats = norm.extractHandGeometryFeatures(openHand, closedFist);
+    assert.ok(feats.boundingSpan && feats.boundingSpan.width > 0 && feats.boundingSpan.height > 0);
+    assert.ok(feats.palmWidth > 0 && feats.palmAreaRatio > 0);
+    assert.ok(feats.fingers.index > 0 && feats.fingers.middle > 0 && feats.fingers.pinky > 0);
+    assert.ok(typeof feats.jointAngles.indexPip === 'number' && typeof feats.palmCreaseDescriptors.distalCreaseRatio === 'number');
+
+    const fp1 = norm.computeGeometryFingerprint(feats, 'test-hmac-secret');
+    const fp2 = norm.computeGeometryFingerprint(feats, 'test-hmac-secret');
+    assert.strictEqual(fp1, fp2);
+    assert.strictEqual(fp1.length, 64);
+
+    // Different hand produces different fingerprint
+    const altOpen = openHand.map((p, i) => ({ x: p.x * (i % 2 ? 1.25 : 0.9), y: p.y * 1.1, z: p.z }));
+    const fpAlt = norm.computeGeometryFingerprint(norm.extractHandGeometryFeatures(altOpen, closedFist), 'test-hmac-secret');
+    assert.notStrictEqual(fp1, fpAlt);
+
+    // 3) Cross-account duplicate hand code contract (no conflictUserId leak)
+    assert.ok(bioSrc.includes("error: 'DUPLICATE_HAND_ENROLLED'") && bioSrc.includes("code: 'DUPLICATE_HAND_ENROLLED'"));
+    assert.ok(!bioSrc.includes('conflictUserId: uniquenessCheck.conflictUserId'));
+
+    // 4) Multi-type AES-256-GCM round-trip for photo, video, doc, and text
+    const samples = [
+      { kind: 'photo', mime: 'image/jpeg', buf: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]) },
+      { kind: 'video', mime: 'video/mp4', buf: Buffer.from([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70]) },
+      { kind: 'doc', mime: 'application/pdf', buf: Buffer.from('%PDF-1.7\nAirIsDrop Doc') },
+      { kind: 'text', mime: 'text/plain', buf: Buffer.from('AirIsDrop E2E Secret Text') },
+    ];
+    const key = crypto.randomBytes(32);
+    for (const s of samples) {
+      const iv = crypto.randomBytes(12);
+      const aad = Buffer.from(`sess_multi_${s.kind}:0`, 'utf8');
+      const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+      cipher.setAAD(aad);
+      const enc = Buffer.concat([cipher.update(s.buf), cipher.final()]);
+      const tag = cipher.getAuthTag();
+      const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+      decipher.setAAD(aad);
+      decipher.setAuthTag(tag);
+      const dec = Buffer.concat([decipher.update(enc), decipher.final()]);
+      assert.ok(dec.equals(s.buf), `Round-trip failed for ${s.kind} (${s.mime})`);
+    }
+  });
+
   console.log(`\nadmin_audit_console.test.cjs: ${passed} passed, ${failed} failed\n`);
   process.exit(failed > 0 ? 1 : 0);
 }

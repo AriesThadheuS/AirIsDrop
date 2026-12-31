@@ -190,8 +190,12 @@ async function startHandDetection(videoElement, options = {}) {
       } else if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
         // Fallback when MediaPipe camera_utils.js is not loaded (e.g. receiver.html)
         const stream = await navigator.mediaDevices.getUserMedia({
-          video: { width: options.width || 640, height: options.height || 480 }
+          video: { width: options.width || 640, height: options.height || 480 },
+          audio: false,
         });
+        if (typeof stream.getAudioTracks === 'function') {
+          stream.getAudioTracks().forEach((t) => { try { t.stop(); } catch (_) {} });
+        }
         videoElement.srcObject = stream;
         await videoElement.play().catch(() => {});
         let rafId = null;

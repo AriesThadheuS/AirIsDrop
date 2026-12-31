@@ -555,20 +555,23 @@
 
   if (_origGetUserMedia) {
     navigator.mediaDevices.getUserMedia = async function (constraints) {
-      const stream = await _origGetUserMedia(constraints);
-      if (constraints.video) mediaIndicator.set('cam', true);
-      if (constraints.audio) mediaIndicator.set('mic', true);
-
-      // Auto-clear when all tracks end
+      const safeConstraints = { ...(constraints || {}), audio: false };
+      const stream = await _origGetUserMedia(safeConstraints);
+      if (typeof stream.getAudioTracks === 'function') {
+        stream.getAudioTracks().forEach((t) => {
+          try { t.stop(); } catch (_) {}
+          if (typeof stream.removeTrack === 'function') { try { stream.removeTrack(t); } catch (_) {} }
+        });
+      }
+      if (safeConstraints.video) mediaIndicator.set('cam', true);
+      mediaIndicator.set('mic', false);
       stream.getTracks().forEach(track => {
         track.addEventListener('ended', () => {
           const stillCam = stream.getVideoTracks().some(t => t.readyState === 'live');
-          const stillMic = stream.getAudioTracks().some(t => t.readyState === 'live');
           mediaIndicator.set('cam', stillCam);
-          mediaIndicator.set('mic', stillMic);
+          mediaIndicator.set('mic', false);
         });
       });
-
       return stream;
     };
   }
@@ -584,11 +587,12 @@
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+        audio: false,
       });
       if (onStream) onStream(stream);
     } catch (err) {
       if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
-        toast('Camera access denied — switched to PIN pair mode', 'warning');
+        toast('Camera access denied — enable camera permission to continue', 'warning');
         if (onDenied) onDenied();
       } else {
         toast(`Camera error: ${err.message}`, 'error', () => requestCamera({ onStream, onDenied, onError }));
@@ -597,19 +601,11 @@
     }
   }
 
-  async function requestMic ({ onStream, onDenied, onError }) {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      if (onStream) onStream(stream);
-    } catch (err) {
-      if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
-        toast('Microphone access denied — manual session entry required', 'warning');
-        if (onDenied) onDenied();
-      } else {
-        toast(`Microphone error: ${err.message}`, 'error', () => requestMic({ onStream, onDenied, onError }));
-        if (onError) onError(err);
-      }
-    }
+  async function requestMic ({ onDenied, onError } = {}) {
+    const err = new Error('MICROPHONE_DISABLED_CAMERA_ONLY');
+    if (onDenied) onDenied(err);
+    else if (onError) onError(err);
+    return null;
   }
 
   /** Inject a "no dead end" error recovery panel into a container. */
