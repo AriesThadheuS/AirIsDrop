@@ -29,8 +29,8 @@ const AUDIT_BATCH_SIZE = 100; // Purge in batches
 /**
  * Convert MySQL-specific syntax to PostgreSQL
  * - Replace ? with $1, $2, ...
- * - DATE_SUB(NOW(), INTERVAL X SECOND) → NOW() - INTERVAL 'X seconds'
- * - NOW() → CURRENT_TIMESTAMP (or keep NOW() — pg supports both)
+ * - DATE_ADD/DATE_SUB(NOW(), INTERVAL X ...) → arithmetic with INTERVAL
+ * - INTERVAL syntax → PostgreSQL format
  */
 function convertMySqlToPostgres(sql, params) {
   if (!sql || typeof sql !== 'string') {
@@ -43,18 +43,50 @@ function convertMySqlToPostgres(sql, params) {
   let paramIndex = 1;
   converted = converted.replace(/\?/g, () => `$${paramIndex++}`);
   
-  // DATE_SUB(NOW(), INTERVAL X SECOND) → NOW() - INTERVAL 'X seconds'
+  // DATE_ADD(NOW(), INTERVAL X SECOND) → (CURRENT_TIMESTAMP + INTERVAL '1 second' * X)
   converted = converted.replace(
-    /DATE_SUB\s*\(\s*NOW\s*\(\s*\)\s*,\s*INTERVAL\s+\$(\d+)\s+SECOND\s*\)/gi,
-    (match, placeholder) => {
-      return `(CURRENT_TIMESTAMP - INTERVAL '1 second' * $${placeholder})`;
+    /DATE_ADD\s*\(\s*NOW\s*\(\s*\)\s*,\s*INTERVAL\s+(\$\d+|\d+)\s+SECOND\s*\)/gi,
+    (match, interval) => `(CURRENT_TIMESTAMP + INTERVAL '1 second' * ${interval})`
+  );
+  
+  // DATE_SUB(NOW(), INTERVAL X SECOND) → (CURRENT_TIMESTAMP - INTERVAL '1 second' * X)
+  converted = converted.replace(
+    /DATE_SUB\s*\(\s*NOW\s*\(\s*\)\s*,\s*INTERVAL\s+(\$\d+|\d+)\s+SECOND\s*\)/gi,
+    (match, interval) => `(CURRENT_TIMESTAMP - INTERVAL '1 second' * ${interval})`
+  );
+  
+  // DATE_ADD(NOW(), INTERVAL X MINUTE) → (CURRENT_TIMESTAMP + INTERVAL '1 minute' * X)
+  converted = converted.replace(
+    /DATE_ADD\s*\(\s*NOW\s*\(\s*\)\s*,\s*INTERVAL\s+(\$\d+|\d+)\s+MINUTE\s*\)/gi,
+    (match, interval) => `(CURRENT_TIMESTAMP + INTERVAL '1 minute' * ${interval})`
+  );
+  
+  // DATE_SUB(NOW(), INTERVAL X MINUTE) → (CURRENT_TIMESTAMP - INTERVAL '1 minute' * X)
+  converted = converted.replace(
+    /DATE_SUB\s*\(\s*NOW\s*\(\s*\)\s*,\s*INTERVAL\s+(\$\d+|\d+)\s+MINUTE\s*\)/gi,
+    (match, interval) => `(CURRENT_TIMESTAMP - INTERVAL '1 minute' * ${interval})`
+  );
+  
+  // INTERVAL N DAY → INTERVAL 'N days' or (INTERVAL '1 day' * N)
+  converted = converted.replace(
+    /INTERVAL\s+(\$\d+|\d+)\s+DAY/gi,
+    (match, days) => {
+      if (days.startsWith('$')) {
+        return `(INTERVAL '1 day' * ${days})`;
+      }
+      return `INTERVAL '${days} days'`;
     }
   );
   
-  // Also handle literal intervals like INTERVAL 30 DAY
+  // INTERVAL N MINUTE → INTERVAL 'N minutes'
   converted = converted.replace(
-    /INTERVAL\s+(\d+)\s+DAY/gi,
-    (match, days) => `INTERVAL '${days} days'`
+    /INTERVAL\s+(\$\d+|\d+)\s+MINUTE/gi,
+    (match, mins) => {
+      if (mins.startsWith('$')) {
+        return `(INTERVAL '1 minute' * ${mins})`;
+      }
+      return `INTERVAL '${mins} minutes'`;
+    }
   );
   
   return converted;

@@ -196,6 +196,14 @@ function convertMySqlSyntax(sql) {
   let paramIndex = 1;
   converted = converted.replace(/\?/g, () => `$${paramIndex++}`);
   
+  // DATE_ADD(NOW(), INTERVAL X SECOND) → CURRENT_TIMESTAMP + INTERVAL 'X seconds'
+  converted = converted.replace(
+    /DATE_ADD\s*\(\s*NOW\s*\(\s*\)\s*,\s*INTERVAL\s+(\$\d+|\d+)\s+SECOND\s*\)/gi,
+    (match, interval) => {
+      return `(CURRENT_TIMESTAMP + INTERVAL '1 second' * ${interval})`;
+    }
+  );
+  
   // DATE_SUB(NOW(), INTERVAL X SECOND) → CURRENT_TIMESTAMP - INTERVAL 'X seconds'
   // This handles both parameterized intervals: DATE_SUB(NOW(), INTERVAL $1 SECOND)
   // and literal intervals: DATE_SUB(NOW(), INTERVAL 60 SECOND)
@@ -206,16 +214,70 @@ function convertMySqlSyntax(sql) {
     }
   );
   
+  // DATE_ADD(NOW(), INTERVAL X MINUTE) → CURRENT_TIMESTAMP + INTERVAL 'X minutes'
+  converted = converted.replace(
+    /DATE_ADD\s*\(\s*NOW\s*\(\s*\)\s*,\s*INTERVAL\s+(\$\d+|\d+)\s+MINUTE\s*\)/gi,
+    (match, interval) => {
+      return `(CURRENT_TIMESTAMP + INTERVAL '1 minute' * ${interval})`;
+    }
+  );
+  
+  // DATE_SUB(NOW(), INTERVAL X MINUTE) → CURRENT_TIMESTAMP - INTERVAL 'X minutes'
+  converted = converted.replace(
+    /DATE_SUB\s*\(\s*NOW\s*\(\s*\)\s*,\s*INTERVAL\s+(\$\d+|\d+)\s+MINUTE\s*\)/gi,
+    (match, interval) => {
+      return `(CURRENT_TIMESTAMP - INTERVAL '1 minute' * ${interval})`;
+    }
+  );
+  
+  // DATE_ADD(NOW(), INTERVAL X HOUR) → CURRENT_TIMESTAMP + INTERVAL 'X hours'
+  converted = converted.replace(
+    /DATE_ADD\s*\(\s*NOW\s*\(\s*\)\s*,\s*INTERVAL\s+(\$\d+|\d+)\s+HOUR\s*\)/gi,
+    (match, interval) => {
+      return `(CURRENT_TIMESTAMP + INTERVAL '1 hour' * ${interval})`;
+    }
+  );
+  
+  // DATE_SUB(NOW(), INTERVAL X HOUR) → CURRENT_TIMESTAMP - INTERVAL 'X hours'
+  converted = converted.replace(
+    /DATE_SUB\s*\(\s*NOW\s*\(\s*\)\s*,\s*INTERVAL\s+(\$\d+|\d+)\s+HOUR\s*\)/gi,
+    (match, interval) => {
+      return `(CURRENT_TIMESTAMP - INTERVAL '1 hour' * ${interval})`;
+    }
+  );
+  
   // INTERVAL N DAY → INTERVAL 'N days'
   converted = converted.replace(
     /INTERVAL\s+(\$\d+|\d+)\s+DAY/gi,
     (match, days) => {
       if (days.startsWith('$')) {
-        // Parameterized: INTERVAL $1 DAY → INTERVAL '1 day' * $1
+        // Parameterized: INTERVAL $1 DAY → (INTERVAL '1 day' * $1)
         return `(INTERVAL '1 day' * ${days})`;
       }
       // Literal: INTERVAL 30 DAY → INTERVAL '30 days'
       return `INTERVAL '${days} days'`;
+    }
+  );
+  
+  // INTERVAL N MINUTE → INTERVAL 'N minutes'
+  converted = converted.replace(
+    /INTERVAL\s+(\$\d+|\d+)\s+MINUTE/gi,
+    (match, mins) => {
+      if (mins.startsWith('$')) {
+        return `(INTERVAL '1 minute' * ${mins})`;
+      }
+      return `INTERVAL '${mins} minutes'`;
+    }
+  );
+  
+  // INTERVAL N HOUR → INTERVAL 'N hours'
+  converted = converted.replace(
+    /INTERVAL\s+(\$\d+|\d+)\s+HOUR/gi,
+    (match, hours) => {
+      if (hours.startsWith('$')) {
+        return `(INTERVAL '1 hour' * ${hours})`;
+      }
+      return `INTERVAL '${hours} hours'`;
     }
   );
   
