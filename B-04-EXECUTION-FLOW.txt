@@ -1,0 +1,271 @@
+════════════════════════════════════════════════════════════════════════════════
+ B-04 PRODUCTION READINESS — EXECUTION FLOW (10 minutes)
+════════════════════════════════════════════════════════════════════════════════
+
+CURRENT STATE: ✅ Backend live (c1891197), PostgreSQL ready, 90% complete
+
+════════════════════════════════════════════════════════════════════════════════
+ STEP 1: SUPABASE — CREATE TABLE (2 minutes)
+════════════════════════════════════════════════════════════════════════════════
+
+Action:
+  1. Open: https://app.supabase.com/project/[YOUR_PROJECT_ID]/sql/new
+  2. Copy SQL from: server/db/supabase-b04-migration.sql
+  3. Paste into Supabase SQL editor
+  4. Click "Run" button
+  5. Wait for: "B-04 Supabase migration complete"
+
+Expected Output:
+  ✅ status: "B-04 Supabase migration complete"
+  ✅ gemini_key_pool_slots_count: 0
+  ✅ 3 rows created (table + 2 indexes)
+
+If Error:
+  ❌ "table already exists" → That's OK, continue
+  ❌ "permission denied" → Check Supabase role (should have table creation rights)
+
+Verify:
+  SELECT COUNT(*) FROM gemini_key_pool_slots;  -- Should return: 0 (empty table)
+  SELECT * FROM pg_indexes WHERE tablename = 'gemini_key_pool_slots';  -- Should return 2 rows
+
+✅ STEP 1 COMPLETE
+  Next: Wait 30s, then proceed to Step 2
+
+
+════════════════════════════════════════════════════════════════════════════════
+ STEP 2: RENDER — REDEPLOY (3 minutes)
+════════════════════════════════════════════════════════════════════════════════
+
+Action:
+  1. Go to: https://dashboard.render.com
+  2. Click Service: "airisdrop-1"
+  3. Click: "Manual Redeploy" button
+  4. Wait for status: "Live" (shows checkmark)
+  5. Monitor logs (last 100 lines)
+
+Expected Logs:
+  ✅ [db-postgres] Connection: aws-1-eu-west-1.pooler.supabase.com:6543/postgres...
+  ✅ [mysql.js] PostgreSQL mode detected — delegating to db-postgres
+  ✅ [server listening] port 10000
+  ❌ NO 42P01 "relation does not exist" errors (they should be GONE now)
+
+If Still Seeing 42P01:
+  → Supabase table wasn't created yet
+  → Click "Manual Redeploy" again in 1 minute
+  → Retry until 42P01 errors disappear
+
+✅ STEP 2 COMPLETE
+  Next: Verify health endpoint (Step 3)
+
+
+════════════════════════════════════════════════════════════════════════════════
+ STEP 3: VERIFY — HEALTH ENDPOINT (1 minute)
+════════════════════════════════════════════════════════════════════════════════
+
+Action (Terminal):
+  curl -fsS https://airisdrop-1.onrender.com/health/ready | jq .
+
+Expected Output:
+  {
+    "live": true,
+    "ready": true,              ← THIS MUST BE TRUE
+    "gitSha": "c1891197",       ← Matches current commit
+    "dependencies": {
+      "mysql": {
+        "status": "UP",         ← MUST BE UP
+        "latencyMs": 45
+      },
+      "redis": {
+        "status": "UP",         ← MUST BE UP
+        "enabled": true,
+        "intentionalSinglePod": false,
+        "latencyMs": 2,
+        "healthChecks": 3,
+        "healthFailures": 0
+      },
+      "staging": {
+        "status": "STAGING_ACTIVE",
+        "backend": "gcs",
+        "durable": true
+      },
+      "auth": {
+        "status": "CONFIGURED"
+      },
+      "geminiPool": {
+        "status": "ACTIVE",
+        "active": 1,
+        "total": 10
+      }
+    }
+  }
+
+Verification Checklist:
+  ✅ HTTP status code: 200
+  ✅ ready: true
+  ✅ mysql: UP
+  ✅ redis: UP
+  ✅ gitSha: c1891197 (or later commit)
+  ✅ geminiPool: ACTIVE (not UNCONFIGURED)
+
+If Any FAILED:
+  ❌ ready: false → DB or Redis down. Wait 30s, retry.
+  ❌ mysql: DOWN → Supabase connection issue. Check Render logs.
+  ❌ redis: DOWN → Redis service down. Check Render config.
+  ❌ gitSha: "unknown" → Git not installed in Render (non-critical).
+
+✅ STEP 3 COMPLETE
+  Next: Redis cleanup (optional, Step 4) or Firebase deploy (Step 5)
+
+
+════════════════════════════════════════════════════════════════════════════════
+ STEP 4: REDIS CLEANUP — LEGACY ULTRASONIC KEYS (Optional, 2 minutes)
+════════════════════════════════════════════════════════════════════════════════
+
+Action (Terminal):
+  # Connect to Redis (via Render dashboard or local redis-cli)
+  redis-cli -u <REDIS_URL>
+
+  # Scan for legacy Phase 1 keys
+  SCAN 0 MATCH "*ultrasonic*"
+  SCAN 0 MATCH "*goertzel*"
+  SCAN 0 MATCH "*signal_processor*"
+
+Expected:
+  ✅ No matches found (empty result set)
+  ❌ If matches found: These are old Phase 1 artifacts
+
+Cleanup (if needed):
+  DEL key1 key2 key3  # Delete only ultrasonic/goertzel keys
+  SCAN 0 MATCH "*ultrasonic*"  # Verify deleted
+
+✅ STEP 4 COMPLETE (Optional)
+  Next: Firebase deploy (Step 5)
+
+
+════════════════════════════════════════════════════════════════════════════════
+ STEP 5: FIREBASE — DEPLOY FRONTEND (1-2 minutes)
+════════════════════════════════════════════════════════════════════════════════
+
+Action (Terminal):
+  cd airisdrop-web
+  firebase deploy --only hosting --project airisdrop-prod
+
+Expected Output:
+  ...
+  ✅ Deploy complete!
+  ✅ Hosting URL: https://airisdrop.web.app
+  ✅ Build timestamp: [current date/time]
+
+If Error:
+  ❌ "permission denied" → Run: firebase login
+  ❌ "project not found" → Check PROJECT_ID in firebase.json
+
+Verify (in browser):
+  1. Open: https://airisdrop.web.app
+  2. Check page loads (no 500 errors)
+  3. Frontend should show latest build timestamp
+
+✅ STEP 5 COMPLETE
+  Next: Final verification (Step 6)
+
+
+════════════════════════════════════════════════════════════════════════════════
+ STEP 6: FINAL VERIFICATION — gitSha PARITY (1 minute)
+════════════════════════════════════════════════════════════════════════════════
+
+Action (Terminal):
+  # Backend gitSha
+  curl -fsS https://airisdrop-1.onrender.com/health/ready | jq .gitSha
+
+  # Frontend gitSha (if endpoint exists)
+  curl -fsS https://airisdrop.web.app/api/meta | jq .gitSha
+
+Expected:
+  Backend: "c1891197"
+  Frontend: "c1891197"  (should MATCH)
+
+Verification Checklist:
+  ✅ Backend /health/ready: ready=true, mysql=UP, redis=UP
+  ✅ Frontend: Loads without 500 errors
+  ✅ gitSha: Both show c1891197 (or same commit)
+  ✅ Render logs: No secrets/PII visible
+
+If Mismatch:
+  ❌ Frontend gitSha different → Firebase deploy used different branch
+  ❌ Solution: Run `git status` on main, ensure HEAD=c1891197, redeploy
+
+✅ STEP 6 COMPLETE
+  B-04 IS NOW FULLY COMPLETE ✅
+
+
+════════════════════════════════════════════════════════════════════════════════
+ SUMMARY TABLE
+════════════════════════════════════════════════════════════════════════════════
+
+Step  | Task                      | Time  | Status
+------|---------------------------|-------|--------
+ 1    | Supabase: CREATE TABLE    | 2 min | ⏳ PENDING
+ 2    | Render: Redeploy          | 3 min | ⏳ PENDING
+ 3    | Verify: /health/ready     | 1 min | ⏳ PENDING
+ 4    | Redis: Clean legacy keys  | 2 min | ⏳ OPTIONAL
+ 5    | Firebase: Deploy frontend | 2 min | ⏳ PENDING
+ 6    | Verify: gitSha parity     | 1 min | ⏳ PENDING
+------|---------------------------|-------|--------
+      | TOTAL                     | ~11m  | 90% DONE
+
+
+════════════════════════════════════════════════════════════════════════════════
+ SUCCESS SIGNALS 🎉
+════════════════════════════════════════════════════════════════════════════════
+
+✅ Supabase table exists:
+   SELECT COUNT(*) FROM gemini_key_pool_slots;  → 0
+
+✅ Render health check passes:
+   curl /health/ready  → 200 OK, ready=true, all deps UP
+
+✅ No errors in logs:
+   grep -i "SELF_SIGNED_CERT_IN_CHAIN\|pool.execute is not a function\|28P01" <render-logs>
+   → 0 matches
+
+✅ Firebase deployment succeeds:
+   https://airisdrop.web.app → Loads, no 500 errors
+
+✅ gitSha matches:
+   Backend: c1891197
+   Frontend: c1891197
+
+════════════════════════════════════════════════════════════════════════════════
+ ROLLBACK PLAN (If Needed)
+════════════════════════════════════════════════════════════════════════════════
+
+If Supabase schema fails:
+  → DROP TABLE gemini_key_pool_slots;
+  → Render will auto-skip on next startup (schema creation is conditional)
+
+If Render redeploy has issues:
+  → Check Render logs for 42P01 (table missing) vs 28P01 (auth failure)
+  → Manual Redeploy again
+
+If Firebase deploy fails:
+  → Run: firebase login
+  → Retry: firebase deploy --only hosting
+
+════════════════════════════════════════════════════════════════════════════════
+ DOCUMENTATION REFERENCES
+════════════════════════════════════════════════════════════════════════════════
+
+📄 B-04-QUICK-START.md ..................... 5-minute summary
+📄 B-04-COMPLETION-CHECKLIST.md ........... Full audit + rollback
+📄 B-04-FINAL-SUMMARY.md .................. Technical overview
+📄 B-04-EXECUTION-FLOW.txt ................ This file (step-by-step)
+📄 server/db/supabase-b04-migration.sql ... Ready-to-run schema
+
+════════════════════════════════════════════════════════════════════════════════
+
+🚀 READY TO EXECUTE
+   Start with STEP 1 above
+   Expected total time: 10-12 minutes
+   Current status: 90% complete (backend live ✅)
+
+════════════════════════════════════════════════════════════════════════════════
