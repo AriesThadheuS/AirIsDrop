@@ -182,7 +182,49 @@ function withQueryTimeout(promise, sql) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// QUERY PARAMETER VALIDATION
+// QUERY SYNTAX CONVERSION: MySQL → PostgreSQL
+// ─────────────────────────────────────────────────────────────────────────────
+
+function convertMySqlSyntax(sql) {
+  if (!sql || typeof sql !== 'string') {
+    throw new Error(`[db-postgres] Invalid SQL: ${sql}`);
+  }
+
+  let converted = sql;
+  
+  // Replace ? placeholders with $1, $2, $3, ... (pg requires numbered params)
+  let paramIndex = 1;
+  converted = converted.replace(/\?/g, () => `$${paramIndex++}`);
+  
+  // DATE_SUB(NOW(), INTERVAL X SECOND) → CURRENT_TIMESTAMP - INTERVAL 'X seconds'
+  // This handles both parameterized intervals: DATE_SUB(NOW(), INTERVAL $1 SECOND)
+  // and literal intervals: DATE_SUB(NOW(), INTERVAL 60 SECOND)
+  converted = converted.replace(
+    /DATE_SUB\s*\(\s*NOW\s*\(\s*\)\s*,\s*INTERVAL\s+(\$\d+|\d+)\s+SECOND\s*\)/gi,
+    (match, interval) => {
+      return `(CURRENT_TIMESTAMP - INTERVAL '1 second' * ${interval})`;
+    }
+  );
+  
+  // INTERVAL N DAY → INTERVAL 'N days'
+  converted = converted.replace(
+    /INTERVAL\s+(\$\d+|\d+)\s+DAY/gi,
+    (match, days) => {
+      if (days.startsWith('$')) {
+        // Parameterized: INTERVAL $1 DAY → INTERVAL '1 day' * $1
+        return `(INTERVAL '1 day' * ${days})`;
+      }
+      // Literal: INTERVAL 30 DAY → INTERVAL '30 days'
+      return `INTERVAL '${days} days'`;
+    }
+  );
+  
+  // NOW() is compatible with PostgreSQL, but optionally convert to CURRENT_TIMESTAMP
+  // Keep NOW() as-is since PostgreSQL supports it and it's idiomatic
+  
+  return converted;
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 
 function validateQueryParameters(sql, params) {
@@ -240,10 +282,22 @@ function validateQuerySyntax(sql) {
 async function query(sql, params = [], retryCount = 0) {
   const MAX_RETRIES = 5;
 
-  // PHASE 1 SECURITY: Validate parameters before execution
+  // PHASE 1: Convert MySQL syntax to PostgreSQL
+  let convertedSql = sql;
   try {
-    validateQueryParameters(sql, params);
-    validateQuerySyntax(sql);
+    convertedSql = convertMySqlSyntax(sql);
+  } catch (conversionErr) {
+    console.error('[db-postgres] SQL conversion failed:', {
+      error: conversionErr.message,
+      sqlPrefix: sql ? sql.slice(0, 100) : 'NO_SQL',
+    });
+    throw conversionErr;
+  }
+
+  // PHASE 2 SECURITY: Validate parameters before execution
+  try {
+    validateQueryParameters(convertedSql, params);
+    validateQuerySyntax(convertedSql);
   } catch (validationErr) {
     console.error('[db-postgres] Query validation failed:', validationErr.message);
     throw validationErr;
@@ -251,8 +305,8 @@ async function query(sql, params = [], retryCount = 0) {
 
   try {
     const result = await withQueryTimeout(
-      pool.query(sql, params),
-      sql
+      pool.query(convertedSql, params),
+      convertedSql
     );
     
     // Convert pg result format to match MySQL format for compatibility
@@ -267,7 +321,7 @@ async function query(sql, params = [], retryCount = 0) {
       console.warn(`[db-postgres] Query error, retry ${retryCount + 1}/${MAX_RETRIES} (${backoffMs}ms):`, {
         code: err.code,
         message: err.message,
-        query: sql.slice(0, 100),
+        query: convertedSql.slice(0, 100),
       });
       await new Promise(resolve => setTimeout(resolve, backoffMs));
       return query(sql, params, retryCount + 1);
@@ -276,7 +330,7 @@ async function query(sql, params = [], retryCount = 0) {
     console.error('[db-postgres] Query error - retries exhausted:', {
       code: err.code,
       message: err.message,
-      query: sql.slice(0, 100),
+      query: convertedSql.slice(0, 100),
     });
     throw err;
   }
