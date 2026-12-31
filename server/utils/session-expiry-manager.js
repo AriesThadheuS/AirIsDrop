@@ -25,21 +25,73 @@ const SESSION_WINDOW_SECONDS = 60;
 const CLEANUP_INTERVAL_MS = 10000; // Check every 10 seconds
 const AUDIT_BATCH_SIZE = 100; // Purge in batches
 
+// ── HELPER: Convert MySQL SQL to PostgreSQL ──────────────────────────────────
+/**
+ * Convert MySQL-specific syntax to PostgreSQL
+ * - Replace ? with $1, $2, ...
+ * - DATE_SUB(NOW(), INTERVAL X SECOND) → NOW() - INTERVAL 'X seconds'
+ * - NOW() → CURRENT_TIMESTAMP (or keep NOW() — pg supports both)
+ */
+function convertMySqlToPostgres(sql, params) {
+  if (!sql || typeof sql !== 'string') {
+    throw new Error(`[SessionExpiry] Invalid SQL: ${sql}`);
+  }
+
+  let converted = sql;
+  
+  // Replace ? placeholders with $1, $2, etc.
+  let paramIndex = 1;
+  converted = converted.replace(/\?/g, () => `$${paramIndex++}`);
+  
+  // DATE_SUB(NOW(), INTERVAL X SECOND) → NOW() - INTERVAL 'X seconds'
+  converted = converted.replace(
+    /DATE_SUB\s*\(\s*NOW\s*\(\s*\)\s*,\s*INTERVAL\s+\$(\d+)\s+SECOND\s*\)/gi,
+    (match, placeholder) => {
+      return `(CURRENT_TIMESTAMP - INTERVAL '1 second' * $${placeholder})`;
+    }
+  );
+  
+  // Also handle literal intervals like INTERVAL 30 DAY
+  converted = converted.replace(
+    /INTERVAL\s+(\d+)\s+DAY/gi,
+    (match, days) => `INTERVAL '${days} days'`
+  );
+  
+  return converted;
+}
+
 // ── HELPER: Guard connection.execute for PostgreSQL ──────────────────────────
 /**
  * Run query on connection, handling both MySQL and PostgreSQL interfaces
  * MySQL: connection.execute(sql, params)
- * PostgreSQL: connection.query(sql, params)
+ * PostgreSQL: connection.query(sql, params) with $1, $2, ... placeholders
  */
 async function runQuery(connection, sql, params = []) {
-  if (typeof connection.execute === 'function') {
-    // MySQL interface
-    return await connection.execute(sql, params);
-  } else if (typeof connection.query === 'function') {
-    // PostgreSQL interface
-    return await connection.query(sql, params);
-  } else {
-    throw new Error('[SessionExpiry] Connection object has neither execute() nor query() method');
+  try {
+    if (!sql || typeof sql !== 'string') {
+      throw new Error(`[SessionExpiry] Invalid SQL passed to runQuery: ${sql}`);
+    }
+    
+    if (typeof connection.execute === 'function') {
+      // MySQL interface (from mysql2/promise)
+      return await connection.execute(sql, params);
+    } else if (typeof connection.query === 'function') {
+      // PostgreSQL interface (pg PoolClient)
+      // Convert MySQL syntax to PostgreSQL
+      const convertedSql = convertMySqlToPostgres(sql, params);
+      return await connection.query(convertedSql, params);
+    } else {
+      throw new Error('[SessionExpiry] Connection object has neither execute() nor query() method');
+    }
+  } catch (err) {
+    // Enhanced error logging with SQL context (without exposing params)
+    console.error('[SessionExpiry] runQuery error:', {
+      message: err.message,
+      code: err.code,
+      sqlPrefix: sql ? sql.slice(0, 120) : 'NO_SQL',
+      paramCount: params ? params.length : 0,
+    });
+    throw err;
   }
 }
 
@@ -272,62 +324,82 @@ async function purgeExpiredSessions() {
     connection = await pool.getConnection();
 
     // ── PHASE 1: Mark expired sessions ───────────────────────────────────────
-    const [expiredSessions] = await runQuery(connection,
-      // BUG-HIGH-3 FIX: include sender_uid so logTransferExpiry() gets a real value
-      `SELECT session_id, sender_uid, status
-       FROM p2p_sessions 
-       WHERE status IN ('INITIATED', 'PAIRING', 'ACTIVE')
-       AND initiated_at < DATE_SUB(NOW(), INTERVAL ? SECOND)
-       LIMIT ?`,
-      [SESSION_WINDOW_SECONDS, AUDIT_BATCH_SIZE]
-    );
+    try {
+      const [expiredSessions] = await runQuery(connection,
+        // BUG-HIGH-3 FIX: include sender_uid so logTransferExpiry() gets a real value
+        `SELECT session_id, sender_uid, status
+         FROM p2p_sessions 
+         WHERE status IN ('INITIATED', 'PAIRING', 'ACTIVE')
+         AND initiated_at < DATE_SUB(NOW(), INTERVAL ? SECOND)
+         LIMIT ?`,
+        [SESSION_WINDOW_SECONDS, AUDIT_BATCH_SIZE]
+      );
 
-    if (expiredSessions.length > 0) {
-      console.log(`[SessionExpiry] Found ${expiredSessions.length} expired sessions to process`);
+      if (expiredSessions.length > 0) {
+        console.log(`[SessionExpiry] Found ${expiredSessions.length} expired sessions to process`);
 
-      for (const session of expiredSessions) {
-        try {
-          // Mark as expired in both p2p_sessions and encrypted_sessions
-          await runQuery(connection,
-            `UPDATE p2p_sessions SET status = 'EXPIRED' WHERE session_id = ?`,
-            [session.session_id]
-          );
-          await runQuery(connection,
-            `UPDATE encrypted_sessions SET status = 'EXPIRED' WHERE session_id = ?`,
-            [session.session_id]
-          );
+        for (const session of expiredSessions) {
+          try {
+            // Mark as expired in both p2p_sessions and encrypted_sessions
+            await runQuery(connection,
+              `UPDATE p2p_sessions SET status = 'EXPIRED' WHERE session_id = ?`,
+              [session.session_id]
+            );
+            await runQuery(connection,
+              `UPDATE encrypted_sessions SET status = 'EXPIRED' WHERE session_id = ?`,
+              [session.session_id]
+            );
 
-          // BUG-HIGH-3 FIX: use session.sender_uid (now fetched in SELECT above)
-          await logTransferExpiry(session.session_id, session.sender_uid || null, 'EXPIRED', 'Auto-purge: 60s window exceeded');
+            // BUG-HIGH-3 FIX: use session.sender_uid (now fetched in SELECT above)
+            await logTransferExpiry(session.session_id, session.sender_uid || null, 'EXPIRED', 'Auto-purge: 60s window exceeded');
 
-          console.log(`[SessionExpiry] ✓ Marked expired: ${session.session_id}`);
-        } catch (expireErr) {
-          console.error(`[SessionExpiry] Error processing expired session ${session.session_id}:`, expireErr.message);
+            console.log(`[SessionExpiry] ✓ Marked expired: ${session.session_id}`);
+          } catch (expireErr) {
+            console.error(`[SessionExpiry] Error processing expired session ${session.session_id}:`, {
+              message: expireErr.message,
+              code: expireErr.code,
+            });
+          }
         }
-      }
 
-      // P1-A3: Reconcile staged object deletion for sessions already marked EXPIRED
-      const expiredIds = expiredSessions.map((s) => s.session_id).filter(Boolean);
-      await stagingAdapter.reconcileExpiredSessions(expiredIds).catch((recErr) => {
-        console.warn('[SessionExpiry] Staging reconciliation warning:', recErr.message);
+        // P1-A3: Reconcile staged object deletion for sessions already marked EXPIRED
+        const expiredIds = expiredSessions.map((s) => s.session_id).filter(Boolean);
+        await stagingAdapter.reconcileExpiredSessions(expiredIds).catch((recErr) => {
+          console.warn('[SessionExpiry] Staging reconciliation warning:', recErr.message);
+        });
+      }
+    } catch (phase1Err) {
+      console.error('[SessionExpiry] PHASE 1 error (marking expired sessions):', {
+        message: phase1Err.message,
+        code: phase1Err.code,
       });
     }
 
     // ── PHASE 2: Delete old audit records (>30 days) ─────────────────────────
-    const [deleteResult] = await runQuery(connection,
-      `DELETE FROM transfer_audit_history 
-       WHERE transferred_at < DATE_SUB(NOW(), INTERVAL 30 DAY)
-       AND transfer_status IN ('EXPIRED', 'FAILED', 'CANCELLED')
-       LIMIT ?`,
-      [AUDIT_BATCH_SIZE]
-    );
+    try {
+      const [deleteResult] = await runQuery(connection,
+        `DELETE FROM transfer_audit_history 
+         WHERE transferred_at < DATE_SUB(NOW(), INTERVAL 30 DAY)
+         AND transfer_status IN ('EXPIRED', 'FAILED', 'CANCELLED')
+         LIMIT ?`,
+        [AUDIT_BATCH_SIZE]
+      );
 
-    if (deleteResult.affectedRows > 0) {
-      console.log(`[SessionExpiry] ✓ Purged ${deleteResult.affectedRows} old audit records (>30 days)`);
+      if (deleteResult.affectedRows > 0) {
+        console.log(`[SessionExpiry] ✓ Purged ${deleteResult.affectedRows} old audit records (>30 days)`);
+      }
+    } catch (phase2Err) {
+      console.error('[SessionExpiry] PHASE 2 error (deleting old audit records):', {
+        message: phase2Err.message,
+        code: phase2Err.code,
+      });
     }
 
   } catch (err) {
-    console.error(`[SessionExpiry] Purge error:`, err.message);
+    console.error(`[SessionExpiry] Purge error (outer):`, {
+      message: err.message,
+      code: err.code,
+    });
   } finally {
     if (connection) {
       try {
