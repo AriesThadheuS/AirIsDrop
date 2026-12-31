@@ -14,8 +14,22 @@
  */
 
 // DETECT PostgreSQL FIRST (before any other code)
-const isPostgresql = (process.env.DATABASE_URL && process.env.DATABASE_URL.includes('postgresql')) || 
-                     process.env.USE_POSTGRES === 'true';
+// Check multiple PostgreSQL indicators: DATABASE_URL prefix, PGHOST, SUPABASE_DB_URL, USE_POSTGRES
+function isPostgresqlMode() {
+  // Explicit flag
+  if (process.env.USE_POSTGRES === 'true') return true;
+  
+  // DATABASE_URL prefix check (handles postgres://, postgresql://, with/without whitespace)
+  const dbUrl = (process.env.DATABASE_URL || '').trim();
+  if (dbUrl.startsWith('postgres://') || dbUrl.startsWith('postgresql://')) return true;
+  
+  // Supabase-specific env vars
+  if (process.env.SUPABASE_DB_URL || process.env.PGHOST || process.env.PGUSER) return true;
+  
+  return false;
+}
+
+const isPostgresql = isPostgresqlMode();
 
 if (isPostgresql) {
   // PostgreSQL mode: export db-postgres, skip ALL MySQL code

@@ -5,15 +5,36 @@
  * ============================================================
  * V10 CONSOLIDATION: Delegates to the unified pool in config/db.js.
  * All routes sharing this module now use the same 200-connection pool.
+ * 
+ * PHASE 2 FIX: If PostgreSQL detected, delegate to db-postgres.js instead.
  * ============================================================
  */
+
+// CRITICAL: Check PostgreSQL mode FIRST (before requiring db.js)
+function isPostgresqlMode() {
+  if (process.env.USE_POSTGRES === 'true') return true;
+  const dbUrl = (process.env.DATABASE_URL || '').trim();
+  if (dbUrl.startsWith('postgres://') || dbUrl.startsWith('postgresql://')) return true;
+  if (process.env.SUPABASE_DB_URL || process.env.PGHOST || process.env.PGUSER) return true;
+  return false;
+}
 
 let _pool;
 
 function getUnifiedPool() {
   if (_pool) return _pool;
+  
   try {
-    // Use the master pool from the unified db.js module
+    // If PostgreSQL mode, use db-postgres instead of db.js
+    if (isPostgresqlMode()) {
+      console.log('[mysql.js] PostgreSQL mode detected — delegating to db-postgres');
+      const dbPostgres = require('./db-postgres');
+      _pool = dbPostgres._pool;
+      return _pool;
+    }
+    
+    // MySQL mode: use db.js
+    console.log('[mysql.js] MySQL mode — using db.js');
     const dbModule = require('./db');
     _pool = dbModule._masterPool;
     if (_pool) {
@@ -21,7 +42,7 @@ function getUnifiedPool() {
       return _pool;
     }
   } catch (e) {
-    console.warn('[AirIsDrop Config] mysql.js — db.js not available, creating local pool:', e.message);
+    console.warn('[AirIsDrop Config] mysql.js — db module not available, creating local pool:', e.message);
   }
 
   // Fallback: create own pool (for environments where db.js is not configured)
