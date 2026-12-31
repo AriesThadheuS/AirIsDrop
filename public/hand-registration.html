@@ -477,7 +477,7 @@
           });
           if (r.ok) {
             const st = await r.json();
-            if (st.enrolled) {
+            if (st.enrolled && st.isActive !== false && !st.quarantined) {
               sessionStorage.setItem('airisdrop_biometric_registered', 'true');
               localStorage.setItem('airisdrop_biometric_registered', 'true');
               if (currentUserKey) {
@@ -489,6 +489,14 @@
                 localStorage.setItem('airisdrop_biometric_handedness', st.handedness);
               }
               applyRegisteredUI(st.handedness, st.updatedAt);
+            } else if (st.enrolled && (st.isActive === false || st.quarantined)) {
+              sessionStorage.setItem('airisdrop_biometric_registered', 'false');
+              localStorage.removeItem('airisdrop_biometric_registered');
+              _showEnrollmentResult('conflict',
+                '⚠️ Live Camera Verification Required',
+                'Your uploaded hand is saved as QUARANTINED_PENDING_LIVE_LIVENESS (is_active=false). Complete a quick live camera capture below to activate transfers.'
+              );
+              document.getElementById('proceed-to-send-wrap')?.classList.add('hidden');
             }
           }
         } catch (_) {}
@@ -979,7 +987,20 @@
           //    (no extra network call needed on dashboard/sender/receiver loads)
           // 2. dashboard.html message listener unlocks Step 2 & Step 3 immediately
           //    if the user navigates back to dashboard without a full page reload.
-          sessionStorage.setItem('airisdrop_biometric_registered', 'true');
+          // Only mark active client state when enrollment is live-verified (never for quarantined uploads)
+          const isQuarantined = Boolean(result?.quarantined || result?.isActive === false);
+          if (isQuarantined) {
+            sessionStorage.setItem('airisdrop_biometric_registered', 'false');
+            localStorage.removeItem('airisdrop_biometric_registered');
+          } else {
+            sessionStorage.setItem('airisdrop_biometric_registered', 'true');
+            localStorage.setItem('airisdrop_biometric_registered', 'true');
+            const activeUserKey = (sessionStorage.getItem('airisdrop_user_email') || localStorage.getItem('airisdrop_user_email') || '').toLowerCase();
+            if (activeUserKey) {
+              sessionStorage.setItem('airisdrop_biometric_user', activeUserKey);
+              localStorage.setItem('airisdrop_biometric_user', activeUserKey);
+            }
+          }
 
           // Notify the dashboard (if it's open in opener or parent) that Step 1 is done.
           // The dashboard message listener will call completeStep(1) + updateStepLocks().

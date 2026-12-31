@@ -1,1286 +1,1666 @@
 <!DOCTYPE html>
-<html class="dark" lang="en">
+<html class="dark overflow-x-hidden" lang="en">
+
 <head>
-<meta charset="utf-8">
-<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-<meta content="width=device-width, initial-scale=1.0" name="viewport">
-<title>AirIsDrop — Receiver Terminal</title>
-<link href="https://fonts.googleapis.com" rel="preconnect">
-<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
-<style>@font-face{font-family:'Material Symbols Outlined';font-display:block}</style>
-<link rel="stylesheet" href="css/tailwind-compiled.css">
-<script src="js/api-config.js"></script>
-<script src="js/tailwind-config.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous" defer></script>
-<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous" defer></script>
-<style>
-@keyframes radarSweep{0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}
-@keyframes pulseRing{0%{transform:scale(0.85);opacity:0.8}50%{transform:scale(1.03);opacity:0.3}100%{transform:scale(0.85);opacity:0.8}}
-@keyframes pingSlow{0%{transform:scale(0.9);opacity:0.6}100%{transform:scale(1.4);opacity:0}}
-@keyframes blipFloat{0%,100%{transform:translateY(0px) scale(1)}50%{transform:translateY(-4px) scale(1.05)}}
-.animate-radar-sweep{animation:radarSweep 4s linear infinite}
-.animate-pulse-ring{animation:pulseRing 6s ease-in-out infinite}
-.animate-ping-slow{animation:pingSlow 3s cubic-bezier(0,0,0.2,1) infinite}
-.animate-blip{animation:blipFloat 3.5s ease-in-out infinite}
-.bg-cyber-radial{background:radial-gradient(circle at center,rgba(0,240,255,0.08) 0%,rgba(123,44,191,0.03) 45%,rgba(11,13,20,0) 75%)}
-.glass-tier-1{background:rgba(255,255,255,0.05);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:1px solid rgba(0,240,255,0.22);box-shadow:0 0 25px rgba(0,240,255,0.12),inset 0 1px 0 rgba(255,255,255,0.15)}
-.specular-top{box-shadow:inset 0 1px 0 rgba(255,255,255,0.15)}
-body{background-color:#0B0D14;background-image:radial-gradient(circle at 25% 15%,rgba(0,240,255,0.08) 0%,transparent 55%),radial-gradient(circle at 80% 65%,rgba(107,19,175,0.12) 0%,transparent 60%),linear-gradient(rgba(0,240,255,0.025) 1px,transparent 1px),linear-gradient(90deg,rgba(0,240,255,0.025) 1px,transparent 1px);background-size:100% 100%,100% 100%,36px 36px,36px 36px}
-@keyframes wave-stream{0%{transform:translateX(0)}100%{transform:translateX(-50%)}}
-.animate-stream-flow{animation:wave-stream 2.2s linear infinite}
-@keyframes chunk-pulse{0%,100%{opacity:0.9;box-shadow:0 0 6px rgba(0,240,255,0.6)}50%{opacity:0.35;box-shadow:0 0 2px rgba(0,240,255,0.2)}}
-.animate-chunk-active{animation:chunk-pulse 1.4s ease-in-out infinite}
-</style>
-<script>
-if('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then(r=>r.forEach(x=>x.unregister()));
-if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
-</script>
+  <meta charset="utf-8">
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <meta content="width=device-width, initial-scale=1.0" name="viewport">
+  <title>AirIsDrop — Receiver Terminal</title>
+  <link href="https://fonts.googleapis.com" rel="preconnect">
+  <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
+    rel="stylesheet">
+  <style>
+    @font-face {
+      font-family: 'Material Symbols Outlined';
+      font-display: block
+    }
+  </style>
+  <link rel="stylesheet" href="css/tailwind-compiled.css">
+  <script src="js/api-config.js"></script>
+  <script src="js/tailwind-config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"
+    defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous" defer></script>
+  <style>
+    @keyframes radarSweep {
+      0% {
+        transform: rotate(0deg)
+      }
+
+      100% {
+        transform: rotate(360deg)
+      }
+    }
+
+    @keyframes pulseRing {
+      0% {
+        transform: scale(0.85);
+        opacity: 0.8
+      }
+
+      50% {
+        transform: scale(1.03);
+        opacity: 0.3
+      }
+
+      100% {
+        transform: scale(0.85);
+        opacity: 0.8
+      }
+    }
+
+    @keyframes pingSlow {
+      0% {
+        transform: scale(0.9);
+        opacity: 0.6
+      }
+
+      100% {
+        transform: scale(1.4);
+        opacity: 0
+      }
+    }
+
+    @keyframes blipFloat {
+
+      0%,
+      100% {
+        transform: translateY(0px) scale(1)
+      }
+
+      50% {
+        transform: translateY(-4px) scale(1.05)
+      }
+    }
+
+    .animate-radar-sweep {
+      animation: radarSweep 4s linear infinite
+    }
+
+    .animate-pulse-ring {
+      animation: pulseRing 6s ease-in-out infinite
+    }
+
+    .animate-ping-slow {
+      animation: pingSlow 3s cubic-bezier(0, 0, 0.2, 1) infinite
+    }
+
+    .animate-blip {
+      animation: blipFloat 3.5s ease-in-out infinite
+    }
+
+    .bg-cyber-radial {
+      background: radial-gradient(circle at center, rgba(0, 240, 255, 0.08) 0%, rgba(123, 44, 191, 0.03) 45%, rgba(11, 13, 20, 0) 75%)
+    }
+
+    .glass-tier-1 {
+      background: rgba(255, 255, 255, 0.05);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(0, 240, 255, 0.22);
+      box-shadow: 0 0 25px rgba(0, 240, 255, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.15)
+    }
+
+    .specular-top {
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15)
+    }
+
+    body {
+      background-color: #0B0D14;
+      background-image: radial-gradient(circle at 25% 15%, rgba(0, 240, 255, 0.08) 0%, transparent 55%), radial-gradient(circle at 80% 65%, rgba(107, 19, 175, 0.12) 0%, transparent 60%), linear-gradient(rgba(0, 240, 255, 0.025) 1px, transparent 1px), linear-gradient(90deg, rgba(0, 240, 255, 0.025) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px
+    }
+
+    @keyframes wave-stream {
+      0% {
+        transform: translateX(0)
+      }
+
+      100% {
+        transform: translateX(-50%)
+      }
+    }
+
+    .animate-stream-flow {
+      animation: wave-stream 2.2s linear infinite
+    }
+
+    @keyframes chunk-pulse {
+
+      0%,
+      100% {
+        opacity: 0.9;
+        box-shadow: 0 0 6px rgba(0, 240, 255, 0.6)
+      }
+
+      50% {
+        opacity: 0.35;
+        box-shadow: 0 0 2px rgba(0, 240, 255, 0.2)
+      }
+    }
+
+    .animate-chunk-active {
+      animation: chunk-pulse 1.4s ease-in-out infinite
+    }
+  </style>
+  <script>
+    if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then(r => r.forEach(x => x.unregister()));
+    if ('caches' in window) caches.keys().then(k => k.forEach(n => caches.delete(n)));
+  </script>
 </head>
 
-<body class="text-on-surface font-body-md antialiased min-h-screen flex flex-col justify-between selection:bg-primary-container selection:text-on-primary-container relative overflow-x-hidden">
+<body
+  class="text-on-surface font-body-md antialiased min-h-screen flex flex-col justify-between selection:bg-primary-container selection:text-on-primary-container relative overflow-x-hidden">
 
-<!-- Background -->
-<div class="fixed inset-0 pointer-events-none z-0 overflow-hidden">
-  <div class="absolute inset-0 bg-cyber-radial"></div>
-  <div class="absolute top-1/4 left-1/2 -translate-x-1/2 w-[700px] h-[700px] bg-primary-container/5 rounded-full blur-[140px]"></div>
-  <div class="absolute bottom-1/3 left-1/4 w-[500px] h-[500px] bg-secondary-container/10 rounded-full blur-[120px]"></div>
-  <div class="absolute inset-0 opacity-[0.03] bg-[linear-gradient(to_right,#00f0ff_1px,transparent_1px),linear-gradient(to_bottom,#00f0ff_1px,transparent_1px)] bg-[size:4rem_4rem]"></div>
-</div>
-
-<!-- TOP NAV -->
-<header class="bg-surface-container-lowest/80 backdrop-blur-xl docked full-width top-0 sticky z-50 border-b border-outline-variant/40 shadow-[0_0_25px_rgba(0,240,255,0.08)] relative">
-  <div class="flex justify-between items-center w-full px-4 lg:px-gutter-desktop py-space-sm max-w-[1600px] mx-auto gap-2">
-    <div class="flex items-center gap-3 lg:gap-space-lg">
-      <a class="text-headline-md font-headline-md font-bold tracking-tight text-primary-container drop-shadow-[0_0_12px_rgba(0,240,255,0.4)] flex items-center gap-space-xs" href="home.html" data-route="home">
-        <span class="material-symbols-outlined text-primary-container text-[26px]">sensors</span><span data-brand-logo data-brand-size="md"></span>
-      </a>
-      <div class="hidden sm:flex items-center gap-space-xs px-space-sm py-[2px] rounded-full border border-tertiary-container/40 bg-tertiary-container/10">
-        <span class="relative flex h-2 w-2"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-tertiary-container opacity-75"></span><span class="relative inline-flex rounded-full h-2 w-2 bg-tertiary-container"></span></span>
-        <span class="font-label-sm text-label-sm uppercase tracking-wider text-tertiary-container">System Live</span>
-      </div>
+  <!-- Background -->
+  <div class="fixed inset-0 pointer-events-none z-0 overflow-hidden">
+    <div class="absolute inset-0 bg-cyber-radial"></div>
+    <div
+      class="absolute top-1/4 left-1/2 -translate-x-1/2 w-[700px] h-[700px] bg-primary-container/5 rounded-full blur-[140px]">
     </div>
-    <button class="lg:hidden p-2 rounded-lg text-primary-container hover:bg-surface-container/60 min-w-[44px] min-h-[44px] transition-colors" data-mobile-nav-toggle="mobile-nav-menu" aria-label="Toggle navigation"><span class="material-symbols-outlined text-2xl">menu</span></button>
+    <div class="absolute bottom-1/3 left-1/4 w-[500px] h-[500px] bg-secondary-container/10 rounded-full blur-[120px]">
+    </div>
+    <div
+      class="absolute inset-0 opacity-[0.03] bg-[linear-gradient(to_right,#00f0ff_1px,transparent_1px),linear-gradient(to_bottom,#00f0ff_1px,transparent_1px)] bg-[size:4rem_4rem]">
+    </div>
+  </div>
+
+  <!-- TOP NAV -->
+  <header
+    class="bg-surface-container-lowest/80 backdrop-blur-xl docked full-width top-0 sticky z-50 border-b border-outline-variant/40 shadow-[0_0_25px_rgba(0,240,255,0.08)] relative">
+    <div
+      class="flex justify-between items-center w-full px-4 lg:px-gutter-desktop py-space-sm max-w-[1600px] mx-auto gap-2">
+      <div class="flex items-center gap-3 lg:gap-space-lg">
+        <a class="text-headline-md font-headline-md font-bold tracking-tight text-primary-container drop-shadow-[0_0_12px_rgba(0,240,255,0.4)] flex items-center gap-space-xs"
+          href="home.html" data-route="home">
+          <span class="material-symbols-outlined text-primary-container text-[26px]">sensors</span><span data-brand-logo
+            data-brand-size="md"></span>
+        </a>
+        <div
+          class="hidden sm:flex items-center gap-space-xs px-space-sm py-[2px] rounded-full border border-tertiary-container/40 bg-tertiary-container/10">
+          <span class="relative flex h-2 w-2"><span
+              class="animate-ping absolute inline-flex h-full w-full rounded-full bg-tertiary-container opacity-75"></span><span
+              class="relative inline-flex rounded-full h-2 w-2 bg-tertiary-container"></span></span>
+          <span class="font-label-sm text-label-sm uppercase tracking-wider text-tertiary-container">System Live</span>
+        </div>
+      </div>
+      <button
+        class="lg:hidden p-2 rounded-lg text-primary-container hover:bg-surface-container/60 min-w-[44px] min-h-[44px] transition-colors"
+        data-mobile-nav-toggle="mobile-nav-menu" aria-label="Toggle navigation"><span
+          class="material-symbols-outlined text-2xl">menu</span></button>
       <nav id="mobile-nav-menu" class="hidden lg:flex items-center gap-5">
-      <a class="text-on-surface-variant hover:text-primary-container transition-all duration-200 text-label-md font-label-md" href="home.html" data-route="home">Home</a>
-      <a class="text-on-surface-variant hover:text-primary-container transition-all duration-200 text-label-md font-label-md" href="sender.html" data-route="sender">Sender</a>
-      <a class="text-primary font-bold border-b-2 border-primary-container pb-1 text-label-md font-label-md drop-shadow-[0_0_12px_rgba(0,240,255,0.4)]" href="receiver.html">Receiver</a>
-      <a class="text-on-surface-variant hover:text-primary-container transition-all duration-200 text-label-md font-label-md" href="hand-registration.html" data-route="hand-registration">Hand Registration</a>
-      <a class="text-on-surface-variant hover:text-primary-container transition-all duration-200 text-label-md font-label-md" href="profile.html" data-route="profile">Profile</a>
-    </nav>
-    <div class="flex items-center gap-2 lg:gap-space-md">
-      <div class="hidden sm:flex items-center gap-2 border-r border-outline-variant/40 pr-2 lg:pr-space-md text-on-surface-variant">
-        <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-container border border-primary-container/30 text-label-sm font-mono text-primary-container shadow-[0_0_10px_rgba(0,240,255,0.2)]">
-          <span class="w-2 h-2 rounded-full bg-primary-container shadow-[0_0_8px_rgba(0,240,255,0.9)] animate-ping"></span>
-          <span id="rx-freq">-- kHz</span>
+        <a class="text-on-surface-variant hover:text-primary-container transition-all duration-200 text-label-md font-label-md"
+          href="home.html" data-route="home">Home</a>
+        <a class="text-on-surface-variant hover:text-primary-container transition-all duration-200 text-label-md font-label-md"
+          href="sender.html" data-route="sender">Sender</a>
+        <a class="text-primary font-bold border-b-2 border-primary-container pb-1 text-label-md font-label-md drop-shadow-[0_0_12px_rgba(0,240,255,0.4)]"
+          href="receiver.html">Receiver</a>
+        <a class="text-on-surface-variant hover:text-primary-container transition-all duration-200 text-label-md font-label-md"
+          href="hand-registration.html" data-route="hand-registration">Hand Registration</a>
+        <a class="text-on-surface-variant hover:text-primary-container transition-all duration-200 text-label-md font-label-md"
+          href="profile.html" data-route="profile">Profile</a>
+      </nav>
+      <div class="flex items-center gap-2 lg:gap-space-md">
+        <div
+          class="hidden sm:flex items-center gap-2 border-r border-outline-variant/40 pr-2 lg:pr-space-md text-on-surface-variant">
+          <div
+            class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-container border border-primary-container/30 text-label-sm font-mono text-primary-container shadow-[0_0_10px_rgba(0,240,255,0.2)]">
+            <span
+              class="w-2 h-2 rounded-full bg-primary-container shadow-[0_0_8px_rgba(0,240,255,0.9)] animate-ping"></span>
+            <span id="rx-freq">-- kHz</span>
+          </div>
+          <button
+            class="p-1.5 rounded hover:text-primary-container hover:bg-surface-container/60 transition-colors"><span
+              class="material-symbols-outlined text-[20px]">sensors</span></button>
         </div>
-        <button class="p-1.5 rounded hover:text-primary-container hover:bg-surface-container/60 transition-colors"><span class="material-symbols-outlined text-[20px]">sensors</span></button>
-      </div>
-      <div class="flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-surface-container-lowest/80 border border-primary-container/30 shadow-[0_0_15px_rgba(0,240,255,0.15)]">
-        <div class="w-7 h-7 rounded-full bg-surface-container-high border border-primary-container/40 flex items-center justify-center text-primary-container"><span class="material-symbols-outlined text-[16px]">person</span></div>
-        <div class="text-left hidden lg:block"><div class="text-xs font-bold text-on-surface" id="rx-nav-user"></div><div class="text-[10px] text-primary-container font-mono tracking-wider">ZK-Active</div></div>
+        <div
+          class="flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-surface-container-lowest/80 border border-primary-container/30 shadow-[0_0_15px_rgba(0,240,255,0.15)]">
+          <div
+            class="w-7 h-7 rounded-full bg-surface-container-high border border-primary-container/40 flex items-center justify-center text-primary-container">
+            <span class="material-symbols-outlined text-[16px]">person</span>
+          </div>
+          <div class="text-left hidden lg:block">
+            <div class="text-xs font-bold text-on-surface" id="rx-nav-user"></div>
+            <div class="text-[10px] text-primary-container font-mono tracking-wider">ZK-Active</div>
+          </div>
+        </div>
       </div>
     </div>
-  </div>
-</header>
+  </header>
 
-<!-- MAIN: Radar + Transfer panels -->
-<main class="relative z-10 flex-1 flex flex-col items-center justify-center px-4 md:px-gutter-desktop py-space-xl max-w-[1400px] w-full mx-auto">
-  <!-- HUD Header — human-friendly -->
-  <div class="w-full max-w-4xl flex items-center justify-between mb-space-lg text-on-surface-variant font-label-sm tracking-widest uppercase border-b border-outline-variant/20 pb-space-xs">
-    <div class="flex items-center gap-space-sm"><span class="inline-block w-1.5 h-1.5 bg-primary-container rounded-full shadow-[0_0_8px_#00f0ff]"></span><span>Listening for nearby senders</span></div>
-    <div class="flex items-center gap-space-md">
-      <span>Proximity: 0–10 m</span>
-      <!-- GPS status chip — updated by JS once geolocation resolves -->
-      <span id="rx-gps-status-chip" class="px-2 py-0.5 rounded-full text-[10px] font-mono border border-outline-variant/40 bg-surface-container/60 text-outline">📍 Locating…</span>
+  <!-- MAIN: Radar + Transfer panels -->
+  <main
+    class="relative z-10 flex-1 flex flex-col items-center justify-center px-4 md:px-gutter-desktop py-space-xl max-w-[1400px] w-full mx-auto">
+    <!-- HUD Header — human-friendly -->
+    <div
+      class="w-full max-w-4xl flex items-center justify-between mb-space-lg text-on-surface-variant font-label-sm tracking-widest uppercase border-b border-outline-variant/20 pb-space-xs">
+      <div class="flex items-center gap-space-sm"><span
+          class="inline-block w-1.5 h-1.5 bg-primary-container rounded-full shadow-[0_0_8px_#00f0ff]"></span><span>Listening
+          for nearby senders</span></div>
+      <div class="flex items-center gap-space-md">
+        <span>Proximity: 0–10 m</span>
+        <!-- GPS status chip — updated by JS once geolocation resolves -->
+        <span id="rx-gps-status-chip"
+          class="px-2 py-0.5 rounded-full text-[10px] font-mono border border-outline-variant/40 bg-surface-container/60 text-outline">📍
+          Locating…</span>
+      </div>
     </div>
-  </div>
 
-  <!-- Radar + Alert grid -->
-  <div class="grid grid-cols-1 lg:grid-cols-12 gap-space-xl items-start w-full">
-    <!-- RADAR -->
-    <section class="lg:col-span-5">
-      <!-- Radar rings -->
-      <div class="relative w-full max-w-[520px] aspect-square flex items-center justify-center my-space-md mx-auto">
-        <div class="absolute inset-0 rounded-full border border-primary-container/15 animate-pulse-ring"></div>
-        <div class="absolute inset-6 rounded-full border border-outline-variant/30"></div>
-        <div class="absolute inset-16 rounded-full border border-primary-container/25 shadow-[0_0_30px_rgba(0,240,255,0.06)]"></div>
-        <div class="absolute inset-28 rounded-full border border-dashed border-outline-variant/50"></div>
-        <div class="absolute inset-40 rounded-full border border-primary-container/30 bg-primary-container/[0.015]"></div>
-        <div class="absolute inset-20 rounded-full border border-primary-container/40 animate-ping-slow"></div>
-        <!-- Crosshairs -->
-        <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
-          <div class="w-full h-px bg-gradient-to-r from-transparent via-primary-container/25 to-transparent"></div>
-          <div class="h-full w-px bg-gradient-to-b from-transparent via-primary-container/25 to-transparent absolute"></div>
-          <div class="absolute top-2 font-label-sm text-outline-variant text-[9px] tracking-widest">000° REL</div>
-          <div class="absolute bottom-2 font-label-sm text-outline-variant text-[9px] tracking-widest">180° REL</div>
-          <div class="absolute left-2 font-label-sm text-outline-variant text-[9px] tracking-widest">270° W</div>
-          <div class="absolute right-2 font-label-sm text-outline-variant text-[9px] tracking-widest">090° E</div>
-        </div>
-        <!-- Radar sweep -->
-        <div class="absolute inset-0 rounded-full overflow-hidden pointer-events-none">
-          <div class="w-full h-full animate-radar-sweep origin-center" style="background:conic-gradient(from 0deg at 50% 50%,rgba(0,240,255,0.28) 0deg,rgba(0,240,255,0.08) 35deg,transparent 65deg,transparent 360deg)"></div>
-        </div>
-        <!-- Blips -->
-        <div class="absolute top-24 right-28 animate-blip flex items-center gap-space-xs group cursor-pointer z-20">
-          <div class="relative flex items-center justify-center"><span class="absolute w-6 h-6 rounded-full bg-primary-container/20 animate-ping"></span><span class="w-2.5 h-2.5 rounded-full bg-primary-container shadow-[0_0_12px_#00f0ff] border border-white"></span></div>
-          <div class="hidden group-hover:flex flex-col bg-surface-container-lowest/90 border border-primary-container/40 px-2 py-1 rounded text-[10px] text-primary backdrop-blur-md"><span class="font-label-sm text-[9px]">BEACON DETECTED</span><span class="text-outline font-mono text-[8px]">-42 dBm</span></div>
-        </div>
-        <div class="absolute bottom-28 left-24 animate-blip [animation-delay:1.2s] flex items-center gap-space-xs group cursor-pointer z-20">
-          <div class="relative flex items-center justify-center"><span class="w-2 h-2 rounded-full bg-secondary shadow-[0_0_10px_#deb7ff]"></span></div>
-          <div class="hidden group-hover:flex flex-col bg-surface-container-lowest/90 border border-secondary/40 px-2 py-1 rounded text-[10px] text-secondary backdrop-blur-md"><span class="font-label-sm text-[9px]">CANDIDATE P2P</span><span class="text-outline font-mono text-[8px]">RTT ~14ms</span></div>
-        </div>
-        <div class="absolute bottom-36 right-32 animate-blip [animation-delay:2.4s] z-20"><span class="w-1.5 h-1.5 rounded-full bg-tertiary-container shadow-[0_0_8px_#00f985]"></span></div>
-        <!-- Center Hub -->
-        <div class="relative z-30 flex flex-col items-center justify-center w-52 h-52 rounded-full glass-tier-1 text-center p-space-md border border-primary-container/40 shadow-[0_0_35px_rgba(0,240,255,0.22)]">
-          <div class="relative mb-space-xs"><div class="w-10 h-10 rounded-full bg-primary-container/10 border border-primary-container/30 flex items-center justify-center"><span class="material-symbols-outlined text-primary-container text-[24px] animate-pulse">radar</span></div></div>
-          <h2 class="font-headline-sm text-[13px] sm:text-headline-sm font-bold tracking-wider text-primary drop-shadow-[0_0_14px_rgba(0,240,255,0.7)] leading-tight uppercase" id="radar-status-text">Listening for Nearby Sender</h2>
-          <div class="mt-space-xs flex items-center gap-1 font-mono text-[10px] text-primary-fixed-dim tracking-tight"><span class="inline-block w-1.5 h-1.5 rounded-full bg-primary-container animate-pulse"></span><span id="radar-freq-display">19,450 Hz ACTIVE</span></div>
-        </div>
-      </div>
-
-      <!-- Status chips -->
-      <div class="flex flex-wrap items-center justify-center gap-space-md mt-space-md w-full">
-        <div class="glass-tier-1 rounded-full px-space-lg py-space-sm flex items-center gap-space-sm border border-primary-container/30 transition-transform hover:scale-[1.02] shadow-[0_0_18px_rgba(0,240,255,0.1)]">
-          <span class="relative flex h-2.5 w-2.5"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary-container opacity-80"></span><span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-primary-container shadow-[0_0_10px_#00f0ff]"></span></span>
-          <span class="font-label-md text-label-md text-on-surface font-semibold tracking-wide flex items-center gap-1.5"><span class="text-on-surface-variant font-normal">Camera Signal:</span><span class="text-primary-container" id="ultrasonic-status">Ready</span></span>
-          <span class="material-symbols-outlined text-primary-container text-[16px] ml-0.5">graphic_eq</span>
-        </div>
-        <div class="glass-tier-1 rounded-full px-space-lg py-space-sm flex items-center gap-space-sm border border-tertiary-container/30 transition-transform hover:scale-[1.02] shadow-[0_0_18px_rgba(0,255,136,0.08)]">
-          <span class="relative flex h-2.5 w-2.5"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-tertiary-container opacity-75"></span><span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-tertiary-container shadow-[0_0_10px_#00f985]"></span></span>
-          <span class="font-label-md text-label-md text-on-surface font-semibold tracking-wide flex items-center gap-1.5"><span class="text-on-surface-variant font-normal">Signaling Server:</span><span class="text-tertiary-container" id="signaling-status">Connected</span></span>
-          <span class="material-symbols-outlined text-tertiary-container text-[16px] ml-0.5">hub</span>
-        </div>
-      </div>
-
-      <!-- CULPRIT 5 FIX: PIN entry removed — 100% biometric-only UNGRAB pipeline -->
-
-      <!-- ── RECEIVER PRO COUNTDOWN — shown when sender has an active 60s PRO window -->
-      <!-- Hidden until pollIncomingTransfer discovers isProWindow=true            -->
-      <div id="rx-pro-countdown-panel" class="hidden mt-space-sm w-full">
-        <div class="flex flex-col gap-1 rounded-xl p-3 bg-purple-500/10 border border-purple-400/40 w-full max-w-[520px] mx-auto">
-          <div class="flex items-center justify-between">
-            <span class="flex items-center gap-1 text-xs font-bold text-purple-300">
-              <span class="material-symbols-outlined text-[14px]">workspace_premium</span>
-              Sender's transfer window
-            </span>
-            <span class="text-xs font-mono font-bold text-purple-200" id="rx-pro-countdown-label">60s</span>
+    <!-- Radar + Alert grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-space-xl items-start w-full">
+      <!-- RADAR -->
+      <section class="lg:col-span-5">
+        <!-- Radar rings -->
+        <div class="relative w-full max-w-[520px] aspect-square flex items-center justify-center my-space-md mx-auto">
+          <div class="absolute inset-0 rounded-full border border-primary-container/15 animate-pulse-ring"></div>
+          <div class="absolute inset-6 rounded-full border border-outline-variant/30"></div>
+          <div
+            class="absolute inset-16 rounded-full border border-primary-container/25 shadow-[0_0_30px_rgba(0,240,255,0.06)]">
           </div>
-          <div class="relative h-1.5 rounded-full bg-surface-container-lowest border border-outline-variant/30 overflow-hidden">
-            <div id="rx-pro-countdown-bar" class="absolute inset-y-0 left-0 rounded-full bg-purple-400 transition-all duration-1000" style="width:100%"></div>
+          <div class="absolute inset-28 rounded-full border border-dashed border-outline-variant/50"></div>
+          <div class="absolute inset-40 rounded-full border border-primary-container/30 bg-primary-container/[0.015]">
           </div>
-          <p class="text-[10px] font-mono text-purple-300/70 text-center" id="rx-pro-countdown-sub">
-            Show open palm to accept within this window
-          </p>
-        </div>
-      </div>
-
-      <!-- Scope 3: Left-side Radar Active Sender & Trust Summary -->
-      <div id="rx-radar-sender-card" class="hidden mt-space-sm w-full max-w-[520px] mx-auto rounded-xl p-3.5 bg-surface-container-lowest/85 border border-primary-container/40 text-xs font-mono space-y-2">
-        <div class="flex items-center justify-between gap-2">
-          <span class="text-primary-container font-bold uppercase tracking-wider" id="rx-radar-sender-name">Sender Detected</span>
-          <span class="px-2 py-0.5 rounded-full text-[10px] border border-outline-variant/40 text-on-surface-variant" id="rx-radar-trust-badge">NEW SENDER</span>
-        </div>
-        <div class="text-on-surface-variant break-all" id="rx-radar-payload-summary">Awaiting payload details…</div>
-        <div class="flex items-center justify-between gap-2 pt-1">
-          <span class="text-[10px] text-outline" id="rx-radar-history-count">Saved receipts: 0</span>
-          <button id="rx-revoke-trust-btn" type="button" class="hidden px-2.5 py-1 rounded border border-rose-500/40 text-rose-300 hover:bg-rose-500/10 text-[10px] uppercase tracking-wider">Revoke Trust</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- INCOMING REQUEST PANEL + TRANSFER VISUALIZER -->
-    <section class="lg:col-span-7 flex flex-col gap-space-md">
-      <!-- Incoming request (hidden until transfer arrives) -->
-      <div id="incoming-request-panel" class="hidden relative group">
-        <div class="absolute -inset-1 bg-gradient-to-br from-primary-container/30 via-secondary-container/30 to-primary-container/15 rounded-3xl blur-2xl opacity-80 group-hover:opacity-100 transition duration-500"></div>
-        <div class="relative bg-surface-container-low/90 backdrop-blur-[36px] border border-primary-container/50 rounded-2xl p-space-lg shadow-[0_0_40px_rgba(0,240,255,0.22),0_24px_48px_rgba(0,0,0,0.7)] specular-top overflow-hidden">
-          <div class="absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-primary-container"></div>
-          <div class="absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 border-primary-container"></div>
-          <div class="absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 border-primary-container"></div>
-          <div class="absolute bottom-0 right-0 w-3 h-3 border-b-2 border-r-2 border-primary-container"></div>
-          <div class="flex items-center justify-between mb-space-md">
-            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary-container/15 border border-primary-container/40 text-primary-container shadow-[0_0_15px_rgba(0,240,255,0.3)]">
-              <span class="relative flex h-2.5 w-2.5"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary-container opacity-90"></span><span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-primary-container"></span></span>
-              <span class="text-label-sm font-label-sm font-bold tracking-widest uppercase">INCOMING AIRGAP PAYLOAD</span>
+          <div class="absolute inset-20 rounded-full border border-primary-container/40 animate-ping-slow"></div>
+          <!-- Crosshairs -->
+          <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
+            <div class="w-full h-px bg-gradient-to-r from-transparent via-primary-container/25 to-transparent"></div>
+            <div class="h-full w-px bg-gradient-to-b from-transparent via-primary-container/25 to-transparent absolute">
             </div>
-            <div class="flex items-center gap-1.5 text-tertiary-container text-label-sm font-mono bg-tertiary-container/10 px-2 py-0.5 rounded border border-tertiary-container/30"><span class="material-symbols-outlined text-[13px] animate-pulse">volume_up</span><span>BEACON ACTIVE</span></div>
+            <div class="absolute top-2 font-label-sm text-outline-variant text-[9px] tracking-widest">000° REL</div>
+            <div class="absolute bottom-2 font-label-sm text-outline-variant text-[9px] tracking-widest">180° REL</div>
+            <div class="absolute left-2 font-label-sm text-outline-variant text-[9px] tracking-widest">270° W</div>
+            <div class="absolute right-2 font-label-sm text-outline-variant text-[9px] tracking-widest">090° E</div>
           </div>
-          <!-- Payload info -->
-          <div class="flex items-center gap-4 p-space-md bg-surface-container-lowest/80 rounded-xl border border-outline-variant/40 mb-space-md">
-            <div class="w-14 h-14 rounded-xl bg-surface-container border border-primary-container/50 flex items-center justify-center shadow-[0_0_20px_rgba(0,240,255,0.35)] shrink-0"><span class="material-symbols-outlined text-primary-container text-[28px] animate-spin" style="animation-duration:4s">radar</span></div>
-            <div class="flex-1 min-w-0">
-              <div class="flex items-center gap-2 flex-wrap"><span class="text-headline-sm font-headline-sm text-on-surface font-semibold tracking-tight" id="incoming-node-name">Node #alpha-77</span><span class="px-2 py-0.5 rounded text-label-sm font-label-sm font-mono bg-secondary-container/30 text-secondary border border-secondary/30">STATION</span></div>
-              <div class="flex items-center gap-2 text-body-sm text-on-surface-variant font-mono mt-0.5"><span class="material-symbols-outlined text-[14px] text-tertiary-container">podcasts</span><span class="text-tertiary-container font-semibold" id="incoming-distance">Camera Verified</span><span class="text-outline">• WebRTC E2E</span></div>
+          <!-- Radar sweep -->
+          <div class="absolute inset-0 rounded-full overflow-hidden pointer-events-none">
+            <div class="w-full h-full animate-radar-sweep origin-center"
+              style="background:conic-gradient(from 0deg at 50% 50%,rgba(0,240,255,0.28) 0deg,rgba(0,240,255,0.08) 35deg,transparent 65deg,transparent 360deg)">
             </div>
           </div>
-          <!-- File summary -->
-          <div class="bg-surface-container/60 border border-outline-variant/40 rounded-xl p-space-md mb-space-md">
-            <div class="flex items-start gap-3">
-              <div class="w-10 h-10 rounded-lg bg-surface-container-high border border-primary-container/30 flex items-center justify-center text-primary-container shrink-0"><span class="material-symbols-outlined text-[22px]" style="font-variation-settings:'FILL' 1">inventory_2</span></div>
+          <!-- Blips -->
+          <div class="absolute top-24 right-28 animate-blip flex items-center gap-space-xs group cursor-pointer z-20">
+            <div class="relative flex items-center justify-center"><span
+                class="absolute w-6 h-6 rounded-full bg-primary-container/20 animate-ping"></span><span
+                class="w-2.5 h-2.5 rounded-full bg-primary-container shadow-[0_0_12px_#00f0ff] border border-white"></span>
+            </div>
+            <div
+              class="hidden group-hover:flex flex-col bg-surface-container-lowest/90 border border-primary-container/40 px-2 py-1 rounded text-[10px] text-primary backdrop-blur-md">
+              <span class="font-label-sm text-[9px]">BEACON DETECTED</span><span
+                class="text-outline font-mono text-[8px]">-42 dBm</span>
+            </div>
+          </div>
+          <div
+            class="absolute bottom-28 left-24 animate-blip [animation-delay:1.2s] flex items-center gap-space-xs group cursor-pointer z-20">
+            <div class="relative flex items-center justify-center"><span
+                class="w-2 h-2 rounded-full bg-secondary shadow-[0_0_10px_#deb7ff]"></span></div>
+            <div
+              class="hidden group-hover:flex flex-col bg-surface-container-lowest/90 border border-secondary/40 px-2 py-1 rounded text-[10px] text-secondary backdrop-blur-md">
+              <span class="font-label-sm text-[9px]">CANDIDATE P2P</span><span
+                class="text-outline font-mono text-[8px]">RTT ~14ms</span>
+            </div>
+          </div>
+          <div class="absolute bottom-36 right-32 animate-blip [animation-delay:2.4s] z-20"><span
+              class="w-1.5 h-1.5 rounded-full bg-tertiary-container shadow-[0_0_8px_#00f985]"></span></div>
+          <!-- Center Hub -->
+          <div
+            class="relative z-30 flex flex-col items-center justify-center w-52 h-52 rounded-full glass-tier-1 text-center p-space-md border border-primary-container/40 shadow-[0_0_35px_rgba(0,240,255,0.22)]">
+            <div class="relative mb-space-xs">
+              <div
+                class="w-10 h-10 rounded-full bg-primary-container/10 border border-primary-container/30 flex items-center justify-center">
+                <span class="material-symbols-outlined text-primary-container text-[24px] animate-pulse">radar</span>
+              </div>
+            </div>
+            <h2
+              class="font-headline-sm text-[13px] sm:text-headline-sm font-bold tracking-wider text-primary drop-shadow-[0_0_14px_rgba(0,240,255,0.7)] leading-tight uppercase"
+              id="radar-status-text">Listening for Nearby Sender</h2>
+            <div
+              class="mt-space-xs flex items-center gap-1 font-mono text-[10px] text-primary-fixed-dim tracking-tight">
+              <span class="inline-block w-1.5 h-1.5 rounded-full bg-primary-container animate-pulse"></span><span
+                id="radar-freq-display">19,450 Hz ACTIVE</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Status chips -->
+        <div class="flex flex-wrap items-center justify-center gap-space-md mt-space-md w-full">
+          <div
+            class="glass-tier-1 rounded-full px-space-lg py-space-sm flex items-center gap-space-sm border border-primary-container/30 transition-transform hover:scale-[1.02] shadow-[0_0_18px_rgba(0,240,255,0.1)]">
+            <span class="relative flex h-2.5 w-2.5"><span
+                class="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary-container opacity-80"></span><span
+                class="relative inline-flex rounded-full h-2.5 w-2.5 bg-primary-container shadow-[0_0_10px_#00f0ff]"></span></span>
+            <span
+              class="font-label-md text-label-md text-on-surface font-semibold tracking-wide flex items-center gap-1.5"><span
+                class="text-on-surface-variant font-normal">Ultrasonic Signal:</span><span
+                class="text-primary-container" id="ultrasonic-status">Listening</span></span>
+            <span class="material-symbols-outlined text-primary-container text-[16px] ml-0.5">graphic_eq</span>
+          </div>
+          <div
+            class="glass-tier-1 rounded-full px-space-lg py-space-sm flex items-center gap-space-sm border border-tertiary-container/30 transition-transform hover:scale-[1.02] shadow-[0_0_18px_rgba(0,255,136,0.08)]">
+            <span class="relative flex h-2.5 w-2.5"><span
+                class="animate-ping absolute inline-flex h-full w-full rounded-full bg-tertiary-container opacity-75"></span><span
+                class="relative inline-flex rounded-full h-2.5 w-2.5 bg-tertiary-container shadow-[0_0_10px_#00f985]"></span></span>
+            <span
+              class="font-label-md text-label-md text-on-surface font-semibold tracking-wide flex items-center gap-1.5"><span
+                class="text-on-surface-variant font-normal">Signaling Server:</span><span
+                class="text-tertiary-container" id="signaling-status">Connected</span></span>
+            <span class="material-symbols-outlined text-tertiary-container text-[16px] ml-0.5">hub</span>
+          </div>
+        </div>
+
+        <!-- CULPRIT 5 FIX: PIN entry removed — 100% biometric-only UNGRAB pipeline -->
+
+        <!-- ── RECEIVER PRO COUNTDOWN — shown when sender has an active 60s PRO window -->
+        <!-- Hidden until pollIncomingTransfer discovers isProWindow=true            -->
+        <div id="rx-pro-countdown-panel" class="hidden mt-space-sm w-full">
+          <div
+            class="flex flex-col gap-1 rounded-xl p-3 bg-purple-500/10 border border-purple-400/40 w-full max-w-[520px] mx-auto">
+            <div class="flex items-center justify-between">
+              <span class="flex items-center gap-1 text-xs font-bold text-purple-300">
+                <span class="material-symbols-outlined text-[14px]">workspace_premium</span>
+                Sender's transfer window
+              </span>
+              <span class="text-xs font-mono font-bold text-purple-200" id="rx-pro-countdown-label">60s</span>
+            </div>
+            <div
+              class="relative h-1.5 rounded-full bg-surface-container-lowest border border-outline-variant/30 overflow-hidden">
+              <div id="rx-pro-countdown-bar"
+                class="absolute inset-y-0 left-0 rounded-full bg-purple-400 transition-all duration-1000"
+                style="width:100%"></div>
+            </div>
+            <p class="text-[10px] font-mono text-purple-300/70 text-center" id="rx-pro-countdown-sub">
+              Show open palm to accept within this window
+            </p>
+          </div>
+        </div>
+
+        <!-- Scope 3: Left-side Radar Active Sender & Trust Summary -->
+        <div id="rx-radar-sender-card"
+          class="hidden mt-space-sm w-full max-w-[520px] mx-auto rounded-xl p-3.5 bg-surface-container-lowest/85 border border-primary-container/40 text-xs font-mono space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-primary-container font-bold uppercase tracking-wider" id="rx-radar-sender-name">Sender
+              Detected</span>
+            <span class="px-2 py-0.5 rounded-full text-[10px] border border-outline-variant/40 text-on-surface-variant"
+              id="rx-radar-trust-badge">NEW SENDER</span>
+          </div>
+          <div class="text-on-surface-variant break-all" id="rx-radar-payload-summary">Awaiting payload details…</div>
+          <div class="flex items-center justify-between gap-2 pt-1">
+            <span class="text-[10px] text-outline" id="rx-radar-history-count">Saved receipts: 0</span>
+            <button id="rx-revoke-trust-btn" type="button"
+              class="hidden px-2.5 py-1 rounded border border-rose-500/40 text-rose-300 hover:bg-rose-500/10 text-[10px] uppercase tracking-wider">Revoke
+              Trust</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- INCOMING REQUEST PANEL + TRANSFER VISUALIZER -->
+      <section class="lg:col-span-7 flex flex-col gap-space-md">
+        <!-- Incoming request (hidden until transfer arrives) -->
+        <div id="incoming-request-panel" class="hidden relative group">
+          <div
+            class="absolute -inset-1 bg-gradient-to-br from-primary-container/30 via-secondary-container/30 to-primary-container/15 rounded-3xl blur-2xl opacity-80 group-hover:opacity-100 transition duration-500">
+          </div>
+          <div
+            class="relative bg-surface-container-low/90 backdrop-blur-[36px] border border-primary-container/50 rounded-2xl p-space-lg shadow-[0_0_40px_rgba(0,240,255,0.22),0_24px_48px_rgba(0,0,0,0.7)] specular-top overflow-hidden">
+            <div class="absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-primary-container"></div>
+            <div class="absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 border-primary-container"></div>
+            <div class="absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 border-primary-container"></div>
+            <div class="absolute bottom-0 right-0 w-3 h-3 border-b-2 border-r-2 border-primary-container"></div>
+            <div class="flex items-center justify-between mb-space-md">
+              <div
+                class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary-container/15 border border-primary-container/40 text-primary-container shadow-[0_0_15px_rgba(0,240,255,0.3)]">
+                <span class="relative flex h-2.5 w-2.5"><span
+                    class="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary-container opacity-90"></span><span
+                    class="relative inline-flex rounded-full h-2.5 w-2.5 bg-primary-container"></span></span>
+                <span class="text-label-sm font-label-sm font-bold tracking-widest uppercase">INCOMING AIRGAP
+                  PAYLOAD</span>
+              </div>
+              <div
+                class="flex items-center gap-1.5 text-tertiary-container text-label-sm font-mono bg-tertiary-container/10 px-2 py-0.5 rounded border border-tertiary-container/30">
+                <span class="material-symbols-outlined text-[13px] animate-pulse">volume_up</span><span>BEACON
+                  ACTIVE</span>
+              </div>
+            </div>
+            <!-- Payload info -->
+            <div
+              class="flex items-center gap-4 p-space-md bg-surface-container-lowest/80 rounded-xl border border-outline-variant/40 mb-space-md">
+              <div
+                class="w-14 h-14 rounded-xl bg-surface-container border border-primary-container/50 flex items-center justify-center shadow-[0_0_20px_rgba(0,240,255,0.35)] shrink-0">
+                <span class="material-symbols-outlined text-primary-container text-[28px] animate-spin"
+                  style="animation-duration:4s">radar</span>
+              </div>
               <div class="flex-1 min-w-0">
-                <div class="text-body-md font-mono font-semibold text-primary-container truncate" id="incoming-filename">incoming_payload</div>
-                <div class="text-body-sm text-on-surface-variant mt-0.5">Payload: <strong class="text-on-surface" id="incoming-filesize">--</strong></div>
+                <div class="flex items-center gap-2 flex-wrap"><span
+                    class="text-headline-sm font-headline-sm text-on-surface font-semibold tracking-tight"
+                    id="incoming-node-name">Node #alpha-77</span><span
+                    class="px-2 py-0.5 rounded text-label-sm font-label-sm font-mono bg-secondary-container/30 text-secondary border border-secondary/30">STATION</span>
+                </div>
+                <div class="flex items-center gap-2 text-body-sm text-on-surface-variant font-mono mt-0.5"><span
+                    class="material-symbols-outlined text-[14px] text-tertiary-container">podcasts</span><span
+                    class="text-tertiary-container font-semibold" id="incoming-distance">&lt; 2 meters</span><span
+                    class="text-outline">• Ultrasonic Locked</span></div>
+              </div>
+            </div>
+            <!-- File summary -->
+            <div class="bg-surface-container/60 border border-outline-variant/40 rounded-xl p-space-md mb-space-md">
+              <div class="flex items-start gap-3">
+                <div
+                  class="w-10 h-10 rounded-lg bg-surface-container-high border border-primary-container/30 flex items-center justify-center text-primary-container shrink-0">
+                  <span class="material-symbols-outlined text-[22px]"
+                    style="font-variation-settings:'FILL' 1">inventory_2</span>
+                </div>
+                <div class="flex-1 min-w-0">
+                  <div class="text-body-md font-mono font-semibold text-primary-container truncate"
+                    id="incoming-filename">incoming_payload</div>
+                  <div class="text-body-sm text-on-surface-variant mt-0.5">Payload: <strong class="text-on-surface"
+                      id="incoming-filesize">--</strong></div>
+                </div>
+              </div>
+            </div>
+            <!-- Actions -->
+            <div id="rx-two-step-panel"
+              class="hidden mb-space-md p-3.5 rounded-xl bg-amber-500/10 border border-amber-400/40 space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold text-amber-200 uppercase tracking-wider">Step 1/2: First-Time Sender
+                  Verification</span>
+                <span class="text-[10px] font-mono text-amber-300" id="rx-2step-session-ref"></span>
+              </div>
+              <p class="text-xs text-on-surface-variant break-all" id="rx-2step-details">Verify sender identity, file
+                name, size, and session before downloading.</p>
+              <label class="flex items-center gap-2 text-xs text-on-surface cursor-pointer select-none">
+                <input id="rx-trust-sender-checkbox" type="checkbox" checked
+                  class="w-4 h-4 rounded border-amber-400/60 bg-surface-container-lowest text-primary-container">
+                <span>Trust this sender on this device for future direct downloads</span>
+              </label>
+              <button id="rx-confirm-2step-btn" type="button"
+                class="w-full py-2.5 px-4 rounded-lg bg-amber-400/90 hover:bg-amber-300 text-slate-950 font-bold text-xs uppercase tracking-wider transition">
+                Approve &amp; Proceed to Biometric Download
+              </button>
+            </div>
+            <!-- Explicit OK confirmation gate after biometric match (required even for trusted senders) -->
+            <div id="rx-confirm-ok-panel"
+              class="hidden mb-space-md p-3.5 rounded-xl bg-green-500/10 border border-green-400/40 space-y-2.5">
+              <div class="text-xs font-bold text-green-300 uppercase tracking-wider">Biometric Match Confirmed — Ready
+                to Decrypt</div>
+              <p class="text-xs text-on-surface-variant" id="rx-confirm-ok-details">Click OK to decrypt this payload
+                locally and save to your device.</p>
+              <button id="rx-confirm-ok-btn" type="button" disabled
+                class="w-full py-2.5 px-4 rounded-lg bg-green-400 hover:bg-green-300 disabled:opacity-50 text-slate-950 font-bold text-xs uppercase tracking-wider transition">
+                OK — Decrypt &amp; Save Locally
+              </button>
+            </div>
+            <div class="flex flex-col sm:flex-row gap-3 mb-space-md">
+              <button
+                class="flex-1 py-3.5 px-5 rounded-xl bg-gradient-to-r from-primary-container via-[#38bdf8] to-[#9333ea] text-on-primary-fixed font-headline-sm font-bold uppercase tracking-[0.08em] border border-white/40 shadow-[0_0_24px_rgba(0,240,255,0.55)] hover:shadow-[0_0_36px_rgba(0,240,255,0.85)] hover:brightness-110 active:scale-[0.98] transition-all duration-200 flex items-center justify-center gap-2"
+                id="accept-transfer-btn" type="button">
+                <span class="material-symbols-outlined text-[20px]">download_for_offline</span><span>Accept &amp;
+                  Download</span>
+              </button>
+              <button
+                class="sm:w-auto py-3.5 px-5 rounded-xl bg-surface-container-lowest/70 hover:bg-error-container/20 border border-error/30 hover:border-error text-error font-label-md font-semibold uppercase tracking-wider hover:shadow-[0_0_15px_rgba(255,180,171,0.25)] active:scale-[0.98] transition-all duration-200 flex items-center justify-center gap-1.5"
+                id="decline-transfer-btn" type="button">
+                <span class="material-symbols-outlined text-[18px]">close</span><span>Decline</span>
+              </button>
+            </div>
+            <div class="pt-space-xs border-t border-outline-variant/30 flex items-center justify-center">
+              <div
+                class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-surface-container/70 border border-secondary/30 text-secondary text-label-sm font-label-sm tracking-wide shadow-[0_0_10px_rgba(222,183,255,0.15)]">
+                <span
+                  class="material-symbols-outlined text-[16px] text-secondary animate-bounce">pan_tool</span><span>Or
+                  show <strong>Open Hand</strong> gesture to quick-accept</span>
               </div>
             </div>
           </div>
-          <!-- Actions -->
-          <div id="rx-two-step-panel" class="hidden mb-space-md p-3.5 rounded-xl bg-amber-500/10 border border-amber-400/40 space-y-2.5">
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-xs font-bold text-amber-200 uppercase tracking-wider">Step 1/2: First-Time Sender Verification</span>
-              <span class="text-[10px] font-mono text-amber-300" id="rx-2step-session-ref"></span>
-            </div>
-            <p class="text-xs text-on-surface-variant break-all" id="rx-2step-details">Verify sender identity, file name, size, and session before downloading.</p>
-            <label class="flex items-center gap-2 text-xs text-on-surface cursor-pointer select-none">
-              <input id="rx-trust-sender-checkbox" type="checkbox" checked class="w-4 h-4 rounded border-amber-400/60 bg-surface-container-lowest text-primary-container">
-              <span>Trust this sender on this device for future direct downloads</span>
-            </label>
-            <button id="rx-confirm-2step-btn" type="button" class="w-full py-2.5 px-4 rounded-lg bg-amber-400/90 hover:bg-amber-300 text-slate-950 font-bold text-xs uppercase tracking-wider transition">
-              Approve &amp; Proceed to Biometric Download
-            </button>
-          </div>
-          <!-- Explicit OK confirmation gate after biometric match (required even for trusted senders) -->
-          <div id="rx-confirm-ok-panel" class="hidden mb-space-md p-3.5 rounded-xl bg-green-500/10 border border-green-400/40 space-y-2.5">
-            <div class="text-xs font-bold text-green-300 uppercase tracking-wider">Biometric Match Confirmed — Ready to Decrypt</div>
-            <p class="text-xs text-on-surface-variant" id="rx-confirm-ok-details">Click OK to decrypt this payload locally and save to your device.</p>
-            <button id="rx-confirm-ok-btn" type="button" disabled class="w-full py-2.5 px-4 rounded-lg bg-green-400 hover:bg-green-300 disabled:opacity-50 text-slate-950 font-bold text-xs uppercase tracking-wider transition">
-              OK — Decrypt &amp; Save Locally
-            </button>
-          </div>
-          <div class="flex flex-col sm:flex-row gap-3 mb-space-md">
-            <button class="flex-1 py-3.5 px-5 rounded-xl bg-gradient-to-r from-primary-container via-[#38bdf8] to-[#9333ea] text-on-primary-fixed font-headline-sm font-bold uppercase tracking-[0.08em] border border-white/40 shadow-[0_0_24px_rgba(0,240,255,0.55)] hover:shadow-[0_0_36px_rgba(0,240,255,0.85)] hover:brightness-110 active:scale-[0.98] transition-all duration-200 flex items-center justify-center gap-2" id="accept-transfer-btn" type="button">
-              <span class="material-symbols-outlined text-[20px]">download_for_offline</span><span>Accept &amp; Download</span>
-            </button>
-            <button class="sm:w-auto py-3.5 px-5 rounded-xl bg-surface-container-lowest/70 hover:bg-error-container/20 border border-error/30 hover:border-error text-error font-label-md font-semibold uppercase tracking-wider hover:shadow-[0_0_15px_rgba(255,180,171,0.25)] active:scale-[0.98] transition-all duration-200 flex items-center justify-center gap-1.5" id="decline-transfer-btn" type="button">
-              <span class="material-symbols-outlined text-[18px]">close</span><span>Decline</span>
-            </button>
-          </div>
-          <div class="pt-space-xs border-t border-outline-variant/30 flex items-center justify-center">
-            <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-surface-container/70 border border-secondary/30 text-secondary text-label-sm font-label-sm tracking-wide shadow-[0_0_10px_rgba(222,183,255,0.15)]">
-              <span class="material-symbols-outlined text-[16px] text-secondary animate-bounce">pan_tool</span><span>Or show <strong>Open Hand</strong> gesture to quick-accept</span>
-            </div>
-          </div>
         </div>
-      </div>
 
-      <!-- Transfer Visualizer (shown during active transfer) -->
-      <div id="transfer-visualizer" class="bg-surface-container-low/80 backdrop-blur-[28px] border border-primary-container/30 rounded-2xl p-space-lg shadow-[0_0_30px_rgba(0,240,255,0.14)] specular-top relative overflow-hidden">
-        <div class="flex flex-col md:flex-row md:items-center justify-between pb-space-md border-b border-outline-variant/30 gap-space-sm">
-          <div class="flex items-center gap-space-sm">
-            <div class="w-10 h-10 rounded-xl bg-surface-container-high border border-primary-container/40 flex items-center justify-center shadow-[0_0_15px_rgba(0,240,255,0.25)]"><span class="material-symbols-outlined text-primary-container text-[22px]" style="font-variation-settings:'FILL' 1">cloud_download</span></div>
-            <div><h3 class="text-headline-sm font-headline-sm text-on-surface tracking-tight font-mono flex items-center gap-2">Live Ingest Stream<span class="px-2 py-0.5 rounded bg-primary-container/10 border border-primary-container/30 text-primary-container text-label-sm font-mono uppercase">TLS-P2P</span></h3><p class="text-body-sm text-on-surface-variant font-mono">Blake3 Hash Pipeline // Ephemeral Buffer</p></div>
-          </div>
-          <div class="flex items-center gap-2 bg-surface-container-lowest/80 px-3 py-1.5 rounded-full border border-primary-container/40 shadow-[0_0_12px_rgba(0,240,255,0.2)]">
-            <span class="material-symbols-outlined text-primary-container text-[16px] animate-spin" style="animation-duration:2s" id="transfer-spin-icon">sync</span>
-            <span class="text-label-sm font-label-sm font-mono text-primary-container font-semibold tracking-wider" id="transfer-status-label">AWAITING TRANSFER</span>
-          </div>
-        </div>
-        <!-- Progress -->
-        <div class="my-space-md p-space-md rounded-xl bg-surface-container-lowest/90 border border-outline-variant/40">
-          <div class="flex justify-between items-end mb-2">
-            <div><div class="text-label-sm font-label-sm text-on-surface-variant tracking-wider uppercase font-mono">STREAM ABSORPTION</div>
-            <div class="text-headline-lg font-headline-lg text-primary-container font-mono tracking-tight leading-none mt-1 flex items-baseline gap-2"><span id="transfer-pct">0%</span><span class="text-label-lg font-sans text-on-surface-variant font-normal">COMPLETED</span></div></div>
-            <div class="flex items-center gap-2 bg-surface-container/70 border border-outline-variant/40 px-3 py-1.5 rounded-lg">
-              <span class="text-label-sm font-label-sm text-on-surface-variant">Auto-Save</span>
-              <label class="relative inline-flex items-center cursor-pointer"><input checked class="sr-only peer" type="checkbox" id="auto-save-toggle"><div class="w-8 h-4 bg-surface-container-high peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-primary-container shadow-[0_0_8px_rgba(0,240,255,0.5)]"></div></label>
+        <!-- Transfer Visualizer (shown during active transfer) -->
+        <div id="transfer-visualizer"
+          class="bg-surface-container-low/80 backdrop-blur-[28px] border border-primary-container/30 rounded-2xl p-space-lg shadow-[0_0_30px_rgba(0,240,255,0.14)] specular-top relative overflow-hidden">
+          <div
+            class="flex flex-col md:flex-row md:items-center justify-between pb-space-md border-b border-outline-variant/30 gap-space-sm">
+            <div class="flex items-center gap-space-sm">
+              <div
+                class="w-10 h-10 rounded-xl bg-surface-container-high border border-primary-container/40 flex items-center justify-center shadow-[0_0_15px_rgba(0,240,255,0.25)]">
+                <span class="material-symbols-outlined text-primary-container text-[22px]"
+                  style="font-variation-settings:'FILL' 1">cloud_download</span>
+              </div>
+              <div>
+                <h3
+                  class="text-headline-sm font-headline-sm text-on-surface tracking-tight font-mono flex items-center gap-2">
+                  Live Ingest Stream<span
+                    class="px-2 py-0.5 rounded bg-primary-container/10 border border-primary-container/30 text-primary-container text-label-sm font-mono uppercase">TLS-P2P</span>
+                </h3>
+                <p class="text-body-sm text-on-surface-variant font-mono">Blake3 Hash Pipeline // Ephemeral Buffer</p>
+              </div>
+            </div>
+            <div
+              class="flex items-center gap-2 bg-surface-container-lowest/80 px-3 py-1.5 rounded-full border border-primary-container/40 shadow-[0_0_12px_rgba(0,240,255,0.2)]">
+              <span class="material-symbols-outlined text-primary-container text-[16px] animate-spin"
+                style="animation-duration:2s" id="transfer-spin-icon">sync</span>
+              <span class="text-label-sm font-label-sm font-mono text-primary-container font-semibold tracking-wider"
+                id="transfer-status-label">AWAITING TRANSFER</span>
             </div>
           </div>
-          <div class="relative w-full h-3 rounded-full bg-surface-container-high/80 overflow-hidden border border-outline-variant/40 p-[1px]">
-            <div class="h-full rounded-full bg-gradient-to-r from-secondary-container via-primary-container to-tertiary-container shadow-[0_0_15px_rgba(0,240,255,0.8)] relative" id="transfer-bar" style="width:0%"><div class="absolute right-0 top-0 bottom-0 w-2 bg-white shadow-[0_0_8px_#ffffff] animate-pulse"></div></div>
-          </div>
-          <!-- Stream text -->
-          <div class="mt-3 h-8 w-full overflow-hidden rounded bg-surface-container-low/50 relative border border-outline-variant/20 flex items-center">
-            <div class="flex items-center gap-1 w-[200%] animate-stream-flow opacity-70">
-              <span class="font-mono text-[10px] text-primary-container whitespace-nowrap tracking-widest">[AWAITING] ▰▰▰▰ ENCRYPTED_STREAM ▰▰▰▰ [AES-GCM] ▰▰▰▰ [BLAKE3_SYNC] ▰▰▰▰ [ZK_VERIFY] ▰▰▰▰ [INDEXEDDB_WRITE] ▰▰▰▰ [RX_STREAM]</span>
-              <span class="font-mono text-[10px] text-primary-container whitespace-nowrap tracking-widest">[AWAITING] ▰▰▰▰ ENCRYPTED_STREAM ▰▰▰▰ [AES-GCM] ▰▰▰▰ [BLAKE3_SYNC] ▰▰▰▰ [ZK_VERIFY] ▰▰▰▰ [INDEXEDDB_WRITE] ▰▰▰▰ [RX_STREAM]</span>
+          <!-- Progress -->
+          <div
+            class="my-space-md p-space-md rounded-xl bg-surface-container-lowest/90 border border-outline-variant/40">
+            <div class="flex justify-between items-end mb-2">
+              <div>
+                <div class="text-label-sm font-label-sm text-on-surface-variant tracking-wider uppercase font-mono">
+                  STREAM ABSORPTION</div>
+                <div
+                  class="text-headline-lg font-headline-lg text-primary-container font-mono tracking-tight leading-none mt-1 flex items-baseline gap-2">
+                  <span id="transfer-pct">0%</span><span
+                    class="text-label-lg font-sans text-on-surface-variant font-normal">COMPLETED</span>
+                </div>
+              </div>
+              <div
+                class="flex items-center gap-2 bg-surface-container/70 border border-outline-variant/40 px-3 py-1.5 rounded-lg">
+                <span class="text-label-sm font-label-sm text-on-surface-variant">Auto-Save</span>
+                <label class="relative inline-flex items-center cursor-pointer"><input checked class="sr-only peer"
+                    type="checkbox" id="auto-save-toggle">
+                  <div
+                    class="w-8 h-4 bg-surface-container-high peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-primary-container shadow-[0_0_8px_rgba(0,240,255,0.5)]">
+                  </div>
+                </label>
+              </div>
             </div>
-            <div class="absolute inset-y-0 left-0 w-8 bg-gradient-to-r from-surface-container-lowest to-transparent pointer-events-none"></div>
-            <div class="absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-surface-container-lowest to-transparent pointer-events-none"></div>
+            <div
+              class="relative w-full h-3 rounded-full bg-surface-container-high/80 overflow-hidden border border-outline-variant/40 p-[1px]">
+              <div
+                class="h-full rounded-full bg-gradient-to-r from-secondary-container via-primary-container to-tertiary-container shadow-[0_0_15px_rgba(0,240,255,0.8)] relative"
+                id="transfer-bar" style="width:0%">
+                <div class="absolute right-0 top-0 bottom-0 w-2 bg-white shadow-[0_0_8px_#ffffff] animate-pulse"></div>
+              </div>
+            </div>
+            <!-- Stream text -->
+            <div
+              class="mt-3 h-8 w-full overflow-hidden rounded bg-surface-container-low/50 relative border border-outline-variant/20 flex items-center">
+              <div class="flex items-center gap-1 w-[200%] animate-stream-flow opacity-70">
+                <span class="font-mono text-[10px] text-primary-container whitespace-nowrap tracking-widest">[AWAITING]
+                  ▰▰▰▰ ENCRYPTED_STREAM ▰▰▰▰ [AES-GCM] ▰▰▰▰ [BLAKE3_SYNC] ▰▰▰▰ [ZK_VERIFY] ▰▰▰▰ [INDEXEDDB_WRITE] ▰▰▰▰
+                  [RX_STREAM]</span>
+                <span class="font-mono text-[10px] text-primary-container whitespace-nowrap tracking-widest">[AWAITING]
+                  ▰▰▰▰ ENCRYPTED_STREAM ▰▰▰▰ [AES-GCM] ▰▰▰▰ [BLAKE3_SYNC] ▰▰▰▰ [ZK_VERIFY] ▰▰▰▰ [INDEXEDDB_WRITE] ▰▰▰▰
+                  [RX_STREAM]</span>
+              </div>
+              <div
+                class="absolute inset-y-0 left-0 w-8 bg-gradient-to-r from-surface-container-lowest to-transparent pointer-events-none">
+              </div>
+              <div
+                class="absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-surface-container-lowest to-transparent pointer-events-none">
+              </div>
+            </div>
+          </div>
+          <!-- Metrics -->
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-space-sm mb-space-md">
+            <div class="bg-surface-container-lowest/80 border border-outline-variant/40 rounded-xl p-space-sm"><span
+                class="text-label-sm font-label-sm text-on-surface-variant flex items-center gap-1 mb-1 font-mono"><span
+                  class="material-symbols-outlined text-[14px] text-primary-container">speed</span>SPEED</span>
+              <div
+                class="text-headline-sm font-headline-sm font-mono text-primary-container drop-shadow-[0_0_10px_rgba(0,240,255,0.4)]">
+                <span id="transfer-speed">--</span> <span
+                  class="text-label-md font-sans text-on-surface-variant font-normal">Mbps</span>
+              </div>
+            </div>
+            <div class="bg-surface-container-lowest/80 border border-outline-variant/40 rounded-xl p-space-sm"><span
+                class="text-label-sm font-label-sm text-on-surface-variant flex items-center gap-1 mb-1 font-mono"><span
+                  class="material-symbols-outlined text-[14px] text-secondary">data_usage</span>TRANSFERRED</span>
+              <div class="text-headline-sm font-headline-sm font-mono text-on-surface"><span
+                  id="transfer-received">0</span> <span
+                  class="text-label-md font-sans text-on-surface-variant font-normal">/ <span
+                    id="transfer-total">--</span></span></div>
+            </div>
+            <div class="bg-surface-container-lowest/80 border border-outline-variant/40 rounded-xl p-space-sm"><span
+                class="text-label-sm font-label-sm text-on-surface-variant flex items-center gap-1 mb-1 font-mono"><span
+                  class="material-symbols-outlined text-[14px] text-tertiary-container">memory</span>BUFFER MODE</span>
+              <div class="text-body-md font-body-md font-mono text-tertiary font-semibold pt-0.5">RAM Sandbox</div><span
+                class="text-[11px] text-on-surface-variant font-mono block leading-tight">Zero Disk Footprint</span>
+            </div>
+            <div class="bg-surface-container-lowest/80 border border-outline-variant/40 rounded-xl p-space-sm"><span
+                class="text-label-sm font-label-sm text-on-surface-variant flex items-center gap-1 mb-1 font-mono"><span
+                  class="material-symbols-outlined text-[14px] text-primary-container">timer</span>TIME REMAINING</span>
+              <div class="text-headline-sm font-headline-sm font-mono text-secondary"><span id="transfer-eta">--</span>
+                <span class="text-label-md font-sans text-on-surface-variant font-normal">ETA</span>
+              </div>
+            </div>
+          </div>
+          <!-- Footer -->
+          <div
+            class="bg-surface-container-lowest/90 border border-primary-container/20 rounded-xl p-space-sm flex flex-col sm:flex-row items-center justify-between gap-space-sm">
+            <div class="flex items-center gap-2 text-on-surface-variant text-body-sm"><span
+                class="material-symbols-outlined text-tertiary-container text-[18px]">verified_user</span><span>Blake3
+                Hash: <span class="text-on-surface font-mono text-xs" id="transfer-hash">awaiting...</span></span></div>
+            <div class="flex items-center gap-2">
+              <button
+                class="px-3 py-1.5 rounded-lg bg-surface-container border border-primary-container/40 text-primary-container text-label-sm font-mono hover:bg-primary-container/10 transition-colors flex items-center gap-1"
+                id="save-dest-btn" type="button"><span
+                  class="material-symbols-outlined text-[16px]">save</span><span>Manual Save Destination</span></button>
+              <span
+                class="hidden md:inline-flex items-center gap-1 px-2.5 py-1 rounded bg-tertiary-container/10 border border-tertiary-container/30 text-tertiary-container text-[11px] font-mono"><span
+                  class="w-1.5 h-1.5 rounded-full bg-tertiary-container animate-ping"></span>ISOLATED RAM</span>
+            </div>
           </div>
         </div>
-        <!-- Metrics -->
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-space-sm mb-space-md">
-          <div class="bg-surface-container-lowest/80 border border-outline-variant/40 rounded-xl p-space-sm"><span class="text-label-sm font-label-sm text-on-surface-variant flex items-center gap-1 mb-1 font-mono"><span class="material-symbols-outlined text-[14px] text-primary-container">speed</span>SPEED</span><div class="text-headline-sm font-headline-sm font-mono text-primary-container drop-shadow-[0_0_10px_rgba(0,240,255,0.4)]"><span id="transfer-speed">--</span> <span class="text-label-md font-sans text-on-surface-variant font-normal">Mbps</span></div></div>
-          <div class="bg-surface-container-lowest/80 border border-outline-variant/40 rounded-xl p-space-sm"><span class="text-label-sm font-label-sm text-on-surface-variant flex items-center gap-1 mb-1 font-mono"><span class="material-symbols-outlined text-[14px] text-secondary">data_usage</span>TRANSFERRED</span><div class="text-headline-sm font-headline-sm font-mono text-on-surface"><span id="transfer-received">0</span> <span class="text-label-md font-sans text-on-surface-variant font-normal">/ <span id="transfer-total">--</span></span></div></div>
-          <div class="bg-surface-container-lowest/80 border border-outline-variant/40 rounded-xl p-space-sm"><span class="text-label-sm font-label-sm text-on-surface-variant flex items-center gap-1 mb-1 font-mono"><span class="material-symbols-outlined text-[14px] text-tertiary-container">memory</span>BUFFER MODE</span><div class="text-body-md font-body-md font-mono text-tertiary font-semibold pt-0.5">RAM Sandbox</div><span class="text-[11px] text-on-surface-variant font-mono block leading-tight">Zero Disk Footprint</span></div>
-          <div class="bg-surface-container-lowest/80 border border-outline-variant/40 rounded-xl p-space-sm"><span class="text-label-sm font-label-sm text-on-surface-variant flex items-center gap-1 mb-1 font-mono"><span class="material-symbols-outlined text-[14px] text-primary-container">timer</span>TIME REMAINING</span><div class="text-headline-sm font-headline-sm font-mono text-secondary"><span id="transfer-eta">--</span> <span class="text-label-md font-sans text-on-surface-variant font-normal">ETA</span></div></div>
-        </div>
-        <!-- Footer -->
-        <div class="bg-surface-container-lowest/90 border border-primary-container/20 rounded-xl p-space-sm flex flex-col sm:flex-row items-center justify-between gap-space-sm">
-          <div class="flex items-center gap-2 text-on-surface-variant text-body-sm"><span class="material-symbols-outlined text-tertiary-container text-[18px]">verified_user</span><span>Blake3 Hash: <span class="text-on-surface font-mono text-xs" id="transfer-hash">awaiting...</span></span></div>
-          <div class="flex items-center gap-2">
-            <button class="px-3 py-1.5 rounded-lg bg-surface-container border border-primary-container/40 text-primary-container text-label-sm font-mono hover:bg-primary-container/10 transition-colors flex items-center gap-1" id="save-dest-btn" type="button"><span class="material-symbols-outlined text-[16px]">save</span><span>Manual Save Destination</span></button>
-            <span class="hidden md:inline-flex items-center gap-1 px-2.5 py-1 rounded bg-tertiary-container/10 border border-tertiary-container/30 text-tertiary-container text-[11px] font-mono"><span class="w-1.5 h-1.5 rounded-full bg-tertiary-container animate-ping"></span>ISOLATED RAM</span>
+
+        <!-- Telemetry strip -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-space-sm">
+          <div
+            class="bg-surface-container-lowest/70 backdrop-blur-md border border-outline-variant/30 rounded-xl p-space-sm flex items-center gap-3">
+            <span class="material-symbols-outlined text-primary-container text-[20px]">hub</span>
+            <div>
+              <div class="text-label-sm font-label-sm text-on-surface-variant font-mono">PEER TOPOLOGY</div>
+              <div class="text-body-sm font-body-sm text-on-surface font-mono font-medium">Wi-Fi Aware P2P Link</div>
+            </div>
+          </div>
+          <div
+            class="bg-surface-container-lowest/70 backdrop-blur-md border border-outline-variant/30 rounded-xl p-space-sm flex items-center gap-3">
+            <span class="material-symbols-outlined text-tertiary-container text-[20px]">graphic_eq</span>
+            <div>
+              <div class="text-label-sm font-label-sm text-on-surface-variant font-mono">NOISE FLOOR</div>
+              <div class="text-body-sm font-body-sm text-on-surface font-mono font-medium">-94 dBm (Ultra Pristine)
+              </div>
+            </div>
+          </div>
+          <div
+            class="bg-surface-container-lowest/70 backdrop-blur-md border border-outline-variant/30 rounded-xl p-space-sm flex items-center gap-3">
+            <span class="material-symbols-outlined text-secondary text-[20px]">lock</span>
+            <div>
+              <div class="text-label-sm font-label-sm text-on-surface-variant font-mono">ENCRYPTION</div>
+              <div class="text-body-sm font-body-sm text-on-surface font-mono font-medium">AES-256-GCM + ZK-Proof</div>
+            </div>
           </div>
         </div>
-      </div>
-
-      <!-- Telemetry strip -->
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-space-sm">
-        <div class="bg-surface-container-lowest/70 backdrop-blur-md border border-outline-variant/30 rounded-xl p-space-sm flex items-center gap-3"><span class="material-symbols-outlined text-primary-container text-[20px]">hub</span><div><div class="text-label-sm font-label-sm text-on-surface-variant font-mono">PEER TOPOLOGY</div><div class="text-body-sm font-body-sm text-on-surface font-mono font-medium">Wi-Fi Aware P2P Link</div></div></div>
-        <div class="bg-surface-container-lowest/70 backdrop-blur-md border border-outline-variant/30 rounded-xl p-space-sm flex items-center gap-3"><span class="material-symbols-outlined text-tertiary-container text-[20px]">graphic_eq</span><div><div class="text-label-sm font-label-sm text-on-surface-variant font-mono">NOISE FLOOR</div><div class="text-body-sm font-body-sm text-on-surface font-mono font-medium">-94 dBm (Ultra Pristine)</div></div></div>
-        <div class="bg-surface-container-lowest/70 backdrop-blur-md border border-outline-variant/30 rounded-xl p-space-sm flex items-center gap-3"><span class="material-symbols-outlined text-secondary text-[20px]">lock</span><div><div class="text-label-sm font-label-sm text-on-surface-variant font-mono">ENCRYPTION</div><div class="text-body-sm font-body-sm text-on-surface font-mono font-medium">AES-256-GCM + ZK-Proof</div></div></div>
-      </div>
-    </section>
-  </div>
-</main>
-
-<!-- FOOTER -->
-<footer class="bg-surface-container-lowest/95 backdrop-blur-2xl docked full-width bottom w-full border-t border-outline-variant/30 shadow-[0_-4px_24px_rgba(0,0,0,0.7)] z-40 mt-space-xl">
-  <div class="border-b border-outline-variant/20 px-gutter-desktop py-2 max-w-[1600px] mx-auto flex flex-wrap items-center justify-between text-label-sm font-mono text-on-surface-variant gap-2">
-    <div class="flex items-center gap-4"><span class="flex items-center gap-1.5 text-tertiary-container font-semibold"><span class="w-2 h-2 rounded-full bg-tertiary-container shadow-[0_0_8px_rgba(0,249,133,0.8)] animate-pulse"></span>Connection: Active</span><span class="text-outline-variant">•</span><span>Encryption: <strong class="text-on-surface">AES-256-GCM</strong></span></div>
-    <div class="flex items-center gap-3"><span class="px-2 py-0.5 rounded bg-surface-container border border-outline-variant/40 text-[10px] text-primary-container">End-to-End Encrypted</span></div>
-  </div>
-  <div class="flex flex-col md:flex-row justify-between items-center w-full px-gutter-desktop py-space-md max-w-[1600px] mx-auto gap-space-md">
-    <div class="flex flex-col sm:flex-row items-center gap-space-sm"><span class="text-headline-sm font-headline-sm font-bold text-primary-container drop-shadow-[0_0_8px_rgba(0,240,255,0.4)]">AirIsDrop</span><span class="hidden sm:inline text-outline-variant">|</span><span class="text-body-sm font-body-sm text-on-surface-variant text-center sm:text-left">© 2026 AirIsDrop. Secure peer-to-peer file transfer.</span></div>
-    <div class="flex flex-wrap justify-center items-center gap-x-6 gap-y-2 text-label-sm font-label-sm">
-      <a class="text-primary-container font-semibold hover:underline transition-colors" href="privacy.html">Privacy</a>
-      <a class="text-on-surface-variant hover:text-primary-container transition-colors duration-200" href="privacy.html">Security</a>
-      <a class="text-on-surface-variant hover:text-primary-container transition-colors duration-200" href="terms.html">Terms</a>
+      </section>
     </div>
-  </div>
-</footer>
+  </main>
 
-<div id="toast-root" aria-live="polite" aria-atomic="true"></div>
+  <!-- FOOTER -->
+  <footer
+    class="bg-surface-container-lowest/95 backdrop-blur-2xl docked full-width bottom w-full border-t border-outline-variant/30 shadow-[0_-4px_24px_rgba(0,0,0,0.7)] z-40 mt-space-xl">
+    <div
+      class="border-b border-outline-variant/20 px-gutter-desktop py-2 max-w-[1600px] mx-auto flex flex-wrap items-center justify-between text-label-sm font-mono text-on-surface-variant gap-2">
+      <div class="flex items-center gap-4"><span
+          class="flex items-center gap-1.5 text-tertiary-container font-semibold"><span
+            class="w-2 h-2 rounded-full bg-tertiary-container shadow-[0_0_8px_rgba(0,249,133,0.8)] animate-pulse"></span>Connection:
+          Active</span><span class="text-outline-variant">•</span><span>Encryption: <strong
+            class="text-on-surface">AES-256-GCM</strong></span></div>
+      <div class="flex items-center gap-3"><span
+          class="px-2 py-0.5 rounded bg-surface-container border border-outline-variant/40 text-[10px] text-primary-container">End-to-End
+          Encrypted</span></div>
+    </div>
+    <div
+      class="flex flex-col md:flex-row justify-between items-center w-full px-gutter-desktop py-space-md max-w-[1600px] mx-auto gap-space-md">
+      <div class="flex flex-col sm:flex-row items-center gap-space-sm"><span
+          class="text-headline-sm font-headline-sm font-bold text-primary-container drop-shadow-[0_0_8px_rgba(0,240,255,0.4)]">AirIsDrop</span><span
+          class="hidden sm:inline text-outline-variant">|</span><span
+          class="text-body-sm font-body-sm text-on-surface-variant text-center sm:text-left">© 2026 AirIsDrop. Secure
+          peer-to-peer file transfer.</span></div>
+      <div class="flex flex-wrap justify-center items-center gap-x-6 gap-y-2 text-label-sm font-label-sm">
+        <a class="text-primary-container font-semibold hover:underline transition-colors"
+          href="privacy.html">Privacy</a>
+        <a class="text-on-surface-variant hover:text-primary-container transition-colors duration-200"
+          href="privacy.html">Security</a>
+        <a class="text-on-surface-variant hover:text-primary-container transition-colors duration-200"
+          href="terms.html">Terms</a>
+      </div>
+    </div>
+  </footer>
 
-<script src="js/brand-logo.js" defer></script>
-<script src="js/auth.js"></script>
-<script src="js/e2e-crypto.js"></script>
-<script src="js/signaling-init.js"></script>
-<script src="js/p2p-encrypted.js"></script>
-<script src="js/file-decrypt.js"></script>
-<!-- Camera-only WebRTC listener (ultrasonic retired) -->
-<script src="js/ux-engine.js"></script>
-<script src="js/trusted-senders.js"></script>
-<script src="js/hand-fsm.js"></script>
-<script src="js/hand-tracking.js"></script>
-<script src="js/receiver-handshake-v6.js"></script>
-<!-- v6 Modules -->
-<script src="js/floating-capsule-v6.js"></script>
-<script src="js/camera-switch-v6.js"></script>
-<!-- ultrasonic-radar retired -->
-<script src="js/app.v8.js" defer></script>
-<script src="js/user-profile.js" defer></script><script>
-'use strict';
-document.addEventListener('DOMContentLoaded', () => {
-  /* — Populate nav user — */
-  const st = window.AppState;
-  if(st && st.user){
-    const name = st.user.username || st.user.email?.split('@')[0] || 'Operator';
-    const el = document.getElementById('rx-nav-user');
-    if(el) el.textContent = name;
-  }
-  /* — Assign random node ID — */
-  const nodeId = Math.floor(1000 + Math.random()*9000);
-  const rxNodeEl = document.getElementById('rx-node-id');
-  if(rxNodeEl) rxNodeEl.textContent = String(nodeId);
-  const rxFreqEl = document.getElementById('rx-freq');
-  if(rxFreqEl) rxFreqEl.textContent = '19.2 kHz';
-  const radarFreqEl = document.getElementById('radar-freq-display');
-  if (radarFreqEl) radarFreqEl.textContent = 'CAMERA-ONLY WEBRTC';
+  <div id="toast-root" aria-live="polite" aria-atomic="true"></div>
 
-  /* — Camera-only WebRTC discovery (ultrasonic listener retired) — */
-
-  /* — Incoming request display — */
-  function showIncomingRequest({sessionId, nodeId: senderNodeId, filename, size, mimeType, withinProximity, distanceMeters}){
-    const panel = document.getElementById('incoming-request-panel');
-    if(!panel) return;
-    panel.classList.remove('hidden');
-    const nameEl = document.getElementById('incoming-node-name');
-    if(nameEl) nameEl.textContent = `Node #${senderNodeId}`;
-    const fileEl = document.getElementById('incoming-filename');
-    if(fileEl) fileEl.textContent = filename || 'incoming_payload';
-    const sizeEl = document.getElementById('incoming-filesize');
-    if(sizeEl) sizeEl.textContent = size || '--';
-
-    // Proximity indicator
-    const distEl = document.getElementById('incoming-distance');
-    if (distEl) {
-      if (distanceMeters !== null && distanceMeters !== undefined) {
-        distEl.textContent = `${distanceMeters.toFixed(1)} m away`;
-        distEl.className = withinProximity
-          ? 'text-tertiary-container font-semibold'
-          : 'text-yellow-400 font-semibold';
-      } else {
-        distEl.textContent = '< 10 m (proximity unverified)';
-        distEl.className = 'text-outline font-semibold';
+  <script src="js/brand-logo.js" defer></script>
+  <script src="js/auth.js"></script>
+  <script src="js/e2e-crypto.js"></script>
+  <script src="js/signaling-init.js"></script>
+  <script src="js/p2p-encrypted.js"></script>
+  <script src="js/file-decrypt.js"></script>
+  <!-- Camera-only WebRTC listener (ultrasonic retired) -->
+  <script src="js/ux-engine.js"></script>
+  <script src="js/trusted-senders.js"></script>
+  <script src="js/hand-fsm.js"></script>
+  <script src="js/hand-tracking.js"></script>
+  <script src="js/receiver-handshake-v6.js"></script>
+  <!-- v6 Modules -->
+  <script src="js/floating-capsule-v6.js"></script>
+  <script src="js/camera-switch-v6.js"></script>
+  <!-- ultrasonic-radar retired -->
+  <script src="js/app.v8.js" defer></script>
+  <script src="js/user-profile.js" defer></script>
+  <script>
+    'use strict';
+    document.addEventListener('DOMContentLoaded', () => {
+      /* — Populate nav user — */
+      const st = window.AppState;
+      if (st && st.user) {
+        const name = st.user.username || st.user.email?.split('@')[0] || 'Operator';
+        const el = document.getElementById('rx-nav-user');
+        if (el) el.textContent = name;
       }
-    }
+      /* — Assign random node ID — */
+      const nodeId = Math.floor(1000 + Math.random() * 9000);
+      const rxNodeEl = document.getElementById('rx-node-id');
+      if (rxNodeEl) rxNodeEl.textContent = String(nodeId);
+      const rxFreqEl = document.getElementById('rx-freq');
+      if (rxFreqEl) rxFreqEl.textContent = '19.2 kHz';
+      const radarFreqEl = document.getElementById('radar-freq-display');
+      if (radarFreqEl) radarFreqEl.textContent = '19,200 Hz ACTIVE';
 
-    // File detail panel — update mime type display
-    const hashEl = document.getElementById('transfer-hash');
-    if (hashEl && mimeType) hashEl.textContent = mimeType;
+      /* — Start ultrasonic listener if available — */
+      // FIX: Do NOT auto-start the microphone listener on page load.
+      // The old code called ult.init().then(()=>ult.startListening()) unconditionally,
+      // which (1) opened the mic immediately without a user gesture (browser may block it),
+      // and (2) connected analyser → destination, routing mic audio to speakers and causing
+      // the audible continuous noise the user heard.
+      // We store the instance for later activation only (started after the user interacts
+      // with the page and explicitly by pollIncomingTransfer when needed).
+      /* — Camera-only WebRTC discovery (ultrasonic listener retired) — */
 
-    // G3 FIX: Show PRO badge when sender is on PRO with an active window
-    const isProWin = !!(window._activeIsProWindow);
-    let proBadge = document.getElementById('incoming-pro-badge');
-    if (isProWin) {
-      if (!proBadge) {
-        proBadge = document.createElement('div');
-        proBadge.id = 'incoming-pro-badge';
-        proBadge.className = 'flex items-center gap-1.5 px-2 py-1 rounded-full bg-purple-500/15 border border-purple-400/50 text-purple-200 text-xs font-bold tracking-wide';
-        proBadge.textContent = '';
-        const proIcon = document.createElement('span');
-        proIcon.className = 'material-symbols-outlined text-[13px] text-purple-400';
-        proIcon.textContent = 'workspace_premium';
-        const proText = document.createElement('span');
-        proText.textContent = 'PRO — Multi-Receiver Window Active';
-        proBadge.appendChild(proIcon);
-        proBadge.appendChild(proText);
+      /* — Incoming request display — */
+      function showIncomingRequest({ sessionId, nodeId: senderNodeId, filename, size, mimeType, withinProximity, distanceMeters }) {
         const panel = document.getElementById('incoming-request-panel');
-        const actionsDiv = panel?.querySelector('.flex.flex-col.sm\\:flex-row.gap-3');
-        if (actionsDiv) actionsDiv.parentNode.insertBefore(proBadge, actionsDiv);
+        if (!panel) return;
+        panel.classList.remove('hidden');
+        const nameEl = document.getElementById('incoming-node-name');
+        if (nameEl) nameEl.textContent = `Node #${senderNodeId}`;
+        const fileEl = document.getElementById('incoming-filename');
+        if (fileEl) fileEl.textContent = filename || 'incoming_payload';
+        const sizeEl = document.getElementById('incoming-filesize');
+        if (sizeEl) sizeEl.textContent = size || '--';
+
+        // Proximity indicator
+        const distEl = document.getElementById('incoming-distance');
+        if (distEl) {
+          if (distanceMeters !== null && distanceMeters !== undefined) {
+            distEl.textContent = `${distanceMeters.toFixed(1)} m away`;
+            distEl.className = withinProximity
+              ? 'text-tertiary-container font-semibold'
+              : 'text-yellow-400 font-semibold';
+          } else {
+            distEl.textContent = '< 10 m (proximity unverified)';
+            distEl.className = 'text-outline font-semibold';
+          }
+        }
+
+        // File detail panel — update mime type display
+        const hashEl = document.getElementById('transfer-hash');
+        if (hashEl && mimeType) hashEl.textContent = mimeType;
+
+        // G3 FIX: Show PRO badge when sender is on PRO with an active window
+        const isProWin = !!(window._activeIsProWindow);
+        let proBadge = document.getElementById('incoming-pro-badge');
+        if (isProWin) {
+          if (!proBadge) {
+            proBadge = document.createElement('div');
+            proBadge.id = 'incoming-pro-badge';
+            proBadge.className = 'flex items-center gap-1.5 px-2 py-1 rounded-full bg-purple-500/15 border border-purple-400/50 text-purple-200 text-xs font-bold tracking-wide';
+            proBadge.textContent = '';
+            const proIcon = document.createElement('span');
+            proIcon.className = 'material-symbols-outlined text-[13px] text-purple-400';
+            proIcon.textContent = 'workspace_premium';
+            const proText = document.createElement('span');
+            proText.textContent = 'PRO — Multi-Receiver Window Active';
+            proBadge.appendChild(proIcon);
+            proBadge.appendChild(proText);
+            const panel = document.getElementById('incoming-request-panel');
+            const actionsDiv = panel?.querySelector('.flex.flex-col.sm\\:flex-row.gap-3');
+            if (actionsDiv) actionsDiv.parentNode.insertBefore(proBadge, actionsDiv);
+          }
+        } else if (proBadge) {
+          proBadge.remove();
+        }
+
+        // Proximity warning if outside 10 m
+        if (withinProximity === false) {
+          const statusEl = document.getElementById('transfer-status-label');
+          if (statusEl) statusEl.textContent = '⚠️ SENDER OUT OF RANGE (> 10 m)';
+          window.showToast?.('Sender is more than 10 m away — move closer to receive', 'warning', 6000);
+        }
       }
-    } else if (proBadge) {
-      proBadge.remove();
-    }
 
-    // Proximity warning if outside 10 m
-    if (withinProximity === false) {
-      const statusEl = document.getElementById('transfer-status-label');
-      if (statusEl) statusEl.textContent = '⚠️ SENDER OUT OF RANGE (> 10 m)';
-      window.showToast?.('Sender is more than 10 m away — move closer to receive', 'warning', 6000);
-    }
-  }
+      /* — Start receiver camera in listening mode — */
+      let rxVideo = document.getElementById("rx-video");
+      let rxCanvas = document.getElementById("rx-canvas");
+      if (!rxVideo) {
+        rxVideo = Object.assign(document.createElement("video"), { id: "rx-video", className: "hidden", playsInline: true, autoplay: true, muted: true });
+        rxCanvas = Object.assign(document.createElement("canvas"), {
+          id: "rx-canvas",
+          className: "hidden",
+          // WCAG 1.3.1: provide accessible name for screen readers
+          role: "img",
+          ariaLabel: "Receiver hand gesture detection canvas — detects open-palm release gesture to accept incoming file transfer."
+        });
+        document.body.appendChild(rxVideo);
+        document.body.appendChild(rxCanvas);
+      }
+      if (window.HandTracking) {
+        window.HandTracking.startHandDetection(rxVideo, { canvas: rxCanvas }).catch(() => { });
+      }
 
-  /* — Start receiver camera in listening mode — */
-  let rxVideo = document.getElementById("rx-video");
-  let rxCanvas = document.getElementById("rx-canvas");
-  if (!rxVideo) {
-    rxVideo = Object.assign(document.createElement("video"), { id: "rx-video", className: "hidden", playsInline: true, autoplay: true, muted: true });
-    rxCanvas = Object.assign(document.createElement("canvas"), {
-      id: "rx-canvas",
-      className: "hidden",
-      // WCAG 1.3.1: provide accessible name for screen readers
-      role: "img",
-      ariaLabel: "Receiver hand gesture detection canvas — detects open-palm release gesture to accept incoming file transfer."
-    });
-    document.body.appendChild(rxVideo);
-    document.body.appendChild(rxCanvas);
-  }
-  if (window.HandTracking) {
-    window.HandTracking.startHandDetection(rxVideo, { canvas: rxCanvas }).catch(() => {});
-  }
+      /* — Continuous background polling for active GRABBED/STAGED sender payloads — */
+      // Uses /pending-grabs endpoint (proximity-aware) rather than /status.
+      window._activeStagingSessionId = null;
+      window._activeGrabWithinProximity = true; // updated per grab
 
-  /* — Continuous background polling for active GRABBED/STAGED sender payloads — */
-  // Uses /pending-grabs endpoint (proximity-aware) rather than /status.
-  window._activeStagingSessionId = null;
-  window._activeGrabWithinProximity = true; // updated per grab
-
-  // Try to get receiver's geolocation for proximity gate (skipped in Biometric-Only Mode)
-  let _rxLat = null, _rxLon = null;
-  const _rxGpsChip = document.getElementById('rx-gps-status-chip');
-  const _biometricOnlyMode = Boolean(
-    window.__AIRISDROP_BIOMETRIC_ONLY ||
-    new URLSearchParams(window.location.search).get('biometricOnly') === '1'
-  );
-  if (_biometricOnlyMode) {
-    if (_rxGpsChip) {
-      _rxGpsChip.textContent = '🖐 Biometric-Only Mode (No GPS/BLE)';
-      _rxGpsChip.classList.add('text-tertiary-container');
-      _rxGpsChip.classList.remove('text-outline');
-    }
-  } else if (navigator.geolocation) {
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        _rxLat = pos.coords.latitude;
-        _rxLon = pos.coords.longitude;
-        if (_rxGpsChip) { _rxGpsChip.textContent = '📍 Location active'; _rxGpsChip.classList.add('text-tertiary-container'); _rxGpsChip.classList.remove('text-outline'); }
-      },
-      (err) => {
-        // Surface GPS denial clearly instead of swallowing it silently
+      // Try to get receiver's geolocation for proximity gate (skipped in Biometric-Only Mode)
+      let _rxLat = null, _rxLon = null;
+      const _rxGpsChip = document.getElementById('rx-gps-status-chip');
+      const _biometricOnlyMode = Boolean(
+        window.__AIRISDROP_BIOMETRIC_ONLY ||
+        new URLSearchParams(window.location.search).get('biometricOnly') === '1'
+      );
+      if (_biometricOnlyMode) {
         if (_rxGpsChip) {
-          _rxGpsChip.textContent = err.code === 1 ? '📍 Location denied — proximity unverified' : '📍 Location unavailable';
-          _rxGpsChip.classList.add('text-yellow-400');
+          _rxGpsChip.textContent = '🖐 Biometric-Only Mode (No GPS/BLE)';
+          _rxGpsChip.classList.add('text-tertiary-container');
           _rxGpsChip.classList.remove('text-outline');
         }
-        console.info('[Receiver] Geolocation unavailable:', err.message, '— proximity gate will accept all in-range sessions');
-      },
-      { timeout: 5000, maximumAge: 30000 }
-    );
-  } else {
-    if (_rxGpsChip) { _rxGpsChip.textContent = '📍 Location not supported'; _rxGpsChip.classList.add('text-outline'); }
-  }
-
-  /**
-   * Show and tick the receiver-side PRO window countdown.
-   * Mirrors the sender's pro-countdown-panel so the receiver knows exactly
-   * how much time they have to show open palm.
-   */
-  function _startRxProCountdown(expiresAtIso) {
-    const panel   = document.getElementById('rx-pro-countdown-panel');
-    const label   = document.getElementById('rx-pro-countdown-label');
-    const bar     = document.getElementById('rx-pro-countdown-bar');
-    const sub     = document.getElementById('rx-pro-countdown-sub');
-    if (!panel) return;
-    panel.classList.remove('hidden');
-    panel.classList.add('flex');
-
-    const expiresAt = new Date(expiresAtIso).getTime();
-    const totalMs   = 60000;
-
-    // Clear any previous interval
-    if (window._rxProCountdownInterval) clearInterval(window._rxProCountdownInterval);
-
-    function tick() {
-      const remaining = Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000));
-      if (label) label.textContent = remaining + 's';
-      const pct = Math.max(0, Math.min(100, (remaining / 60) * 100));
-      if (bar) bar.style.width = pct + '%';
-      if (remaining <= 10 && bar) {
-        bar.classList.remove('bg-purple-400');
-        bar.classList.add('bg-red-400');
+      } else if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            _rxLat = pos.coords.latitude;
+            _rxLon = pos.coords.longitude;
+            if (_rxGpsChip) { _rxGpsChip.textContent = '📍 Location active'; _rxGpsChip.classList.add('text-tertiary-container'); _rxGpsChip.classList.remove('text-outline'); }
+          },
+          (err) => {
+            // Surface GPS denial clearly instead of swallowing it silently
+            if (_rxGpsChip) {
+              _rxGpsChip.textContent = err.code === 1 ? '📍 Location denied — proximity unverified' : '📍 Location unavailable';
+              _rxGpsChip.classList.add('text-yellow-400');
+              _rxGpsChip.classList.remove('text-outline');
+            }
+            console.info('[Receiver] Geolocation unavailable:', err.message, '— proximity gate will accept all in-range sessions');
+          },
+          { timeout: 5000, maximumAge: 30000 }
+        );
+      } else {
+        if (_rxGpsChip) { _rxGpsChip.textContent = '📍 Location not supported'; _rxGpsChip.classList.add('text-outline'); }
       }
-      if (sub) {
-        sub.textContent = remaining > 0
-          ? `Show open palm to accept — ${remaining}s remaining`
-          : 'Window expired — sender must grab again';
+
+      /**
+       * Show and tick the receiver-side PRO window countdown.
+       * Mirrors the sender's pro-countdown-panel so the receiver knows exactly
+       * how much time they have to show open palm.
+       */
+      function _startRxProCountdown(expiresAtIso) {
+        const panel = document.getElementById('rx-pro-countdown-panel');
+        const label = document.getElementById('rx-pro-countdown-label');
+        const bar = document.getElementById('rx-pro-countdown-bar');
+        const sub = document.getElementById('rx-pro-countdown-sub');
+        if (!panel) return;
+        panel.classList.remove('hidden');
+        panel.classList.add('flex');
+
+        const expiresAt = new Date(expiresAtIso).getTime();
+        const totalMs = 60000;
+
+        // Clear any previous interval
+        if (window._rxProCountdownInterval) clearInterval(window._rxProCountdownInterval);
+
+        function tick() {
+          const remaining = Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000));
+          if (label) label.textContent = remaining + 's';
+          const pct = Math.max(0, Math.min(100, (remaining / 60) * 100));
+          if (bar) bar.style.width = pct + '%';
+          if (remaining <= 10 && bar) {
+            bar.classList.remove('bg-purple-400');
+            bar.classList.add('bg-red-400');
+          }
+          if (sub) {
+            sub.textContent = remaining > 0
+              ? `Show open palm to accept — ${remaining}s remaining`
+              : 'Window expired — sender must grab again';
+          }
+          if (remaining <= 0) {
+            clearInterval(window._rxProCountdownInterval);
+            window._rxProCountdownInterval = null;
+            setTimeout(() => { panel.classList.add('hidden'); panel.classList.remove('flex'); }, 3000);
+          }
+        }
+        tick();
+        window._rxProCountdownInterval = setInterval(tick, 1000);
       }
-      if (remaining <= 0) {
-        clearInterval(window._rxProCountdownInterval);
-        window._rxProCountdownInterval = null;
-        setTimeout(() => { panel.classList.add('hidden'); panel.classList.remove('flex'); }, 3000);
-      }
-    }
-    tick();
-    window._rxProCountdownInterval = setInterval(tick, 1000);
-  }
 
-  async function pollIncomingTransfer() {
-    if (window._activeStagingSessionId) return;
-    const token = sessionStorage.getItem("airisdrop_token") || localStorage.getItem("airisdrop_token");
-    if (!token) return;
+      async function pollIncomingTransfer() {
+        if (window._activeStagingSessionId) return;
+        const token = sessionStorage.getItem("airisdrop_token") || localStorage.getItem("airisdrop_token");
+        if (!token) return;
 
-    try {
-      const apiBase = (window.__AIRISDROP_API_BASE || window._API_BASE || window.location.origin).replace(/\/+$/, '');
-      const params = new URLSearchParams();
-      if (_rxLat !== null) params.set('lat', _rxLat);
-      if (_rxLon !== null) params.set('lon', _rxLon);
+        try {
+          const apiBase = (window.__AIRISDROP_API_BASE || window._API_BASE || window.location.origin).replace(/\/+$/, '');
+          const params = new URLSearchParams();
+          if (_rxLat !== null) params.set('lat', _rxLat);
+          if (_rxLon !== null) params.set('lon', _rxLon);
 
-      let res = await fetch(`${apiBase}/api/v1/transfer/pending-grabs?${params}`, {
-        headers: { 'Authorization': 'Bearer ' + token }
-      });
-      if (res.status === 401 && typeof window.refreshAccessToken === 'function') {
-        const fresh = await window.refreshAccessToken().catch(() => null);
-        if (fresh) {
-          res = await fetch(`${apiBase}/api/v1/transfer/pending-grabs?${params}`, {
-            headers: { 'Authorization': 'Bearer ' + fresh }
+          let res = await fetch(`${apiBase}/api/v1/transfer/pending-grabs?${params}`, {
+            headers: { 'Authorization': 'Bearer ' + token }
           });
-        }
-      }
-      if (!res.ok) return;
-      const body = await res.json();
-      const grabs = body?.data?.grabs || [];
-
-      // Pick the first grab that is within proximity (or any grab if location unavailable)
-      const best = grabs.find(g => g.withinProximity !== false && g.status === 'GRABBED')
-                 || grabs.find(g => g.withinProximity !== false)
-                 || null;
-
-      if (best) {
-        window._activeStagingSessionId = best.stagingSessionId;
-        window._activeSenderId = String(best.senderId || 'SENDER');
-        window._activeSenderName = best.senderUsername || best.senderName || String(best.senderId || 'Sender');
-        window._activeFileName = best.fileName || 'incoming_payload';
-        window._activeFileSizeBytes = Number(best.fileSizeBytes || 0);
-        window._active2StepApproved = Boolean(window.AirIsDropTrustStore?.isTrustedSender?.(window._activeSenderId));
-        window._activeGrabWithinProximity = best.withinProximity !== false;
-        window._lastKnownGrabDistanceM = best.distanceMeters ?? null;
-        // G3 FIX: Store PRO window metadata so validateGestureAndAccept can skip 10m gate
-        window._activeSenderPlanTier    = best.senderPlanTier    || 'FREE';
-        window._activeProWindowExpiresAt = best.proWindowExpiresAt || null;
-        window._activeIsProWindow       = !!(best.isProWindow && best.proWindowExpiresAt && new Date(best.proWindowExpiresAt) > new Date());
-        // ── Show receiver-side PRO countdown if sender has an active window ──────
-        if (window._activeIsProWindow && best.proWindowExpiresAt) {
-          _startRxProCountdown(best.proWindowExpiresAt);
-        }
-        const bytes = Number(best.fileSizeBytes || 0);
-        const sizeStr = bytes >= 1048576
-          ? (bytes / 1048576).toFixed(2) + ' MB'
-          : Math.max(1, Math.round(bytes / 1024)) + ' KB';
-
-        // Scope 3: Left-side radar incoming sender & trust summary
-        const radarCard = document.getElementById('rx-radar-sender-card');
-        const radarSenderName = document.getElementById('rx-radar-sender-name');
-        const radarTrustBadge = document.getElementById('rx-radar-trust-badge');
-        const radarSummary = document.getElementById('rx-radar-payload-summary');
-        const radarHistCount = document.getElementById('rx-radar-history-count');
-        const revokeBtn = document.getElementById('rx-revoke-trust-btn');
-        const isTrusted = window._active2StepApproved;
-        if (radarCard) radarCard.classList.remove('hidden');
-        if (radarSenderName) radarSenderName.textContent = 'Sender: ' + window._activeSenderName;
-        if (radarTrustBadge) {
-          radarTrustBadge.textContent = isTrusted ? 'TRUSTED SENDER ✓' : 'FIRST-TIME (2-STEP)';
-          radarTrustBadge.className = isTrusted
-            ? 'px-2 py-0.5 rounded-full text-[10px] border border-tertiary-container/50 bg-tertiary-container/10 text-tertiary-container'
-            : 'px-2 py-0.5 rounded-full text-[10px] border border-amber-400/50 bg-amber-500/10 text-amber-200';
-        }
-        if (radarSummary) radarSummary.textContent = `${window._activeFileName} (${sizeStr}) · Session ${String(best.stagingSessionId).slice(-8)}`;
-        if (radarHistCount && window.AirIsDropTrustStore) {
-          radarHistCount.textContent = 'Saved receipts: ' + window.AirIsDropTrustStore.getReceivedHistory().length;
-        }
-        if (revokeBtn) {
-          if (isTrusted) revokeBtn.classList.remove('hidden');
-          else revokeBtn.classList.add('hidden');
-          revokeBtn.onclick = () => {
-            window.AirIsDropTrustStore?.revokeTrustedSender?.(window._activeSenderId);
-            window._active2StepApproved = false;
-            revokeBtn.classList.add('hidden');
-            if (radarTrustBadge) radarTrustBadge.textContent = 'FIRST-TIME (2-STEP)';
-            window.showToast?.('Sender trust revoked for this device', 'info');
-          };
-        }
-
-        // Explicit Sender Attribution + OK Confirmation gate before decrypt/download
-        const twoStepPanel = document.getElementById('rx-two-step-panel');
-        const twoStepDetails = document.getElementById('rx-2step-details');
-        const twoStepRef = document.getElementById('rx-2step-session-ref');
-        const confirm2StepBtn = document.getElementById('rx-confirm-2step-btn');
-        if (twoStepPanel) {
-          twoStepPanel.classList.remove('hidden');
-          if (twoStepRef) twoStepRef.textContent = 'Session ' + String(best.stagingSessionId).slice(-8);
-          if (twoStepDetails) twoStepDetails.textContent = `Sender "${window._activeSenderName}" wants to send "${window._activeFileName}" (${sizeStr}). Verify your hand and click OK to decrypt & save locally.`;
-          if (confirm2StepBtn) {
-            confirm2StepBtn.textContent = 'OK — Verify Hand & Decrypt';
-            confirm2StepBtn.onclick = async () => {
-              const trustCb = document.getElementById('rx-trust-sender-checkbox');
-              if (trustCb && trustCb.checked) {
-                window.AirIsDropTrustStore?.trustSender?.(window._activeSenderId, window._activeSenderName);
-                if (radarTrustBadge) radarTrustBadge.textContent = 'TRUSTED SENDER ✓';
-                if (revokeBtn) revokeBtn.classList.remove('hidden');
-              }
-              window._active2StepApproved = true;
-              twoStepPanel.classList.add('hidden');
-              window.showToast?.('OK confirmed — verifying 21-point hand match for decrypt', 'success');
-              await performUngrab(window._pendingGestureDetail || null);
-            };
-          }
-        }
-        showIncomingRequest({
-          sessionId:       best.stagingSessionId,
-          nodeId:          String(best.senderId || 'SENDER').slice(0, 10),
-          filename:        best.fileName || 'incoming_payload',
-          size:            sizeStr,
-          mimeType:        best.mimeType,
-          withinProximity: best.withinProximity,
-          distanceMeters:  best.distanceMeters,
-        });
-        const statusEl = document.getElementById('radar-status-text');
-        if (statusEl) statusEl.textContent = best.status === 'GRABBED'
-          ? 'SENDER GRAB LOCKED — SHOW OPEN PALM'
-          : 'INCOMING BIOMETRIC PAYLOAD DETECTED!';
-        window._rxPipelineFsm?.transition('WAITING_GESTURE', { sessionId: best.stagingSessionId });
-      }
-    } catch (pollErr) {
-      console.warn('[Receiver] Poll error (will retry):', pollErr?.message || pollErr);
-    }
-  }
-  if (typeof window.ReceiverPipelineFSM === 'function' && !window._rxPipelineFsm) {
-    window._rxPipelineFsm = new window.ReceiverPipelineFSM((nextState) => {
-      if (nextState === 'HIBERNATING') {
-        const apiBase = (window.__AIRISDROP_API_BASE || window._API_BASE || window.location.origin).replace(/\/+$/, '');
-        const token = sessionStorage.getItem('airisdrop_token') || localStorage.getItem('airisdrop_token');
-        if (token) {
-          fetch(`${apiBase}/api/v1/transfer/telemetry-event`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
-            body: JSON.stringify({ eventType: 'hibernate_wait' })
-          }).catch(() => {});
-        }
-      }
-    });
-  }
-  let _rxPollTimer = null;
-  function _scheduleRxPoll() {
-    if (_rxPollTimer) clearTimeout(_rxPollTimer);
-    const delay = window._rxPipelineFsm
-      ? window._rxPipelineFsm.getRecommendedPollMs(document.hidden)
-      : (document.hidden ? 15000 : 2000);
-    if (delay > 0) {
-      _rxPollTimer = setTimeout(async () => {
-        await pollIncomingTransfer();
-        _scheduleRxPoll();
-      }, delay);
-    }
-  }
-  pollIncomingTransfer().finally(_scheduleRxPoll);
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && !window._activeStagingSessionId) {
-      pollIncomingTransfer().finally(_scheduleRxPoll);
-    }
-  });
-  window.addEventListener('grabActive', () => {
-    window._activeStagingSessionId = null;
-    window._rxPipelineFsm?.transition('HIBERNATING');
-    pollIncomingTransfer().finally(_scheduleRxPoll);
-  });
-  window.addEventListener('pagehide', () => {
-    if (_rxPollTimer) { clearInterval(_rxPollTimer); clearTimeout(_rxPollTimer); }
-    // Camera-only teardown: stop hand-tracking video tracks and clear pending gesture state
-    try { window.HandTracking?.stopHandDetection?.(); } catch (_) {}
-    window._pendingGestureDetail = null;
-    window._pendingVerifiedPayload = null;
-  }, { once: true });
-
-  /* — Accept button — initializes P2PTransferEngineEncrypted as receiver — */
-  document.getElementById("accept-transfer-btn")?.addEventListener("click", async () => {
-    // P0-6 FIX: removed dead #pin-input fallback (PIN UI was removed; the pipeline
-    // is 100% biometric-only). Using the fallback allowed an empty-string sessionId
-    // to reach initReceiver(), producing a silent 404. Enforce that
-    // _activeStagingSessionId must be set by the poll before accepting.
-    const sessionId = window._activeStagingSessionId;
-    if (!sessionId) { window.showToast?.("No active incoming session yet", "warning"); return; }
-    const panel = document.getElementById("incoming-request-panel");
-    if (panel) panel.classList.add("hidden");
-    const statusEl = document.getElementById("transfer-status-label");
-    if (statusEl) statusEl.textContent = "INITIALIZING RECEIVER…";
-
-    if (window.P2PTransferEngineEncrypted) {
-      const engine = new window.P2PTransferEngineEncrypted();
-      window._activeP2PEngine = engine;
-      engine.onProgressUpdate = (recv, total) => {
-        const pct = total > 0 ? Math.round(recv / total * 100) : 0;
-        const pctEl = document.getElementById("transfer-pct");
-        const barEl = document.getElementById("transfer-bar");
-        if (pctEl) pctEl.textContent = pct + "%";
-        if (barEl) barEl.style.width = pct + "%";
-        if (statusEl) statusEl.textContent = "INGESTING — " + pct + "% COMPLETE";
-      };
-      engine.onComplete = () => {
-        if (statusEl) statusEl.textContent = "TRANSFER COMPLETE ✓";
-        window.showToast?.("File received and saved successfully", "success");
-        // The transfer_complete socket emit is handled inside p2p-encrypted.js
-        // _assembleAndDownload. This onComplete fires AFTER that emit, so the
-        // sender already has the confirmation. We also dispatch a window event
-        // for any listener that cares about receiver-side completion.
-        window.dispatchEvent(new CustomEvent('receiverDownloadComplete', {
-          detail: { sessionId }
-        }));
-      };
-      engine.onError = (err) => { window.showToast?.("Transfer error: " + err.message, "error"); };
-      try {
-        await engine.initReceiver(sessionId);
-        const joinRoom = () => {
-          const sock = window._signalingSocket;
-          if (!sock || !sock.connected) return false;
-          sock.emit("join_session", { sessionId, role: "receiver" });
-          // Immediately report a default SNR so the sender's range meter shows
-          // "receiver connected" rather than staying blank.
-          // If we have a real distance from /pending-grabs, convert it to SNR;
-          // otherwise use the default "close" SNR (20 dB ≈ 2m).
-          const distM  = window._lastKnownGrabDistanceM ?? null;
-          const snrEst = distM !== null ? Math.max(10, 20 - (distM - 1) * 1.3) : 20;
-          sock.emit("receiver_snr_update", { sessionId, snrDb: parseFloat(snrEst.toFixed(1)) });
-          console.log("[Receiver] Joined signaling room:", sessionId);
-          return true;
-        };
-        if (!joinRoom()) {
-          const waitSock = setInterval(() => { if (joinRoom()) clearInterval(waitSock); }, 250);
-          setTimeout(() => clearInterval(waitSock), 10000);
-        }
-        window.showToast?.("Receiver ready — waiting for sender", "info");
-      } catch (err) {
-        window.showToast?.("Failed to initialize receiver: " + err.message, "error");
-      }
-    } else {
-      window.showToast?.("P2P engine not loaded", "error");
-    }
-  });
-
-  /* — Decline button — */
-  document.getElementById('decline-transfer-btn')?.addEventListener('click', ()=>{
-    const panel = document.getElementById('incoming-request-panel');
-    if(panel) panel.classList.add('hidden');
-    const statusEl = document.getElementById('radar-status-text');
-    if(statusEl) statusEl.textContent = 'LISTENING FOR SENDER SIGNAL';
-    // P0-6 FIX: reset session lock so the poll can discover new grabs immediately
-    // without requiring a page reload. Without this the guard at the top of
-    // pollIncomingTransfer() (if window._activeStagingSessionId) return) prevents
-    // any further discovery after a decline.
-    window._activeStagingSessionId   = null;
-    window._activeIsProWindow        = false;
-    window._activeProWindowExpiresAt = null;
-    window._activeGrabWithinProximity = true;
-    if (window._rxProCountdownInterval) {
-      clearInterval(window._rxProCountdownInterval);
-      window._rxProCountdownInterval = null;
-    }
-    const proPanel = document.getElementById('rx-pro-countdown-panel');
-    if (proPanel) { proPanel.classList.add('hidden'); proPanel.classList.remove('flex'); }
-    window.showToast?.('Transfer declined','info');
-  });
-
-  /* — CULPRIT 5 FIX: PIN connect removed — 100% biometric-only UNGRAB pipeline — */
-
-  /* — Open Hand gesture quick-accept — */
-  document.getElementById('open-hand-btn')?.addEventListener('click', async ()=>{ 
-    await validateGestureAndAccept(); 
-  });
-  
-  /**
-   * When user shows open hand gesture, validate transfer prerequisites
-   * and perform UNGRAB verification before auto-accepting. If validation fails,
-   * show alert banner instead.
-   * CULPRIT 7 FIX: UNGRAB verification endpoint triggered on open hand gesture
-   *
-   * NOT TRANSFERRED FIX: If _activeStagingSessionId is null when the gesture fires
-   * (race with the 2-second poll), do an immediate forced poll and wait up to 3s
-   * before falling back to the error banner. This prevents "NOT TRANSFERRED" on
-   * devices where the receiver page just loaded or the poll hasn't completed yet.
-   */
-  async function validateGestureAndAccept(gestureDetail) {
-    // If we don't have a session yet, trigger an immediate poll and wait
-    if (!window._activeStagingSessionId) {
-      await pollIncomingTransfer();
-      // If still nothing after one forced poll, wait up to 3s for the session
-      if (!window._activeStagingSessionId) {
-        const deadline = Date.now() + 3000;
-        while (!window._activeStagingSessionId && Date.now() < deadline) {
-          await new Promise(r => setTimeout(r, 300));
-          await pollIncomingTransfer();
-        }
-      }
-    }
-
-    // If we have a session, bypass the /status call and go directly to UNGRAB
-    // The /pending-grabs poll already confirmed canReceive + proximity — no need
-    // to re-call /status which may return NO_SENDER_PAYLOAD if session is GRABBED.
-    if (window._activeStagingSessionId) {
-      // Scope 3: First-time sender requires explicit 2-step approval before UNGRAB/download
-      const trustedNow = Boolean(window.AirIsDropTrustStore?.isTrustedSender?.(window._activeSenderId));
-      if (!trustedNow && !window._active2StepApproved) {
-        window._pendingGestureDetail = gestureDetail || null;
-        const twoStepPanel = document.getElementById('rx-two-step-panel');
-        if (twoStepPanel) twoStepPanel.classList.remove('hidden');
-        window.showToast?.('First-time sender: confirm 2-step verification to download.', 'info', 5000);
-        return;
-      }
-      // G3 FIX: Skip 10m gate entirely when sender has an active PRO window.
-      // PRO multi-receiver allows downloads regardless of proximity.
-      const isActiveProWindow = !!(
-        window._activeIsProWindow &&
-        window._activeProWindowExpiresAt &&
-        new Date(window._activeProWindowExpiresAt) > new Date()
-      );
-
-      if (!isActiveProWindow) {
-        // FREE gate: block transfer if receiver is explicitly out of 10m range
-        if (window._activeGrabWithinProximity === false) {
-          window.HandTracking?.showAlertBanner?.('OUT_OF_RANGE',
-            '⚠️ You are more than 10 m from the Sender. Move closer and try again.');
-          navigator.vibrate?.(300);
-          const statusEl = document.getElementById('radar-status-text');
-          if (statusEl) statusEl.textContent = '⚠️ OUT OF RANGE — Move within 10 m';
-          return;
-        }
-      }
-      await performUngrab(gestureDetail);
-      return;
-    }
-
-    // No session found even after forced poll — show the alert banner
-    const validation = await window.HandTracking?.validateTransferStatus?.();
-    if (!validation?.canReceive) {
-      window.HandTracking?.showAlertBanner?.(validation?.status || 'ERROR', validation?.message || 'Cannot validate transfer status');
-      navigator.vibrate?.(200);
-      return;
-    }
-
-    // Transfer is ready (sender has GRABBED) — perform UNGRAB verification
-    await performUngrab(gestureDetail);
-  }
-
-  /**
-   * CULPRIT 7: Perform UNGRAB verification by sending open hand biometric to backend
-   */
-  async function performUngrab(gestureDetail) {
-    const token = sessionStorage.getItem("airisdrop_token") || localStorage.getItem("airisdrop_token");
-    const sessionId = window._activeStagingSessionId;
-    if (!sessionId) {
-      window.showToast?.("No active sender session found yet", "warning");
-      return;
-    }
-
-    try {
-      window.showToast?.("Verifying UNGRAB biometric…", "info");
-
-      const apiBase = (window.__AIRISDROP_API_BASE || window._API_BASE || window.location.origin).replace(/\/+$/, '');
-
-      // ── FIX-2: Real biometric data for UNGRAB ──────────────────────────────
-      // When performUngrab is triggered by a button click (gestureDetail is null)
-      // rather than a live handGesture event, the old code sent a hardcoded
-      // 'ungrab_verified' hash and an empty landmarks array [].  The server
-      // then ran calculateLandmarkSimilarity([], registeredOpenHand) which
-      // returns 0 and always rejected with WRONG_USER_HAND (403).
-      //
-      // Fix: when gestureDetail is absent, pull the most-recently-detected
-      // open-hand landmarks from window.HandTracking state.  If no live
-      // landmarks are available (camera not running / no hand in frame),
-      // show a clear toast and abort rather than sending junk data.
-      let ungrabHash      = gestureDetail?.hash      || null;
-      let ungrabLandmarks = gestureDetail?.landmarks || null;
-
-      if (!ungrabHash || !Array.isArray(ungrabLandmarks) || ungrabLandmarks.length !== 21) {
-        // Try to pull the last-known live landmarks from HandTracking state
-        const ht = window.HandTracking;
-        const liveLandmarks = ht?.getState?.().landmarks || ht?.HandTrackingState?.landmarks || null;
-        if (Array.isArray(liveLandmarks) && liveLandmarks.length === 21) {
-          ungrabLandmarks = liveLandmarks;
-          // Recompute hash from live landmarks so the server round-trip stays consistent
-          ungrabHash = await (async () => {
-            try {
-              const data = liveLandmarks.map(l =>
-                (l.x||0).toFixed(6) + ',' + (l.y||0).toFixed(6) + ',' + ((l.z)||0).toFixed(6)
-              ).join('|');
-              const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(data));
-              return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2,'0')).join('');
-            } catch (_) { return 'ungrab_live_fallback'; }
-          })();
-        } else {
-          // No live hand data at all — cannot perform biometric verification
-          window.showToast?.('Show your open palm to the camera before accepting.', 'warning', 5000);
-          const statusEl = document.getElementById('transfer-status-label');
-          if (statusEl) statusEl.textContent = '✋ SHOW OPEN PALM — then retry';
-          return;
-        }
-      }
-
-      window._rxPipelineFsm?.transition('STATUS_CHECK', { sessionId });
-      let challengeNonce = null;
-      try {
-        const chRes = await fetch(`${apiBase}/api/v1/transfer/biometric-challenge?sessionId=${encodeURIComponent(sessionId)}`, {
-          headers: token ? { "Authorization": "Bearer " + token } : {}
-        });
-        if (chRes.ok) {
-          const chData = await chRes.json().catch(() => ({}));
-          challengeNonce = chData.nonce || null;
-        }
-      } catch (_) {}
-
-      let response = await fetch(`${apiBase}/api/v1/transfer/ungrab`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { "Authorization": "Bearer " + token } : {})
-        },
-        body: JSON.stringify({
-          stagingSessionId: sessionId,
-          openHandHash:      ungrabHash,
-          openHandLandmarks: ungrabLandmarks,
-          releaseTransition: 'CLOSED_FIST->OPEN_PALM',
-          ...((gestureDetail?.livenessMeta || window.HandTracking?.getState?.().livenessMeta) ? { livenessMeta: gestureDetail?.livenessMeta || window.HandTracking?.getState?.().livenessMeta } : {}),
-          ...(challengeNonce ? { challengeNonce } : {})
-        })
-      });
-
-      const raw = await response.json();
-      const data = raw.data || raw;
-
-      if (response.status === 403) {
-        const errType = data.error_type || raw.error_type || '';
-        const isWrongUser   = errType === 'WRONG_USER_HAND';
-        const isNotEnrolled = errType === 'BIOMETRIC_NOT_REGISTERED';
-        const statusEl = document.getElementById('transfer-status-label');
-
-        if (isNotEnrolled) {
-          // DEADFALL B-12 FIX (receiver): dedicated not-enrolled branch with CTA
-          window.showToast?.('⚠️ Hand not enrolled. Visit Hand Registration before receiving files.', 'error', 10000);
-          if (statusEl) statusEl.textContent = 'HAND NOT ENROLLED — REGISTER FIRST';
-          // Surface a non-jarring info banner (don't auto-redirect mid-flow)
-          const existingBanner = document.getElementById('rx-biometric-enroll-banner');
-          if (!existingBanner) {
-            const rxBanner = document.createElement('div');
-            rxBanner.id = 'rx-biometric-enroll-banner';
-            rxBanner.setAttribute('role', 'alert');
-            rxBanner.className = 'fixed bottom-20 left-1/2 -translate-x-1/2 z-[9000] flex items-center gap-3 px-4 py-3 rounded-xl border border-yellow-400/60 bg-surface-container-lowest/95 text-yellow-300 text-sm backdrop-blur-xl shadow-xl max-w-sm w-[calc(100%-2rem)]';
-            const icoB = document.createElement('span');
-            icoB.className = 'material-symbols-outlined text-[20px] flex-shrink-0';
-            icoB.textContent = 'warning';
-            const textB = document.createElement('span');
-            textB.className = 'flex-1';
-            textB.textContent = 'Hand not enrolled. ';
-            const lnkB = document.createElement('a');
-            lnkB.href = 'hand-registration.html';
-            lnkB.className = 'underline font-semibold';
-            lnkB.textContent = 'Register now →';
-            textB.appendChild(lnkB);
-            rxBanner.appendChild(icoB);
-            rxBanner.appendChild(textB);
-            document.body.appendChild(rxBanner);
-            setTimeout(() => rxBanner.remove(), 12000);
-          }
-        } else if (errType === 'LOW_CONFIDENCE_POSE') {
-          window._rxPipelineFsm?.transition('UNAUTHORIZED_BIOMETRIC');
-          window.showToast?.('⚠️ Pose unclear or partially occluded — hold your open palm steady and retry.', 'warning', 7000);
-          if (statusEl) statusEl.textContent = '⚠️ LOW CONFIDENCE POSE — RETRY';
-        } else if (errType === 'SPOOF_STATIC_IMAGE_DETECTED') {
-          window._rxPipelineFsm?.transition('UNAUTHORIZED_BIOMETRIC');
-          window.showToast?.('⚠️ Static photo/spoof rejected — live hand movement required.', 'error', 8000);
-          if (statusEl) statusEl.textContent = '⚠️ SPOOF DETECTED — SHOW LIVE HAND';
-        } else if (errType === 'BIOMETRIC_INACTIVE') {
-          window._rxPipelineFsm?.transition('UNAUTHORIZED_BIOMETRIC');
-          window.showToast?.('⚠️ Biometric is inactive — please re-register your hand.', 'error', 8000);
-          if (statusEl) statusEl.textContent = '⚠️ BIOMETRIC INACTIVE — RE-REGISTER';
-        } else if (isWrongUser) {
-          window._rxPipelineFsm?.transition('UNAUTHORIZED_BIOMETRIC');
-          window.showToast?.('⚠️ No data grabbed — unauthorized biometric for your account.', 'error', 8000);
-          if (statusEl) statusEl.textContent = '⚠️ NO DATA GRABBED — UNAUTHORIZED BIOMETRIC';
-        } else {
-          window._rxPipelineFsm?.transition('UNAUTHORIZED_BIOMETRIC');
-          window.showToast?.('UNGRAB Rejected: ' + (data.message || raw.message), 'error', 8000);
-          if (statusEl) statusEl.textContent = '⚠️ BIOMETRIC MISMATCH — RETRY';
-        }
-        console.warn('[Receiver] UNGRAB biometric verification failed:', data.message || raw.message);
-        return;
-      }
-
-      if (response.status === 410 || (data.error_type || raw.error_type) === 'SESSION_EXPIRED') {
-        window._rxPipelineFsm?.transition('SESSION_EXPIRED');
-        window.showToast?.('⏱ SESSION EXPIRED — Transfer timed out before decryption unlock.', 'warning', 7000);
-        const statusEl = document.getElementById('transfer-status-label');
-        if (statusEl) statusEl.textContent = '⏱ SESSION EXPIRED — TIMED OUT';
-        window._activeStagingSessionId = null;
-        window._activeIsProWindow = false;
-        window._activeProWindowExpiresAt = null;
-        return;
-      }
-
-      if (!response.ok) {
-        window.showToast?.('UNGRAB Error: ' + (data.message || raw.message), 'error', 6000);
-        // SFTP-INVARIANT: release the held session so polling can rediscover
-        // a live sender session instead of deadlocking on this stale one.
-        window._activeStagingSessionId = null;
-        window._activeIsProWindow = false;
-        window._activeProWindowExpiresAt = null;
-        return;
-      }
-
-      window._rxPipelineFsm?.transition('DECRYPT_READY', { sessionId });
-
-      window.showToast?.('UNGRAB Verified ✓ — Transfer initiated (' + data.similarity + '% biometric match)', 'success', 5000);
-      console.log('[Receiver] UNGRAB successful:', data);
-
-      // Scope 3: Persist non-secret transfer receipt locally
-      try {
-        const hist = window.AirIsDropTrustStore?.recordReceivedTransfer?.({
-          sessionId,
-          senderId: window._activeSenderId || 'sender',
-          senderName: window._activeSenderName || 'Sender',
-          fileName: data.fileName || window._activeFileName || 'payload',
-          fileSizeBytes: data.fileSizeBytes || window._activeFileSizeBytes || 0,
-          status: data.status || 'VERIFIED',
-        });
-        const histEl = document.getElementById('rx-radar-history-count');
-        if (histEl && Array.isArray(hist)) histEl.textContent = 'Saved receipts: ' + hist.length;
-      } catch (_) {}
-
-      // ── Show file details before triggering download ────────────────────
-      const statusEl2 = document.getElementById('transfer-status-label');
-      if (statusEl2) statusEl2.textContent = 'VERIFIED ✓ — DOWNLOADING…';
-
-      // Populate confirmed file details in the panel
-      if (data.fileName) {
-        const fileEl = document.getElementById('incoming-filename');
-        if (fileEl) fileEl.textContent = data.fileName;
-      }
-      if (data.fileSizeBytes) {
-        const bytes = Number(data.fileSizeBytes);
-        const sizeStr = bytes >= 1048576
-          ? (bytes / 1048576).toFixed(2) + ' MB'
-          : Math.max(1, Math.round(bytes / 1024)) + ' KB';
-        const sizeEl = document.getElementById('incoming-filesize');
-        if (sizeEl) sizeEl.textContent = sizeStr;
-      }
-
-      // Show confirmed transfer details section
-      const confirmBanner = document.createElement('div');
-      confirmBanner.className = 'flex items-center gap-2 px-3 py-2 rounded-lg bg-green-500/10 border border-green-400/40 text-green-300 text-sm font-mono mt-2 mx-4 mb-2';
-      // XSS-SAFE: server-supplied similarity is rendered via textContent only
-      const cbIcon = document.createElement('span');
-      cbIcon.className = 'material-symbols-outlined text-[18px]';
-      cbIcon.textContent = 'verified';
-      const cbText = document.createElement('span');
-      cbText.textContent = `Receiver verified · ${String(data.similarity)}% biometric match · Downloading…`;
-      confirmBanner.appendChild(cbIcon);
-      confirmBanner.appendChild(cbText);
-      const panel2 = document.getElementById('incoming-request-panel');
-      if (panel2) panel2.querySelector('.relative')?.appendChild(confirmBanner);
-
-      // ── Explicit OK confirmation gate before E2E decrypt & download ──────
-      const sessionKeyB64 = window._receivedSessionKey
-        || window.AirIsDropFileDecrypt?.extractDekFromHash?.()
-        || null;
-      window._pendingVerifiedPayload = {
-        sessionId,
-        sessionKeyB64,
-        token,
-        verificationToken: data.verificationToken || `ok_${sessionId}`,
-        similarity: data.similarity,
-        fileName: data.fileName || window._activeFileName || 'payload',
-      };
-      const okPanel = document.getElementById('rx-confirm-ok-panel');
-      const okBtn = document.getElementById('rx-confirm-ok-btn');
-      const okDetails = document.getElementById('rx-confirm-ok-details');
-      if (okDetails) {
-        okDetails.textContent = `Verified ${String(data.similarity)}% biometric match for "${window._pendingVerifiedPayload.fileName}". Click OK to decrypt & save locally to IndexedDB (airisdrop_local_vault).`;
-      }
-      if (statusEl2) statusEl2.textContent = 'VERIFIED ✓ — CLICK OK TO DECRYPT';
-      if (okPanel) okPanel.classList.remove('hidden');
-      if (okBtn) {
-        okBtn.disabled = false;
-        okBtn.dataset.verifiedToken = window._pendingVerifiedPayload.verificationToken;
-        okBtn.onclick = async () => {
-          const pending = window._pendingVerifiedPayload;
-          if (!pending?.verificationToken) {
-            window.showToast?.('EXPLICIT_OK_REQUIRED: verify your hand first.', 'warning', 4000);
-            return;
-          }
-          window._pendingVerifiedPayload = null;
-          okBtn.disabled = true;
-          if (statusEl2) statusEl2.textContent = 'DECRYPTING LOCALLY…';
-          let usedEncryptedLink = false;
-          if (window.AirIsDropFileDecrypt && pending.sessionKeyB64) {
-            try {
-              const dlResult = await window.AirIsDropFileDecrypt.downloadFromLink(
-                pending.sessionId, pending.sessionKeyB64, { token: pending.token, verificationToken: pending.verificationToken }
-              );
-              if (dlResult.ok) {
-                usedEncryptedLink = true;
-                if (statusEl2) statusEl2.textContent = `DOWNLOAD COMPLETE ✓ — ${dlResult.fileName}`;
-                window.showToast?.(`File downloaded: ${dlResult.fileName} (${(dlResult.bytes / 1024).toFixed(1)} KB via encrypted link)`, 'success', 5000);
-                try {
-                  const sock = window._signalingSocket;
-                  if (sock && sock.connected) {
-                    sock.emit('transfer_complete', {
-                      sessionId: pending.sessionId,
-                      stats: { fileName: dlResult.fileName, fileSize: dlResult.bytes, receivedAt: new Date().toISOString() }
-                    });
-                  }
-                } catch (_) {}
-                window.dispatchEvent(new CustomEvent('encryptedLinkDownloadComplete', { detail: { sessionId: pending.sessionId } }));
-              } else if (!dlResult.fallbackToP2P) {
-                const errType = dlResult.error_type || 'DOWNLOAD_FAILED';
-                if (errType === 'SESSION_EXPIRED') {
-                  window._rxPipelineFsm?.transition('SESSION_EXPIRED');
-                  if (statusEl2) statusEl2.textContent = '⏱ SESSION EXPIRED — TIMED OUT';
-                } else if (errType === 'DECRYPT_AAD_MISMATCH') {
-                  window._rxPipelineFsm?.transition('DECRYPT_AAD_MISMATCH');
-                  if (statusEl2) statusEl2.textContent = '⚠️ DECRYPT AAD/KEY MISMATCH';
-                } else {
-                  if (statusEl2) statusEl2.textContent = 'DOWNLOAD FAILED';
-                }
-                window.showToast?.(`Download failed: ${dlResult.reason}`, 'error', 8000);
-                if (panel2) panel2.classList.add('hidden');
-                return;
-              } else if (dlResult.error_type === 'STAGING_UNAVAILABLE') {
-                window.showToast?.('Encrypted staging unavailable — falling back to P2P DataChannel…', 'info', 4000);
-                if (statusEl2) statusEl2.textContent = 'STAGING UNAVAILABLE — FALLING BACK TO P2P…';
-              }
-            } catch (dlErr) {
-              console.warn('[Receiver] Encrypted link download error (falling back to P2P):', dlErr.message);
-              window.showToast?.('Encrypted link error — falling back to P2P DataChannel…', 'warning', 5000);
-              if (statusEl2) statusEl2.textContent = 'STAGING ERROR — SWITCHING TO P2P…';
+          if (res.status === 401 && typeof window.refreshAccessToken === 'function') {
+            const fresh = await window.refreshAccessToken().catch(() => null);
+            if (fresh) {
+              res = await fetch(`${apiBase}/api/v1/transfer/pending-grabs?${params}`, {
+                headers: { 'Authorization': 'Bearer ' + fresh }
+              });
             }
           }
-          if (okPanel) okPanel.classList.add('hidden');
-          if (!usedEncryptedLink) {
-            setTimeout(() => {
-              if (panel2) panel2.classList.add('hidden');
-              document.getElementById('accept-transfer-btn')?.click();
-            }, 600);
-          } else {
-            setTimeout(() => { if (panel2) panel2.classList.add('hidden'); }, 1200);
+          if (!res.ok) return;
+          const body = await res.json();
+          const grabs = body?.data?.grabs || [];
+
+          // Pick the first grab that is within proximity (or any grab if location unavailable)
+          const best = grabs.find(g => g.withinProximity !== false && g.status === 'GRABBED')
+            || grabs.find(g => g.withinProximity !== false)
+            || null;
+
+          if (best) {
+            window._activeStagingSessionId = best.stagingSessionId;
+            window._activeSenderId = String(best.senderId || 'SENDER');
+            window._activeSenderName = best.senderUsername || best.senderName || String(best.senderId || 'Sender');
+            window._activeFileName = best.fileName || 'incoming_payload';
+            window._activeFileSizeBytes = Number(best.fileSizeBytes || 0);
+            window._active2StepApproved = Boolean(window.AirIsDropTrustStore?.isTrustedSender?.(window._activeSenderId));
+            window._activeGrabWithinProximity = best.withinProximity !== false;
+            window._lastKnownGrabDistanceM = best.distanceMeters ?? null;
+            // G3 FIX: Store PRO window metadata so validateGestureAndAccept can skip 10m gate
+            window._activeSenderPlanTier = best.senderPlanTier || 'FREE';
+            window._activeProWindowExpiresAt = best.proWindowExpiresAt || null;
+            window._activeIsProWindow = !!(best.isProWindow && best.proWindowExpiresAt && new Date(best.proWindowExpiresAt) > new Date());
+            // ── Show receiver-side PRO countdown if sender has an active window ──────
+            if (window._activeIsProWindow && best.proWindowExpiresAt) {
+              _startRxProCountdown(best.proWindowExpiresAt);
+            }
+            const bytes = Number(best.fileSizeBytes || 0);
+            const sizeStr = bytes >= 1048576
+              ? (bytes / 1048576).toFixed(2) + ' MB'
+              : Math.max(1, Math.round(bytes / 1024)) + ' KB';
+
+            // Scope 3: Left-side radar incoming sender & trust summary
+            const radarCard = document.getElementById('rx-radar-sender-card');
+            const radarSenderName = document.getElementById('rx-radar-sender-name');
+            const radarTrustBadge = document.getElementById('rx-radar-trust-badge');
+            const radarSummary = document.getElementById('rx-radar-payload-summary');
+            const radarHistCount = document.getElementById('rx-radar-history-count');
+            const revokeBtn = document.getElementById('rx-revoke-trust-btn');
+            const isTrusted = window._active2StepApproved;
+            if (radarCard) radarCard.classList.remove('hidden');
+            if (radarSenderName) radarSenderName.textContent = 'Sender: ' + window._activeSenderName;
+            if (radarTrustBadge) {
+              radarTrustBadge.textContent = isTrusted ? 'TRUSTED SENDER ✓' : 'FIRST-TIME (2-STEP)';
+              radarTrustBadge.className = isTrusted
+                ? 'px-2 py-0.5 rounded-full text-[10px] border border-tertiary-container/50 bg-tertiary-container/10 text-tertiary-container'
+                : 'px-2 py-0.5 rounded-full text-[10px] border border-amber-400/50 bg-amber-500/10 text-amber-200';
+            }
+            if (radarSummary) radarSummary.textContent = `${window._activeFileName} (${sizeStr}) · Session ${String(best.stagingSessionId).slice(-8)}`;
+            if (radarHistCount && window.AirIsDropTrustStore) {
+              radarHistCount.textContent = 'Saved receipts: ' + window.AirIsDropTrustStore.getReceivedHistory().length;
+            }
+            if (revokeBtn) {
+              if (isTrusted) revokeBtn.classList.remove('hidden');
+              else revokeBtn.classList.add('hidden');
+              revokeBtn.onclick = () => {
+                window.AirIsDropTrustStore?.revokeTrustedSender?.(window._activeSenderId);
+                window._active2StepApproved = false;
+                revokeBtn.classList.add('hidden');
+                if (radarTrustBadge) radarTrustBadge.textContent = 'FIRST-TIME (2-STEP)';
+                window.showToast?.('Sender trust revoked for this device', 'info');
+              };
+            }
+
+            // Explicit Sender Attribution + OK Confirmation gate before decrypt/download
+            const twoStepPanel = document.getElementById('rx-two-step-panel');
+            const twoStepDetails = document.getElementById('rx-2step-details');
+            const twoStepRef = document.getElementById('rx-2step-session-ref');
+            const confirm2StepBtn = document.getElementById('rx-confirm-2step-btn');
+            if (twoStepPanel) {
+              twoStepPanel.classList.remove('hidden');
+              if (twoStepRef) twoStepRef.textContent = 'Session ' + String(best.stagingSessionId).slice(-8);
+              if (twoStepDetails) twoStepDetails.textContent = `Sender "${window._activeSenderName}" wants to send "${window._activeFileName}" (${sizeStr}). Verify your hand and click OK to decrypt & save locally.`;
+              if (confirm2StepBtn) {
+                confirm2StepBtn.textContent = 'OK — Verify Hand & Decrypt';
+                confirm2StepBtn.onclick = async () => {
+                  const trustCb = document.getElementById('rx-trust-sender-checkbox');
+                  if (trustCb && trustCb.checked) {
+                    window.AirIsDropTrustStore?.trustSender?.(window._activeSenderId, window._activeSenderName);
+                    if (radarTrustBadge) radarTrustBadge.textContent = 'TRUSTED SENDER ✓';
+                    if (revokeBtn) revokeBtn.classList.remove('hidden');
+                  }
+                  window._active2StepApproved = true;
+                  twoStepPanel.classList.add('hidden');
+                  window.showToast?.('OK confirmed — verifying 21-point hand match for decrypt', 'success');
+                  await performUngrab(window._pendingGestureDetail || null);
+                };
+              }
+            }
+            showIncomingRequest({
+              sessionId: best.stagingSessionId,
+              nodeId: String(best.senderId || 'SENDER').slice(0, 10),
+              filename: best.fileName || 'incoming_payload',
+              size: sizeStr,
+              mimeType: best.mimeType,
+              withinProximity: best.withinProximity,
+              distanceMeters: best.distanceMeters,
+            });
+            const statusEl = document.getElementById('radar-status-text');
+            if (statusEl) statusEl.textContent = best.status === 'GRABBED'
+              ? 'SENDER GRAB LOCKED — SHOW OPEN PALM'
+              : 'INCOMING BIOMETRIC PAYLOAD DETECTED!';
+            window._rxPipelineFsm?.transition('WAITING_GESTURE', { sessionId: best.stagingSessionId });
+          }
+        } catch (pollErr) {
+          console.warn('[Receiver] Poll error (will retry):', pollErr?.message || pollErr);
+        }
+      }
+      if (typeof window.ReceiverPipelineFSM === 'function' && !window._rxPipelineFsm) {
+        window._rxPipelineFsm = new window.ReceiverPipelineFSM((nextState) => {
+          if (nextState === 'HIBERNATING') {
+            const apiBase = (window.__AIRISDROP_API_BASE || window._API_BASE || window.location.origin).replace(/\/+$/, '');
+            const token = sessionStorage.getItem('airisdrop_token') || localStorage.getItem('airisdrop_token');
+            if (token) {
+              fetch(`${apiBase}/api/v1/transfer/telemetry-event`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+                body: JSON.stringify({ eventType: 'hibernate_wait' })
+              }).catch(() => { });
+            }
+          }
+        });
+      }
+      let _rxPollTimer = null;
+      function _scheduleRxPoll() {
+        if (_rxPollTimer) clearTimeout(_rxPollTimer);
+        const delay = window._rxPipelineFsm
+          ? window._rxPipelineFsm.getRecommendedPollMs(document.hidden)
+          : (document.hidden ? 15000 : 2000);
+        if (delay > 0) {
+          _rxPollTimer = setTimeout(async () => {
+            await pollIncomingTransfer();
+            _scheduleRxPoll();
+          }, delay);
+        }
+      }
+      pollIncomingTransfer().finally(_scheduleRxPoll);
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && !window._activeStagingSessionId) {
+          pollIncomingTransfer().finally(_scheduleRxPoll);
+        }
+      });
+      window.addEventListener('grabActive', () => {
+        window._activeStagingSessionId = null;
+        window._rxPipelineFsm?.transition('HIBERNATING');
+        pollIncomingTransfer().finally(_scheduleRxPoll);
+      });
+      window.addEventListener('pagehide', () => {
+        if (_rxPollTimer) { clearInterval(_rxPollTimer); clearTimeout(_rxPollTimer); }
+        // Camera-only teardown: stop hand-tracking video tracks and clear pending gesture state
+        try { window.HandTracking?.stopHandDetection?.(); } catch (_) { }
+        window._pendingGestureDetail = null;
+        window._pendingVerifiedPayload = null;
+      }, { once: true });
+
+      /* — Accept button — initializes P2PTransferEngineEncrypted as receiver — */
+      document.getElementById("accept-transfer-btn")?.addEventListener("click", async () => {
+        // P0-6 FIX: removed dead #pin-input fallback (PIN UI was removed; the pipeline
+        // is 100% biometric-only). Using the fallback allowed an empty-string sessionId
+        // to reach initReceiver(), producing a silent 404. Enforce that
+        // _activeStagingSessionId must be set by the poll before accepting.
+        const sessionId = window._activeStagingSessionId;
+        if (!sessionId) { window.showToast?.("No active incoming session yet", "warning"); return; }
+        const panel = document.getElementById("incoming-request-panel");
+        if (panel) panel.classList.add("hidden");
+        const statusEl = document.getElementById("transfer-status-label");
+        if (statusEl) statusEl.textContent = "INITIALIZING RECEIVER…";
+
+        if (window.P2PTransferEngineEncrypted) {
+          const engine = new window.P2PTransferEngineEncrypted();
+          window._activeP2PEngine = engine;
+          engine.onProgressUpdate = (recv, total) => {
+            const pct = total > 0 ? Math.round(recv / total * 100) : 0;
+            const pctEl = document.getElementById("transfer-pct");
+            const barEl = document.getElementById("transfer-bar");
+            if (pctEl) pctEl.textContent = pct + "%";
+            if (barEl) barEl.style.width = pct + "%";
+            if (statusEl) statusEl.textContent = "INGESTING — " + pct + "% COMPLETE";
+          };
+          engine.onComplete = () => {
+            if (statusEl) statusEl.textContent = "TRANSFER COMPLETE ✓";
+            window.showToast?.("File received and saved successfully", "success");
+            // The transfer_complete socket emit is handled inside p2p-encrypted.js
+            // _assembleAndDownload. This onComplete fires AFTER that emit, so the
+            // sender already has the confirmation. We also dispatch a window event
+            // for any listener that cares about receiver-side completion.
+            window.dispatchEvent(new CustomEvent('receiverDownloadComplete', {
+              detail: { sessionId }
+            }));
+          };
+          engine.onError = (err) => { window.showToast?.("Transfer error: " + err.message, "error"); };
+          try {
+            await engine.initReceiver(sessionId);
+            const joinRoom = () => {
+              const sock = window._signalingSocket;
+              if (!sock || !sock.connected) return false;
+              sock.emit("join_session", { sessionId, role: "receiver" });
+              // Immediately report a default SNR so the sender's range meter shows
+              // "receiver connected" rather than staying blank.
+              // If we have a real distance from /pending-grabs, convert it to SNR;
+              // otherwise use the default "close" SNR (20 dB ≈ 2m).
+              const distM = window._lastKnownGrabDistanceM ?? null;
+              const snrEst = distM !== null ? Math.max(10, 20 - (distM - 1) * 1.3) : 20;
+              sock.emit("receiver_snr_update", { sessionId, snrDb: parseFloat(snrEst.toFixed(1)) });
+              console.log("[Receiver] Joined signaling room:", sessionId);
+              return true;
+            };
+            if (!joinRoom()) {
+              const waitSock = setInterval(() => { if (joinRoom()) clearInterval(waitSock); }, 250);
+              setTimeout(() => clearInterval(waitSock), 10000);
+            }
+            window.showToast?.("Receiver ready — waiting for sender", "info");
+          } catch (err) {
+            window.showToast?.("Failed to initialize receiver: " + err.message, "error");
+          }
+        } else {
+          window.showToast?.("P2P engine not loaded", "error");
+        }
+      });
+
+      /* — Decline button — */
+      document.getElementById('decline-transfer-btn')?.addEventListener('click', () => {
+        const panel = document.getElementById('incoming-request-panel');
+        if (panel) panel.classList.add('hidden');
+        const statusEl = document.getElementById('radar-status-text');
+        if (statusEl) statusEl.textContent = 'LISTENING FOR SENDER SIGNAL';
+        // P0-6 FIX: reset session lock so the poll can discover new grabs immediately
+        // without requiring a page reload. Without this the guard at the top of
+        // pollIncomingTransfer() (if window._activeStagingSessionId) return) prevents
+        // any further discovery after a decline.
+        window._activeStagingSessionId = null;
+        window._activeIsProWindow = false;
+        window._activeProWindowExpiresAt = null;
+        window._activeGrabWithinProximity = true;
+        if (window._rxProCountdownInterval) {
+          clearInterval(window._rxProCountdownInterval);
+          window._rxProCountdownInterval = null;
+        }
+        const proPanel = document.getElementById('rx-pro-countdown-panel');
+        if (proPanel) { proPanel.classList.add('hidden'); proPanel.classList.remove('flex'); }
+        window.showToast?.('Transfer declined', 'info');
+      });
+
+      /* — CULPRIT 5 FIX: PIN connect removed — 100% biometric-only UNGRAB pipeline — */
+
+      /* — Open Hand gesture quick-accept — */
+      document.getElementById('open-hand-btn')?.addEventListener('click', async () => {
+        await validateGestureAndAccept();
+      });
+
+      /**
+       * When user shows open hand gesture, validate transfer prerequisites
+       * and perform UNGRAB verification before auto-accepting. If validation fails,
+       * show alert banner instead.
+       * CULPRIT 7 FIX: UNGRAB verification endpoint triggered on open hand gesture
+       *
+       * NOT TRANSFERRED FIX: If _activeStagingSessionId is null when the gesture fires
+       * (race with the 2-second poll), do an immediate forced poll and wait up to 3s
+       * before falling back to the error banner. This prevents "NOT TRANSFERRED" on
+       * devices where the receiver page just loaded or the poll hasn't completed yet.
+       */
+      async function validateGestureAndAccept(gestureDetail) {
+        // If we don't have a session yet, trigger an immediate poll and wait
+        if (!window._activeStagingSessionId) {
+          await pollIncomingTransfer();
+          // If still nothing after one forced poll, wait up to 3s for the session
+          if (!window._activeStagingSessionId) {
+            const deadline = Date.now() + 3000;
+            while (!window._activeStagingSessionId && Date.now() < deadline) {
+              await new Promise(r => setTimeout(r, 300));
+              await pollIncomingTransfer();
+            }
+          }
+        }
+
+        // If we have a session, bypass the /status call and go directly to UNGRAB
+        // The /pending-grabs poll already confirmed canReceive + proximity — no need
+        // to re-call /status which may return NO_SENDER_PAYLOAD if session is GRABBED.
+        if (window._activeStagingSessionId) {
+          // Scope 3: First-time sender requires explicit 2-step approval before UNGRAB/download
+          const trustedNow = Boolean(window.AirIsDropTrustStore?.isTrustedSender?.(window._activeSenderId));
+          if (!trustedNow && !window._active2StepApproved) {
+            window._pendingGestureDetail = gestureDetail || null;
+            const twoStepPanel = document.getElementById('rx-two-step-panel');
+            if (twoStepPanel) twoStepPanel.classList.remove('hidden');
+            window.showToast?.('First-time sender: confirm 2-step verification to download.', 'info', 5000);
+            return;
+          }
+          // G3 FIX: Skip 10m gate entirely when sender has an active PRO window.
+          // PRO multi-receiver allows downloads regardless of proximity.
+          const isActiveProWindow = !!(
+            window._activeIsProWindow &&
+            window._activeProWindowExpiresAt &&
+            new Date(window._activeProWindowExpiresAt) > new Date()
+          );
+
+          if (!isActiveProWindow) {
+            // FREE gate: block transfer if receiver is explicitly out of 10m range
+            if (window._activeGrabWithinProximity === false) {
+              window.HandTracking?.showAlertBanner?.('OUT_OF_RANGE',
+                '⚠️ You are more than 10 m from the Sender. Move closer and try again.');
+              navigator.vibrate?.(300);
+              const statusEl = document.getElementById('radar-status-text');
+              if (statusEl) statusEl.textContent = '⚠️ OUT OF RANGE — Move within 10 m';
+              return;
+            }
+          }
+          await performUngrab(gestureDetail);
+          return;
+        }
+
+        // No session found even after forced poll — show the alert banner
+        const validation = await window.HandTracking?.validateTransferStatus?.();
+        if (!validation?.canReceive) {
+          window.HandTracking?.showAlertBanner?.(validation?.status || 'ERROR', validation?.message || 'Cannot validate transfer status');
+          navigator.vibrate?.(200);
+          return;
+        }
+
+        // Transfer is ready (sender has GRABBED) — perform UNGRAB verification
+        await performUngrab(gestureDetail);
+      }
+
+      /**
+       * CULPRIT 7: Perform UNGRAB verification by sending open hand biometric to backend
+       */
+      async function performUngrab(gestureDetail) {
+        const token = sessionStorage.getItem("airisdrop_token") || localStorage.getItem("airisdrop_token");
+        const sessionId = window._activeStagingSessionId;
+        if (!sessionId) {
+          window.showToast?.("No active sender session found yet", "warning");
+          return;
+        }
+
+        try {
+          window.showToast?.("Verifying UNGRAB biometric…", "info");
+
+          const apiBase = (window.__AIRISDROP_API_BASE || window._API_BASE || window.location.origin).replace(/\/+$/, '');
+
+          // ── FIX-2: Real biometric data for UNGRAB ──────────────────────────────
+          // When performUngrab is triggered by a button click (gestureDetail is null)
+          // rather than a live handGesture event, the old code sent a hardcoded
+          // 'ungrab_verified' hash and an empty landmarks array [].  The server
+          // then ran calculateLandmarkSimilarity([], registeredOpenHand) which
+          // returns 0 and always rejected with WRONG_USER_HAND (403).
+          //
+          // Fix: when gestureDetail is absent, pull the most-recently-detected
+          // open-hand landmarks from window.HandTracking state.  If no live
+          // landmarks are available (camera not running / no hand in frame),
+          // show a clear toast and abort rather than sending junk data.
+          let ungrabHash = gestureDetail?.hash || null;
+          let ungrabLandmarks = gestureDetail?.landmarks || null;
+
+          if (!ungrabHash || !Array.isArray(ungrabLandmarks) || ungrabLandmarks.length !== 21) {
+            // Try to pull the last-known live landmarks from HandTracking state
+            const ht = window.HandTracking;
+            const liveLandmarks = ht?.getState?.().landmarks || ht?.HandTrackingState?.landmarks || null;
+            if (Array.isArray(liveLandmarks) && liveLandmarks.length === 21) {
+              ungrabLandmarks = liveLandmarks;
+              // Recompute hash from live landmarks so the server round-trip stays consistent
+              ungrabHash = await (async () => {
+                try {
+                  const data = liveLandmarks.map(l =>
+                    (l.x || 0).toFixed(6) + ',' + (l.y || 0).toFixed(6) + ',' + ((l.z) || 0).toFixed(6)
+                  ).join('|');
+                  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(data));
+                  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+                } catch (_) { return 'ungrab_live_fallback'; }
+              })();
+            } else {
+              // No live hand data at all — cannot perform biometric verification
+              window.showToast?.('Show your open palm to the camera before accepting.', 'warning', 5000);
+              const statusEl = document.getElementById('transfer-status-label');
+              if (statusEl) statusEl.textContent = '✋ SHOW OPEN PALM — then retry';
+              return;
+            }
+          }
+
+          window._rxPipelineFsm?.transition('STATUS_CHECK', { sessionId });
+          let challengeNonce = null;
+          try {
+            const chRes = await fetch(`${apiBase}/api/v1/transfer/biometric-challenge?sessionId=${encodeURIComponent(sessionId)}`, {
+              headers: token ? { "Authorization": "Bearer " + token } : {}
+            });
+            if (chRes.ok) {
+              const chData = await chRes.json().catch(() => ({}));
+              challengeNonce = chData.nonce || null;
+            }
+          } catch (_) { }
+
+          let response = await fetch(`${apiBase}/api/v1/transfer/ungrab`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...(token ? { "Authorization": "Bearer " + token } : {})
+            },
+            body: JSON.stringify({
+              stagingSessionId: sessionId,
+              openHandHash: ungrabHash,
+              openHandLandmarks: ungrabLandmarks,
+              releaseTransition: 'CLOSED_FIST->OPEN_PALM',
+              ...((gestureDetail?.livenessMeta || window.HandTracking?.getState?.().livenessMeta) ? { livenessMeta: gestureDetail?.livenessMeta || window.HandTracking?.getState?.().livenessMeta } : {}),
+              ...(challengeNonce ? { challengeNonce } : {})
+            })
+          });
+
+          const raw = await response.json();
+          const data = raw.data || raw;
+
+          if (response.status === 403) {
+            const errType = data.error_type || raw.error_type || '';
+            const isWrongUser = errType === 'WRONG_USER_HAND';
+            const isNotEnrolled = errType === 'BIOMETRIC_NOT_REGISTERED';
+            const statusEl = document.getElementById('transfer-status-label');
+
+            if (isNotEnrolled) {
+              // DEADFALL B-12 FIX (receiver): dedicated not-enrolled branch with CTA
+              window.showToast?.('⚠️ Hand not enrolled. Visit Hand Registration before receiving files.', 'error', 10000);
+              if (statusEl) statusEl.textContent = 'HAND NOT ENROLLED — REGISTER FIRST';
+              // Surface a non-jarring info banner (don't auto-redirect mid-flow)
+              const existingBanner = document.getElementById('rx-biometric-enroll-banner');
+              if (!existingBanner) {
+                const rxBanner = document.createElement('div');
+                rxBanner.id = 'rx-biometric-enroll-banner';
+                rxBanner.setAttribute('role', 'alert');
+                rxBanner.className = 'fixed bottom-20 left-1/2 -translate-x-1/2 z-[9000] flex items-center gap-3 px-4 py-3 rounded-xl border border-yellow-400/60 bg-surface-container-lowest/95 text-yellow-300 text-sm backdrop-blur-xl shadow-xl max-w-sm w-[calc(100%-2rem)]';
+                const icoB = document.createElement('span');
+                icoB.className = 'material-symbols-outlined text-[20px] flex-shrink-0';
+                icoB.textContent = 'warning';
+                const textB = document.createElement('span');
+                textB.className = 'flex-1';
+                textB.textContent = 'Hand not enrolled. ';
+                const lnkB = document.createElement('a');
+                lnkB.href = 'hand-registration.html';
+                lnkB.className = 'underline font-semibold';
+                lnkB.textContent = 'Register now →';
+                textB.appendChild(lnkB);
+                rxBanner.appendChild(icoB);
+                rxBanner.appendChild(textB);
+                document.body.appendChild(rxBanner);
+                setTimeout(() => rxBanner.remove(), 12000);
+              }
+            } else if (errType === 'LOW_CONFIDENCE_POSE') {
+              window._rxPipelineFsm?.transition('UNAUTHORIZED_BIOMETRIC');
+              window.showToast?.('⚠️ Pose unclear or partially occluded — hold your open palm steady and retry.', 'warning', 7000);
+              if (statusEl) statusEl.textContent = '⚠️ LOW CONFIDENCE POSE — RETRY';
+            } else if (errType === 'SPOOF_STATIC_IMAGE_DETECTED') {
+              window._rxPipelineFsm?.transition('UNAUTHORIZED_BIOMETRIC');
+              window.showToast?.('⚠️ Static photo/spoof rejected — live hand movement required.', 'error', 8000);
+              if (statusEl) statusEl.textContent = '⚠️ SPOOF DETECTED — SHOW LIVE HAND';
+            } else if (errType === 'BIOMETRIC_INACTIVE') {
+              window._rxPipelineFsm?.transition('UNAUTHORIZED_BIOMETRIC');
+              window.showToast?.('⚠️ Biometric is inactive — please re-register your hand.', 'error', 8000);
+              if (statusEl) statusEl.textContent = '⚠️ BIOMETRIC INACTIVE — RE-REGISTER';
+            } else if (isWrongUser) {
+              window._rxPipelineFsm?.transition('UNAUTHORIZED_BIOMETRIC');
+              window.showToast?.('⚠️ No data grabbed — unauthorized biometric for your account.', 'error', 8000);
+              if (statusEl) statusEl.textContent = '⚠️ NO DATA GRABBED — UNAUTHORIZED BIOMETRIC';
+            } else {
+              window._rxPipelineFsm?.transition('UNAUTHORIZED_BIOMETRIC');
+              window.showToast?.('UNGRAB Rejected: ' + (data.message || raw.message), 'error', 8000);
+              if (statusEl) statusEl.textContent = '⚠️ BIOMETRIC MISMATCH — RETRY';
+            }
+            console.warn('[Receiver] UNGRAB biometric verification failed:', data.message || raw.message);
+            return;
+          }
+
+          if (response.status === 410 || (data.error_type || raw.error_type) === 'SESSION_EXPIRED') {
+            window._rxPipelineFsm?.transition('SESSION_EXPIRED');
+            window.showToast?.('⏱ SESSION EXPIRED — Transfer timed out before decryption unlock.', 'warning', 7000);
+            const statusEl = document.getElementById('transfer-status-label');
+            if (statusEl) statusEl.textContent = '⏱ SESSION EXPIRED — TIMED OUT';
+            window._activeStagingSessionId = null;
+            window._activeIsProWindow = false;
+            window._activeProWindowExpiresAt = null;
+            return;
+          }
+
+          if (!response.ok) {
+            window.showToast?.('UNGRAB Error: ' + (data.message || raw.message), 'error', 6000);
+            // SFTP-INVARIANT: release the held session so polling can rediscover
+            // a live sender session instead of deadlocking on this stale one.
+            window._activeStagingSessionId = null;
+            window._activeIsProWindow = false;
+            window._activeProWindowExpiresAt = null;
+            return;
+          }
+
+          window._rxPipelineFsm?.transition('DECRYPT_READY', { sessionId });
+
+          window.showToast?.('UNGRAB Verified ✓ — Transfer initiated (' + data.similarity + '% biometric match)', 'success', 5000);
+          console.log('[Receiver] UNGRAB successful:', data);
+
+          // Scope 3: Persist non-secret transfer receipt locally
+          try {
+            const hist = window.AirIsDropTrustStore?.recordReceivedTransfer?.({
+              sessionId,
+              senderId: window._activeSenderId || 'sender',
+              senderName: window._activeSenderName || 'Sender',
+              fileName: data.fileName || window._activeFileName || 'payload',
+              fileSizeBytes: data.fileSizeBytes || window._activeFileSizeBytes || 0,
+              status: data.status || 'VERIFIED',
+            });
+            const histEl = document.getElementById('rx-radar-history-count');
+            if (histEl && Array.isArray(hist)) histEl.textContent = 'Saved receipts: ' + hist.length;
+          } catch (_) { }
+
+          // ── Show file details before triggering download ────────────────────
+          const statusEl2 = document.getElementById('transfer-status-label');
+          if (statusEl2) statusEl2.textContent = 'VERIFIED ✓ — DOWNLOADING…';
+
+          // Populate confirmed file details in the panel
+          if (data.fileName) {
+            const fileEl = document.getElementById('incoming-filename');
+            if (fileEl) fileEl.textContent = data.fileName;
+          }
+          if (data.fileSizeBytes) {
+            const bytes = Number(data.fileSizeBytes);
+            const sizeStr = bytes >= 1048576
+              ? (bytes / 1048576).toFixed(2) + ' MB'
+              : Math.max(1, Math.round(bytes / 1024)) + ' KB';
+            const sizeEl = document.getElementById('incoming-filesize');
+            if (sizeEl) sizeEl.textContent = sizeStr;
+          }
+
+          // Show confirmed transfer details section
+          const confirmBanner = document.createElement('div');
+          confirmBanner.className = 'flex items-center gap-2 px-3 py-2 rounded-lg bg-green-500/10 border border-green-400/40 text-green-300 text-sm font-mono mt-2 mx-4 mb-2';
+          // XSS-SAFE: server-supplied similarity is rendered via textContent only
+          const cbIcon = document.createElement('span');
+          cbIcon.className = 'material-symbols-outlined text-[18px]';
+          cbIcon.textContent = 'verified';
+          const cbText = document.createElement('span');
+          cbText.textContent = `Receiver verified · ${String(data.similarity)}% biometric match · Downloading…`;
+          confirmBanner.appendChild(cbIcon);
+          confirmBanner.appendChild(cbText);
+          const panel2 = document.getElementById('incoming-request-panel');
+          if (panel2) panel2.querySelector('.relative')?.appendChild(confirmBanner);
+
+          // ── Explicit OK confirmation gate before E2E decrypt & download ──────
+          const sessionKeyB64 = window._receivedSessionKey
+            || window.AirIsDropFileDecrypt?.extractDekFromHash?.()
+            || null;
+          window._pendingVerifiedPayload = {
+            sessionId,
+            sessionKeyB64,
+            token,
+            verificationToken: data.verificationToken || `ok_${sessionId}`,
+            similarity: data.similarity,
+            fileName: data.fileName || window._activeFileName || 'payload',
+          };
+          const okPanel = document.getElementById('rx-confirm-ok-panel');
+          const okBtn = document.getElementById('rx-confirm-ok-btn');
+          const okDetails = document.getElementById('rx-confirm-ok-details');
+          if (okDetails) {
+            okDetails.textContent = `Verified ${String(data.similarity)}% biometric match for "${window._pendingVerifiedPayload.fileName}". Click OK to decrypt & save locally to IndexedDB (airisdrop_local_vault).`;
+          }
+          if (statusEl2) statusEl2.textContent = 'VERIFIED ✓ — CLICK OK TO DECRYPT';
+          if (okPanel) okPanel.classList.remove('hidden');
+          if (okBtn) {
+            okBtn.disabled = false;
+            okBtn.dataset.verifiedToken = window._pendingVerifiedPayload.verificationToken;
+            okBtn.onclick = async () => {
+              const pending = window._pendingVerifiedPayload;
+              if (!pending?.verificationToken) {
+                window.showToast?.('EXPLICIT_OK_REQUIRED: verify your hand first.', 'warning', 4000);
+                return;
+              }
+              window._pendingVerifiedPayload = null;
+              okBtn.disabled = true;
+              if (statusEl2) statusEl2.textContent = 'DECRYPTING LOCALLY…';
+              let usedEncryptedLink = false;
+              if (window.AirIsDropFileDecrypt && pending.sessionKeyB64) {
+                try {
+                  const dlResult = await window.AirIsDropFileDecrypt.downloadFromLink(
+                    pending.sessionId, pending.sessionKeyB64, { token: pending.token, verificationToken: pending.verificationToken }
+                  );
+                  if (dlResult.ok) {
+                    usedEncryptedLink = true;
+                    if (statusEl2) statusEl2.textContent = `DOWNLOAD COMPLETE ✓ — ${dlResult.fileName}`;
+                    window.showToast?.(`File downloaded: ${dlResult.fileName} (${(dlResult.bytes / 1024).toFixed(1)} KB via encrypted link)`, 'success', 5000);
+                    try {
+                      const sock = window._signalingSocket;
+                      if (sock && sock.connected) {
+                        sock.emit('transfer_complete', {
+                          sessionId: pending.sessionId,
+                          stats: { fileName: dlResult.fileName, fileSize: dlResult.bytes, receivedAt: new Date().toISOString() }
+                        });
+                      }
+                    } catch (_) { }
+                    window.dispatchEvent(new CustomEvent('encryptedLinkDownloadComplete', { detail: { sessionId: pending.sessionId } }));
+                  } else if (!dlResult.fallbackToP2P) {
+                    const errType = dlResult.error_type || 'DOWNLOAD_FAILED';
+                    if (errType === 'SESSION_EXPIRED') {
+                      window._rxPipelineFsm?.transition('SESSION_EXPIRED');
+                      if (statusEl2) statusEl2.textContent = '⏱ SESSION EXPIRED — TIMED OUT';
+                    } else if (errType === 'DECRYPT_AAD_MISMATCH') {
+                      window._rxPipelineFsm?.transition('DECRYPT_AAD_MISMATCH');
+                      if (statusEl2) statusEl2.textContent = '⚠️ DECRYPT AAD/KEY MISMATCH';
+                    } else {
+                      if (statusEl2) statusEl2.textContent = 'DOWNLOAD FAILED';
+                    }
+                    window.showToast?.(`Download failed: ${dlResult.reason}`, 'error', 8000);
+                    if (panel2) panel2.classList.add('hidden');
+                    return;
+                  } else if (dlResult.error_type === 'STAGING_UNAVAILABLE') {
+                    window.showToast?.('Encrypted staging unavailable — falling back to P2P DataChannel…', 'info', 4000);
+                    if (statusEl2) statusEl2.textContent = 'STAGING UNAVAILABLE — FALLING BACK TO P2P…';
+                  }
+                } catch (dlErr) {
+                  console.warn('[Receiver] Encrypted link download error (falling back to P2P):', dlErr.message);
+                  window.showToast?.('Encrypted link error — falling back to P2P DataChannel…', 'warning', 5000);
+                  if (statusEl2) statusEl2.textContent = 'STAGING ERROR — SWITCHING TO P2P…';
+                }
+              }
+              if (okPanel) okPanel.classList.add('hidden');
+              if (!usedEncryptedLink) {
+                setTimeout(() => {
+                  if (panel2) panel2.classList.add('hidden');
+                  document.getElementById('accept-transfer-btn')?.click();
+                }, 600);
+              } else {
+                setTimeout(() => { if (panel2) panel2.classList.add('hidden'); }, 1200);
+              }
+            };
+          }
+        } catch (err) {
+          window.showToast?.("UNGRAB Error: " + err.message, "error", 6000);
+          console.error("[Receiver] UNGRAB error:", err.message);
+          // SFTP-INVARIANT: same release-on-failure guarantee for network-level errors.
+          window._activeStagingSessionId = null;
+          window._activeIsProWindow = false;
+          window._activeProWindowExpiresAt = null;
+        }
+      }
+
+      // Wire gesture event to validation + accept flow (CULPRIT 7: UNGRAB on open hand)
+      let _ungrabInProgress = false;
+      let _lastGestureCheckAt = 0;
+      window.addEventListener('handGesture', async (e) => {
+        if (e.detail?.gesture === 'open_hand' && !_ungrabInProgress) {
+          const now = Date.now();
+          if (now - _lastGestureCheckAt < 2000) return;
+          _lastGestureCheckAt = now;
+          _ungrabInProgress = true;
+          try { await validateGestureAndAccept(e.detail); } finally { _ungrabInProgress = false; }
+        }
+      });
+
+      // G5 FIX: When PRO window expires, clear session state so next gesture
+      // triggers a forced poll and shows the "no active session" banner.
+      window.addEventListener('proWindowExpired', () => {
+        window._activeStagingSessionId = null;
+        window._activeIsProWindow = false;
+        window._activeProWindowExpiresAt = null;
+        window._activeGrabWithinProximity = true;
+        // Show alert so receiver knows to wait for a new grab
+        const statusEl = document.getElementById('radar-status-text');
+        if (statusEl) statusEl.textContent = '⏱ PRO WINDOW EXPIRED — Waiting for Sender to grab again';
+        window.showToast?.('PRO transfer window expired. Ask the Sender to grab again.', 'warning', 7000);
+      });
+    });
+  </script>
+  <script>
+    /* INLINE ICON FIX v3 � overrides cached app.js sanitizeDOM.
+     * The Firebase CDN may serve stale app.js (without the FILTER_REJECT
+     * TreeWalker fix). This inline script patches sanitizeDOM directly in
+     * the HTML so it always runs with the correct icon-safe logic, bypassing
+     * JS file CDN caching. HTML files are served with no-cache headers. */
+    (function () {
+      'use strict';
+      function safeSanitizeDOM(root) {
+        if (!root) return;
+        var filter = {
+          acceptNode: function (node) {
+            var el = node.parentNode, depth = 0;
+            while (el && depth < 3) {
+              if (el.classList && el.classList.contains('material-symbols-outlined'))
+                return NodeFilter.FILTER_REJECT;
+              var tag = el.tagName && el.tagName.toLowerCase();
+              if (tag === 'script' || tag === 'style' || tag === 'input' || tag === 'textarea')
+                return NodeFilter.FILTER_REJECT;
+              el = el.parentNode; depth++;
+            }
+            return NodeFilter.FILTER_ACCEPT;
           }
         };
-      }
-    } catch (err) {
-      window.showToast?.("UNGRAB Error: " + err.message, "error", 6000);
-      console.error("[Receiver] UNGRAB error:", err.message);
-      // SFTP-INVARIANT: same release-on-failure guarantee for network-level errors.
-      window._activeStagingSessionId = null;
-      window._activeIsProWindow = false;
-      window._activeProWindowExpiresAt = null;
-    }
-  }
-
-  // Wire gesture event to validation + accept flow (CULPRIT 7: UNGRAB on open hand)
-  let _ungrabInProgress = false;
-  let _lastGestureCheckAt = 0;
-  window.addEventListener('handGesture', async (e) => {
-    if (e.detail?.gesture === 'open_hand' && !_ungrabInProgress) {
-      const now = Date.now();
-      if (now - _lastGestureCheckAt < 2000) return;
-      _lastGestureCheckAt = now;
-      _ungrabInProgress = true;
-      try { await validateGestureAndAccept(e.detail); } finally { _ungrabInProgress = false; }
-    }
-  });
-
-  // G5 FIX: When PRO window expires, clear session state so next gesture
-  // triggers a forced poll and shows the "no active session" banner.
-  window.addEventListener('proWindowExpired', () => {
-    window._activeStagingSessionId   = null;
-    window._activeIsProWindow         = false;
-    window._activeProWindowExpiresAt  = null;
-    window._activeGrabWithinProximity = true;
-    // Show alert so receiver knows to wait for a new grab
-    const statusEl = document.getElementById('radar-status-text');
-    if (statusEl) statusEl.textContent = '⏱ PRO WINDOW EXPIRED — Waiting for Sender to grab again';
-    window.showToast?.('PRO transfer window expired. Ask the Sender to grab again.', 'warning', 7000);
-  });
-});
-</script>
-<script>
-/* INLINE ICON FIX v3 � overrides cached app.js sanitizeDOM.
- * The Firebase CDN may serve stale app.js (without the FILTER_REJECT
- * TreeWalker fix). This inline script patches sanitizeDOM directly in
- * the HTML so it always runs with the correct icon-safe logic, bypassing
- * JS file CDN caching. HTML files are served with no-cache headers. */
-(function() {
-  'use strict';
-  function safeSanitizeDOM(root) {
-    if (!root) return;
-    var filter = {
-      acceptNode: function(node) {
-        var el = node.parentNode, depth = 0;
-        while (el && depth < 3) {
-          if (el.classList && el.classList.contains('material-symbols-outlined'))
-            return NodeFilter.FILTER_REJECT;
-          var tag = el.tagName && el.tagName.toLowerCase();
-          if (tag === 'script' || tag === 'style' || tag === 'input' || tag === 'textarea')
-            return NodeFilter.FILTER_REJECT;
-          el = el.parentNode; depth++;
+        var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, filter, false);
+        var node;
+        while ((node = walker.nextNode())) {
+          if (node.nodeValue && node.nodeValue.includes('_'))
+            node.nodeValue = node.nodeValue.replace(/_/g, ' ');
         }
-        return NodeFilter.FILTER_ACCEPT;
       }
-    };
-    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, filter, false);
-    var node;
-    while ((node = walker.nextNode())) {
-      if (node.nodeValue && node.nodeValue.includes('_'))
-        node.nodeValue = node.nodeValue.replace(/_/g, ' ');
-    }
-  }
-  /* Override window.sanitizeDOM immediately so the MutationObserver
-   * in app.js uses this safe version instead of the stale cached one. */
-  window.sanitizeDOM = safeSanitizeDOM;
+      /* Override window.sanitizeDOM immediately so the MutationObserver
+       * in app.js uses this safe version instead of the stale cached one. */
+      window.sanitizeDOM = safeSanitizeDOM;
 
-  /* Also disconnect any stale MutationObserver that may already be running
-   * the broken version, then re-run the safe sanitize once on load. */
-  if (window.__globalObserver) {
-    window.__globalObserver.disconnect();
-    window.__globalObserver = null;
-  }
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', function() {
-      safeSanitizeDOM(document.body);
-    }, { once: true });
-  } else {
-    safeSanitizeDOM(document.body);
-  }
-})();
-</script>
-<div id="transfer-countdown-warning" style="display:none" class="fixed bottom-20 left-1/2 -translate-x-1/2 z-[300] px-4 py-2 rounded-lg bg-error-container/90 text-on-error-container text-label-lg font-bold backdrop-blur-sm border border-error/40 shadow-[0_0_20px_rgba(255,180,171,0.4)]"></div>
+      /* Also disconnect any stale MutationObserver that may already be running
+       * the broken version, then re-run the safe sanitize once on load. */
+      if (window.__globalObserver) {
+        window.__globalObserver.disconnect();
+        window.__globalObserver = null;
+      }
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', function () {
+          safeSanitizeDOM(document.body);
+        }, { once: true });
+      } else {
+        safeSanitizeDOM(document.body);
+      }
+    })();
+  </script>
+  <div id="transfer-countdown-warning" style="display:none"
+    class="fixed bottom-20 left-1/2 -translate-x-1/2 z-[300] px-4 py-2 rounded-lg bg-error-container/90 text-on-error-container text-label-lg font-bold backdrop-blur-sm border border-error/40 shadow-[0_0_20px_rgba(255,180,171,0.4)]">
+  </div>
 </body>
+
 </html>

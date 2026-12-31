@@ -320,12 +320,23 @@ async function getBiometricStatus() {
       const data = await response.json();
       // /api/user/biometric-status returns { enrolled, gestureCount, handedness }
       // /api/v1/transfer/hand-biometrics-status returns { isRegistered, biometrics_enrolled }
-      const isReg = data.enrolled === true || data.isRegistered === true || data.biometrics_enrolled === true;
-      sessionStorage.setItem('airisdrop_biometric_registered', isReg ? 'true' : 'false');
-      if (currentUserKey) sessionStorage.setItem('airisdrop_biometric_user', currentUserKey);
+      const isEnrolled = data.enrolled === true || data.isRegistered === true || data.biometrics_enrolled === true;
+      const isActive = isEnrolled && data.isActive !== false && data.quarantined !== true;
+      const quarantined = isEnrolled && !isActive;
+      sessionStorage.setItem('airisdrop_biometric_registered', isActive ? 'true' : 'false');
+      if (isActive) localStorage.setItem('airisdrop_biometric_registered', 'true');
+      else localStorage.removeItem('airisdrop_biometric_registered');
+      if (currentUserKey) {
+        sessionStorage.setItem('airisdrop_biometric_user', currentUserKey);
+        if (isActive) localStorage.setItem('airisdrop_biometric_user', currentUserKey);
+      }
       if (data.handedness) sessionStorage.setItem('airisdrop_biometric_handedness', data.handedness);
       return {
-        registered: isReg,
+        registered: isActive,
+        enrolled: isEnrolled,
+        isActive,
+        quarantined,
+        enrollmentState: data.enrollmentState || (isActive ? 'ACTIVE' : (quarantined ? 'QUARANTINED_PENDING_LIVE_LIVENESS' : 'NOT_ENROLLED')),
         handedness: data.handedness || null,
         stage: data.stage || null,
       };

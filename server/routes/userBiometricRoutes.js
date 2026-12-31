@@ -477,30 +477,55 @@ router.get('/biometric-status', verifyToken, async (req, res) => {
     const fbUid = String(req.user?.uid || req.user?.id || '');
     const userEmail = String(req.user?.email || '').trim().toLowerCase();
 
-    const [rows] = await pool.execute(
-      `SELECT landmark_vector, gesture_type, updated_at FROM hand_biometrics
-       WHERE user_id = ?
-          OR user_id = ?
-          OR user_id IN (SELECT CAST(id AS CHAR) FROM users WHERE id = ? OR firebase_uid = ? OR (? <> '' AND LOWER(email) = ?))
-          OR user_id IN (SELECT firebase_uid FROM users WHERE (id = ? OR firebase_uid = ? OR (? <> '' AND LOWER(email) = ?)) AND firebase_uid IS NOT NULL)
-       ORDER BY updated_at DESC`,
-      [userId, fbUid, userId, fbUid, userEmail, userEmail, userId, fbUid, userEmail, userEmail]
-    );
+    let rows;
+    let hasIsActiveCol = true;
+    try {
+      [rows] = await pool.execute(
+        `SELECT landmark_vector, gesture_type, is_active, updated_at FROM hand_biometrics
+         WHERE user_id = ?
+            OR user_id = ?
+            OR user_id IN (SELECT CAST(id AS CHAR) FROM users WHERE id = ? OR firebase_uid = ? OR (? <> '' AND LOWER(email) = ?))
+            OR user_id IN (SELECT firebase_uid FROM users WHERE (id = ? OR firebase_uid = ? OR (? <> '' AND LOWER(email) = ?)) AND firebase_uid IS NOT NULL)
+         ORDER BY updated_at DESC`,
+        [userId, fbUid, userId, fbUid, userEmail, userEmail, userId, fbUid, userEmail, userEmail]
+      );
+    } catch (colErr) {
+      if (!String(colErr.message || '').includes('is_active')) throw colErr;
+      hasIsActiveCol = false;
+      [rows] = await pool.execute(
+        `SELECT landmark_vector, gesture_type, updated_at FROM hand_biometrics
+         WHERE user_id = ?
+            OR user_id = ?
+            OR user_id IN (SELECT CAST(id AS CHAR) FROM users WHERE id = ? OR firebase_uid = ? OR (? <> '' AND LOWER(email) = ?))
+            OR user_id IN (SELECT firebase_uid FROM users WHERE (id = ? OR firebase_uid = ? OR (? <> '' AND LOWER(email) = ?)) AND firebase_uid IS NOT NULL)
+         ORDER BY updated_at DESC`,
+        [userId, fbUid, userId, fbUid, userEmail, userEmail, userId, fbUid, userEmail, userEmail]
+      );
+    }
 
     const count = rows.length;
+    const isActive = count > 0 && (hasIsActiveCol ? Boolean(rows[0].is_active !== 0 && rows[0].is_active !== false) : true);
+    const quarantined = count > 0 && !isActive;
+    const enrollmentState = count === 0
+      ? 'NOT_ENROLLED'
+      : (isActive ? 'ACTIVE' : 'QUARANTINED_PENDING_LIVE_LIVENESS');
     let savedHandedness = null;
     if (count > 0) { try { const vec = typeof rows[0].landmark_vector === 'string' ? JSON.parse(rows[0].landmark_vector) : (rows[0].landmark_vector || {}); savedHandedness = vec.handedness || null; } catch (_) {} }
 
     return res.json({
       enrolled: count > 0,
-      isActive: count > 0,
+      isActive,
+      quarantined,
+      enrollmentState,
       gestureCount: count,
       handedness: savedHandedness,
       gestureType: rows[0]?.gesture_type || null,
       updatedAt: rows[0]?.updated_at || null,
-      message: count > 0
-        ? `${count} gesture set(s) registered`
-        : 'No biometrics enrolled',
+      message: count === 0
+        ? 'No biometrics enrolled'
+        : (quarantined
+            ? 'Hand uploaded and quarantined pending live camera liveness verification'
+            : `${count} gesture set(s) registered`),
     });
   } catch (e) {
     return res.status(500).json({ error: 'DB_ERROR', detail: e.message });

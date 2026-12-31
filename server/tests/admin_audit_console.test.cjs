@@ -3538,6 +3538,50 @@ async function run() {
     assert.ok(!/\.innerHTML\s*=/.test(receiverHtml), 'receiver.html must have zero .innerHTML = assignments');
   });
 
+  // ── 2v. Biometric Status Active/Quarantine Parity & Mobile 320px-430px Overflow Guards ──
+  await test('2v: /biometric-status reflects real is_active/quarantine, no loop on quarantined upload, and mobile overflow-x clip', async () => {
+    const rootDir = path.join(__dirname, '..', '..');
+    const bioRoutes = require('../routes/userBiometricRoutes');
+    const dbMod = require('../config/mysql');
+    const statusLayer = bioRoutes.stack.find((l) => l.route && l.route.path === '/biometric-status' && l.route.methods.get);
+    const statusHandler = statusLayer.route.stack[statusLayer.route.stack.length - 1].handle;
+    const savedExec = dbMod.execute;
+    try {
+      // 1) Quarantined upload (is_active=0) returns isActive:false, quarantined:true
+      dbMod.execute = async () => [[{ landmark_vector: '{"handedness":"RIGHT"}', gesture_type: 'COMBINED_OPEN_FIST', is_active: 0, updated_at: new Date().toISOString() }]];
+      const rQ = mockRes();
+      await statusHandler({ user: { id: 'u_q', uid: 'u_q', email: 'q@unit.local' } }, rQ);
+      assert.strictEqual(rQ.statusCode, 200);
+      assert.strictEqual(rQ.body.enrolled, true);
+      assert.strictEqual(rQ.body.isActive, false);
+      assert.strictEqual(rQ.body.quarantined, true);
+      assert.strictEqual(rQ.body.enrollmentState, 'QUARANTINED_PENDING_LIVE_LIVENESS');
+
+      // 2) Active enrollment (is_active=1) returns isActive:true, quarantined:false
+      dbMod.execute = async () => [[{ landmark_vector: '{"handedness":"LEFT"}', gesture_type: 'COMBINED_OPEN_FIST', is_active: 1, updated_at: new Date().toISOString() }]];
+      const rA = mockRes();
+      await statusHandler({ user: { id: 'u_a', uid: 'u_a', email: 'a@unit.local' } }, rA);
+      assert.strictEqual(rA.body.isActive, true);
+      assert.strictEqual(rA.body.quarantined, false);
+      assert.strictEqual(rA.body.enrollmentState, 'ACTIVE');
+    } finally {
+      dbMod.execute = savedExec;
+    }
+
+    // 3) Client hydration & mobile 320px-430px overflow-x guards
+    const handRegHtml = fs.readFileSync(path.join(rootDir, 'public', 'hand-registration.html'), 'utf8');
+    const appV8Js = fs.readFileSync(path.join(rootDir, 'public', 'js', 'app.v8.js'), 'utf8');
+    const stitchCss = fs.readFileSync(path.join(rootDir, 'public', 'css', 'stitch.css'), 'utf8');
+    const receiverHtml = fs.readFileSync(path.join(rootDir, 'public', 'receiver.html'), 'utf8');
+    const homeHtml = fs.readFileSync(path.join(rootDir, 'public', 'home.html'), 'utf8');
+
+    assert.ok(handRegHtml.includes('st.isActive !== false && !st.quarantined'));
+    assert.ok(handRegHtml.includes('const isQuarantined = Boolean(result?.quarantined || result?.isActive === false);'));
+    assert.ok(appV8Js.includes('data.isActive !== false && data.quarantined !== true'));
+    assert.ok(stitchCss.includes('overflow-x: clip') && stitchCss.includes('min-width: 0') && stitchCss.includes('overflow-wrap: anywhere'));
+    assert.ok(receiverHtml.includes('overflow-x-hidden') && homeHtml.includes('overflow-x-hidden'));
+  });
+
   console.log(`\nadmin_audit_console.test.cjs: ${passed} passed, ${failed} failed\n`);
   process.exit(failed > 0 ? 1 : 0);
 }

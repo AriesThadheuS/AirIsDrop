@@ -47,6 +47,9 @@
 
 html {
   font-size: 16px;
+  max-width: 100%;
+  overflow-x: hidden;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   scroll-behavior: smooth;
@@ -63,7 +66,24 @@ body {
   color: var(--text-on);
   font-family: var(--font-body);
   min-height: 100svh;
+  max-width: 100%;
   overflow-x: hidden;
+  overflow-x: clip;
+}
+
+/* Mobile 320px-430px overflow & right-edge alignment guard */
+@media (max-width: 640px) {
+  main, section, header, nav, footer {
+    max-width: 100%;
+    min-width: 0;
+  }
+  .flex > *, .grid > *, .bento-grid > * {
+    min-width: 0;
+  }
+  .bento-card, .glass-card, .glass-panel, .tactical-glass {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
 }
 
 /* ── Laser grid overlay ─────────────────────────────────────── */
