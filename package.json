@@ -44,6 +44,7 @@
     "jsonwebtoken": "^9.0.3",
     "multer": "^1.4.5-lts.1",
     "mysql2": "^3.10.0",
+    "pg": "^8.23.1",
     "prom-client": "^15.0.0",
     "rate-limiter-flexible": "^11.4.1",
     "redis": "^6.3.1",
