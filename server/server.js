@@ -27,6 +27,7 @@ const { createServer } = require('http');
 // MySQL pooler on Supabase is deprecated and timing out
 const dbModule = require('./config/db-postgres');
 const pool = dbModule._pool;
+const db = dbModule;  // For health handler: use full module with query/execute methods
 
 const authRoutes  = require('./routes/authRoutes');
 const auditRoutes = require('./routes/auditRoutes');
@@ -265,9 +266,9 @@ const healthHandler = async (req, res) => {
     let dbStatus = 'ok';
     let dbUser = 'unknown';
     try {
-        const [rows] = await pool.execute('SELECT 1 AS test, USER() AS db_user');
-        dbUser = rows[0].db_user;
-        dbStatus = `connected as ${dbUser}`;
+        // Use db module (with query method) instead of raw pool
+        const result = await db.query('SELECT 1 AS test');
+        dbStatus = 'connected';
     } catch (err) {
         console.error('[âŒ Health] DB query error:', {
           code: err.code,

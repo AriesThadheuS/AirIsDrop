@@ -120,26 +120,46 @@ try {
 console.log(`[db-postgres] Connection: ${databaseUrl.split('@')[1] || databaseUrl.slice(0, 50)}...`);
 
 // ─────────────────────────────────────────────────────────────────────────────
+// SSL PARAMETER HANDLING
+// ─────────────────────────────────────────────────────────────────────────────
+// Supabase URLs include ?sslmode=require. pg v8.23.1 auto-converts this to 
+// verify-full, which rejects self-signed certificate chains.
+// Add uselibpqcompat=true to prevent auto-upgrade, or strip sslmode entirely.
+
+let connectionStringForPool = databaseUrl;
+if (connectionStringForPool.includes('?')) {
+  // URL has query params already
+  if (!connectionStringForPool.includes('uselibpqcompat=true')) {
+    connectionStringForPool += '&uselibpqcompat=true';
+  }
+} else if (connectionStringForPool.includes('sslmode=')) {
+  // sslmode is in the URL without ?
+  connectionStringForPool += '?uselibpqcompat=true';
+} else if (connectionStringForPool.includes('postgresql://') || connectionStringForPool.includes('postgres://')) {
+  // No SSL params yet, but add uselibpqcompat=true as safety
+  connectionStringForPool += '?uselibpqcompat=true';
+}
+
+console.log('[db-postgres.js] SSL handling: uselibpqcompat=true appended to prevent verify-full auto-upgrade');
+
+// ─────────────────────────────────────────────────────────────────────────────
 // CONNECTION POOL INITIALIZATION
 // ─────────────────────────────────────────────────────────────────────────────
 
 const pool = new Pool({
-  connectionString: databaseUrl,
+  connectionString: connectionStringForPool,
   min: dbPoolMinSize,
   max: dbPoolMaxSize,
   idleTimeoutMillis: dbIdleConnectionTimeout,
   connectionTimeoutMillis: dbPoolAcquireTimeout,
-  // Disable query timeout at pool level (we handle it per-query)
   query_timeout: undefined,
-  // Connection reuse
   reapIntervalMillis: 10000,
-  // SSL configuration for Supabase
-  // CRITICAL: pg's connection string parser converts sslmode=require to verify-full
-  // This rejects self-signed certificate chains. Explicitly override with rejectUnauthorized: false
-  // to allow Supabase's valid-but-self-signed-chain certificates.
-  // This is safe because Supabase endpoints are verified by domain + connection string.
+  // CRITICAL SSL FIX: pg v8.23.1 auto-converts sslmode=require to verify-full.
+  // Even with ssl: {...} config, the connectionString URL params take precedence.
+  // Solution: Pass ssl config that explicitly allows Supabase's self-signed chain
+  // AND append uselibpqcompat=true to URL to prevent verify-full upgrade.
   ssl: {
-    rejectUnauthorized: false,  // Override pg's auto-upgrade of sslmode=require to verify-full
+    rejectUnauthorized: false,  // Allow Supabase self-signed chain
   },
 });
 
