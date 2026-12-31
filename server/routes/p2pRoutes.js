@@ -28,7 +28,7 @@ const superUser   = require('../middleware/superUser');
         receiver_uid VARCHAR(128) NULL DEFAULT NULL,
         status VARCHAR(32) NOT NULL DEFAULT 'INITIATED',
         expires_at DATETIME NULL DEFAULT NULL,
-        signal_type VARCHAR(32) NOT NULL DEFAULT 'ULTRASONIC_FSK',
+        signal_type VARCHAR(32) NOT NULL DEFAULT 'CAMERA_WEBRTC',
         encryption_key TEXT NULL,
         initiated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -80,7 +80,7 @@ router.post('/stage', verifyToken, async (req, res) => {
     await db.query(
       `INSERT INTO p2p_sessions
          (session_id, sender_uid, status, expires_at, signal_type, encryption_key)
-       VALUES (?, ?, 'INITIATED', ?, 'ULTRASONIC_FSK', ?)
+       VALUES (?, ?, 'INITIATED', ?, 'CAMERA_WEBRTC', ?)
        ON DUPLICATE KEY UPDATE status = 'INITIATED', encryption_key = VALUES(encryption_key)`,
       [
         session_id,

@@ -1787,13 +1787,12 @@ router.get('/integrations/matrix', requireAdminPortal, async (_req, res) => {
   const handRegHtml = readPub('hand-registration.html');
   const senderHtml = readPub('sender.html');
   const receiverHtml = readPub('receiver.html');
-  const radarJs = readPub('js/ultrasonic-radar-v6.js');
   const handTrackJs = readPub('js/hand-tracking.js');
 
   const protocolGuards = [
     { guard: 'Step 1 -> Step 2 CTA (Proceed to Send Data)', status: handRegHtml.includes('btn-proceed-to-send') ? 'PASS' : 'DRIFT' },
     { guard: 'Mobile 320px-430px overflow-x-hidden', status: (handRegHtml.includes('overflow-x-hidden') && senderHtml.includes('overflow-x-hidden')) ? 'PASS' : 'DRIFT' },
-    { guard: 'Zero innerHTML XSS sinks (radar + hand-tracking)', status: (!radarJs.includes('item.innerHTML') && !handTrackJs.includes('banner.innerHTML')) ? 'PASS' : 'DRIFT' },
+    { guard: 'Zero innerHTML XSS sinks (sender + receiver + hand-tracking)', status: (!senderHtml.includes('.innerHTML =') && !receiverHtml.includes('.innerHTML =') && !handTrackJs.includes('banner.innerHTML')) ? 'PASS' : 'DRIFT' },
     { guard: 'Raw frame buffer immediate discard', status: handTrackJs.includes('frameImageData = null') ? 'PASS' : 'DRIFT' },
     { guard: 'Receiver OK Confirmation before Decrypt', status: receiverHtml.includes('OK — Verify Hand & Decrypt') ? 'PASS' : 'DRIFT' },
   ];

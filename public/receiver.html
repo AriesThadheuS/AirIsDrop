@@ -144,7 +144,7 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
       <div class="flex flex-wrap items-center justify-center gap-space-md mt-space-md w-full">
         <div class="glass-tier-1 rounded-full px-space-lg py-space-sm flex items-center gap-space-sm border border-primary-container/30 transition-transform hover:scale-[1.02] shadow-[0_0_18px_rgba(0,240,255,0.1)]">
           <span class="relative flex h-2.5 w-2.5"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary-container opacity-80"></span><span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-primary-container shadow-[0_0_10px_#00f0ff]"></span></span>
-          <span class="font-label-md text-label-md text-on-surface font-semibold tracking-wide flex items-center gap-1.5"><span class="text-on-surface-variant font-normal">Ultrasonic Signal:</span><span class="text-primary-container" id="ultrasonic-status">Listening</span></span>
+          <span class="font-label-md text-label-md text-on-surface font-semibold tracking-wide flex items-center gap-1.5"><span class="text-on-surface-variant font-normal">Camera Signal:</span><span class="text-primary-container" id="ultrasonic-status">Ready</span></span>
           <span class="material-symbols-outlined text-primary-container text-[16px] ml-0.5">graphic_eq</span>
         </div>
         <div class="glass-tier-1 rounded-full px-space-lg py-space-sm flex items-center gap-space-sm border border-tertiary-container/30 transition-transform hover:scale-[1.02] shadow-[0_0_18px_rgba(0,255,136,0.08)]">
@@ -212,7 +212,7 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
             <div class="w-14 h-14 rounded-xl bg-surface-container border border-primary-container/50 flex items-center justify-center shadow-[0_0_20px_rgba(0,240,255,0.35)] shrink-0"><span class="material-symbols-outlined text-primary-container text-[28px] animate-spin" style="animation-duration:4s">radar</span></div>
             <div class="flex-1 min-w-0">
               <div class="flex items-center gap-2 flex-wrap"><span class="text-headline-sm font-headline-sm text-on-surface font-semibold tracking-tight" id="incoming-node-name">Node #alpha-77</span><span class="px-2 py-0.5 rounded text-label-sm font-label-sm font-mono bg-secondary-container/30 text-secondary border border-secondary/30">STATION</span></div>
-              <div class="flex items-center gap-2 text-body-sm text-on-surface-variant font-mono mt-0.5"><span class="material-symbols-outlined text-[14px] text-tertiary-container">podcasts</span><span class="text-tertiary-container font-semibold" id="incoming-distance">&lt; 2 meters</span><span class="text-outline">• Ultrasonic Locked</span></div>
+              <div class="flex items-center gap-2 text-body-sm text-on-surface-variant font-mono mt-0.5"><span class="material-symbols-outlined text-[14px] text-tertiary-container">podcasts</span><span class="text-tertiary-container font-semibold" id="incoming-distance">Camera Verified</span><span class="text-outline">• WebRTC E2E</span></div>
             </div>
           </div>
           <!-- File summary -->
@@ -350,7 +350,7 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
 <script src="js/signaling-init.js"></script>
 <script src="js/p2p-encrypted.js"></script>
 <script src="js/file-decrypt.js"></script>
-<script src="js/ultrasonic.js"></script>
+<!-- Camera-only WebRTC listener (ultrasonic retired) -->
 <script src="js/ux-engine.js"></script>
 <script src="js/trusted-senders.js"></script>
 <script src="js/hand-fsm.js"></script>
@@ -359,7 +359,7 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
 <!-- v6 Modules -->
 <script src="js/floating-capsule-v6.js"></script>
 <script src="js/camera-switch-v6.js"></script>
-<script src="js/ultrasonic-radar-v6.js"></script>
+<!-- ultrasonic-radar retired -->
 <script src="js/app.v8.js" defer></script>
 <script src="js/user-profile.js" defer></script><script>
 'use strict';
@@ -378,44 +378,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const rxFreqEl = document.getElementById('rx-freq');
   if(rxFreqEl) rxFreqEl.textContent = '19.2 kHz';
   const radarFreqEl = document.getElementById('radar-freq-display');
-  if(radarFreqEl) radarFreqEl.textContent = '19,200 Hz ACTIVE';
+  if (radarFreqEl) radarFreqEl.textContent = 'CAMERA-ONLY WEBRTC';
 
-  /* — Start ultrasonic listener if available — */
-  // FIX: Do NOT auto-start the microphone listener on page load.
-  // The old code called ult.init().then(()=>ult.startListening()) unconditionally,
-  // which (1) opened the mic immediately without a user gesture (browser may block it),
-  // and (2) connected analyser → destination, routing mic audio to speakers and causing
-  // the audible continuous noise the user heard.
-  // We store the instance for later activation only (started after the user interacts
-  // with the page and explicitly by pollIncomingTransfer when needed).
-  let _ultrasonicListener = null;
-  if(window.UltrasonicFSK){
-    try{
-      _ultrasonicListener = new UltrasonicFSK({deviceId: `rx-${nodeId}`});
-      _ultrasonicListener.onDiscovery = ({sessionId, slot, snr})=>{
-        const statusEl = document.getElementById('radar-status-text');
-        if(statusEl) statusEl.textContent = 'SENDER SIGNAL DETECTED!';
-        const usEl = document.getElementById('ultrasonic-status');
-        if(usEl) usEl.textContent = 'Signal Detected!';
-        // Only surface ultrasonic preview if backend poll hasn't already locked a session
-        if (!window._activeStagingSessionId && sessionId) {
-          window._activeStagingSessionId = sessionId;
-          showIncomingRequest({sessionId, nodeId:'alpha-'+(slot||'77'), filename:'incoming_payload', size:'--'});
-        }
-        // Report SNR to the signaling server so sender can display range meter
-        // No GPS: SNR is the acoustic range proxy (stronger = closer)
-        const activeSid = window._activeStagingSessionId || sessionId;
-        if (activeSid && snr != null) {
-          const sock = window._signalingSocket;
-          if (sock && sock.connected) {
-            sock.emit('receiver_snr_update', { sessionId: activeSid, snrDb: snr });
-          }
-        }
-      };
-      // Store for lifecycle management — do NOT init() here (requires user gesture)
-      window._rxUltrasonicFSK = _ultrasonicListener;
-    }catch(err){console.warn('[Receiver] UltrasonicFSK init error:',err.message);}
-  }
+  /* — Camera-only WebRTC discovery (ultrasonic listener retired) — */
 
   /* — Incoming request display — */
   function showIncomingRequest({sessionId, nodeId: senderNodeId, filename, size, mimeType, withinProximity, distanceMeters}){
@@ -752,11 +717,10 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   window.addEventListener('pagehide', () => {
     if (_rxPollTimer) { clearInterval(_rxPollTimer); clearTimeout(_rxPollTimer); }
-    // Stop microphone and clean up AudioContext on page unload
-    if (window._rxUltrasonicFSK) {
-      try { window._rxUltrasonicFSK.stop(); } catch (_) {}
-      window._rxUltrasonicFSK = null;
-    }
+    // Camera-only teardown: stop hand-tracking video tracks and clear pending gesture state
+    try { window.HandTracking?.stopHandDetection?.(); } catch (_) {}
+    window._pendingGestureDetail = null;
+    window._pendingVerifiedPayload = null;
   }, { once: true });
 
   /* — Accept button — initializes P2PTransferEngineEncrypted as receiver — */

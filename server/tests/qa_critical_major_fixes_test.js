@@ -42,7 +42,7 @@ const {
   verifySessionBinding,
   verifySessionOwnership,
 } = require('../middleware/sessionAuth');
-const { ToFDistanceCalibrator } = require('../../public/js/ultrasonic-tof-calibration.js');
+// Legacy ultrasonic-tof-calibration.js retired (B-04)
 
 // ============================================================
 // P1-1: BIOMETRIC LIVENESS DETECTION TESTS
@@ -208,86 +208,41 @@ describe('P1-2: P2P Session Authorization', () => {
 });
 
 // ============================================================
-// P2-1: ULTRASONIC TOF CALIBRATION TESTS
+// P2-1: CAMERA-ONLY MEDIA & ZERO ULTRASONIC REGRESSION GUARDS
 // ============================================================
 
-describe('P2-1: Ultrasonic ToF Calibration', () => {
-  let calibrator;
+describe('P2-1: Camera-Only Media & Ultrasonic Retirement', () => {
+  const fsMod = require('fs');
+  const pathMod = require('path');
+  const rootDir = pathMod.join(__dirname, '..', '..');
 
-  beforeEach(() => {
-    calibrator = new ToFDistanceCalibrator('test-device');
-  });
-
-  it('should initialize with default hardware latency', () => {
-    assert(calibrator.hardwareLatencyMs === 45, 'Default latency should be 45ms');
-  });
-
-  it('should correct RTT for hardware latency', () => {
-    const measuredRtt = 100; // ms
-    const correctedRtt = calibrator.correctRTT(measuredRtt);
-    assert(correctedRtt === 55, 'Should subtract 45ms latency');
-  });
-
-  it('should calculate distance from corrected RTT', () => {
-    const correctedRtt = 58.4; // ~10m at 343 m/s
-    const distance = calibrator.calculateDistance(correctedRtt);
-    assert(Math.abs(distance - 10) < 0.5, `Distance should be ~10m, got ${distance.toFixed(2)}m`);
-  });
-
-  it('should apply EMA filter correctly', () => {
-    const raw1 = 10.0;
-    const raw2 = 10.5;
-    const raw3 = 9.8;
-
-    const filtered1 = calibrator.applyEMAFilter(raw1);
-    const filtered2 = calibrator.applyEMAFilter(raw2);
-    const filtered3 = calibrator.applyEMAFilter(raw3);
-
-    // EMA with α=0.25
-    // filtered1 = 10.0 (first sample)
-    // filtered2 = 0.25*10.5 + 0.75*10.0 = 10.125
-    // filtered3 = 0.25*9.8 + 0.75*10.125 = 10.044
-
-    assert.strictEqual(filtered1, 10.0, 'First sample should be raw');
-    assert(Math.abs(filtered2 - 10.125) < 0.01, `EMA filter should be ~10.125, got ${filtered2}`);
-    assert(Math.abs(filtered3 - 10.044) < 0.01, `EMA should smooth to ~10.044, got ${filtered3}`);
-  });
-
-  it('should reject invalid distance measurements', () => {
-    calibrator.applyEMAFilter(10.0);
-
-    const invalidDistance = -5; // Negative distance
-    const filtered = calibrator.applyEMAFilter(invalidDistance);
-
-    assert(filtered === 10.0, 'Should reject invalid distance and keep previous');
-  });
-
-  it('should calculate quality metrics', () => {
-    // Apply several measurements
-    for (let i = 0; i < 10; i++) {
-      calibrator.applyEMAFilter(10 + (Math.random() * 0.5)); // 10±0.25m
+  it('should retire legacy ultrasonic/goertzel JS modules from public/js/', () => {
+    const retired = ['ultrasonic.js', 'ultrasonic-radar-v6.js', 'ultrasonic-tof-calibration.js', 'goertzel-processor.js'];
+    for (const f of retired) {
+      assert.strictEqual(fsMod.existsSync(pathMod.join(rootDir, 'public', 'js', f)), false, `${f} must be retired`);
     }
-
-    const metrics = calibrator.getQualityMetrics();
-    assert(metrics.distance, 'Should have distance');
-    assert(metrics.confidence >= 0 && metrics.confidence <= 1, 'Confidence should be 0-1');
-    assert(metrics.jitter >= 0, 'Jitter should be >= 0');
   });
 
-  it('should track distance history', () => {
-    for (let i = 0; i < 5; i++) {
-      calibrator.applyEMAFilter(10 + i);
-    }
-
-    assert.strictEqual(calibrator.distanceHistory.length, 5, 'Should track all measurements');
+  it('should enforce audio: false in ux-engine.js and hand-tracking.js', () => {
+    const uxJs = fsMod.readFileSync(pathMod.join(rootDir, 'public', 'js', 'ux-engine.js'), 'utf8');
+    const htJs = fsMod.readFileSync(pathMod.join(rootDir, 'public', 'js', 'hand-tracking.js'), 'utf8');
+    assert.ok(uxJs.includes('audio: false') && uxJs.includes('MICROPHONE_DISABLED_CAMERA_ONLY'));
+    assert.ok(!/getUserMedia\s*\(\s*\{\s*audio\s*:\s*true/.test(uxJs));
+    assert.ok(htJs.includes('audio: false'));
   });
 
-  it('should support device-specific calibration', () => {
-    const calibrator1 = new ToFDistanceCalibrator('device-1');
-    const calibrator2 = new ToFDistanceCalibrator('device-2');
+  it('should have zero ultrasonic <script> tags in sender.html and receiver.html', () => {
+    const senderHtml = fsMod.readFileSync(pathMod.join(rootDir, 'public', 'sender.html'), 'utf8');
+    const receiverHtml = fsMod.readFileSync(pathMod.join(rootDir, 'public', 'receiver.html'), 'utf8');
+    assert.ok(!/<script[^>]+ultrasonic/i.test(senderHtml));
+    assert.ok(!/<script[^>]+ultrasonic/i.test(receiverHtml));
+  });
 
-    assert.strictEqual(calibrator1.deviceId, 'device-1', 'Should track device ID');
-    assert.strictEqual(calibrator2.deviceId, 'device-2', 'Should track device ID');
+  it('should default signal_type to CAMERA_WEBRTC in p2pRoutes.js and sessionStore.js', () => {
+    const p2pSrc = fsMod.readFileSync(pathMod.join(rootDir, 'server', 'routes', 'p2pRoutes.js'), 'utf8');
+    const storeSrc = fsMod.readFileSync(pathMod.join(rootDir, 'server', 'services', 'sessionStore.js'), 'utf8');
+    assert.ok(!p2pSrc.includes('ULTRASONIC_FSK') && p2pSrc.includes('CAMERA_WEBRTC'));
+    assert.ok(!storeSrc.includes('ULTRASONIC_FSK') && storeSrc.includes('CAMERA_WEBRTC'));
   });
 });
 
@@ -446,25 +401,14 @@ describe('Integration: All P1 & P2 Fixes', () => {
     assert.strictEqual(verifySessionBinding(binding, sessionId, 'sender'), true, 'Session binding should be valid');
   });
 
-  it('should support complete distance measurement flow', () => {
-    const calibrator = new ToFDistanceCalibrator();
-
-    // Step 1: Correct RTT
-    const measuredRtt = 100;
-    const correctedRtt = calibrator.correctRTT(measuredRtt);
-    assert(correctedRtt < measuredRtt, 'Should reduce RTT by latency offset');
-
-    // Step 2: Calculate distance
-    const distance = calibrator.calculateDistance(correctedRtt);
-    assert(distance >= 0, 'Distance should be non-negative');
-
-    // Step 3: Apply EMA filter
-    const filtered = calibrator.applyEMAFilter(distance);
-    assert(filtered >= 0, 'Filtered distance should be non-negative');
-
-    // Step 4: Get metrics
-    const metrics = calibrator.getQualityMetrics();
-    assert(metrics.confidence >= 0, 'Should have confidence metric');
+  it('should enforce camera-only media with zero ultrasonic modules', () => {
+    const fsMod = require('fs');
+    const pathMod = require('path');
+    assert.strictEqual(
+      fsMod.existsSync(pathMod.join(__dirname, '..', '..', 'public', 'js', 'ultrasonic-tof-calibration.js')),
+      false,
+      'Legacy ultrasonic ToF module must stay retired'
+    );
   });
 });
 
@@ -475,7 +419,7 @@ describe('Integration: All P1 & P2 Fixes', () => {
 console.log('✅ P1 & P2 Fixes Verification Test Suite Loaded');
 console.log('   P1-1: Biometric Liveness Detection');
 console.log('   P1-2: P2P Session Authorization');
-console.log('   P2-1: Ultrasonic ToF Calibration');
+console.log('   P2-1: Camera-Only Media & Ultrasonic Retirement');
 console.log('   P2-2: FastAPI Multi-Worker Configuration');
 console.log('   P2-3: Rate Limit Bypass');
 console.log('');

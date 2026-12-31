@@ -374,7 +374,7 @@ async function storeEphemeralSession(sessionId, metadata, ttlSeconds) {
     sender_uid:      metadata.sender_uid      || null,
     encryption_key:  metadata.encryption_key  || null,
     file_metadata:   metadata.file_metadata   || null,
-    signal_type:     metadata.signal_type     || 'ULTRASONIC_FSK',
+    signal_type:     metadata.signal_type     || 'CAMERA_WEBRTC',
     created_at:      new Date().toISOString(),
     expires_at:      new Date(Date.now() + ttl * 1000).toISOString(),
   });

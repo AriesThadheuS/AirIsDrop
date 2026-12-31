@@ -889,11 +889,15 @@ section('§6  Receiver Output — MIME, Filename, IndexedDB, pagehide, Gesture g
   else CULPRIT('R-02  pagehide does NOT clear poll interval — background polling after tab close');
 }
 
-// R-03: pagehide stops ultrasonic microphone
+// R-03: pagehide cleans up camera-only hand tracking & pending gesture state (zero ultrasonic)
 {
-  const stopsUltrasonic = rxSrc.includes('_rxUltrasonicFSK') && rxSrc.includes('.stop()');
-  if (stopsUltrasonic) DEFENSE_HELD('R-03  pagehide stops _rxUltrasonicFSK — microphone released');
-  else CULPRIT('R-03  pagehide does NOT stop ultrasonic — microphone leaked after tab close');
+  const hasCamCleanup = rxSrc.includes('stopHandDetection') && rxSrc.includes('_pendingGestureDetail = null');
+  const noUltrasonicStop = !rxSrc.includes('_rxUltrasonicFSK');
+  if (hasCamCleanup && noUltrasonicStop) {
+    DEFENSE_HELD('R-03  pagehide stops camera-only hand tracking & clears pending gesture state (zero ultrasonic)');
+  } else {
+    CULPRIT('R-03  pagehide does NOT clean up camera-only hand tracking / pending gesture state');
+  }
 }
 
 // R-04: ChunkStore IDB scoped per sessionId (verify exact open() call)

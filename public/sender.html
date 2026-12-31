@@ -292,12 +292,12 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
 <script src="js/p2p-encrypted.js"></script>
 <script src="js/hand-fsm.js"></script>
 <script src="js/hand-tracking.js"></script>
-<script src="js/ultrasonic.js"></script>
+<!-- Camera-only WebRTC signaling (ultrasonic retired) -->
 <script src="js/ux-engine.js"></script>
 <!-- v6 Modules -->
 <script src="js/floating-capsule-v6.js"></script>
 <script src="js/camera-switch-v6.js"></script>
-<script src="js/ultrasonic-radar-v6.js"></script>
+<!-- ultrasonic-radar retired -->
 <script src="js/app.v8.js" defer></script>
 <script src="js/user-profile.js" defer></script>
 <script>
@@ -958,33 +958,11 @@ document.addEventListener('DOMContentLoaded', () => {
         }, { once: true });
       })();
 
-      if (window.UltrasonicRadar?.startUltrasonicBeacon) {
-        window.UltrasonicRadar.startUltrasonicBeacon().catch(() => {});
-      }
-      // Emit TDMA FSK frame in background (non-blocking) so P2P staging starts immediately
-      let _fskTimer = null;
-      if (window.UltrasonicFSK) {
-        (async () => {
-          try {
-            const senderUlt = window._senderUlt || (window._senderUlt = new window.UltrasonicFSK({ deviceId: 'tx-' + nodeId }));
-            await senderUlt.init().catch(() => {});
-            senderUlt.transmitBeacon(sessionId).catch(() => {});
-            _fskTimer = setInterval(() => senderUlt.transmitBeacon(sessionId).catch(() => {}), 2000);
-            window.addEventListener('pagehide', () => {
-              clearInterval(_fskTimer);
-              // FIX: Stop the UltrasonicFSK instance and close its AudioContext on page unload.
-              // Old code only cleared the timer — the AudioContext stayed open and the
-              // oscillator kept running until the tab was closed.
-              if (window._senderUlt) {
-                try { window._senderUlt.stop(); } catch (_) {}
-                window._senderUlt = null;
-              }
-              window.UltrasonicRadar?.stopUltrasonicBeacon?.();
-            }, { once: true });
-          } catch (_) {}
-        })();
-      }
-      if (statusEl) statusEl.textContent = "🤜 HAND GRAB LOCKED — GRANT GRAB ACTIVE · BEACON (" + sessionId.slice(-6) + ")";
+      // Camera-only WebRTC transfer (ultrasonic beacon retired)
+      window.addEventListener('pagehide', () => {
+        try { window.HandTracking?.stopHandDetection?.(); } catch (_) {}
+      }, { once: true });
+      if (statusEl) statusEl.textContent = "🤜 HAND GRAB LOCKED — GRANT GRAB ACTIVE (" + sessionId.slice(-6) + ")";
 
       if (window.P2PTransferEngineEncrypted) {
         const engine = new window.P2PTransferEngineEncrypted();
@@ -994,8 +972,6 @@ document.addEventListener('DOMContentLoaded', () => {
           if (statusEl) statusEl.textContent = "P2P: " + s.toUpperCase();
         };
         engine.onComplete = () => {
-          if (_fskTimer) clearInterval(_fskTimer);
-          window.UltrasonicRadar?.stopUltrasonicBeacon?.();
           window.showToast?.("File sent ✓ — awaiting receiver download confirmation…", "info", 5000);
           if (statusEl) statusEl.textContent = "PAYLOAD SENT ✓ — AWAITING RECEIVER CONFIRMATION";
         };

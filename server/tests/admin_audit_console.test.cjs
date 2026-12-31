@@ -1118,8 +1118,7 @@ async function run() {
       assert.ok(transferSrc.includes('link:revoked:') && transferSrc.includes('es.status AS session_status'), 'F-01: GET /link/:token must enforce DB + Redis revocation');
       assert.ok(transferSrc.includes("AND status = 'STAGED'") && transferSrc.includes('SESSION_STATE_CONFLICT'), 'F-05: POST /grab must enforce atomic CAS state guard');
 
-      const radarSrc = fs.readFileSync(path.join(rootDir, 'public', 'js', 'ultrasonic-radar-v6.js'), 'utf8');
-      assert.ok(!radarSrc.includes('item.innerHTML') && radarSrc.includes('dataset.senderId'), 'F-02: ultrasonic-radar-v6.js must avoid innerHTML sink');
+      assert.ok(!fs.existsSync(path.join(rootDir, 'public', 'js', 'ultrasonic-radar-v6.js')), 'B-04: ultrasonic-radar-v6.js must be retired');
 
       const tokenBlacklist = require('../services/tokenBlacklist');
       await assert.rejects(
@@ -2443,8 +2442,7 @@ async function run() {
       assert.ok(transferSrc.includes('link:revoked:') && transferSrc.includes('es.status AS session_status'), 'F-01: GET /link/:token must enforce DB + Redis revocation');
       assert.ok(transferSrc.includes("AND status = 'STAGED'") && transferSrc.includes('SESSION_STATE_CONFLICT'), 'F-05: POST /grab must enforce atomic CAS state guard');
 
-      const radarSrc = fs.readFileSync(path.join(rootDir, 'public', 'js', 'ultrasonic-radar-v6.js'), 'utf8');
-      assert.ok(!radarSrc.includes('item.innerHTML') && radarSrc.includes('dataset.senderId'), 'F-02: ultrasonic-radar-v6.js must avoid innerHTML sink');
+      assert.ok(!fs.existsSync(path.join(rootDir, 'public', 'js', 'ultrasonic-radar-v6.js')), 'B-04: ultrasonic-radar-v6.js must be retired');
 
       const tokenBlacklist = require('../services/tokenBlacklist');
       await assert.rejects(
