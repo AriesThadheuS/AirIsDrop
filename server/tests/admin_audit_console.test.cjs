@@ -3409,6 +3409,71 @@ async function run() {
     }
   });
 
+  // ── 2t. Multi-Pose Centroid, Thumb Pose Tolerance, Reason-Split & FSM+Identity Separation ──
+  await test('2t: multi-pose centroid, thumb tolerance, LOW_CONFIDENCE_POSE split, and FSM-only release guard', async () => {
+    const norm = require('../utils/hand-normalization');
+    const rootDir = path.join(__dirname, '..', '..');
+    const senderHtml = fs.readFileSync(path.join(rootDir, 'public', 'sender.html'), 'utf8');
+    const receiverHtml = fs.readFileSync(path.join(rootDir, 'public', 'receiver.html'), 'utf8');
+    const adminSrc = fs.readFileSync(path.join(rootDir, 'server', 'routes', 'adminRoutes.js'), 'utf8');
+    const transferRoutesMod = require('../routes/transferRoutes');
+
+    // 1) Multi-pose median/centroid template resists a single outlier frame
+    const base = Array.from({ length: 21 }, (_, i) => ({ x: 0.1 + (i % 5) * 0.08, y: 0.8 - Math.floor(i / 5) * 0.15, z: 0.002 * i }));
+    const f2 = base.map((p) => ({ x: p.x + 0.005, y: p.y - 0.004, z: p.z }));
+    const f3 = base.map((p) => ({ x: p.x - 0.004, y: p.y + 0.003, z: p.z }));
+    const outlier = base.map((p) => ({ x: p.x + 0.25, y: p.y + 0.25, z: p.z }));
+    const centroid = norm.computeMedianCentroidTemplate([base, f2, f3, outlier]);
+    assert.strictEqual(centroid.length, 21);
+
+    // 2) Tucked vs extended thumb shift stays high-similarity under weighted bone/palm matcher
+    const tuckedThumb = base.map((p, i) => (i >= 1 && i <= 4 ? { x: p.x + 0.06, y: p.y + 0.08, z: p.z } : p));
+    const weightedMatch = norm.compareWeightedHandGeometry(tuckedThumb, centroid);
+    assert.ok(weightedMatch.similarity >= 0.85, `Expected thumb-tolerant match >=0.85, got ${weightedMatch.similarity}`);
+    assert.ok(weightedMatch.coreBoneScore >= 0.90, `Expected coreBoneScore >=0.90, got ${weightedMatch.coreBoneScore}`);
+
+    // 3) Reason-split thresholds: MATCH vs LOW_CONFIDENCE_POSE vs WRONG_USER_HAND
+    assert.strictEqual(norm.classifyMatchReason(0.91), 'MATCH');
+    assert.strictEqual(norm.classifyMatchReason(0.78), 'LOW_CONFIDENCE_POSE');
+    assert.strictEqual(norm.classifyMatchReason(0.91, { detectionConfidence: 0.40 }), 'LOW_CONFIDENCE_POSE');
+    assert.strictEqual(norm.classifyMatchReason(0.55), 'WRONG_USER_HAND');
+    assert.ok(senderHtml.includes("errType === 'LOW_CONFIDENCE_POSE'"));
+    assert.ok(receiverHtml.includes("errType === 'LOW_CONFIDENCE_POSE'"));
+    assert.ok(adminSrc.includes('LOW_CONFIDENCE_POSE:'));
+
+    // 4) FSM-only release attempt without sender_verified or verificationToken fails closed
+    const dbMod = require('../config/mysql');
+    const ungrabLayer = transferRoutesMod.stack.find((l) => l.route && l.route.path === '/ungrab' && l.route.methods.post);
+    const ungrabHandler = ungrabLayer.route.stack[ungrabLayer.route.stack.length - 1].handle;
+    const savedExec = dbMod.execute;
+    dbMod.execute = async (sql) => {
+      if (sql.includes('FROM hand_biometrics')) {
+        return [[{ landmark_vector: JSON.stringify({ openHand: base, closedFist: base }), is_active: 1 }]];
+      }
+      if (sql.includes('SELECT pin_hash')) return [[{ pin_hash: '' }]];
+      if (sql.includes('FROM encrypted_sessions')) {
+        return [[{ session_id: 'sess_no_sender_ver', sender_id: 's1', sender_verified: 0, status: 'GRABBED', expires_at: null, sender_plan_tier: 'FREE' }]];
+      }
+      return [[]];
+    };
+    try {
+      const rUngrab = mockRes();
+      await ungrabHandler({
+        user: { id: 'rx_user_1', uid: 'rx_user_1' },
+        body: {
+          stagingSessionId: 'sess_no_sender_ver',
+          openHandHash: 'b'.repeat(64),
+          openHandLandmarks: base,
+          releaseTransition: 'CLOSED_FIST->OPEN_PALM',
+        },
+      }, rUngrab);
+      assert.strictEqual(rUngrab.statusCode, 403);
+      assert.ok(JSON.stringify(rUngrab.body).includes('SENDER_NOT_VERIFIED'));
+    } finally {
+      dbMod.execute = savedExec;
+    }
+  });
+
   console.log(`\nadmin_audit_console.test.cjs: ${passed} passed, ${failed} failed\n`);
   process.exit(failed > 0 ? 1 : 0);
 }

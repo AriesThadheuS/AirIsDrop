@@ -1433,16 +1433,25 @@ router.post('/grab', verifyToken, biometricLimiter, async (req, res) => {
 
       console.info(`[TransferAPI] GRAB: Similarity score ${(similarity * 100).toFixed(1)}% for user ${senderUserId}`);
 
-      // ── PART 1B-5: Ownership verification — strict check ────────────────
+      // ── PART 1B-5: Ownership verification — strict check with reason-split ───
       if (similarity < BIOMETRIC_THRESHOLD) {
+        const { classifyMatchReason } = require('../utils/hand-normalization');
+        const reason = typeof classifyMatchReason === 'function'
+          ? classifyMatchReason(similarity, { threshold: BIOMETRIC_THRESHOLD, detectionConfidence: req.body?.detectionConfidence ?? 1 })
+          : 'WRONG_USER_HAND';
         recordBiometricAttempt(senderUserId, false, similarity, Date.now() - _grabStartMs, similarity === 0);
+        if (reason === 'LOW_CONFIDENCE_POSE') {
+          return err(res, 403, 'LOW_CONFIDENCE_POSE',
+            `Pose unclear or partially occluded — recenter your hand and retry. (Similarity: ${(similarity * 100).toFixed(1)}%)`
+          );
+        }
         recordPipelineEvent('identity_mismatch');
         console.warn(
           `[TransferAPI] GRAB DENIED: Wrong hand for user ${senderUserId}. ` +
           `Similarity ${(similarity * 100).toFixed(1)}% < threshold ${(BIOMETRIC_THRESHOLD * 100).toFixed(0)}%`
         );
 
-        // Return 403 WRONG_USER_HAND — covers both "wrong person's hand" and "below threshold"
+        // Return 403 WRONG_USER_HAND for true biometric mismatch
         return err(res, 403, 'WRONG_USER_HAND',
           `⚠️ WRONG HAND: No data grabbed — unauthorized biometric for this account. ` +
           `Transfer blocked. (Similarity: ${(similarity * 100).toFixed(1)}%, required ≥${(BIOMETRIC_THRESHOLD * 100).toFixed(0)}%)`
@@ -1661,7 +1670,16 @@ router.post('/ungrab', verifyToken, biometricLimiter, async (req, res) => {
       }
 
       if (similarity < BIOMETRIC_THRESHOLD) {
+        const { classifyMatchReason } = require('../utils/hand-normalization');
+        const reason = typeof classifyMatchReason === 'function'
+          ? classifyMatchReason(similarity, { threshold: BIOMETRIC_THRESHOLD, detectionConfidence: req.body?.detectionConfidence ?? 1 })
+          : 'WRONG_USER_HAND';
         recordBiometricAttempt(receiverUserId, false, similarity, Date.now() - _ungrabStartMs, similarity === 0);
+        if (reason === 'LOW_CONFIDENCE_POSE') {
+          return err(res, 403, 'LOW_CONFIDENCE_POSE',
+            `Pose unclear or partially occluded — hold your open palm steady and retry. (Similarity: ${(similarity * 100).toFixed(1)}%)`
+          );
+        }
         recordPipelineEvent('identity_mismatch');
         console.warn(`[TransferAPI] UNGRAB: Wrong hand for user ${receiverUserId}, similarity ${similarity} < threshold ${BIOMETRIC_THRESHOLD}`);
         return err(res, 403, 'WRONG_USER_HAND',

@@ -274,6 +274,98 @@ function computeGeometryFingerprint(features, secret = process.env.BIOMETRIC_HMA
   return crypto.createHmac('sha256', String(secret)).update(canonical).digest('hex');
 }
 
+function _median(values) {
+  if (!values.length) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+/**
+ * Compute a normalized coordinate-wise median/centroid template from 3-5 frames
+ * captured across neutral open and slight finger-spread poses.
+ */
+function computeMedianCentroidTemplate(frames) {
+  if (!Array.isArray(frames) || frames.length === 0) return null;
+  const validFrames = frames
+    .filter((f) => Array.isArray(f) && f.length === 21)
+    .map((f) => normalizeHandLandmarks(f));
+  if (validFrames.length === 0) return null;
+  return Array.from({ length: 21 }, (_, idx) => ({
+    x: Number(_median(validFrames.map((f) => f[idx].x)).toFixed(8)),
+    y: Number(_median(validFrames.map((f) => f[idx].y)).toFixed(8)),
+    z: Number(_median(validFrames.map((f) => f[idx].z || 0)).toFixed(8)),
+  }));
+}
+
+/**
+ * Pose-invariant weighted hand geometry similarity:
+ * - High weight: bone-length ratios (MCP-PIP-DIP-TIP), palm width/height & knuckle alignment
+ * - Low / abduction-tolerant weight: thumb abduction & thumb-tip distance
+ */
+function compareWeightedHandGeometry(liveLandmarks, registeredLandmarks) {
+  if (!Array.isArray(liveLandmarks) || liveLandmarks.length !== 21 ||
+      !Array.isArray(registeredLandmarks) || registeredLandmarks.length !== 21) {
+    return { similarity: NaN, thumbOnlyDrift: false, coreBoneScore: NaN };
+  }
+  const a = normalizeHandLandmarks(liveLandmarks);
+  const b = normalizeHandLandmarks(registeredLandmarks);
+
+  const features = [
+    // Core palm & knuckle alignment (high weight)
+    { w: 2.0, va: distance(a[5], a[17]), vb: distance(b[5], b[17]), isThumb: false },
+    { w: 2.0, va: distance(a[0], a[9]),  vb: distance(b[0], b[9]),  isThumb: false },
+    { w: 1.8, va: distance(a[5], a[9]),  vb: distance(b[5], b[9]),  isThumb: false },
+    { w: 1.8, va: distance(a[9], a[13]), vb: distance(b[9], b[13]), isThumb: false },
+    { w: 1.8, va: distance(a[13], a[17]), vb: distance(b[13], b[17]), isThumb: false },
+    // Per-finger bone-length ratios (high weight)
+    { w: 2.0, va: distance(a[5], a[6]),  vb: distance(b[5], b[6]),  isThumb: false },
+    { w: 2.0, va: distance(a[6], a[8]),  vb: distance(b[6], b[8]),  isThumb: false },
+    { w: 2.0, va: distance(a[9], a[10]), vb: distance(b[9], b[10]), isThumb: false },
+    { w: 2.0, va: distance(a[10], a[12]), vb: distance(b[10], b[12]), isThumb: false },
+    { w: 2.0, va: distance(a[13], a[14]), vb: distance(b[13], b[14]), isThumb: false },
+    { w: 2.0, va: distance(a[14], a[16]), vb: distance(b[14], b[16]), isThumb: false },
+    { w: 2.0, va: distance(a[17], a[18]), vb: distance(b[17], b[18]), isThumb: false },
+    { w: 2.0, va: distance(a[18], a[20]), vb: distance(b[18], b[20]), isThumb: false },
+    // Thumb abduction / tip (low weight — tolerant to tucked vs extended pose)
+    { w: 0.35, va: distance(a[1], a[4]), vb: distance(b[1], b[4]), isThumb: true },
+    { w: 0.30, va: distance(a[4], a[5]), vb: distance(b[4], b[5]), isThumb: true },
+    { w: 0.25, va: distance(a[0], a[4]), vb: distance(b[0], b[4]), isThumb: true },
+  ];
+
+  let totalW = 0, weightedErr = 0, coreW = 0, coreErr = 0, thumbW = 0, thumbErr = 0;
+  for (const f of features) {
+    const scale = Math.max(0.15, f.va, f.vb);
+    const relErr = Math.min(1, Math.abs(f.va - f.vb) / scale);
+    totalW += f.w;
+    weightedErr += f.w * relErr;
+    if (f.isThumb) { thumbW += f.w; thumbErr += f.w * relErr; }
+    else { coreW += f.w; coreErr += f.w * relErr; }
+  }
+  const similarity = Math.max(0, Math.min(1, 1 - (weightedErr / Math.max(1e-6, totalW))));
+  const coreBoneScore = Math.max(0, Math.min(1, 1 - (coreErr / Math.max(1e-6, coreW))));
+  const thumbScore = Math.max(0, Math.min(1, 1 - (thumbErr / Math.max(1e-6, thumbW))));
+  const thumbOnlyDrift = coreBoneScore >= 0.85 && thumbScore < 0.70;
+  return {
+    similarity: Number(similarity.toFixed(4)),
+    coreBoneScore: Number(coreBoneScore.toFixed(4)),
+    thumbScore: Number(thumbScore.toFixed(4)),
+    thumbOnlyDrift,
+  };
+}
+
+/**
+ * Reason-split threshold classifier separating legitimate pose ambiguity
+ * (LOW_CONFIDENCE_POSE) from true identity mismatch (WRONG_USER_HAND).
+ */
+function classifyMatchReason(similarity, { threshold = 0.85, lowConfFloor = 0.72, detectionConfidence = 1 } = {}) {
+  if (!Number.isFinite(similarity)) return 'LOW_CONFIDENCE_POSE';
+  if (Number.isFinite(detectionConfidence) && detectionConfidence < 0.55) return 'LOW_CONFIDENCE_POSE';
+  if (similarity >= threshold) return 'MATCH';
+  if (similarity >= lowConfFloor) return 'LOW_CONFIDENCE_POSE';
+  return 'WRONG_USER_HAND';
+}
+
 module.exports = {
   normalizeHandLandmarks,
   validateNormalizedLandmarks,
@@ -281,5 +373,8 @@ module.exports = {
   validateLivenessMeta,
   extractHandGeometryFeatures,
   computeGeometryFingerprint,
+  computeMedianCentroidTemplate,
+  compareWeightedHandGeometry,
+  classifyMatchReason,
   distance,
 };

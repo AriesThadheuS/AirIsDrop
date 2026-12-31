@@ -294,8 +294,13 @@ router.post('/hand-biometrics', verifyToken, async (req, res) => {
       validateLivenessMeta,
       extractHandGeometryFeatures,
       computeGeometryFingerprint,
+      computeMedianCentroidTemplate,
     } = require('../utils/hand-normalization');
-    const geomCheck = validateBiometricGeometry(openHand, closedFist);
+    const multiPoseOpen = Array.isArray(req.body?.multiPoseFrames) && req.body.multiPoseFrames.length >= 3
+      ? computeMedianCentroidTemplate(req.body.multiPoseFrames.slice(0, 5))
+      : null;
+    const effectiveOpenHand = multiPoseOpen || openHand;
+    const geomCheck = validateBiometricGeometry(effectiveOpenHand, closedFist);
     if (!geomCheck.valid) {
       return res.status(400).json({
         error: 'INVALID_HAND_GEOMETRY',
@@ -303,7 +308,7 @@ router.post('/hand-biometrics', verifyToken, async (req, res) => {
         detail: geomCheck.reason,
       });
     }
-    const geometryFeatures = extractHandGeometryFeatures(openHand, closedFist);
+    const geometryFeatures = extractHandGeometryFeatures(effectiveOpenHand, closedFist);
     const geometryFingerprint = computeGeometryFingerprint(geometryFeatures);
     const requireLivenessStrict = process.env.REQUIRE_BIOMETRIC_LIVENESS === 'true';
     const isUploadedImageEnrollment = req.body?.source === 'image_upload' || !req.body?.livenessMeta;

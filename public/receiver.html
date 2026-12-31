@@ -1039,6 +1039,10 @@ document.addEventListener('DOMContentLoaded', () => {
             document.body.appendChild(rxBanner);
             setTimeout(() => rxBanner.remove(), 12000);
           }
+        } else if (errType === 'LOW_CONFIDENCE_POSE') {
+          window._rxPipelineFsm?.transition('UNAUTHORIZED_BIOMETRIC');
+          window.showToast?.('⚠️ Pose unclear or partially occluded — hold your open palm steady and retry.', 'warning', 7000);
+          if (statusEl) statusEl.textContent = '⚠️ LOW CONFIDENCE POSE — RETRY';
         } else if (errType === 'SPOOF_STATIC_IMAGE_DETECTED') {
           window._rxPipelineFsm?.transition('UNAUTHORIZED_BIOMETRIC');
           window.showToast?.('⚠️ Static photo/spoof rejected — live hand movement required.', 'error', 8000);

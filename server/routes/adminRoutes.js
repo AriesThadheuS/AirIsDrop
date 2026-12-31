@@ -1723,6 +1723,7 @@ router.get('/integrations/matrix', requireAdminPortal, async (_req, res) => {
   const remediationHints = {
     INVALID_HAND_GEOMETRY: 'Ensure 21-point open/closed finger extension kinematics differ and hand is unobstructed.',
     SPOOF_STATIC_IMAGE_DETECTED: 'Live temporal micro-motion failed; prompt user to move hand naturally.',
+    LOW_CONFIDENCE_POSE: 'Pose ambiguity or occlusion detected; ask user to recenter hand in even lighting.',
     WRONG_USER_HAND: 'Authenticated user hand mismatch; re-enroll or verify owner identity.',
     BIOMETRIC_INACTIVE: 'Template is_active=false; re-enroll on Step 1 or toggle active via Guarded Admin CRUD.',
     SESSION_STATE_CONFLICT: 'Concurrent /grab or invalid state transition blocked by CAS WHERE guard.',
