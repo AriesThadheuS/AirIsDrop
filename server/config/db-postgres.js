@@ -1,0 +1,372 @@
+'use strict';
+
+/**
+ * ============================================================
+ * AirIsDrop — config/db-postgres.js
+ * Phase 2: Supabase PostgreSQL Migration
+ * ============================================================
+ *
+ * Replaces MySQL connection logic with PostgreSQL via pg client.
+ * Maintains API parity with db.js:
+ *   - query(sql, params) -> Promise<{rows, fields}>
+ *   - withTransaction(fn) -> Promise<result>
+ *   - getConnection() -> Promise<PoolClient>
+ *   - getStatus() -> object
+ *   - healthCheck() -> object
+ *
+ * Key Differences from MySQL (db.js):
+ *   1. Parameter syntax: ? → $1, $2, ... (positional)
+ *   2. AUTO_INCREMENT → SERIAL or BIGSERIAL
+ *   3. ENUM type handling (native PostgreSQL support)
+ *   4. JSON column handling (JSONB is better)
+ *   5. CURRENT_TIMESTAMP (same, but check timezone)
+ *   6. No ON DUPLICATE KEY UPDATE (use ON CONFLICT instead)
+ *   7. Connection via DATABASE_URL (Supabase)
+ * ============================================================
+ */
+
+const { Pool, PoolClient } = require('pg');
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ENVIRONMENT VALIDATION
+// ─────────────────────────────────────────────────────────────────────────────
+
+function sanitizeEnvValue(raw) {
+  if (typeof raw !== 'string') return raw;
+  let trimmed = raw.trim();
+  if (
+    trimmed.length >= 2 &&
+    ((trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+      (trimmed.startsWith("'") && trimmed.endsWith("'")))
+  ) {
+    trimmed = trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
+function getRequiredEnv(varName, description) {
+  const value = sanitizeEnvValue(process.env[varName]);
+  if (!value) {
+    const error = new Error(
+      `[db-postgres.js FATAL] Required environment variable missing: ${varName}\n` +
+      `Description: ${description}\n` +
+      `This is a security-critical configuration. Refusing to start database pool.`
+    );
+    console.error(error.message);
+    throw error;
+  }
+  return value;
+}
+
+function getOptionalEnv(varName, defaultValue) {
+  const value = sanitizeEnvValue(process.env[varName]);
+  return value && value !== '' ? value : defaultValue;
+}
+
+console.log('[db-postgres.js] Validating PostgreSQL environment configuration...');
+
+let databaseUrl;
+let dbPoolMinSize, dbPoolMaxSize, dbPoolAcquireTimeout;
+let dbIdleConnectionTimeout, dbKeepAliveInterval;
+
+try {
+  const isProd = getOptionalEnv('NODE_ENV', 'development') === 'production';
+
+  // ── Supabase CONNECTION STRING ───────────────────────────────────────────
+  // Format: postgresql://postgres:PASSWORD@db.PROJECT.supabase.co:5432/postgres
+  // Or use DATABASE_URL env var directly
+  if (process.env.DATABASE_URL) {
+    databaseUrl = getRequiredEnv('DATABASE_URL', 'PostgreSQL connection string (Supabase)');
+  } else if (isProd) {
+    // In production, require DATABASE_URL to be explicitly set
+    databaseUrl = getRequiredEnv('DATABASE_URL', 'PostgreSQL connection string (Supabase)');
+  } else {
+    // Dev: allow local PostgreSQL
+    const dbHost = getOptionalEnv('DB_HOST', 'localhost');
+    const dbPort = getOptionalEnv('DB_PORT', '5432');
+    const dbUser = getOptionalEnv('DB_USER', 'postgres');
+    const dbPassword = getOptionalEnv('DB_PASSWORD', 'postgres');
+    const dbName = getOptionalEnv('DB_NAME', 'airisdrop');
+    databaseUrl = `postgresql://${dbUser}:${dbPassword}@${dbHost}:${dbPort}/${dbName}`;
+  }
+
+  // ── Pool sizing configuration ────────────────────────────────────────────
+  dbPoolMinSize = parseInt(getOptionalEnv('DB_POOL_MIN_SIZE', '10'), 10);
+  dbPoolMaxSize = parseInt(getOptionalEnv('DB_POOL_MAX_SIZE', '20'), 10);  // pg default is 10, we use 20
+  dbPoolAcquireTimeout = parseInt(getOptionalEnv('DB_POOL_ACQUIRE_TIMEOUT', '2000'), 10);
+  dbIdleConnectionTimeout = parseInt(getOptionalEnv('DB_IDLE_CONNECTION_TIMEOUT', '30000'), 10);
+  dbKeepAliveInterval = parseInt(getOptionalEnv('DB_KEEP_ALIVE_INTERVAL', '45000'), 10);
+
+  // Validate pool sizing
+  if (dbPoolMinSize < 1) {
+    console.warn('[db-postgres.js] DB_POOL_MIN_SIZE too low (min 1), using 10');
+    dbPoolMinSize = 10;
+  }
+  if (dbPoolMaxSize < dbPoolMinSize) {
+    console.warn('[db-postgres.js] DB_POOL_MAX_SIZE < DB_POOL_MIN_SIZE, using min=10, max=20');
+    dbPoolMinSize = 10;
+    dbPoolMaxSize = 20;
+  }
+
+  console.info('[db-postgres.js] Environment validation PASSED');
+  console.log('[db-postgres.js] PostgreSQL pool config: min=%d, max=%d, acquire_timeout=%dms, idle_timeout=%dms',
+    dbPoolMinSize, dbPoolMaxSize, dbPoolAcquireTimeout, dbIdleConnectionTimeout);
+
+} catch (err) {
+  console.error('[db-postgres.js FATAL]', err.message);
+  process.exit(1);
+}
+
+console.log(`[db-postgres] Connection: ${databaseUrl.split('@')[1] || databaseUrl.slice(0, 50)}...`);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CONNECTION POOL INITIALIZATION
+// ─────────────────────────────────────────────────────────────────────────────
+
+const pool = new Pool({
+  connectionString: databaseUrl,
+  min: dbPoolMinSize,
+  max: dbPoolMaxSize,
+  idleTimeoutMillis: dbIdleConnectionTimeout,
+  connectionTimeoutMillis: dbPoolAcquireTimeout,
+  // Disable query timeout at pool level (we handle it per-query)
+  query_timeout: undefined,
+  // Connection reuse
+  reapIntervalMillis: 10000,
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// QUERY TIMEOUT GUARD (same as MySQL implementation)
+// ─────────────────────────────────────────────────────────────────────────────
+
+const QUERY_TIMEOUT_MS = parseInt(getOptionalEnv('DB_QUERY_TIMEOUT_MS', '8000'), 10);
+
+function withQueryTimeout(promise, sql) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      const err = new Error(`[db-postgres] Query timeout after ${QUERY_TIMEOUT_MS}ms: ${sql.slice(0, 80)}`);
+      err.code = 'QUERY_TIMEOUT';
+      reject(err);
+    }, QUERY_TIMEOUT_MS);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// QUERY PARAMETER VALIDATION
+// ─────────────────────────────────────────────────────────────────────────────
+
+function validateQueryParameters(sql, params) {
+  if (!Array.isArray(params)) {
+    throw new Error(
+      `[db-postgres.js] Query parameters must be an array. Got: ${typeof params}\n` +
+      `Query: ${sql.slice(0, 100)}`
+    );
+  }
+
+  for (let i = 0; i < params.length; i++) {
+    const param = params[i];
+
+    // Allow null/undefined as explicit NULL values in SQL
+    if (param === null || param === undefined) {
+      continue;
+    }
+
+    // Validate types
+    if (typeof param !== 'string' && typeof param !== 'number' && 
+        typeof param !== 'boolean' && !Buffer.isBuffer(param) && !(param instanceof Date)) {
+      throw new Error(
+        `[db-postgres.js] Invalid query parameter type at index ${i}: ${typeof param}\n` +
+        `Expected: string, number, boolean, Buffer, or Date\n` +
+        `Query: ${sql.slice(0, 100)}`
+      );
+    }
+  }
+}
+
+function validateQuerySyntax(sql) {
+  const dangerousPatterns = [
+    /'\s*\+\s*[a-zA-Z0-9_]/g,
+    /"\s*\+\s*[a-zA-Z0-9_]/g,
+    /\$\{[a-zA-Z0-9_\.]+}/g,
+  ];
+
+  for (const pattern of dangerousPatterns) {
+    if (pattern.test(sql)) {
+      const err = new Error(
+        `[db-postgres.js] SQL injection pattern BLOCKED in query: ${sql.slice(0, 100)}`
+      );
+      console.error(err.message);
+      throw err;
+    }
+  }
+
+  return true;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// QUERY EXECUTION
+// ─────────────────────────────────────────────────────────────────────────────
+
+async function query(sql, params = [], retryCount = 0) {
+  const MAX_RETRIES = 5;
+
+  // PHASE 1 SECURITY: Validate parameters before execution
+  try {
+    validateQueryParameters(sql, params);
+    validateQuerySyntax(sql);
+  } catch (validationErr) {
+    console.error('[db-postgres] Query validation failed:', validationErr.message);
+    throw validationErr;
+  }
+
+  try {
+    const result = await withQueryTimeout(
+      pool.query(sql, params),
+      sql
+    );
+    
+    // Convert pg result format to match MySQL format for compatibility
+    return {
+      rows: result.rows,
+      fields: result.fields,
+      rowCount: result.rowCount,
+    };
+  } catch (err) {
+    if (retryCount < MAX_RETRIES) {
+      const backoffMs = Math.min(2000, Math.pow(2, retryCount) * 100 + Math.random() * 100);
+      console.warn(`[db-postgres] Query error, retry ${retryCount + 1}/${MAX_RETRIES} (${backoffMs}ms):`, {
+        code: err.code,
+        message: err.message,
+        query: sql.slice(0, 100),
+      });
+      await new Promise(resolve => setTimeout(resolve, backoffMs));
+      return query(sql, params, retryCount + 1);
+    }
+
+    console.error('[db-postgres] Query error - retries exhausted:', {
+      code: err.code,
+      message: err.message,
+      query: sql.slice(0, 100),
+    });
+    throw err;
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CONNECTION MANAGEMENT
+// ─────────────────────────────────────────────────────────────────────────────
+
+async function getConnection() {
+  return await pool.connect();
+}
+
+/**
+ * Safe transaction helper with guaranteed connection release.
+ * Wraps the entire transaction lifecycle in try/finally.
+ *
+ * Usage:
+ *   const result = await db.withTransaction(async (conn) => {
+ *     await conn.query('INSERT INTO ...', [...]);
+ *     await conn.query('UPDATE ...', [...]);
+ *     return result;
+ *   });
+ */
+async function withTransaction(fn) {
+  const conn = await pool.connect();
+  try {
+    await conn.query('BEGIN');
+    const result = await fn(conn);
+    await conn.query('COMMIT');
+    return result;
+  } catch (err) {
+    await conn.query('ROLLBACK').catch(() => {});  // Ignore rollback errors
+    throw err;
+  } finally {
+    conn.release();
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// POOL STATUS & HEALTH CHECKS
+// ─────────────────────────────────────────────────────────────────────────────
+
+function getStatus() {
+  const poolState = pool._clients ? {
+    totalClientCount: pool._clients.length,
+    idleClientCount: pool._idleClients ? pool._idleClients.length : 0,
+    waitingRequestCount: pool._waitingClients ? pool._waitingClients.length : 0,
+  } : {
+    totalClientCount: 0,
+    idleClientCount: 0,
+    waitingRequestCount: 0,
+  };
+
+  return {
+    // Connection pool metrics
+    poolConnections: poolState.totalClientCount,
+    poolIdle: poolState.idleClientCount,
+    poolWaiting: poolState.waitingRequestCount,
+    poolMax: dbPoolMaxSize,
+    poolMin: dbPoolMinSize,
+    saturation: ((poolState.totalClientCount) / dbPoolMaxSize).toFixed(2),
+
+    // Configuration
+    keepAliveIntervalMs: dbKeepAliveInterval,
+    idleConnectionTimeoutMs: dbIdleConnectionTimeout,
+    acquireTimeoutMs: dbPoolAcquireTimeout,
+
+    // Database type
+    databaseType: 'postgresql',
+    supabase: true,
+
+    // Timestamp
+    timestamp: new Date().toISOString(),
+  };
+}
+
+async function healthCheck() {
+  const results = {
+    postgresql: { healthy: false, responseTime: 0 },
+    timestamp: new Date().toISOString(),
+  };
+
+  try {
+    const start = Date.now();
+    await query('SELECT 1');
+    results.postgresql.healthy = true;
+    results.postgresql.responseTime = Date.now() - start;
+  } catch (err) {
+    console.error('[db-postgres] Health check failed:', err.message);
+  }
+
+  return results;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// GRACEFUL SHUTDOWN
+// ─────────────────────────────────────────────────────────────────────────────
+
+async function closeConnections() {
+  console.log('[db-postgres] Closing connection pool...');
+  try {
+    await pool.end();
+    console.log('[db-postgres] Connection pool closed');
+  } catch (err) {
+    console.error('[db-postgres] Error closing pool:', err);
+  }
+}
+
+process.on('SIGTERM', closeConnections);
+process.on('SIGINT', closeConnections);
+
+module.exports = {
+  query,
+  withTransaction,
+  getConnection,
+  getStatus,
+  healthCheck,
+  closeConnections,
+  _pool: pool,
+};

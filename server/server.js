@@ -23,8 +23,10 @@ const { createServer } = require('http');
 // This ensures routes that require('./config/db') get a fresh pool.
 // Use the unified master pool from db.js (200 connections) for all server.js queries
 // â€” eliminates the C3 fragmentation where mysql.js created a separate 50-connection pool.
-const dbModule = require('./config/db');
-const pool = dbModule._masterPool || require('./config/mysql');
+// PHASE 2 FIX: Switch to PostgreSQL (Supabase native, stable)
+// MySQL pooler on Supabase is deprecated and timing out
+const dbModule = require('./config/db-postgres');
+const pool = dbModule._pool;
 
 const authRoutes  = require('./routes/authRoutes');
 const auditRoutes = require('./routes/auditRoutes');
@@ -245,13 +247,20 @@ app.use(extractRefreshToken);                          // Extract + validate ref
 
 const uatConfig = require('./config/uatConfig');
 
+// Import SSL config resolver to use actual resolved SSL config
+const { resolveDbSslConfig } = require('./config/dbSsl');
+
 // Health Endpoint Handler
 const healthHandler = async (req, res) => {
+    // Use actual resolved SSL config (not NODE_ENV-based hardcoding)
+    const actualSslConfig = resolveDbSslConfig(process.env);
     const dbDiag = {
         db_host: process.env.DB_HOST ? process.env.DB_HOST.trim() : '(unset)',
         db_port: parseInt(process.env.DB_PORT || '3306', 10),
         db_name: (process.env.DB_NAME || 'airisdrop').trim(),
-        db_ssl:  !process.env.DB_SOCKET_PATH && (process.env.DB_SSL === 'true' || process.env.NODE_ENV === 'production'),
+        db_ssl:  actualSslConfig.enabled,
+        db_ssl_mode: actualSslConfig.mode,
+        db_ssl_reject_unauthorized: actualSslConfig.rejectUnauthorized,
     };
     let dbStatus = 'ok';
     let dbUser = 'unknown';

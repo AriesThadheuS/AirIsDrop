@@ -122,7 +122,8 @@ function _buildPipelineDiagnostics({ dbConnected, dbLatencyMs, metrics, bio, poo
     database: {
       connected: dbConnected,
       latencyMs: dbLatencyMs,
-      ssl: process.env.DB_SSL !== 'false',
+      ssl: dbSslPosture.mode,
+      ssl_reject_unauthorized: dbSslPosture.rejectUnauthorized,
     },
     infrastructure: {
       stagingBackend,
