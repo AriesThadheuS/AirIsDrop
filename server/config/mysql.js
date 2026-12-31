@@ -19,30 +19,28 @@ function isPostgresqlMode() {
   return false;
 }
 
-let _pool;
+let _dbModule;
 
-function getUnifiedPool() {
-  if (_pool) return _pool;
+function getUnifiedDb() {
+  if (_dbModule) return _dbModule;
   
   try {
     // If PostgreSQL mode, use db-postgres instead of db.js
     if (isPostgresqlMode()) {
       console.log('[mysql.js] PostgreSQL mode detected — delegating to db-postgres');
-      const dbPostgres = require('./db-postgres');
-      _pool = dbPostgres._pool;
-      return _pool;
+      _dbModule = require('./db-postgres');
+      return _dbModule;
     }
     
     // MySQL mode: use db.js
     console.log('[mysql.js] MySQL mode — using db.js');
-    const dbModule = require('./db');
-    _pool = dbModule._masterPool;
-    if (_pool) {
+    _dbModule = require('./db');
+    if (_dbModule && _dbModule._masterPool) {
       console.log('[AirIsDrop Config] mysql.js — unified pool from db.js (connectionLimit:200)');
-      return _pool;
+      return _dbModule;
     }
   } catch (e) {
-    console.warn('[AirIsDrop Config] mysql.js — db module not available, creating local pool:', e.message);
+    console.warn('[AirIsDrop Config] mysql.js — db module not available:', e.message);
   }
 
   // Fallback: create own pool (for environments where db.js is not configured)
@@ -60,7 +58,7 @@ function getUnifiedPool() {
   if (sslCfg.enabled) {
     console.log(`[AirIsDrop Config] mysql.js fallback TLS mode=${sslCfg.mode} hasCa=${sslCfg.hasCa} rejectUnauthorized=${sslCfg.rejectUnauthorized}`);
   }
-  _pool = mysql.createPool({
+  const _masterPool = mysql.createPool({
     host:              dbHost || '127.0.0.1',
     port:              parseInt(process.env.DB_PORT || '3306', 10),
     user:              dbUser || 'root',
@@ -74,12 +72,36 @@ function getUnifiedPool() {
     keepAliveInitialDelay: 0,
   });
   console.log('[AirIsDrop Config] mysql.js — standalone pool (fallback, connectionLimit:50)');
-  return _pool;
+  
+  // Wrap in db module interface for compatibility
+  _dbModule = {
+    query: async (sql, params = []) => {
+      const [rows] = await _masterPool.query(sql, params);
+      return { rows, fields: null };
+    },
+    execute: async (sql, params = []) => {
+      const [rows] = await _masterPool.query(sql, params);
+      return { rows, fields: null };
+    },
+    _masterPool,
+  };
+  
+  return _dbModule;
 }
 
-const pool = getUnifiedPool();
+const dbModule = getUnifiedDb();
 
-// Legacy compat: some startup migrations call pool._reset()
-if (!pool._reset) pool._reset = function() {};
-
-module.exports = pool;
+// Export the full db module interface (query, execute, etc.)
+module.exports = {
+  query: dbModule.query,
+  execute: dbModule.execute,
+  withTransaction: dbModule.withTransaction,
+  getConnection: dbModule.getConnection,
+  getStatus: dbModule.getStatus,
+  healthCheck: dbModule.healthCheck,
+  closeConnections: dbModule.closeConnections,
+  _pool: dbModule._pool,
+  _masterPool: dbModule._masterPool,
+  // Legacy compat
+  _reset: function() {},
+};
