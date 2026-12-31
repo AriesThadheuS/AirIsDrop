@@ -25,6 +25,24 @@ const SESSION_WINDOW_SECONDS = 60;
 const CLEANUP_INTERVAL_MS = 10000; // Check every 10 seconds
 const AUDIT_BATCH_SIZE = 100; // Purge in batches
 
+// ── HELPER: Guard connection.execute for PostgreSQL ──────────────────────────
+/**
+ * Run query on connection, handling both MySQL and PostgreSQL interfaces
+ * MySQL: connection.execute(sql, params)
+ * PostgreSQL: connection.query(sql, params)
+ */
+async function runQuery(connection, sql, params = []) {
+  if (typeof connection.execute === 'function') {
+    // MySQL interface
+    return await connection.execute(sql, params);
+  } else if (typeof connection.query === 'function') {
+    // PostgreSQL interface
+    return await connection.query(sql, params);
+  } else {
+    throw new Error('[SessionExpiry] Connection object has neither execute() nor query() method');
+  }
+}
+
 // ── SINGLETON: Cleanup interval timer ────────────────────────────────────────
 let cleanupTimerId = null;
 
@@ -254,7 +272,7 @@ async function purgeExpiredSessions() {
     connection = await pool.getConnection();
 
     // ── PHASE 1: Mark expired sessions ───────────────────────────────────────
-    const [expiredSessions] = await connection.execute(
+    const [expiredSessions] = await runQuery(connection,
       // BUG-HIGH-3 FIX: include sender_uid so logTransferExpiry() gets a real value
       `SELECT session_id, sender_uid, status
        FROM p2p_sessions 
@@ -270,11 +288,11 @@ async function purgeExpiredSessions() {
       for (const session of expiredSessions) {
         try {
           // Mark as expired in both p2p_sessions and encrypted_sessions
-          await connection.execute(
+          await runQuery(connection,
             `UPDATE p2p_sessions SET status = 'EXPIRED' WHERE session_id = ?`,
             [session.session_id]
           );
-          await connection.execute(
+          await runQuery(connection,
             `UPDATE encrypted_sessions SET status = 'EXPIRED' WHERE session_id = ?`,
             [session.session_id]
           );
@@ -296,7 +314,7 @@ async function purgeExpiredSessions() {
     }
 
     // ── PHASE 2: Delete old audit records (>30 days) ─────────────────────────
-    const [deleteResult] = await connection.execute(
+    const [deleteResult] = await runQuery(connection,
       `DELETE FROM transfer_audit_history 
        WHERE transferred_at < DATE_SUB(NOW(), INTERVAL 30 DAY)
        AND transfer_status IN ('EXPIRED', 'FAILED', 'CANCELLED')
