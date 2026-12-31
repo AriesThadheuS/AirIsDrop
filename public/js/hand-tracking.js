@@ -856,12 +856,16 @@ async function saveBiometrics() {
         throw new Error('Not authenticated — biometric save aborted');
     }
 
+    const multiPoseFrames = Array.isArray(HandTrackingState._multiPoseFrames)
+      ? HandTrackingState._multiPoseFrames.slice(-5)
+      : [];
     const biometricData = {
         hash,
         openHandHash:   await generateBiometricHash(HandTrackingState.enrolledLandmarks.openHand),
         closedFistHash: await generateBiometricHash(HandTrackingState.enrolledLandmarks.closedFist),
         handedness:     HandTrackingState.handedness || null,
         livenessMeta:   HandTrackingState._livenessMeta || null,
+        ...(multiPoseFrames.length >= 3 ? { multiPoseFrames } : {}),
         timestamp: Date.now(),
         landmarks: {
             openHand:   HandTrackingState.enrolledLandmarks.openHand,
@@ -1055,6 +1059,11 @@ function _recordLivenessSample(landmarks) {
     meta.zVariance = Math.max(meta.zVariance, zVar);
     HandTrackingState._lastLivenessLandmarks = landmarks.map((l) => ({ x: l.x, y: l.y, z: l.z || 0 }));
     HandTrackingState._livenessMeta = meta;
+    if (gesture === 'open_hand' && Array.isArray(landmarks) && landmarks.length === 21) {
+        if (!Array.isArray(HandTrackingState._multiPoseFrames)) HandTrackingState._multiPoseFrames = [];
+        HandTrackingState._multiPoseFrames.push(landmarks.map((p) => ({ x: p.x, y: p.y, z: p.z || 0 })));
+        if (HandTrackingState._multiPoseFrames.length > 5) HandTrackingState._multiPoseFrames.shift();
+    }
 }
 
 // Get current state

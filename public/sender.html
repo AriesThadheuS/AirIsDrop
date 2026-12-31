@@ -505,14 +505,27 @@ document.addEventListener('DOMContentLoaded', () => {
       banner.id = 'biometric-unregistered-banner';
       banner.setAttribute('role', 'alert');
       banner.className = 'flex items-start gap-3 px-4 py-3 rounded-xl border border-yellow-400/60 bg-yellow-400/10 text-yellow-300 text-sm w-full mb-3';
-      banner.innerHTML = `
-        <span class="material-symbols-outlined text-[20px] flex-shrink-0 mt-0.5">warning</span>
-        <div class="flex-1">
-          <p class="font-bold">Hand Biometrics Not Registered</p>
-          <p class="text-xs opacity-90 mt-0.5">You must register your hand before you can grab and send files.
-            <a href="hand-registration.html" class="underline font-semibold hover:text-yellow-200 ml-1">Register now →</a>
-          </p>
-        </div>`;
+      banner.textContent = '';
+      const bIcon = document.createElement('span');
+      bIcon.className = 'material-symbols-outlined text-[20px] flex-shrink-0 mt-0.5';
+      bIcon.textContent = 'warning';
+      const bWrap = document.createElement('div');
+      bWrap.className = 'flex-1';
+      const bTitle = document.createElement('p');
+      bTitle.className = 'font-bold';
+      bTitle.textContent = 'Hand Biometrics Not Registered';
+      const bDesc = document.createElement('p');
+      bDesc.className = 'text-xs opacity-90 mt-0.5';
+      bDesc.textContent = 'You must register your hand before you can grab and send files. ';
+      const bLink = document.createElement('a');
+      bLink.href = 'hand-registration.html';
+      bLink.className = 'underline font-semibold hover:text-yellow-200 ml-1';
+      bLink.textContent = 'Register now →';
+      bDesc.appendChild(bLink);
+      bWrap.appendChild(bTitle);
+      bWrap.appendChild(bDesc);
+      banner.appendChild(bIcon);
+      banner.appendChild(bWrap);
       // Insert above the file drop zone
       const dropZoneEl = document.getElementById('file-drop-zone');
       dropZoneEl?.parentNode?.insertBefore(banner, dropZoneEl);

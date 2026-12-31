@@ -3474,6 +3474,72 @@ async function run() {
     }
   });
 
+  // ── 2u. Bug Closure Suite: B-01 Fail-Closed Duplicate Check, B-02 Prod Secrets, B-03 multiPoseFrames, B-05 & B-06 ──
+  await test('2u: B-01 fail-closed uniqueness+fingerprint, B-02 prod secret guard, B-03 multiPoseFrames, B-05 weighted grab, B-06 zero innerHTML', async () => {
+    const rootDir = path.join(__dirname, '..', '..');
+    const bioRoutes = require('../routes/userBiometricRoutes');
+    const norm = require('../utils/hand-normalization');
+    const transferRoutesMod = require('../routes/transferRoutes');
+    const dbMod = require('../config/mysql');
+    const base = Array.from({ length: 21 }, (_, i) => ({ x: 0.1 + (i % 5) * 0.08, y: 0.8 - Math.floor(i / 5) * 0.15, z: 0.002 * i }));
+
+    // B-01: DB error in checkHandUniqueness fails closed in production; indexed geometry_fingerprint returns conflict
+    const savedExec = dbMod.execute;
+    const prevEnv = process.env.NODE_ENV;
+    try {
+      process.env.NODE_ENV = 'production';
+      dbMod.execute = async () => { throw new Error('DB_CONN_LOST'); };
+      const fc = await bioRoutes.checkHandUniqueness('u_new', { openHand: base, closedFist: base }, 'COMBINED_OPEN_FIST', 'f'.repeat(64));
+      assert.strictEqual(fc.isUnique, false);
+      assert.strictEqual(fc.unavailable, true);
+      assert.strictEqual(fc.error, 'BIOMETRIC_UNIQUENESS_UNAVAILABLE');
+
+      dbMod.execute = async (sql) => {
+        if (sql.includes('geometry_fingerprint = ?')) return [[{ user_id: 'u_owner' }]];
+        return [[]];
+      };
+      const dup = await bioRoutes.checkHandUniqueness('u_attacker', { openHand: base, closedFist: base }, 'COMBINED_OPEN_FIST', 'f'.repeat(64));
+      assert.strictEqual(dup.isUnique, false);
+      assert.strictEqual(dup.similarity, '100.0');
+    } finally {
+      dbMod.execute = savedExec;
+      if (prevEnv === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = prevEnv;
+    }
+
+    // B-02: Missing signing secrets fail closed in production
+    const prevBioSec = process.env.BIOMETRIC_HMAC_SECRET;
+    const prevJwtSec = process.env.JWT_SECRET;
+    const prevUngrabSec = process.env.UNGRAB_TOKEN_SECRET;
+    try {
+      process.env.NODE_ENV = 'production';
+      delete process.env.BIOMETRIC_HMAC_SECRET;
+      delete process.env.JWT_SECRET;
+      delete process.env.UNGRAB_TOKEN_SECRET;
+      assert.throws(() => norm.computeGeometryFingerprint(norm.extractHandGeometryFeatures(base, base)), /BIOMETRIC_HMAC_SECRET_MISSING/);
+      assert.throws(() => transferRoutesMod._issueUngrabVerificationToken('s1', 'u1'), /UNGRAB_TOKEN_SECRET_MISSING/);
+      assert.strictEqual(transferRoutesMod.verifyUngrabVerificationToken('a.b', 's1', 'u1').valid, false);
+    } finally {
+      if (prevEnv === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = prevEnv;
+      if (prevBioSec === undefined) delete process.env.BIOMETRIC_HMAC_SECRET; else process.env.BIOMETRIC_HMAC_SECRET = prevBioSec;
+      if (prevJwtSec === undefined) delete process.env.JWT_SECRET; else process.env.JWT_SECRET = prevJwtSec;
+      if (prevUngrabSec === undefined) delete process.env.UNGRAB_TOKEN_SECRET; else process.env.UNGRAB_TOKEN_SECRET = prevUngrabSec;
+    }
+
+    // B-03: Client multiPoseFrames collection & submission wired in hand-tracking.js
+    const htJs = fs.readFileSync(path.join(rootDir, 'public', 'js', 'hand-tracking.js'), 'utf8');
+    assert.ok(htJs.includes('_multiPoseFrames') && htJs.includes('multiPoseFrames'));
+
+    // B-05: transferRoutes wires compareWeightedHandGeometry with thumbOnlyDrift guard
+    const transferSrc = fs.readFileSync(path.join(rootDir, 'server', 'routes', 'transferRoutes.js'), 'utf8');
+    assert.ok(transferSrc.includes('compareWeightedHandGeometry') && transferSrc.includes('thumbOnlyDrift'));
+
+    // B-06: Zero innerHTML assignments across sender.html and receiver.html
+    const senderHtml = fs.readFileSync(path.join(rootDir, 'public', 'sender.html'), 'utf8');
+    const receiverHtml = fs.readFileSync(path.join(rootDir, 'public', 'receiver.html'), 'utf8');
+    assert.ok(!/\.innerHTML\s*=/.test(senderHtml), 'sender.html must have zero .innerHTML = assignments');
+    assert.ok(!/\.innerHTML\s*=/.test(receiverHtml), 'receiver.html must have zero .innerHTML = assignments');
+  });
+
   console.log(`\nadmin_audit_console.test.cjs: ${passed} passed, ${failed} failed\n`);
   process.exit(failed > 0 ? 1 : 0);
 }

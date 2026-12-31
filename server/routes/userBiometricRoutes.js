@@ -354,9 +354,17 @@ router.post('/hand-biometrics', verifyToken, async (req, res) => {
 
     // â”€â”€ PART 2: Check Global Unique Hand Lock before save â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     const uniquenessCheck = await checkHandUniqueness(userId, {
-      openHand: openHand,
+      openHand: effectiveOpenHand,
       closedFist: closedFist,
-    });
+    }, 'COMBINED_OPEN_FIST', geometryFingerprint);
+
+    if (uniquenessCheck.unavailable) {
+      return res.status(503).json({
+        error: 'BIOMETRIC_UNIQUENESS_UNAVAILABLE',
+        code: 'BIOMETRIC_UNIQUENESS_UNAVAILABLE',
+        message: 'Biometric uniqueness verification is temporarily unavailable. Enrollment blocked fail-closed.',
+      });
+    }
 
     if (!uniquenessCheck.isUnique) {
       console.warn(`[UserBiometric] Hand conflict detected: user ${userId} attempted to register an already-enrolled hand`);
@@ -580,14 +588,10 @@ function detectHandedness(landmarks) {
   return isRightHand ? 'RIGHT' : 'LEFT';
 }
 
-async function checkHandUniqueness(userId, landmarks, gestureType = 'COMBINED_OPEN_FIST') {
+async function checkHandUniqueness(userId, landmarks, gestureType = 'COMBINED_OPEN_FIST', geometryFingerprint = null) {
   try {
-    // ISSUE-1 FIX: Raise threshold to 0.985 and require BOTH open palm AND
-    // closed fist to match — open-palm geometry alone is near-identical across
-    // different people (cross-person similarity 0.90-0.97), causing false 409s.
     const BIOMETRIC_THRESHOLD = 0.985;
 
-    // Convert landmarks to standard format if needed
     let openHandLandmarks = [];
     let closedFistLandmarks = [];
 
@@ -598,8 +602,36 @@ async function checkHandUniqueness(userId, landmarks, gestureType = 'COMBINED_OP
       closedFistLandmarks = landmarks.closedFist || [];
     }
 
-    // Detect which hand is being registered
     const detectedHand = detectHandedness(openHandLandmarks.length > 0 ? openHandLandmarks : closedFistLandmarks);
+
+    // B-01: Fast indexed lookup by geometry_fingerprint when column is present
+    if (geometryFingerprint) {
+      try {
+        const [fpRows] = await pool.execute(
+          `SELECT user_id FROM hand_biometrics
+           WHERE geometry_fingerprint = ?
+             AND user_id != ?
+             AND user_id != (SELECT id FROM users WHERE firebase_uid = ? LIMIT 1)
+           LIMIT 1`,
+          [String(geometryFingerprint), String(userId), String(userId)]
+        );
+        if (fpRows && fpRows.length > 0) {
+          return {
+            isUnique: false,
+            conflictUserId: fpRows[0].user_id,
+            handDetected: detectedHand,
+            message: detectedHand
+              ? `BIOMETRIC CONFLICT: This ${detectedHand} Hand is already registered to another user.`
+              : 'BIOMETRIC CONFLICT: This hand biometric matches another user\'s registered hand.',
+            similarity: '100.0',
+          };
+        }
+      } catch (fpErr) {
+        if (!String(fpErr.message || '').includes('geometry_fingerprint')) {
+          throw fpErr;
+        }
+      }
+    }
 
     // Query other users' biometrics (BUG-MED-8 FIX: LIMIT 5000 bounds the scan —
     // the old unbounded query returned ALL rows with O(N) in-process comparison,
@@ -654,12 +686,23 @@ async function checkHandUniqueness(userId, landmarks, gestureType = 'COMBINED_OP
     };
   } catch (err) {
     console.error('[UserBiometric] checkHandUniqueness error:', err.message);
-    // Return isUnique=true on error (fail-open, don't block user)
+    if (process.env.NODE_ENV === 'production') {
+      return {
+        isUnique: false,
+        unavailable: true,
+        error: 'BIOMETRIC_UNIQUENESS_UNAVAILABLE',
+        conflictUserId: null,
+        handDetected: null,
+        message: 'Biometric uniqueness verification unavailable — fail-closed.',
+        similarity: 0,
+      };
+    }
+    // Non-production dev/test fallback
     return {
       isUnique: true,
       conflictUserId: null,
       handDetected: null,
-      message: 'Uniqueness check skipped (server error)',
+      message: 'Uniqueness check skipped (non-prod error)',
       similarity: 0,
     };
   }

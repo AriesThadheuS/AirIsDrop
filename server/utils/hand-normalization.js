@@ -244,8 +244,15 @@ function extractHandGeometryFeatures(openHand, closedFist) {
 /**
  * Compute server-keyed HMAC-SHA256 fingerprint for cross-account duplicate hand locking.
  */
-function computeGeometryFingerprint(features, secret = process.env.BIOMETRIC_HMAC_SECRET || process.env.JWT_SECRET || 'airisdrop-hand-fp-key') {
+function computeGeometryFingerprint(features, secret = undefined) {
   const crypto = require('crypto');
+  const resolvedSecret = secret !== undefined ? secret : (process.env.BIOMETRIC_HMAC_SECRET || process.env.JWT_SECRET);
+  if (!resolvedSecret && process.env.NODE_ENV === 'production') {
+    const err = new Error('BIOMETRIC_HMAC_SECRET_MISSING: BIOMETRIC_HMAC_SECRET or JWT_SECRET required in production.');
+    err.code = 'BIOMETRIC_HMAC_SECRET_MISSING';
+    throw err;
+  }
+  const effectiveSecret = resolvedSecret || 'airisdrop-hand-fp-key';
   const quant = (n) => Math.round(Number(n || 0) * 50) / 50; // 0.02 bucket for minor jitter stability
   const canonical = JSON.stringify({
     bw: quant(features?.boundingSpan?.width),
@@ -271,7 +278,7 @@ function computeGeometryFingerprint(features, secret = process.env.BIOMETRIC_HMA
       quant(features?.palmCreaseDescriptors?.distalCreaseRatio),
     ],
   });
-  return crypto.createHmac('sha256', String(secret)).update(canonical).digest('hex');
+  return crypto.createHmac('sha256', String(effectiveSecret)).update(canonical).digest('hex');
 }
 
 function _median(values) {

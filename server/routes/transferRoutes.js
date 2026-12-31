@@ -1422,7 +1422,17 @@ router.post('/grab', verifyToken, biometricLimiter, async (req, res) => {
       }
 
       // ── PART 1B-4: Calculate similarity with normalized landmarks ───────
-      const similarity = calculateLandmarkSimilarity(normalizedClosedFist, normalizedRegisteredClosedFist);
+      const rawSimilarity = calculateLandmarkSimilarity(normalizedClosedFist, normalizedRegisteredClosedFist);
+      let similarity = rawSimilarity;
+      if (Number.isFinite(rawSimilarity) && rawSimilarity > 0) {
+        const { compareWeightedHandGeometry } = require('../utils/hand-normalization');
+        if (typeof compareWeightedHandGeometry === 'function') {
+          const weighted = compareWeightedHandGeometry(normalizedClosedFist, normalizedRegisteredClosedFist);
+          if (weighted && Number.isFinite(weighted.similarity) && weighted.thumbOnlyDrift) {
+            similarity = Math.max(rawSimilarity, weighted.similarity);
+          }
+        }
+      }
       const BIOMETRIC_THRESHOLD = 0.85;
 
       // DEADFALL B-05 FIX: reject NaN/non-finite similarity (degenerate or all-NaN input)
@@ -1973,7 +1983,19 @@ const MAX_PURGE_TIMERS = 2000; // Safety cap: ~2000 concurrent in-flight purge t
 const _consumedVerificationTokens = new Set();
 const MAX_CONSUMED_VERIFY_TOKENS = 5000;
 
+function _resolveUngrabTokenSecret(explicitSecret) {
+  const s = explicitSecret !== undefined ? explicitSecret : (process.env.UNGRAB_TOKEN_SECRET || process.env.JWT_SECRET);
+  if (!s && process.env.NODE_ENV === 'production') return null;
+  return s || 'airisdrop-ungrab-gate-secret';
+}
+
 function _issueUngrabVerificationToken(sessionId, receiverUserId) {
+  const secret = _resolveUngrabTokenSecret();
+  if (!secret) {
+    const err = new Error('UNGRAB_TOKEN_SECRET_MISSING: UNGRAB_TOKEN_SECRET or JWT_SECRET required in production.');
+    err.code = 'UNGRAB_TOKEN_SECRET_MISSING';
+    throw err;
+  }
   const payload = JSON.stringify({
     sid: String(sessionId || ''),
     uid: String(receiverUserId || ''),
@@ -1981,13 +2003,12 @@ function _issueUngrabVerificationToken(sessionId, receiverUserId) {
     jti: crypto.randomBytes(8).toString('hex'),
   });
   const encoded = Buffer.from(payload, 'utf8').toString('base64url');
-  const secret = process.env.UNGRAB_TOKEN_SECRET || process.env.JWT_SECRET || 'airisdrop-ungrab-gate-secret';
   const sig = crypto.createHmac('sha256', secret).update(encoded).digest('base64url');
   return `${encoded}.${sig}`;
 }
 
 function verifyUngrabVerificationToken(token, expectedSessionId, expectedUserId, secret) {
-  const effectiveSecret = secret || process.env.UNGRAB_TOKEN_SECRET || process.env.JWT_SECRET || 'airisdrop-ungrab-gate-secret';
+  const effectiveSecret = _resolveUngrabTokenSecret(secret);
   if (typeof token !== 'string' || !effectiveSecret) return { valid: false };
   const parts = token.split('.');
   if (parts.length !== 2) return { valid: false };
