@@ -208,6 +208,11 @@ function _loadEnvKeys() {
 _loadEnvKeys();
 
 async function _ensureVaultTable() {
+  // PHASE 2 FIX: Skip schema creation for PostgreSQL (uses different syntax)
+  if (process.env.USE_POSTGRES === 'true' || (process.env.DATABASE_URL || '').trim().startsWith('postgres')) {
+    return;
+  }
+  
   await pool.execute(`
     CREATE TABLE IF NOT EXISTS gemini_key_pool_slots (
       slot_index INT PRIMARY KEY,

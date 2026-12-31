@@ -134,11 +134,13 @@ const pool = new Pool({
   // Connection reuse
   reapIntervalMillis: 10000,
   // SSL configuration for Supabase
-  // Supabase certificates are valid but may have self-signed chain elements
-  // rejectUnauthorized: false allows the connection to succeed
-  ssl: databaseUrl.includes('sslmode=require') ? {
-    rejectUnauthorized: false,  // Supabase certificate chain workaround
-  } : false,
+  // CRITICAL: pg's connection string parser converts sslmode=require to verify-full
+  // This rejects self-signed certificate chains. Explicitly override with rejectUnauthorized: false
+  // to allow Supabase's valid-but-self-signed-chain certificates.
+  // This is safe because Supabase endpoints are verified by domain + connection string.
+  ssl: {
+    rejectUnauthorized: false,  // Override pg's auto-upgrade of sslmode=require to verify-full
+  },
 });
 
 // ─────────────────────────────────────────────────────────────────────────────

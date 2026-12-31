@@ -357,6 +357,11 @@ const _planLimits = (tier) => PLAN_LIMITS[tier] || PLAN_LIMITS['FREE'];
 // The /complete integrity check previously SELECTed a column that did not exist
 // on fresh deployments, making checksum verification a silent no-op.
 (async function ensureFileMd5Column() {
+  // PHASE 2 FIX: Skip schema alterations for PostgreSQL (uses different syntax)
+  if (process.env.USE_POSTGRES === 'true' || (process.env.DATABASE_URL || '').trim().startsWith('postgres')) {
+    return;
+  }
+  
   try {
     const [cols] = await pool.execute(
       `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
@@ -379,6 +384,11 @@ const _planLimits = (tier) => PLAN_LIMITS[tier] || PLAN_LIMITS['FREE'];
 // Guards against deployments that ran setup_canonical.sql before this index
 // was added to the DDL.
 (async function ensureEncSenderStatusIndex() {
+  // PHASE 2 FIX: Skip schema alterations for PostgreSQL (uses different syntax)
+  if (process.env.USE_POSTGRES === 'true' || (process.env.DATABASE_URL || '').trim().startsWith('postgres')) {
+    return;
+  }
+  
   try {
     const [idxRows] = await pool.execute(
       `SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS
@@ -420,6 +430,11 @@ const _planLimits = (tier) => PLAN_LIMITS[tier] || PLAN_LIMITS['FREE'];
 // Idempotent: guarded by INFORMATION_SCHEMA before ALTER.
 // ─────────────────────────────────────────────────────────────────────────────
 (async function ensureProWindowColumns() {
+  // PHASE 2 FIX: Skip schema alterations for PostgreSQL (uses different syntax)
+  if (process.env.USE_POSTGRES === 'true' || (process.env.DATABASE_URL || '').trim().startsWith('postgres')) {
+    return;
+  }
+  
   const columnsNeeded = [
     { col: 'pro_window_started_at', ddl: 'TIMESTAMP NULL COMMENT "PRO multi-receiver window start (NULL = FREE transfer)"' },
     { col: 'pro_window_expires_at', ddl: 'TIMESTAMP NULL COMMENT "PRO multi-receiver window expiry (started_at + 60s)"' },
