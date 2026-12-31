@@ -89,35 +89,12 @@ function getUnifiedDb() {
   return _dbModule;
 }
 
-// Export lazy getters that call getUnifiedDb() on first access
-module.exports = {
-  get query() {
-    return getUnifiedDb().query;
+// Use Proxy to intercept property access and delegate to getUnifiedDb()
+const handler = {
+  get(target, prop) {
+    const db = getUnifiedDb();
+    return db[prop];
   },
-  get execute() {
-    return getUnifiedDb().execute;
-  },
-  get withTransaction() {
-    return getUnifiedDb().withTransaction;
-  },
-  get getConnection() {
-    return getUnifiedDb().getConnection;
-  },
-  get getStatus() {
-    return getUnifiedDb().getStatus;
-  },
-  get healthCheck() {
-    return getUnifiedDb().healthCheck;
-  },
-  get closeConnections() {
-    return getUnifiedDb().closeConnections;
-  },
-  get _pool() {
-    return getUnifiedDb()._pool;
-  },
-  get _masterPool() {
-    return getUnifiedDb()._masterPool;
-  },
-  // Legacy compat
-  _reset: function() {},
 };
+
+module.exports = new Proxy({}, handler);
