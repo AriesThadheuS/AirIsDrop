@@ -1,0 +1,237 @@
+════════════════════════════════════════════════════════════════════════════════
+ B-04-5: Redis Legacy Key Cleanup — Ultrasonic Keys
+════════════════════════════════════════════════════════════════════════════════
+
+TASK: Remove legacy ultrasonic:* keys from Redis (old system)
+TIME: 5 minutes
+TOOL: redis-cli (or Redis Web UI if available)
+
+════════════════════════════════════════════════════════════════════════════════
+STEP 1: Connect to Redis
+════════════════════════════════════════════════════════════════════════════════
+
+Option A: Local Redis (Development)
+  $ redis-cli
+  > PING
+  PONG
+
+Option B: Remote Redis via SSH Tunnel
+  $ ssh -L 6379:redis-host:6379 user@jump-host
+  $ redis-cli -h localhost -p 6379
+  
+Option C: Render Redis (if using Render's Redis)
+  $ redis-cli -h [REDIS_HOST] -p 6379 -a [REDIS_PASSWORD]
+  
+Option D: Redis Web UI (if available)
+  → Access web console and use built-in CLI
+
+════════════════════════════════════════════════════════════════════════════════
+STEP 2: Scan for Legacy Ultrasonic Keys
+════════════════════════════════════════════════════════════════════════════════
+
+⚠️  IMPORTANT: Use SCAN, never use KEYS *
+   • KEYS * blocks all other operations (dangerous in production)
+   • SCAN iterates without blocking (safe)
+
+Command:
+  > SCAN 0 MATCH "ultrasonic:*"
+
+Expected output:
+  1) "0"           ← Next cursor (0 = complete if first scan)
+  2) 1) "ultrasonic:key1"
+     2) "ultrasonic:key2"
+     ...
+
+If no keys found:
+  1) "0"
+  2) (empty array)
+  
+  → STEP 3: Done! No keys to delete.
+
+If keys found:
+  → STEP 3: Delete keys
+
+════════════════════════════════════════════════════════════════════════════════
+STEP 3A: Delete Legacy Keys (Option 1 — Manual, Single Cursor Iteration)
+════════════════════════════════════════════════════════════════════════════════
+
+For small number of keys:
+
+  > SCAN 0 MATCH "ultrasonic:*"
+  
+  # Copy keys from output, then delete:
+  > UNLINK ultrasonic:key1 ultrasonic:key2 ultrasonic:key3
+  (integer) 3    ← Number of keys deleted
+  
+  # Verify no more keys:
+  > SCAN 0 MATCH "ultrasonic:*"
+  1) "0"
+  2) (empty array)
+
+════════════════════════════════════════════════════════════════════════════════
+STEP 3B: Delete Legacy Keys (Option 2 — Automated Loop, Many Keys)
+════════════════════════════════════════════════════════════════════════════════
+
+For many keys across multiple scan iterations:
+
+PowerShell Script (Windows):
+  ────────────────────────────
+  $cursor = 0
+  $deleted = 0
+  
+  do {
+    $result = redis-cli SCAN $cursor MATCH "ultrasonic:*"
+    $cursor = $result[0]
+    $keys = $result[1]
+    
+    if ($keys.Count -gt 0) {
+      $deleted += $keys.Count
+      Write-Host "Deleting $($keys.Count) keys (cursor=$cursor)..."
+      redis-cli UNLINK @keys | Out-Null
+    }
+  } while ($cursor -ne 0)
+  
+  Write-Host "Total deleted: $deleted keys"
+
+
+Bash Script (Linux):
+  ────────────────────
+  cursor=0
+  deleted=0
+  
+  while true; do
+    result=$(redis-cli SCAN $cursor MATCH "ultrasonic:*")
+    cursor=$(echo "$result" | sed -n '1p')
+    keys=$(echo "$result" | sed -n '2,$p')
+    
+    if [ ! -z "$keys" ]; then
+      count=$(echo "$keys" | wc -l)
+      deleted=$((deleted + count))
+      echo "Deleting $count keys (cursor=$cursor)..."
+      echo "$keys" | xargs redis-cli UNLINK
+    fi
+    
+    if [ "$cursor" = "0" ]; then
+      break
+    fi
+  done
+  
+  echo "Total deleted: $deleted keys"
+
+
+Node.js Script (if redis npm module available):
+  ───────────────────────────────────────────────
+  const redis = require('redis');
+  const client = redis.createClient({ ... });
+  
+  async function cleanupUltasonicKeys() {
+    let cursor = '0';
+    let deleted = 0;
+    
+    do {
+      const reply = await client.scan(cursor, { MATCH: 'ultrasonic:*' });
+      cursor = reply.cursor;
+      const keys = reply.keys;
+      
+      if (keys.length > 0) {
+        deleted += keys.length;
+        console.log(`Deleting ${keys.length} keys (cursor=${cursor})...`);
+        await client.unlink(keys);
+      }
+    } while (cursor !== '0');
+    
+    console.log(`Total deleted: ${deleted} keys`);
+  }
+  
+  cleanupUltasonicKeys().then(() => client.quit());
+
+════════════════════════════════════════════════════════════════════════════════
+STEP 4: Verify Cleanup Complete
+════════════════════════════════════════════════════════════════════════════════
+
+Scan again to verify no ultrasonic keys remain:
+
+  > SCAN 0 MATCH "ultrasonic:*"
+  
+Expected output:
+  1) "0"
+  2) (empty array)
+  
+✅ All keys cleaned up successfully!
+
+If keys still remain:
+  → Repeat STEP 3 (may need multiple scans to reach all keys)
+
+════════════════════════════════════════════════════════════════════════════════
+OPTIONAL: Check Redis Overall Health
+════════════════════════════════════════════════════════════════════════════════
+
+After cleanup, verify Redis is healthy:
+
+  > INFO stats
+  # Shows: total_connections_received, total_commands_processed, etc.
+  
+  > DBSIZE
+  (integer) 1234    ← Total keys in database (should be less after cleanup)
+  
+  > MEMORY STATS
+  # Shows memory usage details
+  
+  > SLOWLOG GET 5
+  # Check for any slow operations (optional)
+
+════════════════════════════════════════════════════════════════════════════════
+TROUBLESHOOTING
+════════════════════════════════════════════════════════════════════════════════
+
+Issue: "Redis connection refused"
+  ✓ Verify Redis is running
+  ✓ Check host/port/password
+  ✓ Check firewall rules
+
+Issue: "No keys found" initially but cleanup needed
+  ✓ Pattern may be different: try SCAN 0 MATCH "*ultrasonic*"
+  ✓ Keys may be under different namespace
+
+Issue: SCAN takes too long
+  ✓ This is normal for large databases
+  ✓ Each iteration processes small batches
+  ✓ Cursor will eventually return to 0
+
+Issue: "UNLINK command not available"
+  ✓ Use DEL instead (older Redis versions)
+  ✓ Both delete keys; UNLINK is non-blocking (preferred)
+
+════════════════════════════════════════════════════════════════════════════════
+QUICK REFERENCE — Key Commands
+════════════════════════════════════════════════════════════════════════════════
+
+SCAN cursor [MATCH pattern] [COUNT count]
+  → Iterate through keys safely (non-blocking)
+  
+UNLINK key [key ...]
+  → Delete keys asynchronously (preferred, non-blocking)
+  
+DEL key [key ...]
+  → Delete keys synchronously (older approach, can block)
+  
+DBSIZE
+  → Count total keys in database
+  
+FLUSHDB
+  → ⚠️  Delete ALL keys in database (use with caution!)
+  
+FLUSHALL
+  → ⚠️  Delete ALL keys in ALL databases (use with extreme caution!)
+
+════════════════════════════════════════════════════════════════════════════════
+SUCCESS CRITERIA
+════════════════════════════════════════════════════════════════════════════════
+
+✅ Cleanup successful when:
+  1. SCAN 0 MATCH "ultrasonic:*" returns empty array
+  2. No "UNLINK" or "DEL" commands fail
+  3. Redis still responds to PING (not corrupted)
+  4. DBSIZE shows reduced total keys
+
+════════════════════════════════════════════════════════════════════════════════

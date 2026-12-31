@@ -1,0 +1,342 @@
+════════════════════════════════════════════════════════════════════════════════
+ B-04-7: Firebase Hosting Deployment — Render↔Hosting Parity
+════════════════════════════════════════════════════════════════════════════════
+
+TASK: Deploy frontend to Firebase Hosting with gitSha parity verification
+TIME: 10 minutes
+GOAL: airisdrop.web.app ready with same commit as Render backend (1606775b)
+
+════════════════════════════════════════════════════════════════════════════════
+PRE-DEPLOYMENT CHECKLIST
+════════════════════════════════════════════════════════════════════════════════
+
+Before deploying, verify:
+
+✅ Render Backend Status
+  $ curl -fsS https://airisdrop-1.onrender.com/health/ready | \
+    grep -o '"gitSha":"[^"]*"'
+  
+  Expected: "gitSha":"1606775b"
+  
+✅ Firebase Configuration
+  $ cat firebase.json | grep '"target"'
+  
+  Expected: "target": "airisdrop"
+  
+✅ Public Directory Exists
+  $ ls -la public/ | head -5
+  
+  Expected: public/ directory with HTML, CSS, JS files
+  
+✅ No Secrets in Public Files
+  $ grep -r "DATABASE_URL\|FIREBASE_\|API_KEY\|PRIVATE_KEY" public/
+  
+  Expected: Only public URLs (no actual secrets)
+  
+✅ Firebase Login
+  $ firebase login  (if not already authenticated)
+  
+  Expected: "✔ Logged in as [your-email]"
+
+════════════════════════════════════════════════════════════════════════════════
+STEP 1: Verify Build Artifacts Clean
+════════════════════════════════════════════════════════════════════════════════
+
+Check for any PII or secrets that might leak:
+
+  $ find public/ -type f \( -name "*.js" -o -name "*.json" -o -name "*.html" \) \
+    -exec grep -l "password\|token\|secret\|credential\|api_key\|DATABASE_" {} \;
+
+If any files found with secrets:
+  ✗ STOP — Do not deploy
+  ✓ Remove/redact secrets
+  ✓ Then continue with deployment
+
+Expected output:
+  (no files listed = all clear)
+
+════════════════════════════════════════════════════════════════════════════════
+STEP 2: Deploy to Firebase Hosting
+════════════════════════════════════════════════════════════════════════════════
+
+Execute deployment command:
+
+  $ firebase deploy --only hosting
+
+Expected output:
+  ────────────────────────────────────────────────────────────────
+  === Deploying to 'airisdrop-web-app'...
+
+  i  deploying hosting
+  i  Generating bundles...
+  ✔  Build complete
+
+  i  Uploading 42 files to hosting
+  ✔  Hosting upload complete
+
+  Project Console: https://console.firebase.google.com/project/airisdrop-web-app/overview
+  Hosting URL: https://airisdrop.web.app
+  
+  === Deployment complete! ===
+  ────────────────────────────────────────────────────────────────
+
+Deployment typically takes: 2-5 minutes
+
+If deployment fails:
+  → Check Firebase CLI is updated: firebase --version
+  → Check you're logged in: firebase login
+  → Check project ID in firebase.json
+  → Review error message for specific issue
+
+════════════════════════════════════════════════════════════════════════════════
+STEP 3: Verify Deployment Success
+════════════════════════════════════════════════════════════════════════════════
+
+After deployment completes:
+
+A. Check Firebase Console
+  1. Go to: https://console.firebase.google.com/project/airisdrop-web-app/hosting
+  2. Click "Releases" tab
+  3. Verify latest release shows today's date
+  4. Check release notes/metadata for commit reference
+
+B. Check Hosting URL Live
+  $ curl -I https://airisdrop.web.app
+  
+  Expected: HTTP 200 OK (not redirected)
+  
+C. Test Frontend Load
+  → Open browser: https://airisdrop.web.app
+  → Verify: Landing page loads without errors
+  → Check: No console errors (press F12)
+  → Verify: Can navigate to login/signup pages
+
+════════════════════════════════════════════════════════════════════════════════
+STEP 4: Verify Render↔Hosting Parity (Critical)
+════════════════════════════════════════════════════════════════════════════════
+
+Both frontend (Firebase) and backend (Render) must reference the same commit.
+
+A. Get Render gitSha
+  ────────────────────
+  $ curl -fsS https://airisdrop-1.onrender.com/health/ready | \
+    grep -o '"gitSha":"[^"]*"'
+  
+  Example output: "gitSha":"1606775b"
+  
+  Record this value: RENDER_GIT_SHA = 1606775b
+
+B. Get Firebase Deployment Timestamp
+  ──────────────────────────────────
+  $ firebase deploy --only hosting (already done)
+  
+  Record deployment time: FIREBASE_DEPLOY_TIME = [timestamp]
+  
+  Note: Firebase web console shows this in "Releases" tab
+
+C. Verify Git Commit on Main
+  ─────────────────────────────
+  $ git log --oneline -1
+  
+  Expected: 1606775b docs(B-04): Final deployment summary and status overview
+  
+  Record this: LOCAL_GIT_SHA = 1606775b
+
+D. Cross-Check All Three
+  ───────────────────────
+  ✅ RENDER_GIT_SHA:  1606775b
+  ✅ LOCAL_GIT_SHA:   1606775b
+  ✅ FIREBASE_TIME:   Same as Render deployment time (within 5 min window)
+  
+  If all three match → ✅ PARITY VERIFIED
+  If any mismatch:
+    → Render not updated: Wait 1-2 min for auto-deploy
+    → Firebase not updated: Re-run firebase deploy --only hosting
+    → Local commit behind: Pull latest: git pull origin main
+
+════════════════════════════════════════════════════════════════════════════════
+STEP 5: Health Check — Backend & Frontend Together
+════════════════════════════════════════════════════════════════════════════════
+
+Verify integration:
+
+A. Backend Health
+  $ curl -fsS https://airisdrop-1.onrender.com/health/ready | \
+    jq '.ready'
+  
+  Expected: true
+
+B. Frontend Loads & Connects to Backend
+  1. Open: https://airisdrop.web.app in browser
+  2. Open Developer Console (F12)
+  3. Go to Network tab
+  4. Try: Click any action that calls backend API
+  5. Verify: Requests go to https://airisdrop-1.onrender.com (see api-config.js)
+  6. Verify: No CORS errors or failed requests
+
+C. Session/Cookie Storage
+  1. Open: DevTools → Application → Storage
+  2. Check: localStorage, sessionStorage, cookies
+  3. Verify: Session tokens stored securely (httpOnly if possible)
+  4. No: Sensitive data visible in localStorage
+
+════════════════════════════════════════════════════════════════════════════════
+STEP 6: Run End-to-End Test (Optional but Recommended)
+════════════════════════════════════════════════════════════════════════════════
+
+Quick manual test of key flows:
+
+1. P2P Transfer Session Test
+   ✅ Open airisdrop.web.app
+   ✅ Click "Start Transfer" or similar
+   ✅ Verify 60-second countdown appears
+   ✅ Check if session properly times out after 60s
+   ✅ Verify error message shows (session expired)
+
+2. User Authentication Test (if applicable)
+   ✅ Try login flow
+   ✅ Verify token is retrieved from backend
+   ✅ Verify session persists across page reloads
+
+3. Redis/Real-time Features (if applicable)
+   ✅ Open two browser tabs to airisdrop.web.app
+   ✅ Try any real-time feature (chat, notifications, etc.)
+   ✅ Verify data syncs between tabs instantly
+
+════════════════════════════════════════════════════════════════════════════════
+TROUBLESHOOTING
+════════════════════════════════════════════════════════════════════════════════
+
+Issue: Firebase deploy fails with "Authentication required"
+  ✓ Solution: firebase login
+  ✓ Follow browser prompts to authenticate
+  ✓ Retry deployment
+
+Issue: "No hosting target found in firebase.json"
+  ✓ Solution: Verify firebase.json exists and has "hosting" target
+  ✓ Check: "target": "airisdrop" is present
+  ✓ Retry deployment
+
+Issue: Frontend loads but can't connect to backend
+  ✓ Check: api-config.js has correct backend URL
+  ✓ Check: Backend is running (curl health/ready)
+  ✓ Check: CORS is configured correctly on backend
+  ✓ Check: Browser console for CORS errors
+
+Issue: Parity mismatch (different gitSha)
+  ✓ Wait 1-2 minutes for Render auto-deploy
+  ✓ Check: git log shows commit 1606775b is on main
+  ✓ Manual redeploy: firebase deploy --only hosting
+  ✓ Verify: Both health endpoints updated
+
+Issue: Old cached version still loading
+  ✓ Hard refresh: Ctrl+Shift+R (Windows) or Cmd+Shift+R (Mac)
+  ✓ Clear browser cache: DevTools → Application → Clear Storage
+  ✓ Try incognito window (no cache)
+
+════════════════════════════════════════════════════════════════════════════════
+SUCCESS CRITERIA
+════════════════════════════════════════════════════════════════════════════════
+
+✅ Deployment successful when:
+  1. Firebase deploy command completes without errors
+  2. https://airisdrop.web.app loads without errors
+  3. Render gitSha == 1606775b (curl /health/ready)
+  4. Firebase release timestamp within 5 min of Render deployment
+  5. Frontend network requests go to https://airisdrop-1.onrender.com
+  6. No CORS errors in DevTools console
+  7. Session/auth flows work (if applicable)
+
+════════════════════════════════════════════════════════════════════════════════
+QUICK REFERENCE — Firebase CLI Commands
+════════════════════════════════════════════════════════════════════════════════
+
+firebase login
+  → Authenticate with Firebase (one-time setup)
+
+firebase projects:list
+  → Show all Firebase projects you have access to
+
+firebase use [project-id]
+  → Switch active Firebase project
+
+firebase deploy --only hosting
+  → Deploy only frontend (this task)
+
+firebase deploy --only database
+  → Deploy only Realtime Database rules (if using)
+
+firebase deploy --only firestore:rules
+  → Deploy only Firestore rules (if using)
+
+firebase deploy
+  → Deploy everything (functions, hosting, database, etc.)
+
+firebase hosting:releases:list
+  → View deployment history
+
+firebase hosting:releases:view [release-id]
+  → Details of specific release
+
+firebase emulators:start
+  → Run local Firebase emulator (dev testing)
+
+════════════════════════════════════════════════════════════════════════════════
+GIT SHA PARITY — What It Means
+════════════════════════════════════════════════════════════════════════════════
+
+Frontend GitSha = Backend GitSha → Both deployed from same commit
+
+Why this matters:
+  ✅ Guarantees frontend/backend feature compatibility
+  ✅ Prevents "frontend expects API X but backend doesn't have it" errors
+  ✅ Ensures SQL converter changes are deployed everywhere
+  ✅ Maintains consistency for debugging/troubleshooting
+
+Current state (Target):
+  Frontend: airisdrop.web.app → deployed from commit 1606775b
+  Backend: airisdrop-1.onrender.com → running commit 1606775b
+  
+  ✅ PARITY ACHIEVED
+
+════════════════════════════════════════════════════════════════════════════════
+POST-DEPLOYMENT MONITORING
+════════════════════════════════════════════════════════════════════════════════
+
+After deployment, monitor for 1-2 hours:
+
+1. Check Render logs for errors
+   → https://dashboard.render.com/services/airisdrop-1 → Logs
+
+2. Monitor Firebase Console for errors
+   → https://console.firebase.google.com/project/airisdrop-web-app/analytics
+
+3. Check user feedback/reports of issues
+   → If users report problems, check /health/ready again
+
+4. Verify no new alerts triggered
+   → Check monitoring/alerting system (if set up)
+
+════════════════════════════════════════════════════════════════════════════════
+CLEANUP & FINAL SIGN-OFF
+════════════════════════════════════════════════════════════════════════════════
+
+After successful deployment:
+
+✅ Update B-04 Completion Checklist
+  - [x] Firebase hosting deployed
+  - [x] Parity verified (gitSha matches)
+  - [x] No secrets in deployment
+  
+✅ Document deployment
+  - Deployment timestamp: [date/time]
+  - Firebase URL: https://airisdrop.web.app
+  - Backend URL: https://airisdrop-1.onrender.com
+  - Commit: 1606775b
+  
+✅ Notify team (if applicable)
+  - Backend: Deployed with PostgreSQL SQL converter
+  - Frontend: Deployed and tested
+  - Status: B-04 Ready for final testing
+
+════════════════════════════════════════════════════════════════════════════════
