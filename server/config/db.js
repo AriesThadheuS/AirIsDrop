@@ -6,20 +6,26 @@
  * Phase 2: PostgreSQL Migration Bridge
  * ============================================================
  * 
- * PHASE 2 FIX: If DATABASE_URL is set (PostgreSQL), delegate to db-postgres.js
- * Otherwise, fall back to MySQL (db.js MySQL implementation).
+ * PERMANENT FIX: If DATABASE_URL is PostgreSQL OR USE_POSTGRES=true,
+ * skip ALL MySQL initialization and export db-postgres.js exclusively.
  * 
- * This allows gradual migration: routes requiring db.js will automatically
- * use PostgreSQL when DATABASE_URL env var is present.
+ * Otherwise, initialize MySQL pool (legacy fallback).
  * ============================================================
  */
 
-// PHASE 2: Detect PostgreSQL and delegate
-if (process.env.DATABASE_URL && process.env.DATABASE_URL.includes('postgresql')) {
-  console.log('[db.js] PostgreSQL detected via DATABASE_URL — delegating to db-postgres.js');
+// PHASE 2: Detect PostgreSQL and delegate (SKIP ALL MySQL code)
+const isPostgresql = (process.env.DATABASE_URL && process.env.DATABASE_URL.includes('postgresql')) || 
+                     process.env.USE_POSTGRES === 'true';
+
+if (isPostgresql) {
+  console.log('[db.js] PostgreSQL mode detected — skipping MySQL initialization, exporting db-postgres.js');
   module.exports = require('./db-postgres');
   return;
 }
+
+// ═══════════════════════════════════════════════════════════════════════════
+// MySQL fallback (legacy): Initialize only if NOT PostgreSQL
+// ═══════════════════════════════════════════════════════════════════════════
 
 const mysql = require('mysql2/promise');
 const { resolveDbSslConfig } = require('./dbSsl');

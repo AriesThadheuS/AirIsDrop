@@ -363,6 +363,7 @@ process.on('SIGINT', closeConnections);
 
 module.exports = {
   query,
+  execute: query,  // Alias for compatibility with routes expecting execute()
   withTransaction,
   getConnection,
   getStatus,
