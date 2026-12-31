@@ -10,6 +10,8 @@
  * ============================================================
  */
 
+let _dbModule = null;
+
 // CRITICAL: Check PostgreSQL mode FIRST (before requiring db.js)
 function isPostgresqlMode() {
   if (process.env.USE_POSTGRES === 'true') return true;
@@ -18,8 +20,6 @@ function isPostgresqlMode() {
   if (process.env.SUPABASE_DB_URL || process.env.PGHOST || process.env.PGUSER) return true;
   return false;
 }
-
-let _dbModule;
 
 function getUnifiedDb() {
   if (_dbModule) return _dbModule;
@@ -35,7 +35,7 @@ function getUnifiedDb() {
     // MySQL mode: use db.js
     console.log('[mysql.js] MySQL mode — using db.js');
     _dbModule = require('./db');
-    if (_dbModule && _dbModule._masterPool) {
+    if (_dbModule && (_dbModule._masterPool || _dbModule.query)) {
       console.log('[AirIsDrop Config] mysql.js — unified pool from db.js (connectionLimit:200)');
       return _dbModule;
     }
@@ -89,19 +89,35 @@ function getUnifiedDb() {
   return _dbModule;
 }
 
-const dbModule = getUnifiedDb();
-
-// Export the full db module interface (query, execute, etc.)
+// Export lazy getters that call getUnifiedDb() on first access
 module.exports = {
-  query: dbModule.query,
-  execute: dbModule.execute,
-  withTransaction: dbModule.withTransaction,
-  getConnection: dbModule.getConnection,
-  getStatus: dbModule.getStatus,
-  healthCheck: dbModule.healthCheck,
-  closeConnections: dbModule.closeConnections,
-  _pool: dbModule._pool,
-  _masterPool: dbModule._masterPool,
+  get query() {
+    return getUnifiedDb().query;
+  },
+  get execute() {
+    return getUnifiedDb().execute;
+  },
+  get withTransaction() {
+    return getUnifiedDb().withTransaction;
+  },
+  get getConnection() {
+    return getUnifiedDb().getConnection;
+  },
+  get getStatus() {
+    return getUnifiedDb().getStatus;
+  },
+  get healthCheck() {
+    return getUnifiedDb().healthCheck;
+  },
+  get closeConnections() {
+    return getUnifiedDb().closeConnections;
+  },
+  get _pool() {
+    return getUnifiedDb()._pool;
+  },
+  get _masterPool() {
+    return getUnifiedDb()._masterPool;
+  },
   // Legacy compat
   _reset: function() {},
 };
