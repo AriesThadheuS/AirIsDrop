@@ -19,13 +19,7 @@ export const CONFIG = {
     appId: '1:253583993856:web:0a8766abd30e91bd817ce5'
   },
 
-  // Ultrasonic FSK Configuration
-  ULTRASONIC_CONFIG: {
-    minFrequency: 18500,
-    maxFrequency: 20000,
-    defaultFrequency: 19200,
-    symbolRate: 100
-  },
+  // Camera-only WebRTC transfer defaults (acoustic ranging retired)
 
   // P2P Session Defaults
   P2P_DEFAULTS: {

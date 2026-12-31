@@ -272,7 +272,7 @@ class P2PTransferEngineEncrypted {
   /**
    * Initialize sender side: build ICE config (with TURN), generate ephemeral key.
    * @param {File} file
-   * @param {string} sessionId — from ultrasonic beacon
+   * @param {string} sessionId — from staging/signaling session
    * @param {object} [opts]
    * @param {string} [opts.sessionKey] — base64 AES-256 key for encrypted-link fallback
    */

@@ -120,10 +120,10 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
       <div>
         <div class="flex items-center justify-between mb-6">
           <div class="w-16 h-16 rounded-2xl bg-surface-container-lowest/80 border border-primary-container/50 flex items-center justify-center text-primary-container shadow-[0_0_20px_rgba(0,240,255,0.35)] group-hover:border-primary-container group-hover:shadow-[0_0_30px_rgba(0,240,255,0.6)] transition-all"><span class="material-symbols-outlined text-4xl">upload</span></div>
-          <span class="px-2.5 py-1 rounded-full text-label-sm font-label-sm uppercase tracking-wider bg-primary-container/10 text-primary-container border border-primary-container/30">ULTRASONIC READY</span>
+          <span class="px-2.5 py-1 rounded-full text-label-sm font-label-sm uppercase tracking-wider bg-primary-container/10 text-primary-container border border-primary-container/30">CAMERA-ONLY E2E</span>
         </div>
         <h2 class="text-headline-md font-headline-md text-primary font-bold mb-2 tracking-tight group-hover:text-primary-container transition-colors">Sender Hub</h2>
-        <p class="text-body-md font-body-md text-on-surface-variant leading-relaxed mb-6">Broadcast encrypted payloads via ultrasonic pulse and P2P WebRTC with pure hand-biometric verification.</p>
+        <p class="text-body-md font-body-md text-on-surface-variant leading-relaxed mb-6">Broadcast encrypted payloads via camera-verified hand biometrics and P2P WebRTC (zero microphone access).</p>
         <div class="grid grid-cols-3 gap-2 py-3 px-3 rounded-lg bg-surface-container-lowest/60 border border-outline-variant/30 text-xs font-mono mb-6">
           <div class="flex flex-col"><span class="text-outline text-[10px]">CIPHER</span><span class="text-primary-container">ChaCha20-Poly1305</span></div>
           <div class="flex flex-col"><span class="text-outline text-[10px]">BIOMETRIC</span><span class="text-on-surface">Hand Gesture Verified</span></div>

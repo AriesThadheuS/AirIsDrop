@@ -10,7 +10,7 @@
  * Level 5 · Finite State Machine (FSM) Integrity
  *
  * Non-destructive: never overwrites existing window.showToast,
- * never breaks auth.js / p2p.js / hand-fsm.js / ultrasonic.js.
+ * never breaks auth.js / p2p.js / hand-fsm.js.
  * All behaviour is additive — existing code calls these helpers
  * via well-defined globals.
  * ============================================================

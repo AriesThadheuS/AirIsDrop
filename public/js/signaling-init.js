@@ -190,8 +190,8 @@
 
     // ── Receiver presence/range update from server ────────────────────────
     // Fires when: (a) receiver joins a session room the sender is watching,
-    // or (b) receiver reports a new ultrasonic SNR → estimated range reading.
-    // Server maps SNR → range (m) using the same model as ultrasonic-radar-v6.js.
+    // or (b) receiver reports a new signaling proximity update.
+    // Camera-only WebRTC transport (acoustic ranging retired).
     socket.on('receiver_presence', (data) => {
       console.info('[Signaling] Receiver presence:', data);
       window.dispatchEvent(new CustomEvent('receiverPresence', { detail: data }));

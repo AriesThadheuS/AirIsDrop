@@ -393,7 +393,7 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
       // ── Receiver presence notification to sender ──────────────────────────
       // When a receiver joins a session, immediately notify the sender with a
       // default "close range assumed" reading so the range meter appears at once.
-      // No GPS used: range is estimated from ultrasonic SNR once the receiver
+      // Camera-only WebRTC signaling (no GPS/acoustic ranging)
       // reports it via receiver_snr_update. Default: 2.5 m (conservative close).
       if (role === 'receiver') {
         const sessObj2 = _sessions.get(sessionId);
@@ -537,12 +537,9 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
     });
 
     // ── EVENT: receiver_snr_update ────────────────────────────────────────
-    // Receiver reports its current ultrasonic SNR reading (from UltrasonicFSK
-    // Goertzel detection) so the server can convert it to an estimated range
-    // and push a receiver_range_update to the sender.
-    //
-    // No GPS involved: SNR is a signal-strength proxy for physical distance.
-    // Model (from ultrasonic-radar-v6.js estimateDistance):
+    // Receiver reports a legacy proximity SNR update (retained for signaling compat;
+    // acoustic ranging modules are retired in favor of camera-only WebRTC).
+    // Model:
     //   snrDb > 25  → ~0.5–1 m (very close)
     //   snrDb ~ 20  → ~1–2 m
     //   snrDb ~ 15  → ~2–4 m
@@ -562,7 +559,7 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
         return; // Silently drop — do not give attacker feedback
       }
 
-      // Validate snrDb range (ultrasonic SNR physically bounded: 0–60 dB is realistic)
+      // Validate snrDb range (physically bounded: 0–60 dB)
       if (snrDb < 0 || snrDb > 100 || !isFinite(snrDb)) {
         log('warn', 'SEC-P2B: Invalid snrDb value', { sid, snrDb });
         return;

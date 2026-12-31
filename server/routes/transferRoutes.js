@@ -2162,7 +2162,6 @@ router.post('/initiate', verifyToken, async (req, res) => {
     const {
       stagingSessionId,
       distance,
-      ultrasonicToken,
       biometricSha256,
     } = req.body;
 

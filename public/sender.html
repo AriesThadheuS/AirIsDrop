@@ -303,7 +303,7 @@ if('caches' in window) caches.keys().then(k=>k.forEach(n=>caches.delete(n)));
 <script>
 'use strict';
 /* ══ Sender Page Logic ══
- * Wires Stitch UI elements to p2p-encrypted.js, hand-tracking.js, ultrasonic.js
+ * Wires Stitch UI elements to p2p-encrypted.js and hand-tracking.js (camera-only WebRTC)
  */
 document.addEventListener('DOMContentLoaded', () => {
   /* — Populate nav user — */
@@ -597,7 +597,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   /**
-   * Stage -> GRAB Biometric Verification -> Ultrasonic Beacon -> WebRTC P2P Send
+   * Stage -> GRAB Biometric Verification -> WebRTC P2P Send (camera-only)
    */
   async function performGrab(gestureDetail) {
     const token = sessionStorage.getItem("airisdrop_token") || localStorage.getItem("airisdrop_token");
@@ -1009,7 +1009,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (statusEl) statusEl.textContent = "GRAB ERROR";
       // Stop all audio on error so users don't hear stuck beacon tone
       if (window._senderUlt) { try { window._senderUlt.stop(); } catch (_) {} window._senderUlt = null; }
-      window.UltrasonicRadar?.stopUltrasonicBeacon?.();
+      // Camera-only teardown complete (no audio beacon)
     }
   }
 

@@ -65,7 +65,7 @@ body{background-color:#0B0D14;color:#E0E0E0}
     <h3>1.3 Camera &amp; Microphone Access</h3>
     <ul>
       <li><strong>Camera</strong> — accessed only on the Hand Registration page when you click "Live Camera Mode". The camera feed is processed locally by MediaPipe to extract hand landmarks. No video frames are transmitted to our servers.</li>
-      <li><strong>Microphone</strong> — accessed on Sender/Receiver pages to detect ultrasonic proximity beacons from nearby devices. No audio is recorded, stored, or transmitted. The microphone stream is processed entirely in-browser using the Web Audio API (Goertzel algorithm).</li>
+      <li><strong>Camera Only (Zero Microphone Access)</strong> — accessed exclusively in-browser on Hand Registration, Sender, and Receiver pages for 21-point hand biometric verification (<code>audio: false</code>). Raw frames and images are discarded immediately after feature extraction.</li>
     </ul>
 
     <h3>1.4 Transfer Metadata</h3>
