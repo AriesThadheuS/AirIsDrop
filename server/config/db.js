@@ -3,25 +3,23 @@
 /**
  * ============================================================
  * AirIsDrop — config/db.js
- * Phase 2 Scalability: Dynamic Pool Sizing + Sentinel Readiness
- * Phase 1 Security Hardening: Multi-AZ Resilient Pool + Env Validation
- * LANGGRAPH REMEDIATION: 200 connections, 2000ms acquire timeout, ProxySQL integration
+ * Phase 2: PostgreSQL Migration Bridge
  * ============================================================
- *
- * LANGGRAPH BOTTLENECK #5 FIXES:
- * - Connection pool max increased to 200 (from 100) for auth bursts
- * - Acquire timeout capped at 2000ms (from 5000ms)
- * - ProxySQL read/write splitting integration
- * - Circuit breaker with exponential backoff
- * - Multi-AZ failover support
- *
- * PERFORMANCE TARGETS:
- * - Support 10,000+ concurrent users
- * - Dynamic pool scaling: 20-200 connections based on demand
- * - Connection acquire latency: < 5ms (cached), < 2s (scaled allocation)
- * - Master utilization < 50% under 10k user bursts (via ProxySQL)
+ * 
+ * PHASE 2 FIX: If DATABASE_URL is set (PostgreSQL), delegate to db-postgres.js
+ * Otherwise, fall back to MySQL (db.js MySQL implementation).
+ * 
+ * This allows gradual migration: routes requiring db.js will automatically
+ * use PostgreSQL when DATABASE_URL env var is present.
  * ============================================================
  */
+
+// PHASE 2: Detect PostgreSQL and delegate
+if (process.env.DATABASE_URL && process.env.DATABASE_URL.includes('postgresql')) {
+  console.log('[db.js] PostgreSQL detected via DATABASE_URL — delegating to db-postgres.js');
+  module.exports = require('./db-postgres');
+  return;
+}
 
 const mysql = require('mysql2/promise');
 const { resolveDbSslConfig } = require('./dbSsl');
