@@ -133,6 +133,12 @@ const pool = new Pool({
   query_timeout: undefined,
   // Connection reuse
   reapIntervalMillis: 10000,
+  // SSL configuration for Supabase
+  // Supabase certificates are valid but may have self-signed chain elements
+  // rejectUnauthorized: false allows the connection to succeed
+  ssl: databaseUrl.includes('sslmode=require') ? {
+    rejectUnauthorized: false,  // Supabase certificate chain workaround
+  } : false,
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
