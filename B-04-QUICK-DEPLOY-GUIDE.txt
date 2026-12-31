@@ -1,0 +1,224 @@
+════════════════════════════════════════════════════════════════════════════════
+ B-04: QUICK DEPLOY GUIDE (5-20 minutes)
+════════════════════════════════════════════════════════════════════════════════
+
+LATEST COMMIT: 0a82cbc5 (pushed to main)
+COMPONENTS: MySQL↔PostgreSQL SQL converter + Session expiry guards
+STATUS: Code complete, ready to deploy
+
+════════════════════════════════════════════════════════════════════════════════
+QUICK CHECKLIST
+════════════════════════════════════════════════════════════════════════════════
+
+Time  Action                                          Status
+─────────────────────────────────────────────────────────────────────────────
+0m    Verify commits pushed                           [ ]
+      $ cd d:\AirIsDrop && git log --oneline -1
+      Should show: 0a82cbc5 fix(db-postgres, session-expiry): Extended...
+
+5m    Trigger Render redeploy                         [ ]
+      Method 1: Automatic (Render watches main)
+      Method 2: https://dashboard.render.com/services/airisdrop-1 → "Redeploy"
+
+10m   Wait for deployment to complete                 [ ]
+      Check: https://dashboard.render.com/services/airisdrop-1 → Logs tab
+
+15m   Run health check                                [ ]
+      $ curl -fsS https://airisdrop-1.onrender.com/health/ready | jq .
+      ✅ ready=true, gitSha=0a82cbc5, all deps UP
+
+20m   Monitor cleanup logs (optional, 2-3 min)        [ ]
+      Watch for: "[SessionExpiry] ✅ Cleanup job started"
+      No errors for 20+ cycles (200+ seconds)
+
+════════════════════════════════════════════════════════════════════════════════
+WHAT WAS DEPLOYED
+════════════════════════════════════════════════════════════════════════════════
+
+1. MySQL→PostgreSQL SQL Converter (db-postgres.js)
+   • Translates ? → $1, $2, ...
+   • Translates DATE_SUB(...) → CURRENT_TIMESTAMP - INTERVAL
+   • Translates DATE_ADD(...) → CURRENT_TIMESTAMP + INTERVAL
+   • Covers: SECOND, MINUTE, HOUR, DAY intervals
+   • Automatic for all pool.query() calls
+
+2. Session Expiry Cleanup Guards (session-expiry-manager.js)
+   • Connection-level MySQL/PostgreSQL detection
+   • Per-query SQL conversion for direct connection calls
+   • Enhanced error logging (SQL context, no secrets)
+   • Wrapped in try/catch per PHASE for better diagnostics
+
+3. Result: Both MySQL and PostgreSQL deployments work correctly
+
+════════════════════════════════════════════════════════════════════════════════
+DEPLOYMENT STEPS
+════════════════════════════════════════════════════════════════════════════════
+
+STEP 1: Verify Latest Commit
+─────────────────────────────
+$ cd d:\AirIsDrop
+$ git log --oneline | head -5
+
+Expected:
+  0a82cbc5 fix(db-postgres, session-expiry): Extended SQL converter for DATE_ADD/MINUTE/HOUR
+  bc985d29 fix(db-postgres): MySQL→PostgreSQL syntax converter in pool.query()
+  b9d27c8a fix(session-expiry): MySQL→PostgreSQL SQL translation + enhanced error logging
+  e9fffb00 fix(session-expiry): guard connection.execute for pg
+  1031e629 B-04: Central index & overview (master README)
+
+✅ All commits present and pushed to origin/main
+
+
+STEP 2: Trigger Render Redeploy
+───────────────────────────────
+Choose ONE:
+
+Option A: Automatic (wait for Render to detect push)
+  1. Render watches main branch automatically
+  2. Should auto-redeploy within 1-2 minutes of push
+  3. Check: https://dashboard.render.com/services/airisdrop-1
+
+Option B: Manual redeploy
+  1. Go to: https://dashboard.render.com/services/airisdrop-1
+  2. Click "Redeploy" or "Manual Deploy" button
+  3. Wait for deployment to complete (typically 2-3 minutes)
+
+Expected deployment output:
+  ✅ Build started
+  ✅ Dependencies installed
+  ✅ Build successful
+  ✅ Service running
+  ✅ gitSha: 0a82cbc5
+
+
+STEP 3: Health Check (after 2-3 min deployment)
+────────────────────────────────────────────────
+$ curl -fsS https://airisdrop-1.onrender.com/health/ready | jq .
+
+Expected response:
+{
+  "live": true,
+  "ready": true,
+  "gitSha": "0a82cbc5",           ← MUST match latest commit
+  "buildId": "...-0a82cbc5",
+  "dependencies": {
+    "mysql": {
+      "status": "UP",             ← Could be "postgresql" if Supabase
+      "latencyMs": 165
+    },
+    "redis": {
+      "status": "UP",
+      "enabled": true,
+      "latencyMs": null           ← May be null, that's OK
+    },
+    "signaling": { "status": "MULTI_POD_REDIS" },
+    "staging": { "status": "DURABLE_GCS" },
+    "auth": { "status": "CONFIGURED" }
+  }
+}
+
+✅ All dependencies healthy
+✅ gitSha matches 0a82cbc5
+✅ ready=true
+
+
+STEP 4: Monitor Logs for Cleanup Job
+─────────────────────────────────────
+Watch Render logs for 30+ seconds to verify no errors:
+
+✅ LOOK FOR (expected):
+  [SessionExpiry] ✅ Cleanup job started (runs every 10s)
+  [SessionExpiry] PHASE 1: Found X expired sessions  (or 0 if no sessions)
+  [SessionExpiry] PHASE 2: Purged Y old audit records
+
+❌ DO NOT SEE (errors):
+  [SessionExpiry] Purge error:
+  [SessionExpiry] PHASE 1 error:
+  [SessionExpiry] PHASE 2 error:
+  SQL conversion failed:
+  Query error:
+
+If you see ❌ errors:
+  → Likely cause: Supabase schema tables missing
+  → Fix: Create p2p_sessions, encrypted_sessions, transfer_audit_history
+  → See: B-04-COMPLETION-CHECKLIST.md, step 5
+
+
+STEP 5: Verify Database Type (optional)
+────────────────────────────────────────
+Check if using MySQL or PostgreSQL:
+
+$ curl -fsS https://airisdrop-1.onrender.com/health/ready | jq '.dependencies.mysql'
+
+Output shows:
+  - "UP" if MySQL (or connection to database successful)
+  - "UNREACHABLE" if PostgreSQL (which is normal, mysql pool is not used)
+
+If using PostgreSQL (Supabase):
+  - Expected: CONNECTION_STRING = "postgresql://..."
+  - Render env: DATABASE_URL set to Supabase connection string
+  - Conversion: SQL translator active automatically
+
+════════════════════════════════════════════════════════════════════════════════
+TROUBLESHOOTING
+════════════════════════════════════════════════════════════════════════════════
+
+Issue: gitSha still shows e9fffb00 after 5 minutes
+  ✓ Solution 1: Wait another 2-3 minutes (Render may be slow to detect)
+  ✓ Solution 2: Manually redeploy via dashboard
+  ✓ Solution 3: Check Render build logs for errors
+
+Issue: [SessionExpiry] Purge error: Table "p2p_sessions" does not exist
+  ✓ Cause: Supabase schema not created yet
+  ✓ Solution: Create tables (B-04-COMPLETION-CHECKLIST.md, section 5)
+
+Issue: Error executing query - SQL syntax error
+  ✓ Cause: SQL conversion may need adjustment for new pattern
+  ✓ Solution: Check error message, extends converter in db-postgres.js
+  ✓ Reference: B-04-POSTGRESQL-COMPATIBILITY-FIX.md
+
+Issue: Connection timeout / Pool exhausted
+  ✓ Cause: Too many concurrent requests or connection leak
+  ✓ Solution: Increase DB_POOL_MAX_SIZE in Render env
+  ✓ Default: 20 for PostgreSQL, 50 for MySQL
+
+════════════════════════════════════════════════════════════════════════════════
+SUCCESS CRITERIA
+════════════════════════════════════════════════════════════════════════════════
+
+✅ Deployment successful when:
+  1. Render shows "Service Running" status
+  2. /health/ready returns ready=true, gitSha=0a82cbc5
+  3. All dependencies show status=UP
+  4. Session expiry logs show 0 errors for 2+ minutes (20+ cycles)
+  5. No "Purge error", "SQL conversion failed", or "Query error" logs
+
+════════════════════════════════════════════════════════════════════════════════
+NEXT ACTIONS (after successful deploy)
+════════════════════════════════════════════════════════════════════════════════
+
+After confirming successful deploy:
+
+1. [ ] Supabase Schema: Create p2p_sessions, encrypted_sessions tables
+       See: B-04-COMPLETION-CHECKLIST.md, section 5 (10 min)
+
+2. [ ] Redis: Check for legacy ultrasonic keys, delete if present
+       See: B-04-COMPLETION-CHECKLIST.md, section 6 (5 min)
+
+3. [ ] Firebase: Redeploy hosting (airisdrop.web.app)
+       $ firebase deploy --only hosting (5 min)
+
+4. [ ] Manual Testing: Initiate P2P transfer, verify 60s window
+       See: B-04-COMPLETION-CHECKLIST.md, section 7 (10 min)
+
+════════════════════════════════════════════════════════════════════════════════
+DOCUMENTATION REFERENCES
+════════════════════════════════════════════════════════════════════════════════
+
+For detailed information, see:
+  • B-04-FINAL-STATUS.md                    (Executive summary + details)
+  • B-04-POSTGRESQL-COMPATIBILITY-FIX.md    (Technical implementation)
+  • B-04-RENDER-REDEPLOY.txt                (Detailed redeploy steps)
+  • B-04-COMPLETION-CHECKLIST.md            (All remaining manual tasks)
+
+════════════════════════════════════════════════════════════════════════════════

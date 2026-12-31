@@ -1,0 +1,135 @@
+════════════════════════════════════════════════════════════════════════════════
+ B-04: IMMEDIATE ACTION — Render Redeploy & Health Check
+════════════════════════════════════════════════════════════════════════════════
+
+STATUS: Latest code (commit 0a82cbc5) is PUSHED to main but NOT YET DEPLOYED
+
+Latest Commit Hash: 0a82cbc5
+Current Running on Render: e9fffb00 (outdated)
+
+════════════════════════════════════════════════════════════════════════════════
+STEP 1: Verify Commits Pushed
+════════════════════════════════════════════════════════════════════════════════
+
+cd d:\AirIsDrop
+git log --oneline -5
+
+Expected output:
+  0a82cbc5 (HEAD -> main, origin/main) fix(db-postgres, session-expiry): Extended SQL converter for DATE_ADD/MINUTE/HOUR
+  bc985d29 fix(db-postgres): MySQL→PostgreSQL syntax converter in pool.query()
+  b9d27c8a fix(session-expiry): MySQL→PostgreSQL SQL translation + enhanced error logging
+  e9fffb00 fix(session-expiry): guard connection.execute for pg
+  1031e629 B-04: Central index & overview (master README)
+
+════════════════════════════════════════════════════════════════════════════════
+STEP 2: Trigger Render Redeploy
+════════════════════════════════════════════════════════════════════════════════
+
+Option A: Auto-redeploy (Render watches main branch)
+  - Wait 30-60 seconds for Render to detect push and auto-redeploy
+  - Check: https://dashboard.render.com/services/airisdrop-1
+
+Option B: Manual redeploy via Render dashboard
+  1. Go to: https://dashboard.render.com/services/airisdrop-1
+  2. Click "Manual Deploy" or "Redeploy latest"
+  3. Wait for deployment to complete (typically 2-3 minutes)
+
+════════════════════════════════════════════════════════════════════════════════
+STEP 3: Wait for Deployment & Verify Health
+════════════════════════════════════════════════════════════════════════════════
+
+After 2-3 minutes, run health check:
+
+curl -fsS https://airisdrop-1.onrender.com/health/ready | jq .
+
+Expected response (after redeploy):
+{
+  "live": true,
+  "ready": true,
+  "gitSha": "0a82cbc5",  ← MUST show latest commit
+  "buildId": "...-0a82cbc5",
+  "dependencies": {
+    "mysql": {
+      "status": "UP",        ← OR could be "postgresql" if Supabase
+      "latencyMs": 165
+    },
+    "redis": {
+      "status": "UP",
+      "enabled": true,
+      "latencyMs": null
+    }
+  }
+}
+
+If gitSha is STILL e9fffb00:
+  → Redeploy hasn't started yet, wait another 1-2 minutes
+  → Or manually trigger redeploy via Render dashboard
+
+════════════════════════════════════════════════════════════════════════════════
+STEP 4: Monitor Logs for Session Expiry Cleanup
+════════════════════════════════════════════════════════════════════════════════
+
+After health check passes, watch logs for 30+ seconds:
+
+Render Dashboard → Logs tab (or curl logs endpoint)
+
+Look for patterns:
+  ✅ [SessionExpiry] ✅ Cleanup job started (runs every 10s)
+  ✅ [SessionExpiry] PHASE 1 ... (every 10s, some cycles may find 0 sessions)
+  ✅ [SessionExpiry] PHASE 2 ... (every 10s, deletion of old records)
+
+Watch for 20+ cycles (200+ seconds) to ensure no errors:
+  ❌ [SessionExpiry] Purge error:
+  ❌ [SessionExpiry] PHASE 1 error:
+  ❌ [SessionExpiry] PHASE 2 error:
+  ❌ SQL conversion failed
+  ❌ Query error
+
+If you see errors:
+  → Check error message: code, message, SQL prefix
+  → Most likely: Supabase schema tables missing (p2p_sessions, encrypted_sessions, transfer_audit_history)
+  → Fix: Create tables in Supabase (see B-04-COMPLETION-CHECKLIST.md)
+
+════════════════════════════════════════════════════════════════════════════════
+STEP 5: Verify Database Type
+════════════════════════════════════════════════════════════════════════════════
+
+curl -fsS https://airisdrop-1.onrender.com/health/ready | jq '.dependencies'
+
+If using PostgreSQL, you should see conversion happening (check logs):
+  [db-postgres] SQL conversion: ? → $1, $2, ... etc.
+
+If still on MySQL:
+  → CONNECTION_STRING doesn't start with postgres://
+  → Set DATABASE_URL to PostgreSQL connection string in Render env vars
+
+════════════════════════════════════════════════════════════════════════════════
+TROUBLESHOOTING
+════════════════════════════════════════════════════════════════════════════════
+
+Issue: gitSha still shows e9fffb00 after 5+ minutes
+  Solution: Manually redeploy via Render dashboard or push a no-op commit
+
+Issue: [SessionExpiry] Purge error: Table does not exist (p2p_sessions)
+  Solution: Create Supabase tables (B-04-COMPLETION-CHECKLIST.md, step 5)
+
+Issue: Connection error on PostgreSQL syntax
+  Solution: Check convertMySqlSyntax() — may need to extend for new patterns
+           See B-04-POSTGRESQL-COMPATIBILITY-FIX.md for all translation rules
+
+Issue: Query timeout after QUERY_TIMEOUT_MS
+  Solution: Increase DB_QUERY_TIMEOUT_MS in Render env (default 8000ms)
+
+════════════════════════════════════════════════════════════════════════════════
+NEXT ACTIONS (after health check passes)
+════════════════════════════════════════════════════════════════════════════════
+
+1. Verify logs show 0 errors for 2+ minutes (20+ cycles) ✅
+2. Create Supabase schema tables (if not done) ✅
+3. Redis: Check for legacy ultrasonic keys, delete if present ✅
+4. Firebase: redeploy hosting (airisdrop.web.app) ✅
+5. Test P2P transfer flow: initiate session, verify 60s window ✅
+
+All these are covered in B-04-COMPLETION-CHECKLIST.md
+
+════════════════════════════════════════════════════════════════════════════════
