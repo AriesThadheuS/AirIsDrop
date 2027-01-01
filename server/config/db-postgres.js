@@ -281,6 +281,61 @@ function convertMySqlSyntax(sql) {
     }
   );
   
+  // ─────────────────────────────────────────────────────────────────────────────
+  // BUG-01 FIX: ON DUPLICATE KEY UPDATE → ON CONFLICT (...) DO UPDATE SET
+  // ─────────────────────────────────────────────────────────────────────────────
+  
+  // Pattern: INSERT ... ON DUPLICATE KEY UPDATE col1 = VALUES(col1), col2 = VALUES(col2), ...
+  // Convert to: INSERT ... ON CONFLICT (constraint_col) DO UPDATE SET col1 = EXCLUDED.col1, col2 = EXCLUDED.col2, ...
+  
+  // Detect constraint column from INSERT clause (PRIMARY KEY or UNIQUE constraint)
+  const insertMatch = converted.match(/INSERT\s+INTO\s+(\w+)\s*\([^)]*?\)/i);
+  if (insertMatch && converted.includes('ON DUPLICATE KEY UPDATE')) {
+    const tableName = insertMatch[1];
+    
+    // Constraint detection (hardcoded for known tables with UNIQUE/PRIMARY KEY constraints)
+    const constraintMap = {
+      'transfer_audit_history': 'session_id',  // PRIMARY KEY
+      'hand_biometrics': '(user_id, chirality)',  // UNIQUE (user_id, chirality)
+    };
+    
+    const constraintCol = constraintMap[tableName] || 'id';  // Default to 'id' if unknown
+    
+    // Replace ON DUPLICATE KEY UPDATE with ON CONFLICT (...) DO UPDATE SET
+    converted = converted.replace(
+      /ON\s+DUPLICATE\s+KEY\s+UPDATE\s+(.+?)(?=;|$)/gi,
+      (match, updateClause) => {
+        // Replace VALUES(col) with EXCLUDED.col
+        const pgUpdateClause = updateClause.replace(
+          /VALUES\s*\(\s*(\w+)\s*\)/g,
+          'EXCLUDED.$1'
+        );
+        // Also handle COALESCE(VALUES(...)) patterns
+        const pgUpdateClause2 = pgUpdateClause.replace(
+          /COALESCE\s*\(\s*VALUES\s*\(\s*(\w+)\s*\)\s*,\s*(\w+)\s*\)/g,
+          'COALESCE(EXCLUDED.$1, $2)'
+        );
+        return `ON CONFLICT (${constraintCol}) DO UPDATE SET ${pgUpdateClause2}`;
+      }
+    );
+  }
+  
+  // ─────────────────────────────────────────────────────────────────────────────
+  // BUG-02 FIX: DELETE ... LIMIT → DELETE WHERE id IN (SELECT id ... LIMIT)
+  // PostgreSQL does NOT support DELETE ... LIMIT syntax
+  // ─────────────────────────────────────────────────────────────────────────────
+  
+  if (converted.includes('DELETE') && converted.includes('LIMIT')) {
+    // Pattern: DELETE FROM table WHERE ... LIMIT ?
+    // Convert to: DELETE FROM table WHERE id IN (SELECT id FROM table WHERE ... LIMIT $X)
+    converted = converted.replace(
+      /DELETE\s+FROM\s+(\w+)\s+WHERE\s+(.+?)\s+LIMIT\s+(\$\d+|\d+)(?=;|$)/gi,
+      (match, tableName, whereClause, limit) => {
+        return `DELETE FROM ${tableName} WHERE ctid IN (SELECT ctid FROM ${tableName} WHERE ${whereClause} LIMIT ${limit})`;
+      }
+    );
+  }
+  
   // NOW() is compatible with PostgreSQL, but optionally convert to CURRENT_TIMESTAMP
   // Keep NOW() as-is since PostgreSQL supports it and it's idiomatic
   

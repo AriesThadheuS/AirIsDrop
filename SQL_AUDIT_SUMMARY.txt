@@ -1,0 +1,457 @@
+================================================================================
+           AIRISDROP SQL AUDIT - MYSQL TO POSTGRESQL CONVERSION
+                        COMPREHENSIVE SUMMARY REPORT
+================================================================================
+
+AUDIT COMPLETION DATE: 2025-01-29
+SCOPE: 7 critical server files
+TOTAL QUERIES FOUND: 108+
+MYSQL-SPECIFIC ISSUES: 150+
+
+================================================================================
+                              QUICK FACTS
+================================================================================
+
+Files Analyzed:
+  ✓ server/routes/transferRoutes.js    (68 queries - CRITICAL)
+  ✓ server/routes/adminRoutes.js       (24 queries - CRITICAL)
+  ✓ server/utils/session-expiry-manager.js (10 queries - HIGH)
+  ✓ server/services/geminiKeyPool.js   (5 queries - HIGH)
+  ✓ server/routes/authRoutes.js        (1 query - MEDIUM)
+  ✓ server/config/db.js                (1 query - MEDIUM)
+  ✓ server/config/db-postgres.js       (1 query - MEDIUM)
+
+MySQL-Specific Patterns Found:
+  • Question mark placeholders (?)              → 68+ occurrences
+  • ON DUPLICATE KEY UPDATE clauses            → 3 occurrences
+  • DATE_SUB/DATE_ADD with INTERVAL            → 8 occurrences
+  • NOW() and CURRENT_TIMESTAMP                → 20+ occurrences
+  • TIMESTAMPDIFF() functions                  → 10+ occurrences
+  • AUTO_INCREMENT in DDL                      → 5 occurrences
+  • Backticks around identifiers              → 50+ occurrences
+  • INFORMATION_SCHEMA.COLUMNS queries         → 5 occurrences
+  • DATABASE() function                        → 2 occurrences
+  • CHARACTER SET utf8mb4 / COLLATE             → 3 occurrences
+  • ENUM data types                            → 0 occurrences
+  • MEDIUMTEXT data type                       → 1 occurrence
+  • DELETE ... LIMIT syntax                    → 0 occurrences
+  • UPDATE ... LIMIT syntax                    → 0 occurrences
+  • SHOW COLUMNS FROM syntax                   → 1 occurrence
+  • INFORMATION_SCHEMA.STATISTICS              → 1 occurrence
+
+================================================================================
+                          CONVERSION REQUIREMENTS
+================================================================================
+
+PHASE 1: CRITICAL (Blocking - Must complete first)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. PLACEHOLDER CONVERSION (68+ instances)
+   
+   Pattern:   pool.execute(sql, [param1, param2])  with ? in SQL
+   Convert:   pool.execute(sql, [param1, param2])  with $1, $2 in SQL
+   
+   Current:   WHERE id = ? AND user = ? LIMIT 1
+   New:       WHERE id = $1 AND user = $2 LIMIT 1
+   
+   Complexity: HIGH - Affects every single query
+   Work Estimate: 4-6 hours (systematic replacement across 7 files)
+   Risk: MEDIUM (must maintain parameter order)
+
+   Top 5 Files by Placeholder Count:
+     - transferRoutes.js: 68 queries
+     - adminRoutes.js: 24 queries
+     - session-expiry-manager.js: 10 queries
+     - geminiKeyPool.js: 5 queries
+     - authRoutes.js: 1 query
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+2. ON DUPLICATE KEY UPDATE (3 instances)
+   
+   Location:  transferRoutes.js:943, geminiKeyPool.js:244
+   Pattern:   INSERT ... VALUES (...) ON DUPLICATE KEY UPDATE col=VALUES(col)
+   Convert:   INSERT ... VALUES (...) ON CONFLICT (pkey) DO UPDATE SET col=EXCLUDED.col
+   
+   Current:   ON DUPLICATE KEY UPDATE
+              receiver_id = COALESCE(VALUES(receiver_id), receiver_id)
+   
+   New:       ON CONFLICT (session_id) DO UPDATE SET
+              receiver_id = COALESCE(EXCLUDED.receiver_id, transfer_audit_history.receiver_id)
+   
+   Complexity: MEDIUM - Requires understanding of UNIQUE constraints
+   Work Estimate: 1-2 hours
+   Risk: LOW (straightforward pattern replacement)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+3. DDL TABLE CREATION (3 tables + 5 ALTER statements)
+   
+   Tables to Convert:
+     • transfer_downloads (line 474)
+     • encrypted_file_links (line 637)
+     • gemini_key_pool_slots (line 216)
+     • admin_users (line 830)
+   
+   Issues:
+     ✗ AUTO_INCREMENT PRIMARY KEY       → BIGSERIAL PRIMARY KEY
+     ✗ Backticks                        → Double quotes (or none)
+     ✗ ENGINE=InnoDB                    → (removed - PostgreSQL default)
+     ✗ CHARACTER SET utf8mb4            → (removed - UTF-8 default)
+     ✗ COLLATE utf8mb4_0900_ai_ci       → (removed or use PostgreSQL collation)
+     ✗ DEFAULT CURRENT_TIMESTAMP        → (compatible, but use consistently)
+     ✗ ON UPDATE CURRENT_TIMESTAMP      → (requires trigger or app-level)
+     ✗ KEY col (index definition)       → CREATE INDEX separately
+     ✗ MEDIUMTEXT                       → TEXT (PostgreSQL has no size limits)
+   
+   Complexity: MEDIUM - Requires DDL knowledge
+   Work Estimate: 2-3 hours
+   Risk: MEDIUM (data type mismatches could cause issues)
+   
+   Example Conversion:
+   
+   MYSQL:
+   ------
+   CREATE TABLE IF NOT EXISTS `transfer_downloads` (
+     `id` BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+     `session_id` VARCHAR(64) NOT NULL,
+     `downloaded_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+     UNIQUE KEY `uq_session_receiver` (`session_id`, `receiver_id`),
+     INDEX `idx_td_session` (`session_id`)
+   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+   
+   POSTGRESQL:
+   -----------
+   CREATE TABLE IF NOT EXISTS transfer_downloads (
+     id BIGSERIAL PRIMARY KEY,
+     session_id VARCHAR(64) NOT NULL,
+     downloaded_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+     UNIQUE (session_id, receiver_id)
+   );
+   CREATE INDEX idx_td_session ON transfer_downloads (session_id);
+
+================================================================================
+
+PHASE 2: HIGH-IMPACT FUNCTIONS (Most queries affected)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+4. DATE/TIME FUNCTIONS (20+ instances)
+   
+   NOW() → CURRENT_TIMESTAMP (or NOW() - both work in PostgreSQL)
+   DATE_ADD / DATE_SUB conversions
+   INTERVAL syntax changes
+   
+   Current:   UPDATE users SET last_login = NOW() WHERE id = ?
+   New:       UPDATE users SET last_login = CURRENT_TIMESTAMP WHERE id = $1
+   
+   Conversion Rules:
+   ─────────────────
+   
+   MySQL                                  PostgreSQL
+   ═════════════════════════════════════  ════════════════════════════════════
+   DATE_ADD(NOW(), INTERVAL 1 DAY)       (CURRENT_TIMESTAMP + INTERVAL '1 day')
+   DATE_ADD(NOW(), INTERVAL ? SECOND)    (CURRENT_TIMESTAMP + INTERVAL '1 sec' * $n)
+   DATE_SUB(NOW(), INTERVAL 7 DAY)       (CURRENT_TIMESTAMP - INTERVAL '7 days')
+   DATE_SUB(NOW(), INTERVAL ? SECOND)    (CURRENT_TIMESTAMP - INTERVAL '1 sec' * $n)
+   INTERVAL 1 HOUR                       INTERVAL '1 hour'
+   INTERVAL ? DAY                        (INTERVAL '1 day' * $n)
+   
+   Locations:
+     - transferRoutes.js: 1521, 2275, 3503
+     - session-expiry-manager.js: 206
+     - adminRoutes.js: 1003
+     - Various INSERT/UPDATE with NOW()
+   
+   Complexity: MEDIUM
+   Work Estimate: 2-3 hours
+   Risk: LOW (straightforward pattern replacement)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+5. TIMESTAMPDIFF CONVERSIONS (10+ instances)
+   
+   Pattern:   TIMESTAMPDIFF(UNIT, col1, col2)
+   Convert:   EXTRACT(EPOCH FROM (col2 - col1))::INT [for seconds]
+   
+   Conversion Rules:
+   ─────────────────
+   
+   MySQL TIMESTAMPDIFF                  PostgreSQL Equivalent
+   ═════════════════════════════════════════════════════════════════════════════
+   TIMESTAMPDIFF(SECOND, col, NOW())    (EXTRACT(EPOCH FROM (NOW() - col)))::INT
+   TIMESTAMPDIFF(MINUTE, col, NOW())    (EXTRACT(EPOCH FROM (NOW() - col))/60)::INT
+   TIMESTAMPDIFF(HOUR, col, NOW())      (EXTRACT(EPOCH FROM (NOW() - col))/3600)::INT
+   TIMESTAMPDIFF(DAY, col, NOW())       EXTRACT(DAY FROM AGE(NOW(), col))
+   
+   Locations:
+     - session-expiry-manager.js: 252, 289, 451
+     - Various queries checking session age/expiry
+   
+   Complexity: MEDIUM
+   Work Estimate: 1-2 hours
+   Risk: LOW (function mapping is straightforward)
+
+================================================================================
+
+PHASE 3: SCHEMA/SYNTAX CLEANUP (Polish)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+6. INFORMATION_SCHEMA QUERIES (5+ instances)
+   
+   Current:   SELECT ... FROM information_schema.COLUMNS 
+              WHERE TABLE_SCHEMA = DATABASE()
+   
+   New:       SELECT ... FROM information_schema.columns
+              WHERE table_schema = current_schema()
+   
+   Issues:
+     ✗ DATABASE() function - MySQL specific
+     ✗ Table/column name case sensitivity
+     ✗ INFORMATION_SCHEMA.STATISTICS - Use pg_indexes instead
+   
+   Locations:
+     - transferRoutes.js: 366, 393, 401, 445
+     - adminRoutes.js: 638, 761
+   
+   Complexity: LOW
+   Work Estimate: 1 hour
+   Risk: LOW (mostly case changes and function swap)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+7. SHOW COLUMNS REPLACEMENT (1 instance)
+   
+   Current:   SHOW COLUMNS FROM users
+   New:       SELECT column_name FROM information_schema.columns
+              WHERE table_schema = current_schema() AND table_name = 'users'
+   
+   Location:  adminRoutes.js:779
+   
+   Complexity: LOW
+   Work Estimate: 15 minutes
+   Risk: LOW (straightforward replacement)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+8. BACKTICKS & IDENTIFIER QUOTING (50+ instances)
+   
+   Current:   ALTER TABLE `encrypted_sessions` ADD COLUMN `col_name` VARCHAR(32)
+   New:       ALTER TABLE encrypted_sessions ADD COLUMN col_name VARCHAR(32)
+   
+   Or:        ALTER TABLE "encrypted_sessions" ADD COLUMN "col_name" VARCHAR(32)
+   
+   Pattern:   Most identifiers don't need quoting if they're valid PostgreSQL identifiers
+   
+   Locations: Every DDL statement, most CREATE statements
+   
+   Complexity: LOW
+   Work Estimate: 1 hour (automated via find/replace)
+   Risk: LOW (identifiers are simple)
+
+================================================================================
+
+PHASE 4: DATA TYPE ADJUSTMENTS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+9. DATA TYPE CONVERSIONS (3+ instances)
+   
+   DECIMAL(5,2)        → NUMERIC(5,2)     [encrypted_file_links]
+   MEDIUMTEXT          → TEXT              [encrypted_file_links]
+   BIGINT UNSIGNED     → BIGINT            [transfer_downloads]
+   
+   Complexity: LOW
+   Work Estimate: 30 minutes
+   Risk: LOW (direct equivalents)
+
+================================================================================
+                        IMPLEMENTATION ROADMAP
+================================================================================
+
+STEP 1: Prepare Environment (30 min)
+  ☐ Set up PostgreSQL test database
+  ☐ Create PostgreSQL table schemas
+  ☐ Enable USE_POSTGRES=true feature flag
+  ☐ Update .env.test with PostgreSQL connection string
+
+STEP 2: Create Conversion Helper (1 hour)
+  ☐ Enhance convertMySqlToPostgres() function in session-expiry-manager.js
+  ☐ Add placeholder conversion ($1, $2, ...)
+  ☐ Add DATE_ADD/DATE_SUB conversion
+  ☐ Add TIMESTAMPDIFF conversion
+  ☐ Add INFORMATION_SCHEMA conversion
+  ☐ Create unit tests for conversion helper
+
+STEP 3: Apply Conversions to transferRoutes.js (4-5 hours)
+  ☐ Replace all ? placeholders with $1, $2, ...
+  ☐ Update all pool.execute() calls to use converted SQL
+  ☐ Update all pool.query() calls to use converted SQL
+  ☐ Convert 3 CREATE TABLE statements to PostgreSQL DDL
+  ☐ Run tests after each file section
+  ☐ Verify no regressions with MySQL
+
+STEP 4: Apply Conversions to adminRoutes.js (2 hours)
+  ☐ Replace all ? placeholders
+  ☐ Update INFORMATION_SCHEMA queries
+  ☐ Replace SHOW COLUMNS with information_schema query
+  ☐ Update DDL statements
+
+STEP 5: Apply Conversions to Other Files (2 hours)
+  ☐ session-expiry-manager.js (DATE_ADD/DATE_SUB, TIMESTAMPDIFF)
+  ☐ geminiKeyPool.js (ON DUPLICATE KEY, DDL)
+  ☐ authRoutes.js (placeholder conversion)
+  ☐ db.js and db-postgres.js (verify abstraction layer)
+
+STEP 6: Integration Testing (2 hours)
+  ☐ Run full test suite with PostgreSQL
+  ☐ Test file transfer workflow end-to-end
+  ☐ Test biometric authentication flow
+  ☐ Test session expiry and cleanup
+  ☐ Test admin dashboard queries
+  ☐ Verify data consistency
+
+STEP 7: Deployment (1 hour)
+  ☐ Feature flag rollout (gradual 10% → 50% → 100%)
+  ☐ Monitor errors and performance
+  ☐ Revert to MySQL if issues detected
+  ☐ Document migration path for existing data
+
+================================================================================
+                          RISK ASSESSMENT
+================================================================================
+
+CRITICAL RISKS:
+  🔴 Parameter Order Mismatch
+     - Changing from ? to $1, $2 requires exact parameter order
+     - Mitigation: Systematic replacement with unit tests
+
+  🔴 DATE/TIME Function Incompatibility
+     - Different interval syntax could cause off-by-one errors
+     - Mitigation: Compare output between MySQL and PostgreSQL
+
+MEDIUM RISKS:
+  🟠 Data Type Incompatibility
+     - MEDIUMTEXT → TEXT, DECIMAL → NUMERIC could affect precision
+     - Mitigation: Thorough data comparison after migration
+
+  🟠 ON CONFLICT Clause Semantics
+     - EXCLUDED syntax is different from VALUES()
+     - Mitigation: Review upsert logic carefully
+
+LOW RISKS:
+  🟡 Case Sensitivity
+     - PostgreSQL is case-sensitive for quoted identifiers
+     - Mitigation: Use lowercase for unquoted identifiers
+
+================================================================================
+                      TOOLS & RESOURCES
+================================================================================
+
+Conversion Checklist:
+  ✓ sed/PowerShell for bulk find/replace
+  ✓ Visual Studio Code with multi-line find
+  ✓ Database comparison tools (pg_dump)
+  ✓ PostgreSQL documentation for function mapping
+
+Testing Tools:
+  ✓ Jest/Mocha for unit tests
+  ✓ PostgreSQL development database
+  ✓ MySQL comparison database (for validation)
+
+Documentation:
+  ✓ PostgreSQL 14+ Date/Time Functions
+  ✓ PostgreSQL INSERT ... ON CONFLICT
+  ✓ PostgreSQL Type Conversion Guide
+
+================================================================================
+                       ESTIMATED EFFORT
+================================================================================
+
+                            Estimate      Complexity    Priority
+Task                        Hours         Level         Level
+══════════════════════════════════════════════════════════════════════════════
+1. Placeholder Conversion    5-6           MEDIUM        CRITICAL
+2. ON DUPLICATE KEY UPDATE   1-2           MEDIUM        CRITICAL
+3. DDL Table Creation        2-3           MEDIUM        CRITICAL
+4. Date/Time Functions       2-3           MEDIUM        HIGH
+5. TIMESTAMPDIFF            1-2           MEDIUM        HIGH
+6. INFORMATION_SCHEMA       1              LOW           MEDIUM
+7. SHOW COLUMNS             0.25          LOW           MEDIUM
+8. Backticks/Quoting        1              LOW           LOW
+9. Data Type Conversions    0.5           LOW           LOW
+10. Environment Setup        0.5           LOW           LOW
+11. Testing & Validation     3-4           HIGH          CRITICAL
+12. Documentation           1              LOW           LOW
+──────────────────────────────────────────────────────────────────────────────
+TOTAL                       21-29 hours    MEDIUM        CRITICAL
+
+Parallelizable Tasks (can be done in parallel):
+  - Tasks 2-9 can be worked on simultaneously if split across developers
+  - Task 1 (placeholders) should complete before testing
+
+Critical Path:
+  1. Environment setup
+  2. Placeholder conversion (all files)
+  3. All MySQL-specific pattern conversions
+  4. Testing & validation
+
+Recommended Timeline:
+  Week 1 (Days 1-2):   Planning & environment setup
+  Week 1 (Days 3-5):   Conversion work (split into two developers)
+  Week 2 (Days 1-3):   Testing & integration
+  Week 2 (Days 4-5):   Deployment & monitoring
+
+================================================================================
+                       KEY TAKEAWAYS
+================================================================================
+
+✓ FEASIBLE:    The conversion is straightforward - mostly mechanical patterns
+
+✓ LOW RISK:    Most changes are direct equivalents (not semantic changes)
+
+⚠️  TIME-BOUND: Placeholder conversion is the longest task (5-6 hours)
+
+✓ TESTABLE:    Can validate on PostgreSQL without affecting MySQL deployment
+
+⚠️  SEQUENTIAL: Some tasks must complete before others (placeholders first)
+
+✓ DOCUMENTED:  All patterns are well-understood and documented
+
+🎯 BLOCKER:    Session expiry manager already has conversion helper - leverage it!
+
+================================================================================
+                      RECOMMENDED NEXT STEPS
+================================================================================
+
+1. IMMEDIATE (This week):
+   ☐ Create PostgreSQL development database
+   ☐ Review conversion helper in session-expiry-manager.js
+   ☐ Create conversion test suite
+   ☐ Document all patterns found in this audit
+
+2. SHORT-TERM (Next 1-2 weeks):
+   ☐ Begin placeholder conversion (highest impact)
+   ☐ Update DDL statements
+   ☐ Create migration scripts for existing MySQL data
+
+3. MEDIUM-TERM (Before production deployment):
+   ☐ Complete all conversions
+   ☐ Run full integration test suite
+   ☐ Performance comparison (MySQL vs PostgreSQL)
+   ☐ Plan gradual rollout strategy
+
+4. DOCUMENTATION:
+   ☐ Update README with PostgreSQL setup instructions
+   ☐ Document migration path for existing installations
+   ☐ Create troubleshooting guide for PostgreSQL-specific issues
+
+================================================================================
+
+Report generated: 2025-01-29
+Audit conducted by: Automated SQL Static Analysis
+Database: AirIsDrop (GitHub: airisdrop)
+Scope: MySQL → PostgreSQL Migration Assessment
+
+For detailed query-by-query analysis, see: SQL_AUDIT_DETAILED.csv
+For markdown documentation, see: SQL_MYSQL_TO_POSTGRES_AUDIT.md
+
+================================================================================

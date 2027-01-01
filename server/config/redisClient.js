@@ -108,10 +108,85 @@ function buildNodeRedisOptions(overrides = {}, env = process.env) {
   };
 }
 
+/**
+ * BUG-07 FIX: Scoped Redis key cleanup helper
+ * Uses SCAN to avoid blocking with KEYS *, cleans up orphaned keys by pattern
+ * 
+ * @param {Object} redisClient - ioredis or node-redis client
+ * @param {string} pattern - Key pattern to scan (e.g., 'prowin:*', 'bio:*', 'ultrasonic:*')
+ * @param {number} batchSize - SCAN cursor batch size (default 100)
+ * @param {number} maxIterations - Max iterations to prevent runaway loops (default 10000)
+ * @returns {Promise<number>} Number of keys deleted
+ */
+async function cleanupRedisKeysByPattern(redisClient, pattern = '*', batchSize = 100, maxIterations = 10000) {
+  if (!redisClient) {
+    console.warn('[redisClient] Cleanup called but Redis unavailable');
+    return 0;
+  }
+
+  let cursor = 0;
+  let deletedCount = 0;
+  let iterations = 0;
+
+  try {
+    // eslint-disable-next-line no-constant-condition
+    while (true && iterations < maxIterations) {
+      iterations++;
+      
+      // SCAN: [nextCursor, keys[]]
+      let result;
+      try {
+        // Try ioredis API first (async method returns [cursor, keys])
+        result = await redisClient.scan(cursor, 'MATCH', pattern, 'COUNT', batchSize);
+      } catch (e1) {
+        // Try node-redis API (scan returns {cursor, keys})
+        try {
+          const scanResult = await redisClient.scan(cursor, { MATCH: pattern, COUNT: batchSize });
+          result = [scanResult.cursor, scanResult.keys || []];
+        } catch (e2) {
+          console.error('[redisClient] SCAN failed:', formatRedisError(e2));
+          return deletedCount;
+        }
+      }
+
+      const [nextCursor, keys] = result;
+      
+      // Delete batch using UNLINK (non-blocking variant of DEL)
+      if (keys && keys.length > 0) {
+        try {
+          const deleted = await redisClient.unlink(...keys);
+          deletedCount += deleted;
+        } catch (delErr) {
+          console.warn('[redisClient] UNLINK batch failed:', formatRedisError(delErr));
+        }
+      }
+
+      // Move to next cursor
+      cursor = parseInt(nextCursor, 10);
+      if (cursor === 0) {
+        // SCAN complete
+        break;
+      }
+    }
+
+    if (iterations >= maxIterations) {
+      console.warn(`[redisClient] Cleanup iteration limit hit (${maxIterations}), cursor=${cursor}, deleted=${deletedCount}`);
+    }
+
+    console.info(`[redisClient] Cleanup complete: pattern="${pattern}", deleted=${deletedCount}, iterations=${iterations}`);
+    return deletedCount;
+
+  } catch (err) {
+    console.error('[redisClient] Unexpected cleanup error:', formatRedisError(err));
+    return deletedCount;
+  }
+}
+
 module.exports = {
   formatRedisError,
   isRedisEnabled,
   buildIoRedisOptions,
   createIoRedisClient,
   buildNodeRedisOptions,
+  cleanupRedisKeysByPattern,
 };

@@ -416,12 +416,15 @@ router.post('/finalize', verifyToken, extractAndBindUserId, async (req, res) => 
         ]
       );
       
-      // Mark session as finalized
+      // Mark session as finalized and clear nonces (one-time use, cannot replay)
+      // BUG-04 FIX: Nonce cleanup ensures single-use consumption
       await pool.execute(
         `UPDATE hand_registration_sessions 
          SET registration_finalized = TRUE,
              biometric_sha256_generated = ?,
-             finalized_at = NOW()
+             finalized_at = NOW(),
+             step_1_nonce = NULL,
+             step_2_nonce = NULL
          WHERE session_id = ?`,
         [biometricSha256, sessionId]
       );

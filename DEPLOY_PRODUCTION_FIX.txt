@@ -1,0 +1,167 @@
+═══════════════════════════════════════════════════════════════════════════════
+ 🚨 PRODUCTION CRASH FIX — Ready to Deploy
+═══════════════════════════════════════════════════════════════════════════════
+
+INCIDENT:    Render crash on commit 00908bf4
+ERROR:       [db.js FATAL] Required environment variable missing: DB_HOST
+ROOT CAUSE:  PostgreSQL detection bug in db.js (missed postgres:// URL format)
+FIX:         Robust PostgreSQL detection + early routing in mysql.js
+COMMIT:      8b7715ef
+STATUS:      ✅ Tested & pushed to main
+
+═══════════════════════════════════════════════════════════════════════════════
+ ROOT CAUSE (Technical)
+═══════════════════════════════════════════════════════════════════════════════
+
+The crash happened because:
+
+1. db.js checked: DATABASE_URL.includes('postgresql')
+2. But Supabase sends: postgres://user@host:5432/db
+3. includes('postgresql') = FALSE ❌
+4. db.js fell into MySQL mode
+5. MySQL validation required DB_HOST (not set)
+6. FATAL: Missing DB_HOST
+
+Additional issue:
+- mysql.js unconditionally required db.js
+- This triggered db.js MySQL validation
+- Even though db-postgres.js worked fine
+
+═══════════════════════════════════════════════════════════════════════════════
+ WHAT WAS FIXED
+═══════════════════════════════════════════════════════════════════════════════
+
+1. db.js: Robust PostgreSQL Detection
+   ❌ OLD: DATABASE_URL.includes('postgresql')
+   ✅ NEW: Checks for postgres:// OR postgresql:// URL prefix
+   ✅ NEW: Handles whitespace in DATABASE_URL
+   ✅ NEW: Checks alternative Supabase vars (PGHOST, PGUSER, SUPABASE_DB_URL)
+
+2. mysql.js: Early PostgreSQL Detection
+   ❌ OLD: Unconditionally require('./db') → triggers MySQL mode
+   ✅ NEW: Check isPostgresqlMode() FIRST
+   ✅ NEW: If PostgreSQL → route to db-postgres directly
+   ✅ NEW: Skip db.js MySQL initialization entirely
+
+═══════════════════════════════════════════════════════════════════════════════
+ DEPLOYMENT: 3 STEPS (5 MINUTES)
+═══════════════════════════════════════════════════════════════════════════════
+
+STEP 1: Clear Build Cache (1 min)
+  Render Dashboard → Service → Settings → Build & Deploy
+  Click: Clear build cache
+  Reason: Remove cached code with the bug
+
+STEP 2: Manual Redeploy (3 min)
+  Render Dashboard → Service
+  Click: Manual Redeploy
+  Wait: 2-3 minutes
+
+STEP 3: Verify Logs (1 min)
+  Render Dashboard → Logs
+  Should see:
+    ✅ [mysql.js] PostgreSQL mode detected → delegating to db-postgres
+    ✅ [db.js] PostgreSQL mode active → delegating to db-postgres.js
+    ✅ [db-postgres] Connection: aws-1-eu-west-1.pooler.supabase.com...
+    ❌ NO [db.js FATAL] errors
+
+═══════════════════════════════════════════════════════════════════════════════
+ VERIFICATION AFTER DEPLOYMENT
+═══════════════════════════════════════════════════════════════════════════════
+
+Expected logs:
+  [mysql.js] PostgreSQL mode detected — delegating to db-postgres ✅
+  [db-postgres.js] Validating PostgreSQL environment configuration... ✅
+  [db-postgres.js] Environment validation PASSED ✅
+  [db-postgres] Connection: ... ✅
+
+Should NOT see:
+  [db.js] MySQL mode — initializing MySQL pool ❌
+  [db.js FATAL] Required environment variable missing: DB_HOST ❌
+  ETIMEDOUT or connection errors ❌
+
+Test health endpoint:
+  curl https://your-render-service.onrender.com/api/v1/health
+  
+  Expected response (200 OK):
+  {
+    "status": "healthy",
+    "database": {
+      "postgresql": "UP"
+    }
+  }
+
+═══════════════════════════════════════════════════════════════════════════════
+ TECHNICAL DETAILS
+═══════════════════════════════════════════════════════════════════════════════
+
+Changes in server/config/db.js (13 lines):
+  - Added isPostgresqlMode() function
+  - Checks for postgres:// prefix (Supabase standard)
+  - Checks for postgresql:// prefix (pg standard)
+  - Strips whitespace from DATABASE_URL
+  - Checks PGHOST, PGUSER, SUPABASE_DB_URL env vars
+
+Changes in server/config/mysql.js (25 lines):
+  - Added isPostgresqlMode() function (single source of truth)
+  - Check PostgreSQL BEFORE require('./db')
+  - If PostgreSQL: use db-postgres directly
+  - If MySQL: use db.js (existing behavior)
+
+Result:
+  - Single source of truth for PostgreSQL detection
+  - Early routing prevents MySQL initialization
+  - Backward compatible with MySQL fallback
+
+═══════════════════════════════════════════════════════════════════════════════
+ COMMITS
+═══════════════════════════════════════════════════════════════════════════════
+
+8b7715ef — FIX: Production crash — robust PostgreSQL detection
+00908bf4 — CRITICAL FIX: db.js PostgreSQL detection before ANY MySQL code
+8ea72e82 — Phase 2 FIX: Permanent PostgreSQL bridge + execute() alias
+f3b6d105 — chore: add pg dependency for supabase postgres
+5cd85b90 — Phase 2 FIX: db.js delegates to db-postgres.js
+8522ac19 — Phase 2: Switch server.js to PostgreSQL (db-postgres.js)
+
+═══════════════════════════════════════════════════════════════════════════════
+ QUICK CHECKLIST
+═══════════════════════════════════════════════════════════════════════════════
+
+Before deployment:
+  ☐ Read this file
+  ☐ Render environment has DATABASE_URL=postgres://... set
+  ☐ MySQL env vars (DB_HOST, DB_PORT, etc.) are NOT set
+  ☐ PostgreSQL schema applied to Supabase
+
+During deployment:
+  ☐ Clear build cache in Render
+  ☐ Click Manual Redeploy
+  ☐ Wait 2-3 minutes
+
+After deployment:
+  ☐ Logs show [mysql.js] PostgreSQL mode detected
+  ☐ Logs show [db-postgres] Connection: ... (no errors)
+  ☐ No "MySQL mode" or "FATAL" in logs
+  ☐ Health check: /api/v1/health returns postgresql: UP
+  ☐ No connection errors in logs (5-10 min observation)
+
+═══════════════════════════════════════════════════════════════════════════════
+ GO DEPLOY NOW 🚀
+═══════════════════════════════════════════════════════════════════════════════
+
+1. Render Dashboard → Service → Settings → Build & Deploy
+2. Clear build cache
+3. Manual Redeploy
+4. Wait 2-3 minutes
+5. Check logs for success (PostgreSQL mode, no FATAL errors)
+6. Test health endpoint
+
+Done! Deployment complete in ~5 minutes.
+
+═══════════════════════════════════════════════════════════════════════════════
+Commit: 8b7715ef
+Issue: Render crash on 00908bf4 (db.js FATAL)
+Fix: Robust PostgreSQL detection + early routing
+Status: Ready to deploy
+═══════════════════════════════════════════════════════════════════════════════

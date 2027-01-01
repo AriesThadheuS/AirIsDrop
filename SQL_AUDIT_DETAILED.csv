@@ -1,0 +1,114 @@
+FILE,LINE_NUM,PATTERN_TYPE,SQL_SNIPPET,CONVERSION_NOTES,PRIORITY,STATUS
+transferRoutes.js,366,PLACEHOLDER,SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'encrypted_sessions' AND COLUMN_NAME = 'file_md5',Replace ? with $1 - Use current_schema() instead of DATABASE(),CRITICAL,PENDING
+transferRoutes.js,372,PLACEHOLDER,ALTER TABLE encrypted_sessions ADD COLUMN file_md5 VARCHAR(32) NULL,Replace ? with $1,CRITICAL,PENDING
+transferRoutes.js,393,PLACEHOLDER,SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'encrypted_sessions' AND INDEX_NAME = 'idx_enc_sender_status' LIMIT 1,Replace ? with $1 - Use pg_indexes instead,CRITICAL,PENDING
+transferRoutes.js,401,PLACEHOLDER,SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'encrypted_sessions' AND COLUMN_NAME IN ('sender_uid','sender_id'),Replace ? with $1 - Case sensitivity in column names,CRITICAL,PENDING
+transferRoutes.js,412,PLACEHOLDER,"ALTER TABLE encrypted_sessions ADD INDEX idx_enc_sender_status (sender_col, status)",Replace ? with $1 - Use CREATE INDEX separately,CRITICAL,PENDING
+transferRoutes.js,445,PLACEHOLDER,SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'encrypted_sessions' AND COLUMN_NAME = ?,Replace ? with $1,CRITICAL,PENDING
+transferRoutes.js,452,BACKTICKS_AND_DDL,"ALTER TABLE encrypted_sessions ADD COLUMN `col` VARCHAR(32)",Replace backticks with double quotes - $1 for col variable,CRITICAL,PENDING
+transferRoutes.js,474,DDL_AND_AUTO_INCREMENT,"CREATE TABLE IF NOT EXISTS `transfer_downloads` (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, ...)",Convert to BIGSERIAL - Remove backticks - Remove ENGINE - Remove CHARSET,CRITICAL,PENDING
+transferRoutes.js,637,DDL_AND_AUTO_INCREMENT,"CREATE TABLE IF NOT EXISTS `encrypted_file_links` (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, ...)",Convert to BIGSERIAL - Use TEXT instead of MEDIUMTEXT - Remove COLLATE - Remove ON UPDATE,CRITICAL,PENDING
+transferRoutes.js,661,PLACEHOLDER,DESCRIBE encrypted_file_links,PostgreSQL: SELECT column_name FROM information_schema.columns WHERE table_name='encrypted_file_links' AND table_schema=current_schema(),CRITICAL,PENDING
+transferRoutes.js,664,DDL,ALTER TABLE encrypted_file_links ADD COLUMN token_hash VARCHAR(64) NULL ADD INDEX idx_efl_token_hash (token_hash),Use CREATE INDEX separately - Remove backticks,CRITICAL,PENDING
+transferRoutes.js,667,DDL,ALTER TABLE encrypted_file_links ADD COLUMN download_count INT NOT NULL DEFAULT 0,Remove backticks,CRITICAL,PENDING
+transferRoutes.js,670,DDL,ALTER TABLE encrypted_file_links ADD COLUMN max_downloads INT NOT NULL DEFAULT 0,Remove backticks,CRITICAL,PENDING
+transferRoutes.js,796,PLACEHOLDER,SELECT plan_tier plan_expires_at FROM users WHERE id = ? OR firebase_uid = ? LIMIT 1,Replace ? with $1 and $2,CRITICAL,PENDING
+transferRoutes.js,820,PLACEHOLDER,SELECT COUNT(*) AS cnt FROM encrypted_sessions WHERE sender_id = ? AND status IN (...) AND YEAR(created_at) = YEAR(NOW()) AND MONTH(created_at) = MONTH(NOW()),Replace ? with $1 - Convert YEAR/MONTH functions - Convert NOW() to CURRENT_TIMESTAMP,CRITICAL,PENDING
+transferRoutes.js,880,PLACEHOLDER_AND_NOW,INSERT INTO encrypted_sessions (session_id seller_id file_name ...) VALUES (? ? ? ...) - NOW(),Replace all ? with $1-$11 - Replace NOW() with CURRENT_TIMESTAMP,CRITICAL,PENDING
+transferRoutes.js,943,PLACEHOLDER_AND_ON_DUPLICATE,INSERT INTO transfer_audit_history VALUES (? ? ? ...) ON DUPLICATE KEY UPDATE,Replace ? with $1-$8 - Convert to ON CONFLICT (session_id) DO UPDATE - Use EXCLUDED keyword,CRITICAL,PENDING
+transferRoutes.js,1028,PLACEHOLDER,SELECT session_id status created_at FROM encrypted_sessions WHERE sender_id = ? AND status = ? ORDER BY created_at DESC LIMIT ?,Replace ? with $1-$3,CRITICAL,PENDING
+transferRoutes.js,1072,PLACEHOLDER,SELECT session_id status created_at FROM encrypted_sessions WHERE sender_id = ? AND receiver_id = ?,Replace ? with $1 and $2,CRITICAL,PENDING
+transferRoutes.js,1120,PLACEHOLDER,SELECT session_id receiver_uid FROM encrypted_sessions WHERE session_id IN (...) AND sender_id = ?,Replace ? with $1,CRITICAL,PENDING
+transferRoutes.js,1130,PLACEHOLDER,SELECT COUNT(*) AS cnt FROM encrypted_sessions WHERE sender_id = ? AND status = 'TRANSFERRED' AND created_at...,Replace ? with $1,CRITICAL,PENDING
+transferRoutes.js,1210,PLACEHOLDER,SELECT session_id status FROM encrypted_sessions WHERE receiver_id = ? AND created_at >= DATE_SUB(NOW() INTERVAL 7 DAY),Replace ? with $1 - Convert DATE_SUB/INTERVAL - Convert NOW(),CRITICAL,PENDING
+transferRoutes.js,1248,PLACEHOLDER_AND_NOW,UPDATE encrypted_sessions SET receiver_id = ? receiver_accepted_at = NOW() WHERE session_id = ?,Replace ? with $1-$2 - Replace NOW() with CURRENT_TIMESTAMP,CRITICAL,PENDING
+transferRoutes.js,1396,PLACEHOLDER,SELECT hand_biometrics FROM where user_id = ?,Replace ? with $1,CRITICAL,PENDING
+transferRoutes.js,1406,PLACEHOLDER,SELECT hand_biometrics FROM WHERE user_id = ?,Replace ? with $1,CRITICAL,PENDING
+transferRoutes.js,1503,PLACEHOLDER,SELECT plan_tier FROM users WHERE id = ? OR firebase_uid = ?,Replace ? with $1 and $2,CRITICAL,PENDING
+transferRoutes.js,1521,PLACEHOLDER_AND_NOW,UPDATE encrypted_sessions SET pro_window_started_at = NOW() pro_window_expires_at = DATE_ADD(NOW() INTERVAL 60 SECOND) WHERE session_id = ?,Replace NOW() - Replace DATE_ADD - Replace ? with $1,CRITICAL,PENDING
+transferRoutes.js,1532,PLACEHOLDER,SELECT pro_window_expires_at FROM encrypted_sessions WHERE session_id = ?,Replace ? with $1,CRITICAL,PENDING
+transferRoutes.js,1543,PLACEHOLDER,SELECT COUNT(*) FROM transfer_downloads WHERE session_id = ?,Replace ? with $1,CRITICAL,PENDING
+transferRoutes.js,1552,PLACEHOLDER,SELECT COUNT(*) FROM transfer_downloads WHERE session_id = ? AND receiver_id = ?,Replace ? with $1-$2,CRITICAL,PENDING
+transferRoutes.js,1642,PLACEHOLDER,SELECT hand_biometrics FROM WHERE user_id = ?,Replace ? with $1,CRITICAL,PENDING
+transferRoutes.js,1652,PLACEHOLDER,SELECT hand_biometrics FROM WHERE user_id = ?,Replace ? with $1,CRITICAL,PENDING
+transferRoutes.js,1733,PLACEHOLDER,SELECT pin_hash FROM encrypted_sessions WHERE session_id = ?,Replace ? with $1,CRITICAL,PENDING
+transferRoutes.js,1751,PLACEHOLDER,SELECT session_id status FROM encrypted_sessions WHERE receiver_id = ?,Replace ? with $1,CRITICAL,PENDING
+transferRoutes.js,1791,PLACEHOLDER,SELECT sender_id file_name FROM encrypted_sessions WHERE session_id = ?,Replace ? with $1,CRITICAL,PENDING
+transferRoutes.js,1830,PLACEHOLDER_AND_NOW,INSERT INTO transfer_downloads ... VALUES (? ? ? NOW() ? ?) ...,Replace ? with $1-$6 - Replace NOW() with CURRENT_TIMESTAMP,CRITICAL,PENDING
+transferRoutes.js,1846,PLACEHOLDER_AND_NOW,UPDATE transfer_downloads SET similarity = ? downloaded_at = NOW() WHERE session_id = ? AND receiver_id = ?,Replace NOW() and ? placeholders,CRITICAL,PENDING
+transferRoutes.js,2113,PLACEHOLDER,INSERT INTO encrypted_sessions ... VALUES (? ? ? ...),Replace all ? with $1-$n,CRITICAL,PENDING
+transferRoutes.js,2223,PLACEHOLDER,SELECT status FROM encrypted_sessions WHERE session_id = ?,Replace ? with $1,CRITICAL,PENDING
+transferRoutes.js,2235,PLACEHOLDER,SELECT file_id FROM encrypted_file_links WHERE session_id = ?,Replace ? with $1,CRITICAL,PENDING
+transferRoutes.js,2254,PLACEHOLDER,SELECT session_id FROM encrypted_sessions WHERE session_id IN (...) AND sender_id = ?,Replace ? with $1,CRITICAL,PENDING
+transferRoutes.js,2267,PLACEHOLDER_AND_NOW,UPDATE encrypted_sessions SET status = 'REVOKED' updated_at = NOW() WHERE session_id IN (...),Replace NOW() and ? placeholders,CRITICAL,PENDING
+transferRoutes.js,2275,PLACEHOLDER_AND_NOW,DELETE FROM encrypted_sessions WHERE session_id IN (...) AND created_at < DATE_SUB(NOW() INTERVAL 7 DAY),Convert DATE_SUB/INTERVAL - Replace NOW(),CRITICAL,PENDING
+transferRoutes.js,2331,PLACEHOLDER,SELECT session_id FROM encrypted_sessions WHERE session_id = ?,Replace ? with $1,CRITICAL,PENDING
+transferRoutes.js,2347,PLACEHOLDER,SELECT session_id status FROM encrypted_sessions WHERE receiver_id = ?,Replace ? with $1,CRITICAL,PENDING
+transferRoutes.js,2365,PLACEHOLDER_AND_NOW,UPDATE encrypted_sessions SET status = 'TRANSFERRED' transferred_at = NOW() WHERE session_id = ?,Replace NOW() and ? placeholders,CRITICAL,PENDING
+transferRoutes.js,2415,PLACEHOLDER,SELECT hand_biometrics FROM WHERE session_id = ? AND user_id = ?,Replace ? with $1 and $2,CRITICAL,PENDING
+transferRoutes.js,2436,PLACEHOLDER,SELECT session_id FROM transfer_staging WHERE session_id = ?,Replace ? with $1,CRITICAL,PENDING
+transferRoutes.js,2498,PLACEHOLDER,SELECT hand_biometrics FROM WHERE user_id = ? AND active = TRUE,Replace ? with $1,CRITICAL,PENDING
+transferRoutes.js,2551,PLACEHOLDER,SELECT * FROM encrypted_sessions WHERE session_id = ?,Replace ? with $1,CRITICAL,PENDING
+transferRoutes.js,2617,PLACEHOLDER,SELECT * FROM encrypted_sessions WHERE receiver_id = ? ORDER BY created_at DESC,Replace ? with $1,CRITICAL,PENDING
+transferRoutes.js,2832,PLACEHOLDER,SELECT session_id FROM encrypted_sessions WHERE session_id = ?,Replace ? with $1,CRITICAL,PENDING
+transferRoutes.js,2851,PLACEHOLDER,SELECT hand_biometrics FROM WHERE user_id = ?,Replace ? with $1,CRITICAL,PENDING
+transferRoutes.js,2943,PLACEHOLDER_AND_NOW,INSERT INTO encrypted_file_links ... VALUES (? ? ? ... NOW() ?) ...,Replace NOW() and ? placeholders,CRITICAL,PENDING
+transferRoutes.js,3024,PLACEHOLDER,SELECT COUNT(*) FROM transfer_downloads WHERE receiver_id = ?,Replace ? with $1,CRITICAL,PENDING
+transferRoutes.js,3087,PLACEHOLDER,SELECT session_id FROM encrypted_file_links WHERE token_hash = ?,Replace ? with $1,CRITICAL,PENDING
+transferRoutes.js,3231,PLACEHOLDER,SELECT * FROM encrypted_sessions WHERE session_id IN (...),Replace ? if used in IN clause,CRITICAL,PENDING
+transferRoutes.js,3243,PLACEHOLDER,SELECT session_id FROM encrypted_sessions WHERE session_id = ?,Replace ? with $1,CRITICAL,PENDING
+transferRoutes.js,3253,PLACEHOLDER,SELECT * FROM encrypted_sessions WHERE session_id = ?,Replace ? with $1,CRITICAL,PENDING
+transferRoutes.js,3283,PLACEHOLDER,SELECT * FROM transfer_downloads WHERE session_id = ?,Replace ? with $1,CRITICAL,PENDING
+transferRoutes.js,3309,PLACEHOLDER,SELECT encrypted_payload FROM encrypted_file_links WHERE session_id = ?,Replace ? with $1,CRITICAL,PENDING
+transferRoutes.js,3342,PLACEHOLDER_AND_NOW,INSERT INTO transfer_downloads (session_id receiver_id downloaded_at) VALUES (? ? NOW()),Replace NOW() and ? placeholders,CRITICAL,PENDING
+transferRoutes.js,3354,PLACEHOLDER,pool.execute(...) [fire and forget],Replace ? with $1 if applicable,CRITICAL,PENDING
+transferRoutes.js,3366,PLACEHOLDER_AND_NOW,UPDATE encrypted_file_links SET download_count = download_count + 1 WHERE token_hash = ?,Replace ? with $1,CRITICAL,PENDING
+transferRoutes.js,3415,PLACEHOLDER,SELECT hand_biometrics FROM WHERE user_id = ?,Replace ? with $1,CRITICAL,PENDING
+transferRoutes.js,3425,PLACEHOLDER,SELECT session_id status FROM encrypted_sessions WHERE session_id = ?,Replace ? with $1 and $2,CRITICAL,PENDING
+transferRoutes.js,3452,PLACEHOLDER,SELECT * FROM encrypted_sessions WHERE session_id = ?,Replace ? with $1,CRITICAL,PENDING
+transferRoutes.js,3461,PLACEHOLDER,UPDATE encrypted_file_links SET download_count = download_count + 1 WHERE token_hash = ?,Replace ? with $1,CRITICAL,PENDING
+transferRoutes.js,3491,PLACEHOLDER,SELECT session_id FROM encrypted_sessions WHERE session_id = ?,Replace ? with $1,CRITICAL,PENDING
+transferRoutes.js,3503,PLACEHOLDER_AND_NOW,DELETE FROM encrypted_file_links WHERE session_id = ? AND created_at < DATE_SUB(NOW() INTERVAL 24 HOUR),Convert DATE_SUB/INTERVAL - Replace NOW() and ? placeholders,CRITICAL,PENDING
+transferRoutes.js,3528,PLACEHOLDER,SELECT COUNT(*) FROM encrypted_sessions WHERE session_id = ?,Replace ? with $1,CRITICAL,PENDING
+adminRoutes.js,234,PLACEHOLDER,SELECT * FROM admin_users WHERE email = ?,Replace ? with $1,CRITICAL,PENDING
+adminRoutes.js,370,PLACEHOLDER,SELECT 1,No conversion needed - schema check,MEDIUM,PENDING
+adminRoutes.js,426,PLACEHOLDER,SELECT 1,No conversion needed - schema check,MEDIUM,PENDING
+adminRoutes.js,568,PLACEHOLDER,SELECT 1,No conversion needed - schema check,MEDIUM,PENDING
+adminRoutes.js,629,PLACEHOLDER_AND_DYNAMIC_TABLE,SELECT COUNT(*) AS cnt FROM ${table},Whitelist table names - no ? placeholder,MEDIUM,PENDING
+adminRoutes.js,638,PLACEHOLDER_AND_INFORMATION_SCHEMA,SELECT TABLE_NAME COLUMN_NAME COLLATION_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN (...),Use current_schema() instead of DATABASE() - Case sensitivity,CRITICAL,PENDING
+adminRoutes.js,663,PLACEHOLDER,SELECT id username email ... FROM users ORDER BY ${col} DESC LIMIT 25,Whitelist order column - Use $1 for LIMIT if parameterized,MEDIUM,PENDING
+adminRoutes.js,761,PLACEHOLDER_AND_INFORMATION_SCHEMA,SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users',Use current_schema() - Case sensitivity,CRITICAL,PENDING
+adminRoutes.js,779,SHOW_COLUMNS,"SHOW COLUMNS FROM users",Replace with: SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'users',HIGH,PENDING
+adminRoutes.js,807,DDL,"CREATE TABLE IF NOT EXISTS admin_users (id INT AUTO_INCREMENT PRIMARY KEY ...)",Convert INT AUTO_INCREMENT to SERIAL - Remove backticks - Remove charset,CRITICAL,PENDING
+adminRoutes.js,810,PLACEHOLDER_AND_NOW,UPDATE users SET role = 'user' WHERE role IS NULL OR role = '',Add WHERE clause as needed - No ? placeholders,MEDIUM,PENDING
+adminRoutes.js,811,DDL,"CREATE INDEX idx_users_role ON users (role)",No ? placeholders - PostgreSQL compatible syntax,MEDIUM,PENDING
+adminRoutes.js,830,DDL,"CREATE TABLE IF NOT EXISTS admin_users (...)",Convert AUTO_INCREMENT to SERIAL - Remove charset - Remove backticks,CRITICAL,PENDING
+adminRoutes.js,866,PLACEHOLDER_AND_NOW,UPDATE admin_users SET last_login = NOW() WHERE id = ?,Replace NOW() and ? placeholders - Replace ? with $1,CRITICAL,PENDING
+adminRoutes.js,939,PLACEHOLDER,SELECT COUNT(*) FROM encrypted_sessions WHERE sender_id = ?,Replace ? with $1,CRITICAL,PENDING
+adminRoutes.js,994,PLACEHOLDER,SELECT COUNT(*) FROM encrypted_sessions WHERE status = ?,Replace ? with $1,CRITICAL,PENDING
+adminRoutes.js,1003,PLACEHOLDER,SELECT COUNT(*) FROM encrypted_sessions WHERE created_at >= DATE_SUB(NOW() INTERVAL ? DAY),Convert DATE_SUB/INTERVAL - Replace NOW() - Replace ? with $1,CRITICAL,PENDING
+adminRoutes.js,1182,PLACEHOLDER,SELECT 1,No conversion needed - schema check,MEDIUM,PENDING
+adminRoutes.js,1456,PLACEHOLDER_AND_NOW,UPDATE encrypted_sessions SET status = 'REVOKED' updated_at = NOW() WHERE session_id = ?,Replace NOW() and ? placeholders - Replace ? with $1,CRITICAL,PENDING
+adminRoutes.js,1497,PLACEHOLDER,SELECT 1,No conversion needed - schema check,MEDIUM,PENDING
+adminRoutes.js,1847,PLACEHOLDER,SELECT COUNT(*) AS cnt FROM encrypted_sessions,No ? placeholders - Compatible,MEDIUM,PENDING
+adminRoutes.js,1849,PLACEHOLDER,SELECT * FROM encrypted_sessions ... LIMIT 50,No ? placeholders - Compatible,MEDIUM,PENDING
+adminRoutes.js,1865,PLACEHOLDER,SELECT COUNT(*) AS cnt FROM hand_biometrics,No ? placeholders - Compatible,MEDIUM,PENDING
+adminRoutes.js,1868,PLACEHOLDER,SELECT COUNT(*) AS cnt FROM hand_biometrics WHERE is_active = TRUE,No ? placeholders - Compatible,MEDIUM,PENDING
+adminRoutes.js,1922,PLACEHOLDER_AND_NOW,UPDATE hand_biometrics SET is_active = ? updated_at = CURRENT_TIMESTAMP WHERE user_id = ?,Replace ? with $1 and $2 - CURRENT_TIMESTAMP compatible,CRITICAL,PENDING
+adminRoutes.js,1950,PLACEHOLDER_AND_NOW,UPDATE encrypted_sessions SET status = 'REVOKED' updated_at = NOW() WHERE session_id = ?,Replace NOW() and ? placeholders - Replace ? with $1,CRITICAL,PENDING
+session-expiry-manager.js,171,PLACEHOLDER,SELECT session_id sender_uid initiated_at status FROM p2p_sessions WHERE session_id = ?,Replace ? with $1,HIGH,PENDING
+session-expiry-manager.js,206,PLACEHOLDER_AND_DATE_SUB,UPDATE p2p_sessions SET receiver_uid = ? receiver_accepted_at = NOW() status = 'ACTIVE' WHERE session_id = ? AND initiated_at > DATE_SUB(NOW() INTERVAL ? SECOND),Replace ? with $1-$3 - Convert DATE_SUB/INTERVAL/NOW(),HIGH,PENDING
+session-expiry-manager.js,252,PLACEHOLDER_AND_TIMESTAMPDIFF,SELECT session_id FROM p2p_sessions WHERE TIMESTAMPDIFF(SECOND initiated_at NOW()) > ? AND status != 'COMPLETED' LIMIT ?,Replace ? with $1-$2 - Convert TIMESTAMPDIFF to EXTRACT(EPOCH),HIGH,PENDING
+session-expiry-manager.js,289,PLACEHOLDER_AND_TIMESTAMPDIFF,SELECT session_id FROM p2p_sessions WHERE TIMESTAMPDIFF(SECOND initiated_at NOW()) > ? AND status != 'COMPLETED' LIMIT ?,Replace ? with $1-$2 - Convert TIMESTAMPDIFF,HIGH,PENDING
+session-expiry-manager.js,309,PLACEHOLDER_AND_NOW,UPDATE p2p_sessions SET status = 'EXPIRED' WHERE session_id = ?,Replace ? with $1 - Replace NOW() with CURRENT_TIMESTAMP,HIGH,PENDING
+session-expiry-manager.js,329,PLACEHOLDER_AND_NOW,INSERT INTO transfer_audit_history ... VALUES (? ? NULL ? ? ? ?) - SELECT initiated_at...,Replace ? placeholders - Nest subquery,HIGH,PENDING
+session-expiry-manager.js,451,PLACEHOLDER_AND_TIMESTAMPDIFF,SELECT session_id status initiated_at ... TIMESTAMPDIFF(SECOND initiated_at NOW()) as elapsed_seconds ...,Replace ? with $1 - Convert all TIMESTAMPDIFF functions,HIGH,PENDING
+session-expiry-manager.js,486,PLACEHOLDER,SELECT id session_id sender_id receiver_id FROM transfer_audit_history WHERE session_id = ? ORDER BY transferred_at DESC LIMIT 10,Replace ? with $1,HIGH,PENDING
+geminiKeyPool.js,216,DDL_AND_AUTO_INCREMENT_AND_CHARSET,"CREATE TABLE IF NOT EXISTS gemini_key_pool_slots (slot_index INT PRIMARY KEY ... updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci",Convert to PostgreSQL syntax - Remove charset - Use trigger for ON UPDATE,HIGH,PENDING
+geminiKeyPool.js,241,PLACEHOLDER,DELETE FROM gemini_key_pool_slots WHERE slot_index = ?,Replace ? with $1,HIGH,PENDING
+geminiKeyPool.js,244,PLACEHOLDER_AND_ON_DUPLICATE,INSERT INTO gemini_key_pool_slots ... VALUES (? ? ? ...) ON DUPLICATE KEY UPDATE,Replace ? with $1-$12 - Convert to ON CONFLICT ... DO UPDATE - Use EXCLUDED,HIGH,PENDING
+geminiKeyPool.js,283,PLACEHOLDER,SELECT slot_index label key_mask ... FROM gemini_key_pool_slots ORDER BY slot_index ASC,No ? placeholders - Compatible,MEDIUM,PENDING
+geminiKeyPool.js,447,PLACEHOLDER,DELETE FROM gemini_key_pool_slots WHERE slot_index >= ?,Replace ? with $1,HIGH,PENDING
+authRoutes.js,203,PLACEHOLDER,SELECT id username email active_session_token FROM users WHERE id = ? OR firebase_uid = ? LIMIT 1,Replace ? with $1 and $2,MEDIUM,PENDING
+db.js,118,PLACEHOLDER,pool.query(sql params),Abstraction layer - ensure conversion happens at call site,MEDIUM,PENDING
+db-postgres.js,370,PLACEHOLDER,pool.query(convertedSql params),Already has conversion helper,MEDIUM,COMPLETED
