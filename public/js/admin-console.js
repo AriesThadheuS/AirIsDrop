@@ -354,7 +354,7 @@
     const bands = bio.matchBands || {};
     const pt = bio.pipelineTransitions || {};
     panelRoot.appendChild(renderKeyValueCards([
-      { label: 'MySQL Connected', value: data.database?.connected ? 'OK (' + data.database.latencyMs + 'ms)' : 'DOWN' },
+      { label: 'DB Connected', value: data.database?.connected ? 'OK (' + data.database.latencyMs + 'ms)' : 'DOWN' },
       { label: 'Uptime / RSS', value: (rt.uptimeSeconds || 0) + 's / ' + (rt.rssMb || 0) + ' MB' },
       { label: '401 / 403 / 413 / 5xx', value: [m.status401 || 0, m.status403 || 0, m.status413 || 0, m.status5xx || 0].join(' / ') },
       { label: 'Webhook Queue / DLQ', value: (dlq.pending || 0) + ' pending / ' + (dlq.dlq || 0) + ' DLQ' },
@@ -867,6 +867,20 @@
       { label: 'Vault Status', value: vaultStatus + ' (' + storageMode + ')' },
     ]));
 
+    if (vaultStatus === 'DB_UNAVAILABLE' || vaultStatus === 'UNCONFIGURED' || (pool.activeCount === 0 && pool.configuredSlots === 0)) {
+      const errBadge = makeEl('div', 'mb-3 p-3 rounded-lg border border-rose-600/70 bg-rose-950/50 text-rose-100 text-xs font-mono flex items-start gap-2');
+      const badgeIcon = makeEl('span', 'text-rose-400 font-bold text-sm flex-shrink-0', '⛔');
+      const badgeText = makeEl('div', '');
+      badgeText.appendChild(makeEl('div', 'font-bold text-rose-200 mb-1',
+        'GEMINI VAULT: ' + (vaultStatus === 'DB_UNAVAILABLE' ? 'DB_UNAVAILABLE — Key pool cannot load keys from Supabase PostgreSQL.' :
+          vaultStatus === 'UNCONFIGURED' ? 'UNCONFIGURED — No Gemini API keys configured.' :
+          'NO ACTIVE SLOTS — Gemini pool has 0 configured slots.')));
+      badgeText.appendChild(makeEl('div', 'text-rose-300',
+        'Action: Set GEMINI_API_KEYS on Render → Manual Deploy → verify active/total > 0 here.'));
+      errBadge.appendChild(badgeIcon);
+      errBadge.appendChild(badgeText);
+      panelRoot.insertBefore(errBadge, panelRoot.firstChild);
+    }
     if (!vaultConfigured || storageMode === 'memory-ephemeral' || (pool.unsealFailures || 0) > 0) {
       const warnBox = makeEl('div', 'mb-4 p-3 rounded-lg border border-amber-600/60 bg-amber-950/40 text-amber-200 text-xs font-mono space-y-1.5');
       const reasons = [];
@@ -1535,6 +1549,25 @@
       panelRoot.appendChild(alertBox);
     }
 
+    // System health summary banner
+    (function () {
+      var _integrations = (matrix.integrations) || [];
+      var _hasDown = _integrations.some(function (i) { return i.status === 'DOWN'; });
+      var _hasDeg = _integrations.some(function (i) { return i.status === 'DEGRADED' || i.status === 'UNCONFIGURED'; });
+      var _ovr = _hasDown ? 'DOWN' : (_hasDeg ? 'DEGRADED' : (_integrations.length ? 'HEALTHY' : 'UNKNOWN'));
+      var _cls = _hasDown
+        ? 'mb-4 p-3 rounded-lg border border-rose-600/70 bg-rose-950/40 text-rose-100 text-sm font-bold flex items-center justify-between gap-3'
+        : (_hasDeg
+          ? 'mb-4 p-3 rounded-lg border border-amber-600/60 bg-amber-950/40 text-amber-100 text-sm font-bold flex items-center justify-between gap-3'
+          : 'mb-4 p-3 rounded-lg border border-emerald-600/50 bg-emerald-950/30 text-emerald-100 text-sm font-bold flex items-center justify-between gap-3');
+      var _icon = _hasDown ? '🔴' : (_hasDeg ? '🟡' : '🟢');
+      var _upCount = _integrations.filter(function (i) { return i.status === 'UP'; }).length;
+      var _banner = makeEl('div', _cls);
+      _banner.appendChild(makeEl('span', '', _icon + ' System Status: ' + _ovr + (_integrations.length ? ' (' + _upCount + '/' + _integrations.length + ' UP)' : '')));
+      var _ts = makeEl('span', 'text-xs font-normal opacity-80', 'Updated: ' + new Date().toLocaleTimeString());
+      _banner.appendChild(_ts);
+      panelRoot.appendChild(_banner);
+    })();
     panelRoot.appendChild(renderKeyValueCards([
       { label: 'RED (RPS / 5xx / p95)', value: (p1.rps || 0) + ' / ' + (p1.errorRatePct || 0) + '% / ' + (p1.p95LatencyMs || 0) + 'ms' },
       { label: 'Readiness / Semantic', value: (p2.ready ? 'READY' : 'NOT READY') + ' / ' + (matrix.semanticDegraded ? 'DEGRADED' : 'HEALTHY') },
@@ -2134,7 +2167,19 @@
         return;
       }
       clearEl(panelRoot);
-      showBanner('Audit request failed: ' + err.message);
+      var errStatus = err.status || err.diagnostic?.status || 0;
+      var errCode = err.code || err.diagnostic?.code || 'UNKNOWN';
+      var errTs = err.diagnostic?.timestamp || new Date().toISOString();
+      var errLayer = err.diagnostic?.route || tab;
+      showBanner('[' + errStatus + '] ' + errCode + ' on /' + errLayer + ' — ' + (err.message || 'unknown error') + ' — ' + errTs);
+      var errBox = makeEl('div', 'p-4 rounded-lg border border-rose-600/70 bg-rose-950/40 text-rose-100 text-xs font-mono space-y-1.5');
+      errBox.appendChild(makeEl('div', 'font-bold text-rose-200 mb-1', '⛔ Tab Load Failed: ' + tab));
+      errBox.appendChild(makeEl('div', '', 'HTTP Status: ' + errStatus));
+      errBox.appendChild(makeEl('div', '', 'Error Code: ' + errCode));
+      errBox.appendChild(makeEl('div', '', 'Route: ' + errLayer));
+      errBox.appendChild(makeEl('div', '', 'Timestamp: ' + errTs));
+      errBox.appendChild(makeEl('div', '', 'Detail: ' + (err.message || 'unknown')));
+      panelRoot.appendChild(errBox);
     }
   }
 

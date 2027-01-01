@@ -1652,6 +1652,13 @@ router.get('/integrations/matrix', requireAdminPortal, async (_req, res) => {
   const redisEnabled = process.env.REDIS_ENABLED === 'true';
   const redisUrlTls = String(process.env.REDIS_URL || '').trim().startsWith('rediss://');
 
+  let _pgLatencyMs = null;
+  try {
+    const _t0 = Date.now();
+    await pool.execute('SELECT 1');
+    _pgLatencyMs = Date.now() - _t0;
+  } catch (_) {}
+
   const integrations = [
     {
       id: 'render',
@@ -1673,7 +1680,7 @@ router.get('/integrations/matrix', requireAdminPortal, async (_req, res) => {
     },
     {
       id: 'aiven-mysql',
-      name: 'Aiven MySQL (defaultdb)',
+      name: process.env.DATABASE_URL ? 'Supabase PostgreSQL' : 'Aiven MySQL (defaultdb)',
       status: readiness.dependencies?.mysql?.status || 'DOWN',
       configured: Boolean((process.env.DB_HOST || '').trim()),
       posture: `tls=${dbSslPosture.mode} · hasCa=${dbSslPosture.hasCa} · strict=${process.env.DB_SSL_STRICT === 'true'} (${dbSslPosture.hasCa ? 'ca-verified' : 'hardening-item: set DB_SSL_CA_PEM'})`,
@@ -1691,12 +1698,12 @@ router.get('/integrations/matrix', requireAdminPortal, async (_req, res) => {
     },
     {
       id: 'supabase',
-      name: 'Supabase',
-      status: supabaseConfigured ? 'UP' : 'UNCONFIGURED',
-      configured: supabaseConfigured,
-      posture: supabaseConfigured ? 'env_configured' : 'not_wired_in_env',
-      latencyMs: null,
-      latencyLabel: supabaseConfigured ? 'unavailable' : 'unconfigured',
+      name: 'Supabase PostgreSQL',
+      status: readiness.postgresql === 'UP' ? 'UP' : (readiness.postgresql === 'DOWN' ? 'DOWN' : (supabaseConfigured ? 'UNCONFIGURED' : 'UNCONFIGURED')),
+      configured: supabaseConfigured || Boolean((process.env.DATABASE_URL || '').trim()),
+      posture: supabaseConfigured ? 'env_configured' : ((process.env.DATABASE_URL || '').trim() ? 'DATABASE_URL_set' : 'not_wired_in_env'),
+      latencyMs: _pgLatencyMs ?? null,
+      latencyLabel: _pgLatencyMs != null ? `${_pgLatencyMs}ms` : (supabaseConfigured ? 'probe_pending' : 'unconfigured'),
     },
     {
       id: 'staging',

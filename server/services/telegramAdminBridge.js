@@ -381,7 +381,7 @@ function buildInlineKeyboard() {
       [
         { text: 'Frontend', callback_data: '/frontend' },
         { text: 'Backend', callback_data: '/backend' },
-        { text: 'MySQL', callback_data: '/mysql' },
+        { text: 'Database', callback_data: '/mysql' },
       ],
       [
         { text: 'Invariants', callback_data: '/invariants' },
@@ -446,7 +446,13 @@ async function ensureTelegramWebhookRegistered(webhookUrl = null) {
     logStructured('WARN', 'telegram_webhook_registration_skipped', { reason });
     return { registered: false, reason };
   }
-  const targetUrl = webhookUrl || process.env.TELEGRAM_WEBHOOK_URL || 'https://airisdrop-1.onrender.com/api/telegram/webhook';
+  const targetUrl = webhookUrl || process.env.TELEGRAM_WEBHOOK_URL || null;
+  if (!targetUrl) {
+    _state.webhookRegistered = false;
+    _state.lastWebhookError = 'TELEGRAM_WEBHOOK_URL_MISSING';
+    logStructured('WARN', 'telegram_webhook_url_missing', { reason: 'Set TELEGRAM_WEBHOOK_URL on Render (e.g. https://airisdrop-1.onrender.com/api/telegram/webhook)' });
+    return { registered: false, reason: 'TELEGRAM_WEBHOOK_URL_MISSING' };
+  }
   const whRes = await _telegramApiCall('setWebhook', {
     url: targetUrl,
     secret_token: secret,
@@ -914,7 +920,9 @@ async function handleUpdate(update = {}) {
         try {
           await pool.execute(`UPDATE encrypted_sessions SET status = 'REVOKED', updated_at = NOW() WHERE session_id = ?`, [sessionId]);
           await stagingAdapter.del(sessionId).catch(() => {});
-        } catch (_) {}
+        } catch (containErr) {
+          logStructured('WARN', 'telegram_contain_db_error', { errorMessage: containErr?.message || 'unknown', code: containErr?.code || 'UNKNOWN' });
+        }
         deepFlowAgent.emitAuditEvent('incident_containment', { action: 'quarantine_session', sessionId, actor: 'telegram_bot' });
         reply = `🛑 Incident Contained: session ${sessionId} quarantined (REVOKED + staging purged).`;
       }
@@ -926,7 +934,9 @@ async function handleUpdate(update = {}) {
         try {
           await pool.execute(`UPDATE encrypted_sessions SET status = 'REVOKED', updated_at = NOW() WHERE session_id = ?`, [sessionId]);
           await stagingAdapter.del(sessionId).catch(() => {});
-        } catch (_) {}
+        } catch (revokeErr) {
+          logStructured('WARN', 'telegram_revoke_db_error', { errorMessage: revokeErr?.message || 'unknown', code: revokeErr?.code || 'UNKNOWN' });
+        }
         reply = `🔗 Share link for session ${sessionId} revoked.`;
       }
     } else if (cmd === '/prompt_audit') {
@@ -1048,7 +1058,16 @@ async function handleUpdate(update = {}) {
     ].join('\n');
   }
 
-    await sendTelegramMessage(chatId, reply, buildInlineKeyboard());
+    const webAppUrl = process.env.WEBAPP_URL || process.env.TELEGRAM_WEBAPP_URL || null;
+    const startKeyboard = (cmd === '/start' && webAppUrl)
+      ? {
+          inline_keyboard: [
+            [{ text: '🚀 Open AirIsDrop App', web_app: { url: webAppUrl } }],
+            ...buildInlineKeyboard().inline_keyboard,
+          ],
+        }
+      : buildInlineKeyboard();
+    await sendTelegramMessage(chatId, reply, startKeyboard);
     _state.lastUpdateStatus = 'OK';
     return { ok: true, status: 200, cmd, reply };
   } catch (err) {
