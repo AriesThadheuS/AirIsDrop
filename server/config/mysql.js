@@ -76,12 +76,14 @@ function getUnifiedDb() {
   // Wrap in db module interface for compatibility
   _dbModule = {
     query: async (sql, params = []) => {
-      const [rows] = await _masterPool.query(sql, params);
-      return { rows, fields: null };
+      // Return object shape — callers using .query() access result.rows
+      const [rows, fields] = await _masterPool.query(sql, params);
+      return { rows: rows || [], fields: fields || null };
     },
     execute: async (sql, params = []) => {
-      const [rows] = await _masterPool.query(sql, params);
-      return { rows, fields: null };
+      // P0-4 FIX: Return MySQL2-compatible [rows_or_header, fields] tuple
+      const [rows, fields] = await _masterPool.query(sql, params);
+      return [rows, fields || []];
     },
     _masterPool,
   };

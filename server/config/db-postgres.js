@@ -280,7 +280,22 @@ function convertMySqlSyntax(sql) {
       return `INTERVAL '${hours} hours'`;
     }
   );
-  
+
+  // P1-1 FIX: YEAR(expr) → EXTRACT(YEAR FROM expr)
+  converted = converted.replace(
+    /\bYEAR\s*\(\s*([^)]+?)\s*\)/gi,
+    (_, expr) => `EXTRACT(YEAR FROM ${expr.trim()})`
+  );
+
+  // P1-1 FIX: MONTH(expr) → EXTRACT(MONTH FROM expr)
+  converted = converted.replace(
+    /\bMONTH\s*\(\s*([^)]+?)\s*\)/gi,
+    (_, expr) => `EXTRACT(MONTH FROM ${expr.trim()})`
+  );
+
+  // P1-2 FIX: Strip MySQL COLLATE clauses — PostgreSQL has no collation suffix syntax
+  converted = converted.replace(/\s+COLLATE\s+\w+/gi, '');
+
   // ─────────────────────────────────────────────────────────────────────────────
   // BUG-01 FIX: ON DUPLICATE KEY UPDATE → ON CONFLICT (...) DO UPDATE SET
   // ─────────────────────────────────────────────────────────────────────────────
@@ -296,7 +311,9 @@ function convertMySqlSyntax(sql) {
     // Constraint detection (hardcoded for known tables with UNIQUE/PRIMARY KEY constraints)
     const constraintMap = {
       'transfer_audit_history': 'session_id',  // PRIMARY KEY
-      'hand_biometrics': '(user_id, chirality)',  // UNIQUE (user_id, chirality)
+      'hand_biometrics': '(user_id, chirality)',      // UNIQUE (user_id, chirality)
+      'user_hand_biometrics': '(user_id)',            // PRIMARY KEY — P0-5
+      'gemini_key_pool_slots': 'slot_index',          // PRIMARY KEY — P0-5 FIX
     };
     
     const constraintCol = constraintMap[tableName] || 'id';  // Default to 'id' if unknown
@@ -562,7 +579,23 @@ process.on('SIGINT', closeConnections);
 
 module.exports = {
   query,
-  execute: query,  // Alias for compatibility with routes expecting execute()
+  execute: async function pgExecute(sql, params = []) {
+    // P0-4 FIX: Routes use `const [rows] = await pool.execute(...)` (MySQL2 array destructuring).
+    // Routes also read result.affectedRows on UPDATE/DELETE statements.
+    // Return a MySQL2-compatible [rows_or_header, fields] tuple.
+    const result = await query(sql, params);
+    const isWrite = /^\s*(INSERT|UPDATE|DELETE|REPLACE)\b/i.test(sql);
+    if (isWrite) {
+      const header = {
+        affectedRows: result.rowCount ?? 0,
+        rowCount:     result.rowCount ?? 0,
+        insertId:     0,
+        rows:         result.rows,
+      };
+      return [header, result.fields || []];
+    }
+    return [result.rows, result.fields || []];
+  },
   withTransaction,
   getConnection,
   getStatus,

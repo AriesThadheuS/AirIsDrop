@@ -48,7 +48,7 @@ const { defaultWebhookQueue } = require('../utils/webhookRetryQueue');
 function _buildPipelineDiagnostics({ dbConnected, dbLatencyMs, metrics, bio, poolStatus }) {
   const faults = [];
   if (!dbConnected) {
-    faults.push({ nodeId: 'mysql-db', severity: 'CRITICAL', code: 'DB_DISCONNECTED', message: 'Aiven MySQL health check failed' });
+    faults.push({ nodeId: process.env.DATABASE_URL ? 'postgres-db' : 'mysql-db', severity: 'CRITICAL', code: 'DB_DISCONNECTED', message: process.env.DATABASE_URL ? 'Supabase PostgreSQL health check failed' : 'Aiven MySQL health check failed' });
   }
   const stagingStatus = stagingAdapter.getStagingStatus
     ? stagingAdapter.getStagingStatus()
@@ -776,10 +776,12 @@ async function getUsersTableCapabilities(forceRefresh = false) {
   }
   if (!inspected) {
     try {
-      const [showRows] = await pool.execute(`SHOW COLUMNS FROM users`);
+      const [showRows] = await pool.execute(
+        `SELECT column_name AS "Field" FROM information_schema.columns WHERE table_name = 'users' AND table_schema = 'public'`
+      );
       if (Array.isArray(showRows) && showRows.length > 0) {
         inspected = true;
-        const colSet = new Set(showRows.map((r) => String(r.Field || r.columnName || '').toLowerCase()).filter(Boolean));
+        const colSet = new Set(showRows.map((r) => String(r.Field || r.column_name || r.columnName || '').toLowerCase()).filter(Boolean));
         caps.roleColumnPresent = colSet.has('role');
         caps.planTierColumnPresent = colSet.has('plan_tier');
         caps.usernameColumnPresent = colSet.has('username');
@@ -1193,10 +1195,10 @@ async function _buildTabAiContext(tab) {
   const faults = [...diag.faults];
   if (!userCaps.roleColumnPresent && (tab === 'database' || tab === 'provisioning')) {
     faults.push({
-      nodeId: 'mysql-db',
+      nodeId: process.env.DATABASE_URL ? 'postgres-db' : 'mysql-db',
       severity: 'WARN',
       code: 'USERS_ROLE_COLUMN_MISSING',
-      message: 'users.role column missing in defaultdb.users; runtime fallback projection active (requireAdminPortal RBAC uses admin_users/ADMIN_JWT_ROLE and is unaffected)',
+      message: 'users.role column missing; runtime fallback projection active (requireAdminPortal RBAC uses admin_users/ADMIN_JWT_ROLE and is unaffected)',
     });
   }
   if (!poolStatus.vaultKeyConfigured && tab === 'gemini') {

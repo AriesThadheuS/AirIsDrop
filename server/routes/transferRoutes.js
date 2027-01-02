@@ -1258,7 +1258,7 @@ router.put('/update-pin', verifyToken, superUser.middleware, async (req, res) =>
         stagingSessionId,
         userId,
         MAX_PIN_EDITS,
-        req.isSuperUser ? 1 : 0,  // boolean cast to 1/0 for MySQL
+        Boolean(req.isSuperUser),  // P2-2 FIX: PostgreSQL uses TRUE/FALSE not 1/0
       ]
     );
 
