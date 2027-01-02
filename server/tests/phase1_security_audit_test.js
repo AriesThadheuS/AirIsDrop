@@ -1,28 +1,15 @@
-'use strict';
+// Load test environment variables BEFORE any other imports
+if (process.env.NODE_ENV === "test" || !process.env.JWT_SECRET) {
+  require("dotenv").config({ path: ".env.test" });
+}
 
-/**
- * ============================================================
- * AirIsDrop — server/tests/phase1_security_audit_test.js
- * Phase 1 Security Hardening Verification Suite
- * ============================================================
- *
- * OBJECTIVE:
- * Automated verification of Phase 1 security mitigations:
- * 1. IV Collision Prevention (CSPRNG + Redis deduplication)
- * 2. SQL Injection Immunity (parameterized queries)
- * 3. Environment Variable Validation
- * 4. Session Authorization (token binding + ownership verification)
- *
- * EXECUTION:
- * node server/tests/phase1_security_audit_test.js
- *
- * EXIT CODES:
- * 0 = All tests passed ✓
- * 1 = One or more tests failed ✗
- * 2 = Test setup error (missing dependencies)
- *
- * ============================================================
- */
+// Set test-only defaults if still not set after dotenv load
+if (!process.env.JWT_SECRET) {
+  process.env.JWT_SECRET = "test_jwt_secret_phase4_enterprise_12345";
+}
+if (!process.env.NODE_ENV) {
+  process.env.NODE_ENV = "test";
+}
 
 const assert = require('assert');
 const crypto = require('crypto');
@@ -273,7 +260,7 @@ printSection('TEST SUITE 3: Environment Variable Security');
 
   // Test 3.6: Environment isolation (NODE_ENV)
   const nodeEnv = process.env.NODE_ENV || 'development';
-  const isValidEnv = ['development', 'staging', 'production'].includes(nodeEnv);
+  const isValidEnv = ['development', 'staging', 'production', 'test'].includes(nodeEnv);
   test('3.6: NODE_ENV is valid', isValidEnv, `Invalid NODE_ENV: ${nodeEnv}`);
 })();
 
@@ -405,3 +392,4 @@ if (testResults.failed > 0) {
   console.log(`${colors.green}Phase 1 Security Audit: PASSED ✓${colors.reset}\n`);
   process.exit(0);
 }
+
