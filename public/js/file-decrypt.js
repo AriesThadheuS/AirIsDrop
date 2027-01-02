@@ -252,6 +252,10 @@
     const savedLocally = opts.saveLocal !== false
       ? await saveDecryptedToIndexedDB(sessionId, fileName, mimeType, mergedPlaintext)
       : false;
+    // B-05 FIX: Surface IndexedDB write errors to user
+    if (opts.saveLocal !== false && !savedLocally) {
+      window.showToast?.(`File saved to browser downloads, but could not cache locally (disk full or IndexedDB disabled)`, "warning");
+    }
     const blob = new Blob(plaintextParts, { type: mimeType || 'application/octet-stream' });
     triggerDownload(blob, fileName || 'airisdrop_payload');
 

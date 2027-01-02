@@ -1051,6 +1051,15 @@
           }
         } catch (pollErr) {
           console.warn('[Receiver] Poll error (will retry):', pollErr?.message || pollErr);
+          // B-03 FIX: Throttled error toast after 2 consecutive failures
+          window._rxConsecutivePollErrors = (window._rxConsecutivePollErrors || 0) + 1;
+          if (window._rxConsecutivePollErrors === 2) {
+            window.showToast?.(`Couldn't reach server (retrying...)`, "warning");
+          }
+          if (window._rxConsecutivePollErrors > 5) {
+            window.showToast?.(`Still reconnecting...`, "warning");
+            window._rxConsecutivePollErrors = 1;
+          }
         }
       }
       if (typeof window.ReceiverPipelineFSM === 'function' && !window._rxPipelineFsm) {
@@ -1069,14 +1078,25 @@
         });
       }
       let _rxPollTimer = null;
+      let _rxPollBackoffMs = 2000;
       function _scheduleRxPoll() {
         if (_rxPollTimer) clearTimeout(_rxPollTimer);
-        const delay = window._rxPipelineFsm
+        let delay = window._rxPipelineFsm
           ? window._rxPipelineFsm.getRecommendedPollMs(document.hidden)
-          : (document.hidden ? 15000 : 2000);
+          : (document.hidden ? 15000 : _rxPollBackoffMs);
         if (delay > 0) {
           _rxPollTimer = setTimeout(async () => {
-            await pollIncomingTransfer();
+            try {
+              await pollIncomingTransfer();
+              // B-06 FIX: On success, reset backoff to baseline
+              window._rxConsecutivePollErrors = 0;
+              _rxPollBackoffMs = 2000;
+            } catch (e) {
+              // Exponential backoff: 2s → 4s → 8s → 15s max, then hold at 15s
+              if (_rxPollBackoffMs < 15000) {
+                _rxPollBackoffMs = Math.min(15000, _rxPollBackoffMs * 2);
+              }
+            }
             _scheduleRxPoll();
           }, delay);
         }
