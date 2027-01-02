@@ -24,6 +24,7 @@ const stagingAdapter = require('../storage/stagingAdapter');
 const SESSION_WINDOW_SECONDS = 60;
 const CLEANUP_INTERVAL_MS = 10000; // Check every 10 seconds
 const AUDIT_BATCH_SIZE = 100; // Purge in batches
+const GRACE_PERIOD_SECONDS = 10; // P0 FIX: 10-second grace period before deleting rows for in-flight downloads
 
 // ── HELPER: Convert MySQL SQL to PostgreSQL ──────────────────────────────────
 /**

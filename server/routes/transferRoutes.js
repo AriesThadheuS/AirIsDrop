@@ -1333,6 +1333,11 @@ router.get('/biometric-challenge', verifyToken, (req, res) => {
 router.post('/grab', verifyToken, biometricLimiter, async (req, res) => {
   const _grabStartMs = Date.now();
   try {
+    // P2 FIX: Warn if liveness validation required but not available
+    if (process.env.REQUIRE_BIOMETRIC_LIVENESS === 'true' && typeof validateLivenessMeta !== 'function') {
+      console.warn('[TransferAPI] WARNING: REQUIRE_BIOMETRIC_LIVENESS=true but validateLivenessMeta not found. Biometric liveness checks will NOT work.');
+    }
+    
     const {
       stagingSessionId,
       closedFistHash,       // SHA-256 hash of closed hand landmarks
@@ -1599,6 +1604,11 @@ router.post('/grab', verifyToken, biometricLimiter, async (req, res) => {
 router.post('/ungrab', verifyToken, biometricLimiter, async (req, res) => {
   const _ungrabStartMs = Date.now();
   try {
+    // P2 FIX: Warn if liveness validation required but not available
+    if (process.env.REQUIRE_BIOMETRIC_LIVENESS === 'true' && typeof validateLivenessMeta !== 'function') {
+      console.warn('[TransferAPI] WARNING: REQUIRE_BIOMETRIC_LIVENESS=true but validateLivenessMeta not found. Biometric liveness checks will NOT work.');
+    }
+    
     const {
       stagingSessionId,
       openHandHash,         // SHA-256 hash of open hand landmarks
@@ -1850,6 +1860,8 @@ router.post('/ungrab', verifyToken, biometricLimiter, async (req, res) => {
 
         // Schedule purge timer only on the first receiver (others share the existing timer)
         if (!purgeTimers.has(stagingSessionId)) {
+          // P1 FIX: Atomic in-memory guard — set to true before calling scheduleSessionPurge
+          purgeTimers.set(stagingSessionId, true);
           const msLeft = dbWindowExpiry ? Math.max(0, dbWindowExpiry - Date.now()) + 5000 : 65000;
           scheduleSessionPurge(stagingSessionId, msLeft);
         }
