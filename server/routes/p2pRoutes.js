@@ -41,7 +41,7 @@ const superUser   = require('../middleware/superUser');
         INDEX idx_p2p_status (session_id, status)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     `);
-    const [p2pCols] = await db.query(
+    const [p2pCols] = await db.execute(
       'SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?',
       ['p2p_sessions', 'initiated_at']
     );
@@ -108,7 +108,7 @@ router.get('/session/:sessionId', verifyToken, async (req, res) => {
     // 'encryptionKey' that the frontend's initReceiver() reads. The schema column
     // is snake_case 'encryption_key'; without the alias session.encryptionKey would
     // be undefined and every receiver would throw "Encryption key not in session".
-    const [rows] = await db.query(
+    const [rows] = await db.execute(
       `SELECT session_id, sender_uid, receiver_uid, status, expires_at,
               signal_type, encryption_key AS encryptionKey
        FROM p2p_sessions
@@ -171,7 +171,7 @@ router.post('/complete', verifyToken, async (req, res) => {
   try {
     // Verify the caller owns this session before marking complete
     // BUG-FIX: p2p_sessions schema uses sender_uid/receiver_uid (not sender_id/receiver_id)
-    const [rows] = await db.query(
+    const [rows] = await db.execute(
       `SELECT sender_uid, receiver_uid FROM p2p_sessions WHERE session_id = ?`,
       [session_id]
     );

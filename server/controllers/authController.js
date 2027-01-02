@@ -123,7 +123,7 @@ async function ensureFirebaseUidColumn () {
         INDEX idx_firebase_uid (firebase_uid)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     `);
-    const [cols] = await db.query(`
+    const [cols] = await db.execute(`
       SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users'
         AND COLUMN_NAME = 'firebase_uid'
@@ -177,7 +177,7 @@ exports.signup = async (req, res) => {
 
   try {
     // Check for existing user
-    const [existing] = await db.query(
+    const [existing] = await db.execute(
       'SELECT id FROM users WHERE email = ? OR username = ?',
       [effectiveEmail, username]
     );
@@ -191,7 +191,7 @@ exports.signup = async (req, res) => {
       // Firebase mode — no password, store firebase_uid
       // Use empty hash placeholder so NOT NULL constraint is met on older schemas
       const placeholderHash = '$firebase$' + effectiveUid;
-      const [result] = await db.query(
+      const [result] = await db.execute(
         `INSERT INTO users (username, email, password_hash, firebase_uid, status)
          VALUES (?, ?, ?, ?, 'ACTIVE')
          ON DUPLICATE KEY UPDATE firebase_uid = VALUES(firebase_uid), status = 'ACTIVE'`,
@@ -201,7 +201,7 @@ exports.signup = async (req, res) => {
 
       // Fetch real id if ON DUPLICATE KEY fired
       if (!newId) {
-        const [row] = await db.query('SELECT id FROM users WHERE email = ?', [effectiveEmail]);
+        const [row] = await db.execute('SELECT id FROM users WHERE email = ?', [effectiveEmail]);
         newId = row[0]?.id;
       }
     } else {
@@ -217,7 +217,7 @@ exports.signup = async (req, res) => {
       }
       const salt = await bcrypt.genSalt(12);
       const hash = await bcrypt.hash(password, salt);
-      const [result] = await db.query(
+      const [result] = await db.execute(
         `INSERT INTO users (username, email, password_hash, firebase_uid, status)
          VALUES (?, ?, ?, ?, 'ACTIVE')`,
         [username, effectiveEmail, hash, effectiveUid]
@@ -231,7 +231,7 @@ exports.signup = async (req, res) => {
       [newId, req.ip || '127.0.0.1', req.get('user-agent') || 'Unknown']
     ).catch(() => {});
 
-    const [rows] = await db.query(
+    const [rows] = await db.execute(
       'SELECT id, username, email FROM users WHERE id = ?',
       [newId]
     );
@@ -297,7 +297,7 @@ exports.login = async (req, res) => {
   }
 
   try {
-    const [rows] = await db.query(
+    const [rows] = await db.execute(
       'SELECT id, username, email, password_hash, firebase_uid, status, active_session_token, last_active_at, plan_tier FROM users WHERE email = ?',
       [effectiveEmail]
     );
@@ -316,12 +316,12 @@ exports.login = async (req, res) => {
         // First-time Firebase login — auto-provision user (no username, use email prefix)
         const autoUsername = effectiveEmail.split('@')[0].replace(/[^a-z0-9_]/gi, '') + '_' + Date.now().toString(36);
         const placeholderHash = '$firebase$' + effectiveUid;
-        const [result] = await db.query(
+        const [result] = await db.execute(
           `INSERT INTO users (username, email, password_hash, firebase_uid, status)
            VALUES (?, ?, ?, ?, 'ACTIVE')`,
           [autoUsername, effectiveEmail, placeholderHash, effectiveUid]
         );
-        const [newRows] = await db.query('SELECT id, username, email FROM users WHERE id = ?', [result.insertId]);
+        const [newRows] = await db.execute('SELECT id, username, email FROM users WHERE id = ?', [result.insertId]);
         user = newRows[0];
       }
 

@@ -200,7 +200,7 @@ router.get('/verify', verifyToken, async (req, res) => {
     if (userId) {
       try {
         const db = require('../config/db');
-        const [rows] = await db.query(
+        const [rows] = await db.execute(
           `SELECT id, username, email, active_session_token FROM users WHERE id = ? OR firebase_uid = ? LIMIT 1`,
           [userId, String(userId)]
         );

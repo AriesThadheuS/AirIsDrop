@@ -314,7 +314,7 @@ function createSignalingServer(httpServer, redisPub, redisSub, opts = {}) {
       // open (receiver_uid IS NULL or already set to this user).
       try {
         const db = require('../config/db');
-        const [rows] = await db.query(
+        const [rows] = await db.execute(
           `SELECT sender_uid, receiver_uid, status FROM p2p_sessions WHERE session_id = ? LIMIT 1`,
           [sessionId]
         );

@@ -361,7 +361,7 @@ app.get('/api/nearby-sessions', apiLimiter, require('./middleware/verifyToken'),
   // B13 FIX: verifyToken prevents unauthenticated session enumeration
   try {
     const db = require('./config/db');
-    const [rows] = await db.query(
+    const [rows] = await db.execute(
       `SELECT session_id, sender_id, signal_type, created_at
        FROM p2p_sessions
        WHERE status = 'INITIATED' AND (expires_at IS NULL OR expires_at > NOW())
