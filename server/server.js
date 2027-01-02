@@ -387,7 +387,6 @@ app.use('/api/transfer-logs', apiLimiter, auditRoutes);
 app.use('/api/v1/transfer', apiLimiter, require('./routes/transferRoutes'));  // Transfer endpoints
 app.use('/api/v1/payments', apiLimiter, require('./routes/paymentRoutes'));  // v7 Payment system
 app.use('/api/admin', apiLimiter, require('./routes/adminRoutes'));          // Admin Audit Console (RBAC-protected)
-app.use('/api/telegram', apiLimiter, require('./routes/telegramRoutes'));    // Telegram Admin Bot Webhook (secret-verified)
 
 // 8-Pillar Liveness / Readiness & Client RUM Ingestion
 const observabilityEngine = require('./services/observabilityEngine');
@@ -572,10 +571,6 @@ Promise.all([
     }
     geminiPoolSvc.ensureHydratedFromVault().catch((err) => {
       logStructured('WARN', 'gemini_pool_boot_hydration_failed', { errorMessage: err?.message || 'unknown' });
-    });
-    // Register Telegram webhook & command menu if configured in production (non-blocking)
-    require('./services/telegramAdminBridge').ensureTelegramWebhookRegistered().catch((err) => {
-      logStructured('WARN', 'telegram_webhook_boot_register_failed', { errorMessage: err?.message || 'unknown' });
     });
   });
 

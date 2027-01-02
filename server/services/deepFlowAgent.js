@@ -76,7 +76,6 @@ async function computeWiringAudit() {
   checkFile('fe-decrypt', 'Frontend', 'public/js/file-decrypt.js', 'DECRYPT_AAD_MISMATCH');
   checkFile('be-admin', 'Backend', 'server/routes/adminRoutes.js', 'requireAdminPortal');
   checkFile('be-transfer', 'Backend', 'server/routes/transferRoutes.js', 'biometric-challenge');
-  checkFile('be-telegram', 'Backend', 'server/routes/telegramRoutes.js', 'x-telegram-bot-api-secret-token');
 
   let dbOk = false;
   let dbLatencyMs = null;

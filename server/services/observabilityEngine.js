@@ -47,7 +47,6 @@ const _counters = {
   redisHealthFailures: 0,
   lastRedisLatencyMs: null,
   honeypotHits: 0,
-  unauthorizedBotStarts: 0,
 };
 
 function _stripUriQuery(raw) {
@@ -78,18 +77,6 @@ function recordRedisHealth(ok, latencyMs = null) {
   if (Number.isFinite(latencyMs) && latencyMs >= 0) {
     _counters.lastRedisLatencyMs = Math.round(latencyMs);
   }
-}
-
-function recordUnauthorizedBotStart(chatIdMasked = 'unknown') {
-  _counters.unauthorizedBotStarts += 1;
-  _rumBuffer.push({
-    type: 'unauthorized_bot_start',
-    page: '@AirIsDrop_Admin_bot',
-    message: `UNAUTHORIZED_START_ATTEMPT from ${String(chatIdMasked).slice(0, 24)}`,
-    networkRttMs: null,
-    timestamp: new Date().toISOString(),
-  });
-  if (_rumBuffer.length > 50) _rumBuffer.shift();
 }
 
 function recordHoneypotHit(routePath = '/unknown', ip = 'unknown') {
@@ -362,12 +349,6 @@ async function buildEightPillarReport(options = {}) {
       detail: `honeypotHits=${_counters.honeypotHits}`,
     },
     {
-      pattern: 'Unauthorized Telegram /start attempts',
-      triggered: _counters.unauthorizedBotStarts > 0,
-      severity: _counters.unauthorizedBotStarts > 0 ? 'WARN' : 'OK',
-      detail: `unauthorizedBotStarts=${_counters.unauthorizedBotStarts}`,
-    },
-    {
       pattern: 'CSP violation spike / policy drift',
       triggered: _counters.cspViolations > 0,
       severity: _counters.cspViolations > 0 ? 'WARN' : 'OK',
@@ -401,7 +382,7 @@ async function buildEightPillarReport(options = {}) {
   }
 
   const hasCriticalHop = !readiness.ready || reconciliation.reconciliationDriftDetected || count5xxUnhandled > 0 || dlqJump;
-  const hasDegradedHop = stagingDegraded || redisDegraded || rumUp || count503FailClosed > 0 || _counters.cspViolations > 0 || _counters.unauthorizedBotStarts > 0;
+  const hasDegradedHop = stagingDegraded || redisDegraded || rumUp || count503FailClosed > 0 || _counters.cspViolations > 0;
   const overallStatus = hasCriticalHop ? 'CRITICAL' : hasDegradedHop ? 'DEGRADED' : 'HEALTHY';
 
   const pipelineTrace = {
@@ -479,7 +460,6 @@ async function buildEightPillarReport(options = {}) {
       cspViolations: _counters.cspViolations,
       recentCspViolations: _cspBuffer.slice(-10),
       honeypotHits: _counters.honeypotHits,
-      unauthorizedBotStarts: _counters.unauthorizedBotStarts,
       recentRum: _rumBuffer.slice(-10),
     },
     pillar8_incidentPlaybook: {
@@ -504,7 +484,6 @@ module.exports = {
   recordCspViolation,
   recordRedisHealth,
   recordHoneypotHit,
-  recordUnauthorizedBotStart,
   getReadinessReport,
   runReconciliationAudit,
   reconcileOrphanedTransfers,

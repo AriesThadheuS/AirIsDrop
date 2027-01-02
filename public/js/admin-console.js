@@ -48,7 +48,7 @@
   const logoutBtn = document.getElementById('btn-admin-logout');
   const guestLinks = document.getElementById('admin-guest-links');
   const refreshBtn = document.getElementById('btn-refresh-audit');
-  const telegramToggleBtn = document.getElementById('btn-telegram-toggle');
+  const telegramToggleBtn = null; // Telegram integration removed
   const sessionMeta = document.getElementById('admin-session-meta');
   const statusBanner = document.getElementById('audit-status-banner');
   const panelRoot = document.getElementById('audit-panel-root');
@@ -1281,28 +1281,13 @@
   }
 
   function updateTelegramToggleUi(tg) {
-    if (!telegramToggleBtn || !tg) return;
-    state.telegramRemoteEnabled = Boolean(tg.remoteEnabled);
-    state.latestTelegram = tg;
-    telegramToggleBtn.textContent = tg.remoteEnabled
-      ? 'Telegram Remote: ON (@AirIsDrop_Admin_bot)'
-      : 'Telegram Remote: OFF (Desktop Monitor Only)';
-    telegramToggleBtn.title = [
-      'Webhook: ' + (tg.webhookRegistered ? 'REGISTERED' : 'UNREGISTERED'),
-      'Allowed chats: ' + (tg.allowedChatsCount || 0),
-      tg.lastWebhookError ? ('Webhook err: ' + tg.lastWebhookError) : null,
-      tg.lastSendError ? ('Send err: ' + tg.lastSendError) : null,
-    ].filter(Boolean).join(' | ');
-    telegramToggleBtn.className = tg.remoteEnabled
-      ? 'px-3.5 py-2 min-h-[44px] rounded-lg border border-emerald-500/50 bg-emerald-950/50 text-emerald-200 text-xs font-semibold transition'
-      : 'px-3.5 py-2 min-h-[44px] rounded-lg border border-rose-500/50 bg-rose-950/50 text-rose-200 text-xs font-semibold transition';
+    // Telegram integration removed
   }
 
   async function syncTelegramAndEvents() {
     if (document.hidden || (!state.token && !state.debugToken)) return;
     try {
       const res = await apiFetch('/api/admin/audit/events?mode=poll');
-      if (res.telegram) updateTelegramToggleUi(res.telegram);
       if (res.geminiPool) {
         const incoming = res.geminiPool;
         const prev = state.latestPool;
@@ -1335,22 +1320,6 @@
         setAuthenticatedView(false);
       }
     }
-  }
-
-  if (telegramToggleBtn) {
-    telegramToggleBtn.addEventListener('click', async function () {
-      try {
-        const nextEnabled = !state.telegramRemoteEnabled;
-        const res = await apiFetch('/api/admin/telegram/toggle', {
-          method: 'POST',
-          body: JSON.stringify({ enabled: nextEnabled }),
-        });
-        updateTelegramToggleUi(res.telegram);
-        showBanner('Telegram Remote Access updated: ' + res.telegram.modeLabel);
-      } catch (err) {
-        showBanner('Telegram toggle failed: ' + err.message);
-      }
-    });
   }
 
   function renderDeepFlowTab(data) {
@@ -1472,59 +1441,7 @@
       (wiring.matrix || []).map(function (m) {
         return [m.id, m.layer, m.target, m.status === 'perfect' ? 'PERFECT' : 'ERROR'];
       })
-    ));
-
-    const tg = state.latestTelegram;
-    if (tg) {
-      panelRoot.appendChild(makeEl('h3', 'text-sm font-semibold text-slate-300 mt-5 mb-2',
-        'Telegram Bot Liveness & Who Started It (' + (tg.botUsername || '@AirIsDrop_Admin_bot') + ')'));
-      panelRoot.appendChild(renderKeyValueCards([
-        { label: 'Webhook Registered', value: tg.webhookRegistered ? 'YES' : 'NO' },
-        { label: 'Pending Updates', value: tg.pendingUpdateCount || 0 },
-        { label: 'Last Update', value: tg.lastUpdateAt || 'none' },
-        { label: 'Recorded Sessions', value: (tg.startedBy || []).length },
-      ]));
-      panelRoot.appendChild(renderTable(
-        ['Chat (Masked)', 'User', 'Allowlisted', 'Starts', 'Last Action'],
-        (tg.startedBy || []).map(function (s) {
-          return [s.chatIdMasked, s.usernameMasked || s.firstNameMasked || '-', s.allowlisted ? 'YES' : 'NO', s.totalStarts, s.lastAction];
-        })
-      ));
-    }
-
-    commitBtn.addEventListener('click', async function () {
-      showBanner('Running Commit & Gemini 24h Pool Pipeline Audit...');
-      try {
-        const res = await apiFetch('/api/admin/audit/commit-run', {
-          method: 'POST',
-          body: JSON.stringify({ files: state.lastManifestFiles || [] }),
-        });
-        state.lastCommitJob = res;
-        state.cache.deepflow = { wiring: res.wiring, deepFlows: res.deepFlows };
-        showBanner('Commit Audit ' + res.jobId + ' complete (' + res.synthesisMode + (res.failingHop ? ' | Failing Hop: ' + res.failingHop.hop : ' | All Hops Healthy') + ').');
-        renderDeepFlowTab(state.cache.deepflow);
-      } catch (err) {
-        showBanner('Commit Audit failed: ' + err.message);
-      }
-    });
-
-    probeBtn.addEventListener('click', async function () {
-      showBanner('Running Test Current Workflow (' + fixtureSel.value.toUpperCase() + ' AES-256-GCM probe)...');
-      try {
-        const res = await apiFetch('/api/admin/audit/workflow-test', {
-          method: 'POST',
-          body: JSON.stringify({ fixtureType: fixtureSel.value }),
-        });
-        state.lastProbe = res;
-        showBanner('Workflow Probe ' + res.probeId + ': ' + (res.passed ? 'PASSED' : res.failedCount + ' Onion Ring Fault(s)'));
-        renderDeepFlowTab(data);
-      } catch (err) {
-        showBanner('Workflow Probe failed: ' + err.message);
-      }
-    });
-  }
-
-  function renderObservabilityTab(data) {
+    ));  function renderObservabilityTab(data) {
     clearEl(panelRoot);
     const p1 = data.pillar1_redUse || {};
     const p2 = data.pillar2_health || {};
@@ -2335,3 +2252,4 @@
   }
   setInterval(syncTelegramAndEvents, 8000);
 })();
+

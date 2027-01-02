@@ -39,7 +39,6 @@ const { getRecentLogs, getObservabilityMetrics, logStructured } = require('../se
 const { getBiometricSummary } = require('../services/biometricTelemetry');
 const geminiKeyPool = require('../services/geminiKeyPool');
 const deepFlowAgent = require('../services/deepFlowAgent');
-const telegramAdminBridge = require('../services/telegramAdminBridge');
 const observabilityEngine = require('../services/observabilityEngine');
 const autonomousAgent = require('../services/autonomousAgent');
 const stagingAdapter = require('../storage/stagingAdapter');
@@ -1093,41 +1092,21 @@ router.post('/audit/agent/remediate', requireAdminPortal, async (req, res) => {
 });
 
 /**
- * GET /api/admin/telegram/status & POST /api/admin/telegram/toggle
- */
-router.get('/telegram/status', requireAdminPortal, async (_req, res) => {
-  const telegram = await telegramAdminBridge.getBotLivenessStatus();
-  return res.json({ status: 'ok', telegram });
-});
-
-router.post('/telegram/toggle', requireAdminPortal, (req, res) => {
-  const enabled = Boolean(req.body?.enabled);
-  const telegram = telegramAdminBridge.setTelegramRemoteEnabled(enabled, maskEmail(req.adminUser?.email || 'admin'));
-  return res.json({ status: 'ok', telegram });
-});
-
-router.post('/telegram/register-webhook', requireAdminPortal, async (req, res) => {
-  const reg = await telegramAdminBridge.ensureTelegramWebhookRegistered(req.body?.webhookUrl || null);
-  return res.json({ status: reg.registered ? 'ok' : 'skipped', ...reg, telegram: telegramAdminBridge.getTelegramStatus() });
-});
-
-/**
  * GET /api/admin/audit/events
- * Supports ?mode=poll JSON or live SSE stream for Telegram <-> Admin sync.
+ * Supports ?mode=poll JSON or live SSE stream for audit sync.
  */
 router.get('/audit/events', requireAdminPortal, async (req, res) => {
   if (req.query?.mode === 'poll') {
     return res.json({
       status: 'ok',
       events: deepFlowAgent.getRecentEvents(25),
-      telegram: telegramAdminBridge.getTelegramStatus(),
       geminiPool: await geminiKeyPool.getPoolStatusAsync(Date.now(), { forceHydrate: true }),
     });
   }
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
   res.setHeader('Connection', 'keep-alive');
-  res.write(`data: ${JSON.stringify({ type: 'connected', telegram: telegramAdminBridge.getTelegramStatus() })}\n\n`);
+  res.write(`data: ${JSON.stringify({ type: 'connected' })}\n\n`);
   const unsubscribe = deepFlowAgent.subscribeEvents((evt) => {
     res.write(`data: ${JSON.stringify(evt)}\n\n`);
   });
@@ -1219,7 +1198,7 @@ async function _buildTabAiContext(tab) {
     database: 'Render API -> TLS SSL Pool -> Aiven MySQL (defaultdb, utf8mb4_0900_ai_ci, users.role)',
     repo: 'GitHub main -> CI/Deadfall (0 CULPRIT) -> Firebase Hosting + Render Auto-Deploy',
     studio: 'Client CV -> Auth RBAC -> Transfer/Crypto -> Staging -> Aiven MySQL -> Gemini Pool',
-    gemini: 'Admin/Telegram -> AES-256-GCM Seal -> Aiven MySQL Vault -> Gemini 2.5 Flash (24h Rotation)',
+    gemini: 'Admin -> AES-256-GCM Seal -> Aiven MySQL Vault -> Gemini 2.5 Flash (24h Rotation)',
     provisioning: 'Admin RBAC -> bcrypt -> Aiven MySQL (admin_users / users) -> Masked Directory',
     deepflow: 'Frontend -> Firebase -> Render -> MySQL -> Staging -> Redis -> Gemini 24h Pool',
     observability: 'Edge RUM -> Render RED/USE -> Reconciliation Audit -> SLO Playbook',
@@ -1462,7 +1441,6 @@ router.post('/incident/contain', requireAdminPortal, async (req, res) => {
     }
     deepFlowAgent.emitAuditEvent('incident_containment', { action, sessionId, actor });
     logStructured('WARN', 'incident_session_quarantined', { sessionId, actor });
-    telegramAdminBridge.notifyOperators(`🛑 Incident Contained on /admin: session ${sessionId} quarantined by ${actor}.`).catch(() => {});
     return res.json({ status: 'contained', action, sessionId });
   }
   if (action === 'audit_export') {
@@ -1629,7 +1607,6 @@ router.get('/integrations/matrix', requireAdminPortal, async (_req, res) => {
   const firebaseAdmin = require('../config/firebaseAdmin');
   const readiness = await observabilityEngine.getReadinessReport();
   const obs = await observabilityEngine.buildEightPillarReport();
-  const tg = await telegramAdminBridge.getBotLivenessStatus();
   const poolSt = await geminiKeyPool.getPoolStatusAsync();
   const stagingSt = stagingAdapter.getStagingStatus ? stagingAdapter.getStagingStatus() : { backend: 'memory', durable: false, status: 'UNKNOWN' };
 
@@ -1715,15 +1692,6 @@ router.get('/integrations/matrix', requireAdminPortal, async (_req, res) => {
       posture: `backend=${stagingSt.backend} · failClosed=${process.env.STAGING_FAIL_CLOSED_IN_PROD === 'true'}`,
       latencyMs: null,
       latencyLabel: stagingSt.durable ? 'sdk-ready' : 'unavailable',
-    },
-    {
-      id: 'telegram',
-      name: 'Telegram Admin Bridge',
-      status: tg.botTokenConfigured && tg.webhookSecretConfigured ? (tg.lastWebhookError || tg.lastSendError ? 'DEGRADED' : 'UP') : 'UNCONFIGURED',
-      configured: Boolean(tg.botTokenConfigured),
-      posture: `webhook=${tg.webhookRegistered} · allowlist=${tg.allowedChatsCount} · remote=${tg.remoteEnabled}`,
-      latencyMs: null,
-      latencyLabel: tg.botTokenConfigured ? (tg.lastWebhookError ? 'error' : 'webhook-push') : 'unconfigured',
     },
     {
       id: 'gemini-pool',
@@ -1818,7 +1786,7 @@ router.get('/integrations/matrix', requireAdminPortal, async (_req, res) => {
   ];
 
   const invariantSummary = [
-    { suite: 'admin_audit_console.test.cjs', coverage: 'RBAC, Vault, Telegram Login/Dedup, F-01..F-07, 3-Point Invariants', status: 'VERIFIED' },
+    { suite: 'admin_audit_console.test.cjs', coverage: 'RBAC, Vault, Auth/Dedup, F-01..F-07, 3-Point Invariants', status: 'VERIFIED' },
     { suite: 'deadfall_adversarial_audit.test.cjs', coverage: '77 adversarial cases (XSS, AAD, CAS, Spoof, PIN, IDB)', status: '0_CULPRIT' },
     { suite: 'deadfall_1000_matrix.test.cjs', coverage: '1151 deterministic matrix invariants', status: '0_CULPRIT' },
   ];
@@ -1832,7 +1800,6 @@ router.get('/integrations/matrix', requireAdminPortal, async (_req, res) => {
     protocolGuards,
     invariantSummary,
     errorTimeline: Array.from(errorTimelineMap.values()).slice(0, 20),
-    telegram: tg,
     observability: obs,
   });
 });
@@ -2010,3 +1977,4 @@ router.post('/state/reconcile-audit', requireAdminPortal, async (req, res) => {
 });
 
 module.exports = router;
+
