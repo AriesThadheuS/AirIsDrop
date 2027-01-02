@@ -123,7 +123,7 @@
     <div class="flex justify-between items-center w-full px-gutter-desktop py-space-sm max-w-[1600px] mx-auto">
       <div class="flex items-center gap-space-md">
         <div
-          class="hidden sm:flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-[rgba(0,255,136,0.08)] border border-[rgba(0,255,136,0.4)] text-[#00FF88] text-label-sm font-label-sm">
+          class="hidden lg:flex items-center gap-2 px-2.5 py-0.5 rounded-full bg-[rgba(0,255,136,0.08)] border border-[rgba(0,255,136,0.4)] text-[#00FF88] text-label-sm font-label-sm">
           <span
             class="w-1.5 h-1.5 rounded-full bg-[#00FF88] animate-pulse-dot shadow-[0_0_8px_#00FF88]"></span><span>SYSTEM
             LIVE</span></div>
@@ -170,8 +170,8 @@
         <span class="material-symbols-outlined text-primary-container text-body-sm">encrypted</span><span
           class="text-label-sm font-label-sm uppercase text-primary tracking-widest">Hardware-Isolated Biometric
           Hash</span></div>
-      <h1
-        class="text-2xl sm:text-headline-xl font-headline-xl font-bold tracking-tight bg-gradient-to-r from-primary via-primary-container to-secondary bg-clip-text text-transparent drop-shadow-[0_0_24px_rgba(0,240,255,0.35)]">
+            <h1
+        class="text-2xl sm:text-headline-xl font-headline-xl font-bold tracking-tight bg-gradient-to-r from-primary via-primary-container to-secondary bg-clip-text text-transparent drop-shadow-[0_0_24px_rgba(0,240,255,0.35)] relative z-10 relative z-10">
         Hand Biometric Registration</h1>
       <p class="text-body-lg font-body-lg text-on-surface-variant mt-2 max-w-2xl mx-auto">Enroll your zero-knowledge
         optical hand gesture signets for airgap stream authorization</p>
@@ -656,26 +656,7 @@
         const bitmap = await createImageBitmap(file);
 
         // ── Step 2: draw to canvas ────────────────────────────────────────
-        // OffscreenCanvas is preferred (no DOM side-effects); fall back to a
-        // hidden <canvas> for browsers that don't support it (e.g. older Safari).
-        let canvas, ctx;
-        const useOffscreen = typeof OffscreenCanvas !== 'undefined';
-        if (useOffscreen) {
-          canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-          ctx    = canvas.getContext('2d');
-        } else {
-          canvas = document.createElement('canvas');
-          canvas.width  = bitmap.width;
-          canvas.height = bitmap.height;
-          canvas.style.display = 'none';
-          document.body.appendChild(canvas);
-          ctx = canvas.getContext('2d');
-        }
-        try {
-          ctx.drawImage(bitmap, 0, 0);
-        } finally {
-          bitmap.close?.();
-        }
+        
 
         // ── Step 3: wait for MediaPipe Hands constructor ──────────────────
         await _waitForHands();

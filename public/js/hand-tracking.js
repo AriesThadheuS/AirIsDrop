@@ -27,16 +27,48 @@ const HandTrackingState = {
     isDetecting: false,
     currentGesture: null,
     landmarks: null,
-    handedness: null, // CULPRIT 2 FIX: Track LEFT/RIGHT hand
-    enrollmentMode: false, // true when enrolling biometrics
-    enrollmentStep: 0, // 0: open hand, 1: closed fist
+    handedness: null,
+    enrollmentMode: false,
+    enrollmentStep: 0,
     holdFrames: 0,
     lastHoldGesture: null,
     enrolledLandmarks: {
         openHand: null,
         closedFist: null
-    }
+    },
+    _watchdogTimer: null,
+    _watchdogStartTime: null
 };
+
+// PERF: 5-second watchdog timeout function (detects stalled hand detection)
+function startWatchdog() {
+    if (HandTrackingState._watchdogTimer) clearTimeout(HandTrackingState._watchdogTimer);
+    HandTrackingState._watchdogStartTime = Date.now();
+    const WATCHDOG_MS = 5000; // 5 seconds
+    HandTrackingState._watchdogTimer = setTimeout(() => {
+        if (HandTrackingState.isDetecting && !HandTrackingState.landmarks) {
+            const msg = 'No hand detected for 5s. Try: better lighting, move closer, or switch to Image Upload.';
+            console.warn('[HandTracking] Watchdog timeout:', msg);
+            if (typeof window.showToast === 'function') {
+                window.showToast(msg, 'warning', 6000);
+            }
+            updateBioGestureLabel('TIMEOUT — Improve lighting or switch mode');
+        }
+    }, WATCHDOG_MS);
+}
+
+function clearWatchdog() {
+    if (HandTrackingState._watchdogTimer) {
+        clearTimeout(HandTrackingState._watchdogTimer);
+        HandTrackingState._watchdogTimer = null;
+    }
+}
+
+function resetWatchdog() {
+    // Reset on successful detection (hand found)
+    clearWatchdog();
+    startWatchdog();
+}
 
 const HOLD_FRAMES_REQUIRED = 6;
 
@@ -45,9 +77,9 @@ const HANDS_CONFIG = {
     locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`,
     selfieMode: true,
     maxNumHands: 1,
-    modelComplexity: 1,
-    minDetectionConfidence: 0.7,
-    minTrackingConfidence: 0.7
+    modelComplexity: 0,
+    minDetectionConfidence: 0.5,
+    minTrackingConfidence: 0.5
 };
 
 // Gesture definitions
