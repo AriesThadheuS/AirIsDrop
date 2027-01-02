@@ -197,10 +197,28 @@ const corsOptions = {
         console.warn(`[CORS] Blocked origin: ${origin}`);
         return callback(new Error(`CORS policy does not allow origin: ${origin}`), false);
     },
-    methods:     ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'Cache-Control', 'Pragma', 'X-MCP-API-Key', 'X-Admin-Debug-Token', 'X-Admin-Token', 'X-Correlation-ID', 'X-Request-ID'],
+    methods:     ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH', 'HEAD'],
+    allowedHeaders: [
+        'Content-Type',
+        'Authorization',
+        'Cache-Control',
+        'Pragma',
+        'X-MCP-API-Key',
+        'X-Admin-Debug-Token',
+        'X-Admin-Token',
+        'X-Correlation-ID',
+        'X-Request-ID',
+        'X-Requested-With',
+    ],
+    exposedHeaders: [
+        'Content-Type',
+        'X-Correlation-ID',
+        'X-Request-ID',
+        'X-Admin-Debug-Token',
+    ],
     credentials: true,
     maxAge:      86400,  // preflight cache 24 h
+    optionsSuccessStatus: 200,  // Some legacy browsers (IE11) choke on 204
 };
 app.use(cors(corsOptions));
 app.options('*', cors(corsOptions));  // handle preflight â€” Express 4 wildcard syntax
