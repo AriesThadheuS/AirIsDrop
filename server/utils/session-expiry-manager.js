@@ -68,6 +68,18 @@ function convertMySqlToPostgres(sql, params) {
     (match, interval) => `(CURRENT_TIMESTAMP - INTERVAL '1 minute' * ${interval})`
   );
   
+  // DATE_ADD(NOW(), INTERVAL X DAY) → (CURRENT_TIMESTAMP + INTERVAL '1 day' * X)
+  converted = converted.replace(
+    /DATE_ADD\s*\(\s*NOW\s*\(\s*\)\s*,\s*INTERVAL\s+(\$\d+|\d+)\s+DAY\s*\)/gi,
+    (match, days) => `(CURRENT_TIMESTAMP + INTERVAL '1 day' * ${days})`
+  );
+  
+  // DATE_SUB(NOW(), INTERVAL X DAY) → (CURRENT_TIMESTAMP - INTERVAL '1 day' * X)
+  converted = converted.replace(
+    /DATE_SUB\s*\(\s*NOW\s*\(\s*\)\s*,\s*INTERVAL\s+(\$\d+|\d+)\s+DAY\s*\)/gi,
+    (match, days) => `(CURRENT_TIMESTAMP - INTERVAL '1 day' * ${days})`
+  );
+  
   // INTERVAL N DAY → INTERVAL 'N days' or (INTERVAL '1 day' * N)
   converted = converted.replace(
     /INTERVAL\s+(\$\d+|\d+)\s+DAY/gi,
