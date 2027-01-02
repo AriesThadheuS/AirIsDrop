@@ -88,7 +88,22 @@ function convertMySqlToPostgres(sql, params) {
       return `INTERVAL '${mins} minutes'`;
     }
   );
-  
+
+  // TIMESTAMPDIFF(SECOND, col, NOW()) → EXTRACT(EPOCH FROM (NOW() - col))
+  converted = converted.replace(
+    /TIMESTAMPDIFF\s*\(\s*SECOND\s*,\s*([^,]+?)\s*,\s*NOW\s*\(\s*\)\s*\)/gi,
+    (_, col) => `EXTRACT(EPOCH FROM (NOW() - ${col.trim()}))`
+  );
+
+  // GREATEST(a, b) — compatible in PostgreSQL, no change needed
+
+  // DELETE FROM table WHERE ... LIMIT N → DELETE FROM table WHERE ctid IN (SELECT ctid ... LIMIT N)
+  converted = converted.replace(
+    /DELETE\s+FROM\s+(\w+)\s+WHERE\s+(.+?)\s+LIMIT\s+(\$\d+|\d+)(?=\s*;?\s*$)/gis,
+    (_, tableName, whereClause, limit) =>
+      `DELETE FROM ${tableName} WHERE ctid IN (SELECT ctid FROM ${tableName} WHERE ${whereClause} LIMIT ${limit})`
+  );
+
   return converted;
 }
 
@@ -103,20 +118,26 @@ async function runQuery(connection, sql, params = []) {
     if (!sql || typeof sql !== 'string') {
       throw new Error(`[SessionExpiry] Invalid SQL passed to runQuery: ${sql}`);
     }
-    
+
     if (typeof connection.execute === 'function') {
-      // MySQL interface (from mysql2/promise)
+      // MySQL interface (mysql2/promise) — returns [rows, fields] tuple
       return await connection.execute(sql, params);
     } else if (typeof connection.query === 'function') {
-      // PostgreSQL interface (pg PoolClient)
-      // Convert MySQL syntax to PostgreSQL
+      // PostgreSQL interface (pg PoolClient) — returns { rows, rowCount }
+      // Must convert MySQL syntax AND return MySQL2-compatible [rows_or_header, fields] tuple
       const convertedSql = convertMySqlToPostgres(sql, params);
-      return await connection.query(convertedSql, params);
+      const result = await connection.query(convertedSql, params);
+      const isWrite = /^\s*(INSERT|UPDATE|DELETE|REPLACE)\b/i.test(sql);
+      if (isWrite) {
+        // Return ResultSetHeader-compatible object as first element
+        return [{ affectedRows: result.rowCount ?? 0, rowCount: result.rowCount ?? 0, rows: result.rows }, result.fields || []];
+      }
+      // SELECT: return rows array as first element (MySQL2 convention)
+      return [result.rows, result.fields || []];
     } else {
       throw new Error('[SessionExpiry] Connection object has neither execute() nor query() method');
     }
   } catch (err) {
-    // Enhanced error logging with SQL context (without exposing params)
     console.error('[SessionExpiry] runQuery error:', {
       message: err.message,
       code: err.code,
