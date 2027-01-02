@@ -270,10 +270,12 @@ async function _persistSlotToVault(slot) {
       slot.cooldownUntil || null,
       slot.requestsCount || 0,
       slot.lastErrorCode || null,
-      slot.source || 'mysql-vault',
+      slot.source || 'postgres-vault',
     ]
   );
-  _state.storageMode = 'mysql-vault';
+  _state.storageMode = (process.env.DATABASE_URL || '').trim().startsWith('postgres')
+    ? 'postgres-vault'
+    : 'mysql-vault';
 }
 
 async function ensureHydratedFromVault(force = false, now = Date.now()) {
@@ -324,7 +326,9 @@ async function ensureHydratedFromVault(force = false, now = Date.now()) {
       }
       _state.unsealFailures = unsealFailures;
       if (unsealedCount > 0) {
-        _state.storageMode = 'mysql-vault';
+        _state.storageMode = (process.env.DATABASE_URL || '').trim().startsWith('postgres')
+          ? 'postgres-vault'
+          : 'mysql-vault';
       }
     }
     _state.dbAvailable = true;
